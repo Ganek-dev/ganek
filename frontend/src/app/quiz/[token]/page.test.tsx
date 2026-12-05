@@ -325,6 +325,16 @@ describe("QuizPage", () => {
     await screen.findByText(/Question 1/);
     const examMain = document.querySelector("main") as HTMLElement;
     expect(examMain.style.getPropertyValue("--brand-primary")).toBe("#3d5afe");
+    // brand as text gets its own AA-safe per-theme value (fills keep the raw brand)
+    expect(examMain.style.getPropertyValue("--brand-primary-text")).toBe(
+      "color-mix(in srgb, #3d5afe, #6078fe var(--theme-dark-mix, 0%))",
+    );
+    // helper text is g500 at >= 12px, never the decorative g400
+    const lockHint = screen.getAllByText(/locks automatically at 0:00/i);
+    for (const hint of lockHint) {
+      expect(hint.className).toContain("text-g500");
+      expect(hint.className).not.toContain("text-g400");
+    }
 
     await userEvent.click(screen.getByRole("button", { name: /Any use of threads/ }));
     await userEvent.click(lockButton());
