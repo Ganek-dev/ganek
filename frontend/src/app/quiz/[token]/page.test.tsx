@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -415,16 +415,58 @@ describe("QuizPage", () => {
     );
     render(<QuizPage />);
     expect(await screen.findByText(/submitted/)).toBeInTheDocument();
-    expect(screen.getByText("6 answered, 2 timed out")).toBeInTheDocument();
-    expect(screen.queryByText(/8 of 8 answered/)).not.toBeInTheDocument();
-    expect(screen.getByText("6 / 8")).toBeInTheDocument();
+    expect(screen.getByText("8 questions done - 6 answered in time")).toBeInTheDocument();
+    expect(screen.queryByText(/timed out/)).not.toBeInTheDocument();
+  });
+
+  it("renders no answered/total pair on the finished screen", async () => {
+    mocked.state.mockResolvedValue(
+      makeState({ status: "completed", answered: 5, timed_out: 3, total: 8 }),
+    );
+    render(<QuizPage />);
+    expect(await screen.findByText(/submitted/)).toBeInTheDocument();
+    const text = document.body.textContent ?? "";
+    expect(text).not.toMatch(/\b5\s*(\/|of)\s*8\b/);
+    expect(text).not.toMatch(/\d+\s*\/\s*\d+/);
+    // the header names the company and the job instead of a counter
+    const header = document.querySelector("header") as HTMLElement;
+    expect(within(header).getByText("Quiz Co")).toBeInTheDocument();
+    expect(within(header).getByText("Python Dev")).toBeInTheDocument();
+    expect(header.textContent).not.toMatch(/\d/);
+  });
+
+  it("promises the decision day only when the server sends one", async () => {
+    mocked.state.mockResolvedValue(
+      makeState({ status: "completed", answered: 2, decision_expected_by: "2026-12-18" }),
+    );
+    const { unmount } = render(<QuizPage />);
+    expect(
+      await screen.findByText("You'll hear back by Friday 18 December, by email, either way"),
+    ).toBeInTheDocument();
+    unmount();
+
+    mocked.state.mockResolvedValue(
+      makeState({ status: "completed", answered: 2, decision_expected_by: null }),
+    );
+    render(<QuizPage />);
+    expect(await screen.findByText("You hear back by email, either way")).toBeInTheDocument();
+    expect(screen.queryByText(/hear back by \w+day/)).toBeNull();
+  });
+
+  it("keeps finished-screen copy free of em and en dashes", async () => {
+    mocked.state.mockResolvedValue(
+      makeState({ status: "completed", answered: 1, timed_out: 1, decision_expected_by: "2026-12-18" }),
+    );
+    render(<QuizPage />);
+    await screen.findByText(/submitted/);
+    expect(document.body.textContent ?? "").not.toMatch(/[\u2013\u2014]/);
   });
 
   it("shows the completed state directly for finished attempts", async () => {
     mocked.state.mockResolvedValue(makeState({ status: "completed", answered: 2 }));
     render(<QuizPage />);
     expect(await screen.findByText(/submitted/)).toBeInTheDocument();
-    expect(screen.getByText("2 of 2 answered")).toBeInTheDocument();
+    expect(screen.getByText("2 questions done - all answered in time")).toBeInTheDocument();
     expect(mocked.next).not.toHaveBeenCalled();
     // finished screen links the status page
     expect(screen.getByRole("link", { name: /track your application/i })).toHaveAttribute(

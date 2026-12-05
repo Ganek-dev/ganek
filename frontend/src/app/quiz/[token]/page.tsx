@@ -15,7 +15,7 @@ import {
 } from "@/lib/api";
 import { assessmentMinutes } from "@/lib/assessment-duration";
 import { brandStyle } from "@/lib/brand";
-import { answeredSummary } from "@/lib/quiz-progress";
+import { finishedSummary, formatPromisedDay } from "@/lib/quiz-progress";
 import { clockOffsetMs, useCountdownMs } from "@/lib/use-countdown";
 
 import { Captcha, isCaptchaError } from "@/components/Captcha";
@@ -485,14 +485,12 @@ export default function QuizPage() {
         className="flex min-h-screen flex-col bg-surface text-foreground"
         style={brandStyle(state?.brand_primary)}
       >
-        <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-divider px-4 sm:h-[60px] sm:px-7">
-          <span className="text-[13px] font-medium text-g500 sm:text-sm">
-            Skills assessment
+        <header className="flex h-[52px] shrink-0 items-center justify-between gap-4 border-b border-divider px-4 sm:h-[60px] sm:px-7">
+          <span className="truncate text-[13px] font-semibold text-foreground sm:text-sm">
+            {state ? state.company_name : "Skills assessment"}
           </span>
           {state ? (
-            <span className="font-mono text-xs text-g600 sm:text-[13px]">
-              {state.answered} / {state.total}
-            </span>
+            <span className="truncate text-[13px] text-g600 sm:text-sm">{state.job_title}</span>
           ) : null}
         </header>
         <div className="flex flex-1 items-center justify-center">
@@ -524,7 +522,7 @@ export default function QuizPage() {
               with your CV, never as a number on its own.
             </p>
             {state ? (
-              <div className="mt-6 font-mono text-xs text-g600">{answeredSummary(state)}</div>
+              <div className="mt-6 font-mono text-xs text-g600">{finishedSummary(state)}</div>
             ) : null}
             <div className="mt-6 w-full rounded-lg border border-edge px-5 py-[18px]">
               <div className="label-overline text-g500">What happens next</div>
@@ -534,7 +532,11 @@ export default function QuizPage() {
               </div>
               <div className="mt-2 flex items-center gap-2.5 text-sm leading-[21px] text-g700">
                 <span className="font-mono text-xs font-semibold text-brand-text">02</span>
-                <span>You hear back by email, either way</span>
+                <span>
+                  {state?.decision_expected_by
+                    ? `You'll hear back by ${formatPromisedDay(state.decision_expected_by)}, by email, either way`
+                    : "You hear back by email, either way"}
+                </span>
               </div>
             </div>
             {state ? (
