@@ -14,7 +14,8 @@ describe("TimeToHire", () => {
     expect(dots).toHaveLength(3);
     expect(within(strip).getByText("17 d")).toBeInTheDocument();
     expect(within(strip).getByText("31 d")).toBeInTheDocument();
-    expect(dots[0].getAttribute("style")).toContain(String((17 / 45) * 100));
+    // compare numbers, not strings: jsdom 31 serializes 37.7778%, 30 kept every digit
+    expect(parseFloat(dots[0].style.left)).toBeCloseTo((17 / 45) * 100, 3);
     expect(screen.getByTitle("Hired after 24 days")).toBeInTheDocument();
     expect(screen.getByText("45 d")).toBeInTheDocument();
     expect(screen.getByText("Median 24 days (n = 3)")).toBeInTheDocument();
