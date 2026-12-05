@@ -1201,6 +1201,10 @@ export interface QuizState {
   company_name: string;
   job_title: string;
   brand_primary: string | null;
+  /** The branding page's logo: the header shows it instead of the letter chip. */
+  logo_url?: string | null;
+  /** The branding page's corner radius (brandStyle radius scale). */
+  brand_radius?: "sharp" | "default" | "round" | null;
   seconds_per_question: number | null;
   expires_at: string;
   practice_available: boolean;

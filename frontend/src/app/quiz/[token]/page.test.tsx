@@ -455,6 +455,61 @@ describe("QuizPage", () => {
     expect(doneMain.style.getPropertyValue("--brand-primary")).toBe("#3d5afe");
   });
 
+  it("shows the company in the header of the intro, question and finished states", async () => {
+    mocked.state.mockResolvedValue(
+      makeState({ logo_url: "https://careers.test/logo.png", brand_radius: "round" }),
+    );
+    mocked.next
+      .mockResolvedValueOnce({ done: false, question })
+      .mockResolvedValueOnce({ done: true, question: null });
+    render(<QuizPage />);
+    const headerClasses: string[] = [];
+    const expectCompanyHeader = () => {
+      const header = document.querySelector("header") as HTMLElement;
+      expect(within(header).getByText("Quiz Co")).toBeInTheDocument();
+      expect(within(header).getByTestId("quiz-company-logo")).toHaveAttribute(
+        "src",
+        "https://careers.test/logo.png",
+      );
+      expect(within(header).queryByText("Skills assessment")).toBeNull();
+      // the branding page's radius reaches the quiz like the careers page
+      const main = header.closest("main") as HTMLElement;
+      expect(main.style.getPropertyValue("--radius-md")).toBe("14px");
+      headerClasses.push(
+        header.className
+          .split(" ")
+          .filter((c) => /^(sm:)?h-/.test(c))
+          .join(" "),
+      );
+    };
+
+    await screen.findByRole("checkbox");
+    expectCompanyHeader();
+    await startRealAssessment();
+    await screen.findByText(/Question 1/, { selector: "header span" });
+    expectCompanyHeader();
+    await userEvent.click(screen.getByRole("button", { name: /Any use of threads/ }));
+    await userEvent.click(lockButton());
+    await screen.findByText(/submitted/);
+    expectCompanyHeader();
+    // one fixed header height in every state: nothing jumps between screens
+    expect(new Set(headerClasses)).toEqual(new Set(["h-[52px] sm:h-[60px]"]));
+  });
+
+  it("falls back to the company letter chip without a logo", async () => {
+    mocked.next.mockResolvedValueOnce({ done: false, question });
+    render(<QuizPage />);
+    await startRealAssessment();
+    await screen.findByText(/Question 1/, { selector: "header span" });
+    const header = document.querySelector("header") as HTMLElement;
+    expect(within(header).getByText("Quiz Co")).toBeInTheDocument();
+    expect(within(header).getByText("Q")).toHaveClass("bg-brand");
+    expect(within(header).queryByTestId("quiz-company-logo")).toBeNull();
+    // no radius set: the default globals.css scale stays
+    const main = header.closest("main") as HTMLElement;
+    expect(main.style.getPropertyValue("--radius-md")).toBe("");
+  });
+
   it("supports A-D selection and Enter to lock", async () => {
     mocked.next
       .mockResolvedValueOnce({ done: false, question })
