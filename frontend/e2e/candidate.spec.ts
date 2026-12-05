@@ -82,7 +82,10 @@ test("candidate applies, takes the quiz, and lands on the status page", async ({
 
   await test.step("answer every question", async () => {
     for (let i = 1; i <= QUIZ_QUESTION_COUNT; i++) {
-      await expect(page.getByText(`Question ${i}`, { exact: false })).toBeVisible();
+      // scoped to the header: the screen-reader live region repeats the text
+      await expect(
+        page.locator("header").getByText(`Question ${i}`, { exact: false }),
+      ).toBeVisible();
       // the four option cards are the only aria-pressed buttons on screen
       await page.locator("button[aria-pressed]").first().click();
       await page
