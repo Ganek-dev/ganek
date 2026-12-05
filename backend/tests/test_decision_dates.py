@@ -175,3 +175,35 @@ async def test_a_passed_date_reads_overdue_until_decided(
     )
     assert resp.status_code == 200, resp.text
     assert (await client.get(status_url)).json()["decision_overdue"] is False
+
+
+@db_required
+@pytest.mark.usefixtures("migrated_db", "seeded_bank", "bucket", "multi_mode")
+async def test_quiz_state_carries_the_status_page_date(client: AsyncClient) -> None:
+    applied, creds = await _apply_with_quiz(client)
+    quiz_url = f"/api/v1/public/quiz/{applied['quiz_token']}"
+    status_url = f"/api/v1/public/applications/{applied['status_token']}"
+    state = (await client.get(quiz_url)).json()
+    assert state["decision_expected_by"] is not None
+    assert (
+        state["decision_expected_by"]
+        == (await client.get(status_url)).json()["decision_expected_by"]
+    )
+    assert "correct_key" not in str(state)
+
+    application = await _login_and_get_application(client, creds)
+    applied_day = date.fromisoformat(state["decision_expected_by"]) - timedelta(days=14)
+    own = (applied_day + timedelta(days=20)).isoformat()
+    resp = await client.put(
+        f"/api/v1/applications/{application['id']}/decision-date",
+        json={"decision_expected_on": own},
+    )
+    assert resp.status_code == 200, resp.text
+    assert (await client.get(quiz_url)).json()["decision_expected_by"] == own
+
+    # a closed application promises nothing
+    resp = await client.patch(
+        f"/api/v1/applications/{application['id']}/stage", json={"stage": "hired"}
+    )
+    assert resp.status_code == 200, resp.text
+    assert (await client.get(quiz_url)).json()["decision_expected_by"] is None

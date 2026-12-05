@@ -564,6 +564,21 @@ async def _progress(db: DbSession, attempt: "QuizAttempt") -> tuple[int, int]:
     return answered, len(resolved) - answered
 
 
+async def _promised_decision_day(
+    db: DbSession, application: Application, company: Company
+) -> date | None:
+    """The day the candidate hears back by, as the status page promises it.
+
+    None once the application is closed. A rejection whose mail is still
+    scheduled counts as open: the quiz must not reveal the decision first."""
+    if application.stage in CLOSED_STAGES and not (
+        application.stage is ApplicationStage.REJECTED
+        and await scheduled_emails.scheduled_rejection(db, application) is not None
+    ):
+        return None
+    return decision_dates.decision_expected_on(application, company)
+
+
 @router.get(
     "/quiz/{token}",
     response_model=QuizStateOut,
@@ -577,6 +592,7 @@ async def quiz_state(token: str, db: DbSession) -> QuizStateOut:
     )
     answered, timed_out = await _progress(db, attempt)
     return QuizStateOut(
+        decision_expected_by=await _promised_decision_day(db, application, company),
         status=attempt.status.value,
         answered=answered,
         timed_out=timed_out,
