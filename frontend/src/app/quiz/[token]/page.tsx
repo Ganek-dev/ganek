@@ -527,7 +527,7 @@ export default function QuizPage() {
               <div className="mt-6 font-mono text-xs text-g600">{answeredSummary(state)}</div>
             ) : null}
             <div className="mt-6 w-full rounded-lg border border-edge px-5 py-[18px]">
-              <div className="overline text-g500">What happens next</div>
+              <div className="label-overline text-g500">What happens next</div>
               <div className="mt-2.5 flex items-center gap-2.5 text-sm leading-[21px] text-g700">
                 <span className="font-mono text-xs font-semibold text-brand">01</span>
                 <span>The team reviews your application and assessment together</span>
@@ -774,7 +774,7 @@ export default function QuizPage() {
               <span className="hidden truncate text-sm font-medium sm:inline">
                 {state.company_name}
               </span>
-              <span className="overline inline-flex h-[22px] shrink-0 items-center rounded-full border border-dashed border-g400 bg-muted-fill px-2.5 text-[11px] whitespace-nowrap text-g600">
+              <span className="label-overline inline-flex h-[22px] shrink-0 items-center rounded-full border border-dashed border-g400 bg-muted-fill px-2.5 text-[11px] whitespace-nowrap text-g600">
                 Practice - not recorded
               </span>
             </div>
@@ -800,7 +800,7 @@ export default function QuizPage() {
             <CountdownRing remainingMs={ms} limitSeconds={exam.time_limit_seconds} />
             <div
               role={timedOut ? "status" : undefined}
-              className="overline mt-3.5 text-[10.5px] text-g500 sm:mt-5 sm:text-[11.5px]"
+              className="label-overline mt-3.5 text-[10.5px] text-g500 sm:mt-5 sm:text-[11.5px]"
               style={timedOut ? { color: RED } : undefined}
             >
               {timedOut

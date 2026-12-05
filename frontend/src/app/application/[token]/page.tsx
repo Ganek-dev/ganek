@@ -305,12 +305,12 @@ export default function StatusPage() {
               {status.company_name}
             </span>
           </div>
-          <span className="overline text-[11px] text-g500">Application</span>
+          <span className="label-overline text-[11px] text-g500">Application</span>
         </div>
       </header>
 
       <div className="mx-auto max-w-[560px] px-6 pt-11 pb-14">
-        <div className="overline text-[11.5px] text-g500">Your application</div>
+        <div className="label-overline text-[11.5px] text-g500">Your application</div>
         <h1 className="mt-2.5 font-heading text-[27px] leading-[1.2] font-semibold tracking-[-0.01em]">
           {status.job_title}
         </h1>
@@ -397,7 +397,7 @@ export default function StatusPage() {
           )}
         </div>
         <div className="mt-5 border-t border-edge pt-5">
-          <p className="overline text-[11px] text-g500">Your data</p>
+          <p className="label-overline text-[11px] text-g500">Your data</p>
           {withdrawn ? (
             <p className="mt-2 text-[13px] leading-[20px] text-g600">
               {`Your application is withdrawn. ${status.company_name} keeps your data for up to ${status.retention_months} months unless you request deletion.`}
