@@ -26,8 +26,19 @@ import { Captcha, isCaptchaError } from "@/components/Captcha";
  * mid-question. Client timers are cosmetic; the server owns deadlines. */
 
 const RED = "var(--danger)";
-// how long "time ran out" stays on screen before the next question is served
-const TIMED_OUT_PAUSE_MS = 900;
+// how long "time ran out" (or the 0:00 auto-lock) stays on screen before
+// the next question is served - long enough to read, options stay inert
+const TIMED_OUT_PAUSE_MS = 1500;
+
+/** "1 minute 5 seconds" for the timer's accessible name. */
+function spokenTime(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  const parts: string[] = [];
+  if (minutes > 0) parts.push(`${minutes} minute${minutes === 1 ? "" : "s"}`);
+  if (rest > 0 || minutes === 0) parts.push(`${rest} second${rest === 1 ? "" : "s"}`);
+  return parts.join(" ");
+}
 
 function CountdownRing({
   remainingMs,
@@ -46,22 +57,30 @@ function CountdownRing({
     <div className="relative h-[84px] w-[84px] shrink-0 sm:h-[104px] sm:w-[104px]">
       <svg viewBox="0 0 104 104" className="h-full w-full -rotate-90">
         <circle cx="52" cy="52" r="45" fill="none" stroke="var(--divider)" strokeWidth="7" />
-        <circle
-          cx="52"
-          cy="52"
-          r="45"
-          fill="none"
-          stroke={urgent ? RED : "var(--brand-primary-text)"}
-          strokeWidth="7"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={circumference * (1 - fraction)}
-          style={{ transition: "stroke-dashoffset 0.2s linear" }}
-        />
+        {/* an empty ring at 0:00 - a round cap would leave a lone dot */}
+        {fraction > 0 ? (
+          <circle
+            data-testid="ring-arc"
+            cx="52"
+            cy="52"
+            r="45"
+            fill="none"
+            stroke={urgent ? RED : "var(--brand-primary-text)"}
+            strokeWidth="7"
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={circumference * (1 - fraction)}
+            style={{ transition: "stroke-dashoffset 0.2s linear" }}
+          />
+        ) : null}
       </svg>
       <div className="absolute inset-0 flex items-center justify-center">
+        {/* role=timer is aria-live off: the name carries the value when a
+            screen reader visits it; announcements go through the page's
+            one live region instead of every tick */}
         <span
-          aria-label="time remaining"
+          role="timer"
+          aria-label={`${spokenTime(seconds)} remaining`}
           className="font-mono text-[19px] font-semibold tabular-nums sm:text-2xl"
           style={urgent ? { color: RED } : undefined}
         >
@@ -180,6 +199,11 @@ export default function QuizPage() {
   const [altcha, setAltcha] = useState<string | null>(null);
   const [captchaError, setCaptchaError] = useState<ReturnType<typeof isCaptchaError>>(null);
   const advancedFor = useRef<string | null>(null);
+  // the question whose pick 0:00 locked; drives the "Locked your answer" beat
+  const [autoLockedFor, setAutoLockedFor] = useState<string | null>(null);
+  // each new question moves focus to its stem, so screen readers start
+  // reading there instead of at <body> after Lock
+  const stemRef = useRef<HTMLHeadingElement | null>(null);
   // the deadline effect reads the selection through a ref: a click during
   // the "time ran out" pause must not cancel the pending advance
   const selectedRef = useRef<string | null>(null);
@@ -307,7 +331,10 @@ export default function QuizPage() {
   }, [token, fail]);
 
   const lock = useCallback(
-    async (key: string, { forced = false }: { forced?: boolean } = {}) => {
+    async (
+      key: string,
+      { forced = false, pauseMs = 0 }: { forced?: boolean; pauseMs?: number } = {},
+    ) => {
       if (question === null || busy) return;
       setBusy(true);
       setError(null);
@@ -338,6 +365,9 @@ export default function QuizPage() {
         return;
       }
       flushTelemetry();
+      // the 0:00 auto-lock holds the locked pick on screen for a beat, so
+      // the candidate sees what was recorded before the next question
+      if (pauseMs > 0) await new Promise((resolve) => setTimeout(resolve, pauseMs));
       advance();
     },
     [question, busy, token, clockOffset, flushTelemetry, advance],
@@ -356,7 +386,11 @@ export default function QuizPage() {
       advancedFor.current = question.id;
       const submit = selectedRef.current;
       if (submit !== null) {
-        const timer = setTimeout(() => void lock(submit, { forced: true }), 0);
+        setAutoLockedFor(question.id);
+        const timer = setTimeout(
+          () => void lock(submit, { forced: true, pauseMs: TIMED_OUT_PAUSE_MS }),
+          0,
+        );
         return () => clearTimeout(timer);
       }
       // a missed question says so (see timedOut below) before the next one
@@ -365,6 +399,13 @@ export default function QuizPage() {
       return () => clearTimeout(timer);
     }
   }, [phase, question, remainingMs, lock, advance]);
+
+  const servedId = phase === "practice" ? (practiceQ?.id ?? null) : (question?.id ?? null);
+  const practiceServed = phase === "practice" ? practiceCount : 0;
+  useEffect(() => {
+    if (servedId === null) return;
+    stemRef.current?.focus({ preventScroll: true });
+  }, [servedId, practiceServed]);
 
   // keyboard: A-D (or beyond) selects, Enter locks - same keys in practice
   useEffect(() => {
@@ -655,7 +696,7 @@ export default function QuizPage() {
         ? ([
             [
               `${state.seconds_per_question}s`,
-              "per question - it locks automatically at 0:00",
+              "per question - at 0:00 your selected answer locks itself, no selection counts as missed",
             ],
           ] as [React.ReactNode, string][])
         : []),
@@ -817,13 +858,18 @@ export default function QuizPage() {
     const seconds = Math.ceil(ms / 1000);
     const pick = practice ? practiceSelected : selected;
     const practiceLocked = practice && practiceLock !== null;
+    const autoLocked = !practice && question !== null && autoLockedFor === question.id;
     // deadline gone with nothing locked: the server scored a miss already
     const timedOut = practice
       ? practiceLock !== null && practiceLock.key === null
-      : ms === 0 && selected === null;
-    const missWarning = !practiceLocked && seconds <= 5 && pick === null;
+      : ms === 0 && selected === null && !autoLocked;
+    // 0:00 reached: nothing on the question is clickable any more
+    const frozen = !practice && ms === 0;
+    const missWarning = !practiceLocked && !frozen && seconds <= 5 && pick === null;
     const choose = practice ? setPracticeSelected : setSelected;
-    const lockDisabled = practice ? practiceLocked || pick === null : busy || pick === null;
+    const lockDisabled = practice
+      ? practiceLocked || pick === null
+      : busy || frozen || pick === null;
     const onLock = () => {
       if (pick === null) return;
       if (practice) lockPractice(pick);
@@ -833,9 +879,38 @@ export default function QuizPage() {
       ? timedOut
         ? "in the real run this counts as missed"
         : "locked - the real run moves straight on"
-      : missWarning
-        ? "no answer selected - locks as missed at 0:00"
-        : null;
+      : null;
+    // the overline under the ring carries every timing notice, so warnings
+    // sit next to the clock and swap text in a fixed slot (no new layout)
+    const overline = timedOut
+      ? practice
+        ? "Time ran out"
+        : "Time ran out - moving on"
+      : autoLocked
+        ? "Locked your answer - moving on"
+        : missWarning
+          ? "No answer selected - missed at 0:00"
+          : `${practice ? "Sample question · " : ""}Single choice · ${exam.time_limit_seconds}s${practice ? "" : " for this question"}`;
+    const overlineColor = timedOut || missWarning ? RED : autoLocked ? "var(--brand-primary-text)" : undefined;
+    // the one always-mounted live region: question position, the 10 s and
+    // 5 s marks, and how the question ended. Text only changes at those
+    // moments, so it never chatters with the ticking clock.
+    const limit = exam.time_limit_seconds;
+    const announcement = timedOut
+      ? practice
+        ? "Time ran out"
+        : "Time ran out - moving on"
+      : autoLocked
+        ? "Locked your answer - moving on"
+        : practiceLocked
+          ? "Answer locked"
+          : seconds <= 5 && limit > 5
+            ? "5 seconds left"
+            : seconds <= 10 && limit > 10
+              ? "10 seconds left"
+              : practice
+                ? `Practice question ${practiceCount}`
+                : `Question ${question?.index ?? ""} of ${question?.total ?? ""}`;
     return (
       <main
         className="flex min-h-screen flex-col bg-surface text-foreground"
@@ -875,17 +950,21 @@ export default function QuizPage() {
           <div className="mx-auto flex w-full max-w-[680px] flex-col items-center px-4 pt-6 pb-8 sm:px-6 sm:pt-9">
             <CountdownRing remainingMs={ms} limitSeconds={exam.time_limit_seconds} />
             <div
-              role={timedOut ? "status" : undefined}
-              className="label-overline mt-3.5 text-xs text-g500 sm:mt-5 sm:text-[12.5px]"
-              style={timedOut ? { color: RED } : undefined}
+              aria-hidden
+              data-testid="quiz-overline"
+              className="label-overline mt-3.5 w-full truncate text-center text-xs text-g500 sm:mt-5 sm:text-[12.5px]"
+              style={overlineColor ? { color: overlineColor } : undefined}
             >
-              {timedOut
-                ? practice
-                  ? "Time ran out"
-                  : "Time ran out - moving on"
-                : `${practice ? "Sample question · " : ""}Single choice · ${exam.time_limit_seconds}s${practice ? "" : " for this question"}`}
+              {overline}
             </div>
-            <h1 className="quiz-stem mt-2.5 text-center font-heading text-[19px] leading-[1.35] font-medium [text-wrap:pretty] sm:mt-3.5 sm:text-[25px] sm:tracking-[-0.005em]">
+            <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+              {announcement}
+            </div>
+            <h1
+              ref={stemRef}
+              tabIndex={-1}
+              className="quiz-stem mt-2.5 focus:outline-none text-center font-heading text-[19px] leading-[1.35] font-medium [text-wrap:pretty] sm:mt-3.5 sm:text-[25px] sm:tracking-[-0.005em]"
+            >
               <ReactMarkdown components={inlineMd}>{exam.prompt_md}</ReactMarkdown>
             </h1>
 
@@ -895,18 +974,18 @@ export default function QuizPage() {
                 const isSelected = pick === option.key;
                 // a locked practice pick swaps the letter for a lock icon in
                 // the same fixed-size chip: selecting never changes height
-                const showLock = practiceLocked && isSelected;
+                const showLock = (practiceLocked || autoLocked) && isSelected;
                 return (
                   <button
                     key={option.key}
                     type="button"
-                    disabled={practice ? practiceLocked : busy}
+                    disabled={practice ? practiceLocked : busy || frozen}
                     aria-pressed={isSelected}
                     onClick={() => choose(option.key)}
                     className={
                       "flex min-h-11 w-full items-center gap-3 rounded-lg border-[1.5px] px-3.5 py-[13px] text-left sm:gap-3.5 sm:px-4 sm:py-3.5 " +
                       (isSelected ? "border-brand" : "border-edge hover:border-g400") +
-                      (practiceLocked && !isSelected ? " opacity-60" : "")
+                      ((practiceLocked || frozen) && !isSelected ? " opacity-60" : "")
                     }
                     style={
                       isSelected
@@ -939,9 +1018,9 @@ export default function QuizPage() {
             <div className="mt-6 hidden w-full items-center justify-between sm:flex">
               <span
                 className="font-mono text-xs"
-                style={missWarning || timedOut ? { color: RED } : undefined}
+                style={timedOut ? { color: RED } : undefined}
               >
-                <span className={missWarning || timedOut ? "" : "text-g500"}>
+                <span className={timedOut ? "" : "text-g500"}>
                   {lockHint ?? "Locks automatically at 0:00"}
                 </span>
               </span>
@@ -1006,9 +1085,9 @@ export default function QuizPage() {
           </button>
           <p
             className="mt-2 text-center font-mono text-xs"
-            style={missWarning || timedOut ? { color: RED } : undefined}
+            style={timedOut ? { color: RED } : undefined}
           >
-            <span className={missWarning || timedOut ? "" : "text-g500"}>
+            <span className={timedOut ? "" : "text-g500"}>
               {lockHint ?? "one shot - locks automatically at 0:00"}
             </span>
           </p>
