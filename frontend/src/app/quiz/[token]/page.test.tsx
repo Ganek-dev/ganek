@@ -254,10 +254,9 @@ describe("QuizPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/nothing auto-rejects/)).toBeInTheDocument();
     expect(screen.getByText("Quiz Co")).toBeInTheDocument();
-    // postpone AND skip are both stated - the LIA's objection route (M5.6 G5)
-    expect(
-      screen.getByText(/come back with the same link.*application still stands/),
-    ).toBeInTheDocument();
+    // postpone AND skip are both offered - the LIA's objection route (M5.6 G5)
+    expect(screen.getByText(/Come back with the same link/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Skip the assessment" })).toBeInTheDocument();
 
     await startRealAssessment();
     expect(await screen.findByText(/Question 1/, { selector: "header span" })).toBeInTheDocument();
@@ -322,12 +321,78 @@ describe("QuizPage", () => {
 
     const checkbox = screen.getByRole("checkbox", { name: /integrity monitoring/ });
     expect(checkbox).not.toBeChecked();
-    expect(screen.getByRole("button", { name: "Start the real assessment" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /Try a practice run first/ })).toBeDisabled();
+    // the checkbox is described by the one disclosure it affirms
+    expect(checkbox).toHaveAccessibleDescription(/tab switches/);
+
+    // pressing Start unchecked says why and starts nothing
+    await userEvent.click(screen.getByRole("button", { name: "Start the real assessment" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/Tick .* above to start/);
+    expect(checkbox).toHaveFocus();
+    expect(checkbox).toHaveAttribute("aria-invalid", "true");
+    await userEvent.click(screen.getByRole("button", { name: /Try a practice run first/ }));
+    expect(mocked.next).not.toHaveBeenCalled();
+    expect(mocked.practice).not.toHaveBeenCalled();
 
     await userEvent.click(checkbox);
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByRole("button", { name: "Start the real assessment" })).toBeEnabled();
     expect(screen.getByRole("button", { name: /Try a practice run first/ })).toBeEnabled();
+  });
+
+  it("discloses the monitoring once, inside the rules card", async () => {
+    render(<QuizPage />);
+    await screen.findByText("Ready when you are, Jane");
+    expect(screen.getAllByText(/tab switches/)).toHaveLength(1);
+    expect(screen.getAllByText(/paste/i)).toHaveLength(1);
+    expect(screen.getAllByText(/resiz/i)).toHaveLength(1);
+    expect(screen.getAllByText(/no webcam/)).toHaveLength(1);
+    // telemetry ceiling unchanged: focus, paste, resize - never more
+    expect(document.body.textContent).not.toMatch(/proctor|keystrokes are|we record your screen/i);
+  });
+
+  it("drops the laptop line and shows expiry as date and time", async () => {
+    const expires = new Date(Date.now() + 20 * 60 * 60 * 1000);
+    mocked.state.mockResolvedValue(makeState({ expires_at: expires.toISOString() }));
+    render(<QuizPage />);
+    await screen.findByText("Ready when you are, Jane");
+    expect(screen.queryByText(/laptop/i)).toBeNull();
+    const time = expires.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    expect(screen.getByText(/link valid until/)).toHaveTextContent(time);
+  });
+
+  it("confirms before skipping, then states what the team sees", async () => {
+    render(<QuizPage />);
+    await screen.findByText("Ready when you are, Jane");
+    const skip = screen.getByRole("button", { name: "Skip the assessment" });
+    expect(skip).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(skip);
+    // nothing acts yet: a one-line confirm of what the team sees
+    const confirm = screen.getByRole("group", { name: "Skip the assessment?" });
+    expect(confirm).toHaveTextContent(/hiring team sees the quiz as not started, with no score/);
+    expect(screen.getByText("Ready when you are, Jane")).toBeInTheDocument();
+
+    // "Keep it" closes the confirm
+    await userEvent.click(within(confirm).getByRole("button", { name: "Keep it" }));
+    expect(screen.queryByRole("group", { name: "Skip the assessment?" })).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Skip the assessment" }));
+    await userEvent.click(screen.getByRole("button", { name: "Yes, skip it" }));
+    expect(screen.getByRole("heading", { name: "Assessment skipped" })).toBeInTheDocument();
+    expect(screen.getByText(/application with Quiz Co still stands/)).toBeInTheDocument();
+    expect(mocked.next).not.toHaveBeenCalled();
+    expect(mocked.practice).not.toHaveBeenCalled();
+
+    // the link still works: back to the gate
+    await userEvent.click(screen.getByRole("button", { name: "Back to the assessment" }));
+    expect(screen.getByText("Ready when you are, Jane")).toBeInTheDocument();
+  });
+
+  it("keeps gate copy free of em and en dashes", async () => {
+    mocked.state.mockResolvedValue(makeState({ can_request_extra_time: true }));
+    render(<QuizPage />);
+    await screen.findByText("Ready when you are, Jane");
+    await userEvent.click(screen.getByRole("button", { name: "Skip the assessment" }));
+    expect(document.body.textContent).not.toMatch(/[\u2013\u2014]/);
   });
 
   it("locks nothing until an option is selected", async () => {

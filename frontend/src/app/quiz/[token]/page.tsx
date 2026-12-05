@@ -188,6 +188,13 @@ export default function QuizPage() {
   // deliberately NOT consent (processing rests on necessity, so it must
   // not be framed as withdrawable permission)
   const [acknowledged, setAcknowledged] = useState(false);
+  // Start or practice pressed before the acknowledgment: say why instead of
+  // leaving a silently disabled button
+  const [ackNudge, setAckNudge] = useState(false);
+  const ackRef = useRef<HTMLInputElement | null>(null);
+  // the quiet skip route: ask once, then a calm "skipped" state; nothing is
+  // sent, the link keeps working and the team sees the quiz as not started
+  const [skipStep, setSkipStep] = useState<"idle" | "confirm" | "skipped">("idle");
   // 27c request-a-new-link outcome on the expired screen
   const [reissueState, setReissueState] = useState<
     "idle" | "busy" | "emailed" | "notified" | "already"
@@ -686,10 +693,22 @@ export default function QuizPage() {
     const firstName = state.candidate_name.split(" ")[0] || state.candidate_name;
     // same helper as the apply success panel, so both print one figure
     const estimatedMinutes = assessmentMinutes(state.total, state.seconds_per_question);
-    const validUntil = new Date(state.expires_at).toLocaleDateString("en-US", {
+    // date + time in the candidate's own locale and zone (expiry is a moment,
+    // not a day); the intro renders client-side only, so no hydration skew
+    const validUntil = new Date(state.expires_at).toLocaleString(undefined, {
       month: "short",
       day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
     });
+    const gated = (action: () => void) => () => {
+      if (!acknowledged) {
+        setAckNudge(true);
+        ackRef.current?.focus();
+        return;
+      }
+      action();
+    };
     const rules: [React.ReactNode, string][] = [
       [state.total, "questions - single choice, some with code"],
       ...(state.seconds_per_question !== null
@@ -701,11 +720,37 @@ export default function QuizPage() {
           ] as [React.ReactNode, string][])
         : []),
       ["1×", "one shot - once you lock an answer there's no going back"],
-      [
-        <Eye key="eye" aria-hidden className="h-4 w-4 text-g500" />,
-        "we record tab switches (and how long), pastes, and window resizes, tied to the question on screen - people review them, nothing auto-rejects. Stay here and you're fine.",
-      ],
     ];
+    if (skipStep === "skipped") {
+      return (
+        <main
+          className="flex min-h-screen flex-col bg-surface text-foreground"
+          style={brandStyle(state.brand_primary)}
+        >
+          <div className="flex flex-1 items-center justify-center">
+            <div className="w-full max-w-[520px] px-5 py-10 text-center">
+              <h1 className="font-heading text-[24px] leading-[1.2] font-semibold sm:text-[28px]">
+                Assessment skipped
+              </h1>
+              <p className="mt-2.5 text-[15px] leading-[23px] text-g600 [text-wrap:pretty]">
+                Your application with {state.company_name} still stands. The hiring team sees
+                the quiz as not started, with no score.
+              </p>
+              <p className="mt-3 text-[13px] text-g500">
+                Changed your mind? This link works until {validUntil}.{" "}
+                <button
+                  type="button"
+                  onClick={() => setSkipStep("idle")}
+                  className="font-medium text-brand-text hover:underline"
+                >
+                  Back to the assessment
+                </button>
+              </p>
+            </div>
+          </div>
+        </main>
+      );
+    }
     return (
       <main
         className="flex min-h-screen flex-col bg-surface text-foreground"
@@ -735,10 +780,7 @@ export default function QuizPage() {
               {rules.map(([marker, rule], index) => (
                 <div
                   key={index}
-                  className={
-                    "flex items-center gap-3.5 py-[13px] text-[14.5px] leading-5 text-g700" +
-                    (index < rules.length - 1 ? " border-b border-divider" : "")
-                  }
+                  className="flex items-center gap-3.5 border-b border-divider py-[13px] text-[14.5px] leading-5 text-g700"
                 >
                   <span className="flex w-[34px] shrink-0 items-center font-mono text-[13px] font-semibold text-brand-text">
                     {marker}
@@ -746,37 +788,53 @@ export default function QuizPage() {
                   <span>{rule}</span>
                 </div>
               ))}
+              {/* the one monitoring disclosure, acknowledged in place before
+                  anything runs - affirms it, is not consent; monitoring never
+                  expands past focus/paste/resize */}
+              <div className="flex items-start gap-3.5 py-[13px] text-[14.5px] leading-5 text-g700">
+                <span className="flex w-[34px] shrink-0 items-center pt-0.5">
+                  <Eye aria-hidden className="h-4 w-4 text-g500" />
+                </span>
+                <div>
+                  <p id="monitoring-disclosure">
+                    We record tab switches (and how long), pastes, and window resizes, tied to
+                    the question on screen. Nothing else: no webcam, no screen recording, no
+                    keystroke contents. People review them, nothing auto-rejects.{" "}
+                    <a
+                      href={state.privacy_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-brand-text hover:underline"
+                    >
+                      Full details
+                    </a>
+                  </p>
+                  <label
+                    className={
+                      "mt-2.5 -ml-1.5 flex w-fit cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1 text-[13.5px] font-medium text-foreground" +
+                      (ackNudge && !acknowledged ? " ring-2 ring-brand" : "")
+                    }
+                  >
+                    <input
+                      ref={ackRef}
+                      type="checkbox"
+                      checked={acknowledged}
+                      aria-describedby="monitoring-disclosure"
+                      aria-invalid={ackNudge && !acknowledged ? true : undefined}
+                      onChange={(event) => setAcknowledged(event.target.checked)}
+                      className="h-[15px] w-[15px] shrink-0 cursor-pointer accent-brand"
+                    />
+                    I understand how integrity monitoring works
+                  </label>
+                </div>
+              </div>
             </div>
-            {/* active acknowledgment before anything runs - affirms the
-                disclosure above; monitoring itself never expands past
-                focus/paste/resize */}
-            <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-[14px] border border-edge px-4 py-3.5 text-[13.5px] leading-5 text-g600">
-              <input
-                type="checkbox"
-                checked={acknowledged}
-                onChange={(event) => setAcknowledged(event.target.checked)}
-                className="mt-[3px] h-[15px] w-[15px] shrink-0 cursor-pointer accent-brand"
-              />
-              <span>
-                I have read and understood how integrity monitoring works during this
-                assessment - tab/window focus, paste events, and window resizing.
-                Nothing else: no webcam, no screen recording, no keystroke contents.{" "}
-                <a
-                  href={state.privacy_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-brand-text hover:underline"
-                >
-                  Full details
-                </a>
-              </span>
-            </label>
             <div className="mt-5 flex flex-col items-center justify-center gap-3 sm:flex-row">
               {state.practice_available ? (
                 <button
                   type="button"
-                  onClick={startPractice}
-                  disabled={busy || !acknowledged}
+                  onClick={gated(startPractice)}
+                  disabled={busy}
                   className="flex h-12 w-full items-center justify-center rounded-[10px] border-[1.5px] border-edge px-5 text-[15px] font-semibold hover:border-brand hover:text-brand-text disabled:text-g500 disabled:hover:border-edge disabled:hover:text-g500 sm:w-auto"
                 >
                   Try a practice run first
@@ -784,29 +842,38 @@ export default function QuizPage() {
               ) : null}
               <button
                 type="button"
-                onClick={advance}
-                disabled={busy || !acknowledged}
+                onClick={gated(advance)}
+                disabled={busy}
                 className="flex h-12 w-full items-center justify-center rounded-[10px] bg-brand px-6 text-[15px] font-semibold text-brand-foreground hover:brightness-[0.94] disabled:bg-muted-fill disabled:text-g500 disabled:hover:brightness-100 sm:w-auto"
               >
                 {busy ? "…" : "Start the real assessment"}
               </button>
             </div>
+            {ackNudge && !acknowledged ? (
+              <p role="alert" className="mt-3 text-center text-[13px] text-g700">
+                Tick &quot;I understand how integrity monitoring works&quot; above to start.
+              </p>
+            ) : null}
             {state.practice_available ? (
               <p className="mt-3 text-center font-mono text-xs text-g500">
                 practice: sample questions, unlimited runs, nothing recorded · real: timer
                 starts immediately
               </p>
             ) : null}
-            {state.can_request_extra_time ? (
-              extraTimeAsked ? (
-                <p role="status" className="mt-3 text-center text-[13px] text-g600">
-                  Extra time requested - the hiring team will look at it. If they grant it,
-                  you&apos;ll get the same link again by email with the longer timer, so you
-                  can wait for that before starting.
-                </p>
-              ) : (
-                <p className="mt-3 text-center text-[13px] text-g500">
-                  Need more time per question?{" "}
+            {state.can_request_extra_time && extraTimeAsked ? (
+              <p role="status" className="mt-3 text-center text-[13px] text-g600">
+                Extra time requested - the hiring team will look at it. If they grant it,
+                you&apos;ll get the same link again by email with the longer timer, so you can
+                wait for that before starting.
+              </p>
+            ) : null}
+            {/* one quiet line for the side routes; skip is the objection route
+                the telemetry LIA relies on, so it is a real control */}
+            <p className="mt-4 text-center text-[13px] text-g500">
+              Not now? Come back with the same link.
+              {state.can_request_extra_time && !extraTimeAsked ? (
+                <>
+                  {" "}
                   <button
                     type="button"
                     onClick={requestExtraTime}
@@ -816,19 +883,50 @@ export default function QuizPage() {
                     {extraTimeState === "busy" ? "Asking…" : "Ask the team for extra time"}
                   </button>{" "}
                   - no reason needed.
-                  {extraTimeState === "failed" ? (
-                    <span role="alert" className="block" style={{ color: RED }}>
-                      That didn&apos;t go through - try again in a moment.
-                    </span>
-                  ) : null}
-                </p>
-              )
-            ) : null}
-            {/* the objection route the telemetry LIA relies on - skipping is a real option */}
-            <p className="mt-3 text-center text-[13px] text-g500">
-              Not now - come back with the same link. Or skip the assessment: your
-              application still stands, just without a score.
+                </>
+              ) : null}{" "}
+              <button
+                type="button"
+                onClick={() => setSkipStep("confirm")}
+                aria-expanded={skipStep === "confirm"}
+                className="font-medium text-g600 underline-offset-2 hover:underline"
+              >
+                Skip the assessment
+              </button>
+              {extraTimeState === "failed" ? (
+                <span role="alert" className="block" style={{ color: RED }}>
+                  That didn&apos;t go through - try again in a moment.
+                </span>
+              ) : null}
             </p>
+            {skipStep === "confirm" ? (
+              <div
+                role="group"
+                aria-label="Skip the assessment?"
+                className="mx-auto mt-3 max-w-[460px] rounded-[10px] border border-edge px-4 py-3 text-center text-[13px] text-g600"
+              >
+                <p>
+                  Your application still stands. The hiring team sees the quiz as not started,
+                  with no score.
+                </p>
+                <div className="mt-2.5 flex justify-center gap-4">
+                  <button
+                    type="button"
+                    onClick={() => setSkipStep("skipped")}
+                    className="font-semibold text-foreground hover:underline"
+                  >
+                    Yes, skip it
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSkipStep("idle")}
+                    className="font-medium text-brand-text hover:underline"
+                  >
+                    Keep it
+                  </button>
+                </div>
+              </div>
+            ) : null}
             {error ? (
               <p role="alert" className="mt-3 text-center text-sm" style={{ color: RED }}>
                 {error}
@@ -838,7 +936,6 @@ export default function QuizPage() {
         </div>
         <footer className="flex h-11 shrink-0 flex-wrap items-center justify-center gap-x-6 font-mono text-xs text-g500">
           {estimatedMinutes !== null ? <span>~{estimatedMinutes} minutes total</span> : null}
-          <span>works best on a laptop</span>
           <span>link valid until {validUntil}</span>
         </footer>
       </main>
