@@ -51,7 +51,7 @@ function CountdownRing({
           cy="52"
           r="45"
           fill="none"
-          stroke={urgent ? RED : "var(--brand-primary)"}
+          stroke={urgent ? RED : "var(--brand-primary-text)"}
           strokeWidth="7"
           strokeLinecap="round"
           strokeDasharray={circumference}
@@ -504,13 +504,13 @@ export default function QuizPage() {
                   cy="48"
                   r="41"
                   fill="none"
-                  stroke="var(--brand-primary)"
+                  stroke="var(--brand-primary-text)"
                   strokeWidth="7"
                   strokeLinecap="round"
                 />
               </svg>
               <div className="absolute inset-0 flex items-center justify-center">
-                <Check aria-hidden className="h-[34px] w-[34px] text-brand" strokeWidth={2.5} />
+                <Check aria-hidden className="h-[34px] w-[34px] text-brand-text" strokeWidth={2.5} />
               </div>
             </div>
             <h1 className="mt-6 text-center font-heading text-[24px] leading-[1.2] font-semibold tracking-[-0.005em] sm:text-[28px]">
@@ -529,11 +529,11 @@ export default function QuizPage() {
             <div className="mt-6 w-full rounded-lg border border-edge px-5 py-[18px]">
               <div className="label-overline text-g500">What happens next</div>
               <div className="mt-2.5 flex items-center gap-2.5 text-sm leading-[21px] text-g700">
-                <span className="font-mono text-xs font-semibold text-brand">01</span>
+                <span className="font-mono text-xs font-semibold text-brand-text">01</span>
                 <span>The team reviews your application and assessment together</span>
               </div>
               <div className="mt-2 flex items-center gap-2.5 text-sm leading-[21px] text-g700">
-                <span className="font-mono text-xs font-semibold text-brand">02</span>
+                <span className="font-mono text-xs font-semibold text-brand-text">02</span>
                 <span>You hear back by email, either way</span>
               </div>
             </div>
@@ -541,14 +541,14 @@ export default function QuizPage() {
               <p className="mt-5 text-[13px] text-g500">
                 <a
                   href={`/application/${state.status_token}`}
-                  className="text-brand hover:underline"
+                  className="text-brand-text hover:underline"
                 >
                   Track your application
                 </a>{" "}
                 - private link, no account needed.
               </p>
             ) : null}
-            <p className="mt-4 font-mono text-[11px] text-g400">You can close this tab now.</p>
+            <p className="mt-4 font-mono text-xs text-g500">You can close this tab now.</p>
           </div>
         </div>
       </main>
@@ -623,7 +623,7 @@ export default function QuizPage() {
                     (index < rules.length - 1 ? " border-b border-divider" : "")
                   }
                 >
-                  <span className="flex w-[34px] shrink-0 items-center font-mono text-[13px] font-semibold text-brand">
+                  <span className="flex w-[34px] shrink-0 items-center font-mono text-[13px] font-semibold text-brand-text">
                     {marker}
                   </span>
                   <span>{rule}</span>
@@ -648,7 +648,7 @@ export default function QuizPage() {
                   href={state.privacy_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-brand hover:underline"
+                  className="text-brand-text hover:underline"
                 >
                   Full details
                 </a>
@@ -660,7 +660,7 @@ export default function QuizPage() {
                   type="button"
                   onClick={startPractice}
                   disabled={busy || !acknowledged}
-                  className="flex h-12 w-full items-center justify-center rounded-[10px] border-[1.5px] border-edge px-5 text-[15px] font-semibold hover:border-brand hover:text-brand disabled:text-g500 disabled:hover:border-edge disabled:hover:text-g500 sm:w-auto"
+                  className="flex h-12 w-full items-center justify-center rounded-[10px] border-[1.5px] border-edge px-5 text-[15px] font-semibold hover:border-brand hover:text-brand-text disabled:text-g500 disabled:hover:border-edge disabled:hover:text-g500 sm:w-auto"
                 >
                   Try a practice run first
                 </button>
@@ -675,7 +675,7 @@ export default function QuizPage() {
               </button>
             </div>
             {state.practice_available ? (
-              <p className="mt-3 text-center font-mono text-[11px] text-g400">
+              <p className="mt-3 text-center font-mono text-xs text-g500">
                 practice: sample questions, unlimited runs, nothing recorded · real: timer
                 starts immediately
               </p>
@@ -694,7 +694,7 @@ export default function QuizPage() {
                     type="button"
                     onClick={requestExtraTime}
                     disabled={extraTimeState === "busy"}
-                    className="font-medium text-brand hover:underline disabled:opacity-50"
+                    className="font-medium text-brand-text hover:underline disabled:opacity-50"
                   >
                     {extraTimeState === "busy" ? "Asking…" : "Ask the team for extra time"}
                   </button>{" "}
@@ -719,7 +719,7 @@ export default function QuizPage() {
             ) : null}
           </div>
         </div>
-        <footer className="flex h-11 shrink-0 flex-wrap items-center justify-center gap-x-6 font-mono text-[11px] text-g400">
+        <footer className="flex h-11 shrink-0 flex-wrap items-center justify-center gap-x-6 font-mono text-xs text-g500">
           {estimatedMinutes !== null ? <span>~{estimatedMinutes} minutes total</span> : null}
           <span>works best on a laptop</span>
           <span>link valid until {validUntil}</span>
@@ -774,7 +774,7 @@ export default function QuizPage() {
               <span className="hidden truncate text-sm font-medium sm:inline">
                 {state.company_name}
               </span>
-              <span className="label-overline inline-flex h-[22px] shrink-0 items-center rounded-full border border-dashed border-g400 bg-muted-fill px-2.5 text-[11px] whitespace-nowrap text-g600">
+              <span className="label-overline inline-flex h-[22px] shrink-0 items-center rounded-full border border-dashed border-g400 bg-muted-fill px-2.5 text-xs whitespace-nowrap text-g600">
                 Practice - not recorded
               </span>
             </div>
@@ -789,7 +789,7 @@ export default function QuizPage() {
             </span>
             {question !== null ? (
               <span className="font-mono text-xs text-g600 sm:text-[13px]">
-                Question {question.index} <span className="text-g400">of {question.total}</span>
+                Question {question.index} <span className="text-g500">of {question.total}</span>
               </span>
             ) : null}
           </header>
@@ -800,7 +800,7 @@ export default function QuizPage() {
             <CountdownRing remainingMs={ms} limitSeconds={exam.time_limit_seconds} />
             <div
               role={timedOut ? "status" : undefined}
-              className="label-overline mt-3.5 text-[10.5px] text-g500 sm:mt-5 sm:text-[11.5px]"
+              className="label-overline mt-3.5 text-xs text-g500 sm:mt-5 sm:text-[12.5px]"
               style={timedOut ? { color: RED } : undefined}
             >
               {timedOut
@@ -843,7 +843,7 @@ export default function QuizPage() {
                   >
                     <span
                       className={
-                        "flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] font-mono text-[11.5px] font-semibold sm:h-[26px] sm:w-[26px] sm:text-[12.5px] " +
+                        "flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] font-mono text-xs font-semibold sm:h-[26px] sm:w-[26px] sm:text-[12.5px] " +
                         (isSelected
                           ? "bg-brand text-brand-foreground"
                           : "border border-edge text-g500")
@@ -862,10 +862,10 @@ export default function QuizPage() {
             {/* desktop lock row */}
             <div className="mt-6 hidden w-full items-center justify-between sm:flex">
               <span
-                className="font-mono text-[11.5px]"
+                className="font-mono text-xs"
                 style={missWarning || timedOut ? { color: RED } : undefined}
               >
-                <span className={missWarning || timedOut ? "" : "text-g400"}>
+                <span className={missWarning || timedOut ? "" : "text-g500"}>
                   {lockHint ?? "Locks automatically at 0:00"}
                 </span>
               </span>
@@ -929,22 +929,22 @@ export default function QuizPage() {
             Lock answer
           </button>
           <p
-            className="mt-2 text-center font-mono text-[10px]"
+            className="mt-2 text-center font-mono text-xs"
             style={missWarning || timedOut ? { color: RED } : undefined}
           >
-            <span className={missWarning || timedOut ? "" : "text-g400"}>
+            <span className={missWarning || timedOut ? "" : "text-g500"}>
               {lockHint ?? "one shot - locks automatically at 0:00"}
             </span>
           </p>
           {/* monitoring disclosure - desktop shows it in the footer; static, no layout shift */}
-          <p className="mt-1 text-center font-mono text-[10px] text-g400">
+          <p className="mt-1 text-center font-mono text-xs text-g500">
             {practice
               ? "practice - nothing is recorded"
               : "tab switches, pastes & resizes are recorded"}
           </p>
         </div>
 
-        <footer className="hidden h-11 shrink-0 items-center justify-center gap-6 font-mono text-[11px] text-g400 sm:flex">
+        <footer className="hidden h-11 shrink-0 items-center justify-center gap-6 font-mono text-xs text-g500 sm:flex">
           <span>A-D to select · Enter to lock</span>
           {practice ? (
             <>

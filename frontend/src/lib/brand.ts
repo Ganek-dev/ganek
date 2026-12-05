@@ -4,6 +4,11 @@
  * `--brand-primary` plus a computed `--brand-primary-foreground` (luminance
  * > 0.45 -> dark text, else white). Never hard-code a brand color in
  * candidate components.
+ *
+ * Brand colour used AS TEXT (links, markers, icons, the timer arc) goes through
+ * `--brand-primary-text` instead: the brand mixed toward black (light theme) or
+ * white (dark theme) until it clears WCAG AA (4.5:1) on that theme's surface.
+ * Fills keep `--brand-primary`.
  */
 
 import type { CSSProperties } from "react";
@@ -12,6 +17,13 @@ export const DEFAULT_BRAND = "#18181b";
 
 const DARK_TEXT = "#18181b";
 const LIGHT_TEXT = "#ffffff";
+
+/** Card surfaces the brand text sits on (globals.css --surface per theme). */
+export const SURFACE_LIGHT = "#ffffff";
+export const SURFACE_DARK = "#1b1b1f";
+
+/** WCAG AA for normal-size text. */
+export const AA_TEXT = 4.5;
 
 /** Parse #rgb / #rrggbb into [r, g, b] (0-255). Null when malformed. */
 export function parseHex(color: string): [number, number, number] | null {
@@ -49,6 +61,41 @@ export function contrastRatio(a: string, b: string): number | null {
   return (light + 0.05) / (dark + 0.05);
 }
 
+function toHex([r, g, b]: [number, number, number]): string {
+  return "#" + [r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("");
+}
+
+/** The brand colour as readable text on `surface`: returned unchanged when it
+ * already reaches `min` contrast, otherwise mixed step by step toward black
+ * (light surface) or white (dark surface) until it does. Lowercase #rrggbb. */
+export function readableOn(color: string, surface: string, min: number = AA_TEXT): string {
+  const rgb = parseHex(color) ?? parseHex(DEFAULT_BRAND)!;
+  const surfaceLuminance = relativeLuminance(surface) ?? 1;
+  const target: [number, number, number] =
+    surfaceLuminance > 0.18 ? [0, 0, 0] : [255, 255, 255];
+  for (let step = 0; step <= 100; step++) {
+    const t = step / 100;
+    const mixed = rgb.map((c, i) => Math.round(c + (target[i] - c) * t)) as [
+      number,
+      number,
+      number,
+    ];
+    const hex = toHex(mixed);
+    if ((contrastRatio(hex, surface) ?? 0) >= min) return hex;
+  }
+  return toHex(target);
+}
+
+/** `--brand-primary-text` value: the light-theme and dark-theme readable
+ * variants, picked by `--theme-dark-mix` (0% light, 100% dark; globals.css)
+ * which inherits from :root, so it works inside an inline style. */
+export function brandTextValue(color: string): string {
+  const light = readableOn(color, SURFACE_LIGHT);
+  const dark = readableOn(color, SURFACE_DARK);
+  if (light === dark) return light;
+  return `color-mix(in srgb, ${light}, ${dark} var(--theme-dark-mix, 0%))`;
+}
+
 export type BrandRadius = "sharp" | "default" | "round";
 
 /** Per-company corner radius: overrides the `--radius-*` tokens that
@@ -82,6 +129,7 @@ export function brandStyle(primary?: unknown, radius?: unknown): CSSProperties {
   return {
     "--brand-primary": color,
     "--brand-primary-foreground": brandForeground(color),
+    "--brand-primary-text": brandTextValue(color),
     ...scale,
   } as CSSProperties;
 }
