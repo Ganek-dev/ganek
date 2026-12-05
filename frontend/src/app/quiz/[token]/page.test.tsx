@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -91,6 +91,48 @@ describe("QuizPage", () => {
     mocked.events.mockResolvedValue({ recorded: true });
   });
 
+  it("shows an error with a retry when the first load fails, and retry reaches the intro", async () => {
+    mocked.state.mockRejectedValueOnce(new ApiError(500, "Internal Server Error"));
+    render(<QuizPage />);
+    expect(
+      await screen.findByRole("heading", { name: "We couldn't load your assessment" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(/check your connection/i);
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("checkbox")).toBeInTheDocument();
+    expect(screen.queryByText("We couldn't load your assessment")).not.toBeInTheDocument();
+    expect(mocked.state).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the error screen on a network failure, not an endless skeleton", async () => {
+    mocked.state.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    render(<QuizPage />);
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(document.querySelector("[aria-busy='true']")).toBeNull();
+  });
+
+  it("keeps the retry screen when the retry fails again", async () => {
+    mocked.state
+      .mockRejectedValueOnce(new ApiError(503, "Service Unavailable"))
+      .mockRejectedValueOnce(new ApiError(503, "Service Unavailable"));
+    render(<QuizPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(mocked.state).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeEnabled();
+  });
+
+  it("explains an invalid link with a next step, centred on the surface like the expired screen", async () => {
+    mocked.state.mockRejectedValueOnce(new ApiError(404, "Not Found"));
+    render(<QuizPage />);
+    const heading = await screen.findByRole("heading", {
+      name: "This assessment link isn't valid",
+    });
+    expect(screen.getByText(/Search your inbox for the application email/)).toBeInTheDocument();
+    expect(heading.closest("main")).toHaveClass("bg-surface");
+    expect(heading.parentElement).toHaveClass("text-center");
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+  });
+
   it("never shows more time than the server granted when the client clock is behind", async () => {
     const serverNow = Date.now() + 30_000; // server runs 30 s ahead of this browser
     mocked.next.mockResolvedValueOnce({
@@ -103,7 +145,7 @@ describe("QuizPage", () => {
     });
     render(<QuizPage />);
     await startRealAssessment();
-    const ring = await screen.findByLabelText("time remaining");
+    const ring = await screen.findByRole("timer");
     // uncorrected the ring would read 0:45 for a 15 s question
     expect(ring.textContent).toMatch(/^0:1[0-5]$/);
   });
@@ -120,7 +162,7 @@ describe("QuizPage", () => {
     });
     render(<QuizPage />);
     await startRealAssessment();
-    const ring = await screen.findByLabelText("time remaining");
+    const ring = await screen.findByRole("timer");
     // uncorrected the ring would read 0:00 and the question would be skipped
     expect(ring.textContent).toMatch(/^0:1[0-5]$/);
     expect(mocked.next).toHaveBeenCalledTimes(1);
@@ -133,7 +175,7 @@ describe("QuizPage", () => {
     });
     render(<QuizPage />);
     await startRealAssessment();
-    const ring = await screen.findByLabelText("time remaining");
+    const ring = await screen.findByRole("timer");
     expect(ring.textContent).toBe("0:15");
   });
 
@@ -147,8 +189,10 @@ describe("QuizPage", () => {
     render(<QuizPage />);
     await startRealAssessment();
     // real 400 ms deadline plus a 200 ms tick: give a loaded CI runner room
-    expect(await screen.findByRole("status", {}, { timeout: 3000 })).toHaveTextContent(
-      "Time ran out - moving on",
+    // the live region is always mounted; its text changes when time runs out
+    await waitFor(
+      () => expect(screen.getByRole("status")).toHaveTextContent("Time ran out - moving on"),
+      { timeout: 3000 },
     );
     // the question is still on screen while the notice shows: no layout jump
     expect(screen.getByText("What does the GIL prevent?")).toBeInTheDocument();
@@ -177,7 +221,7 @@ describe("QuizPage", () => {
         .mockResolvedValueOnce({ done: true, question: null });
       render(<QuizPage />);
       await startRealAssessment();
-      const ring = await screen.findByLabelText("time remaining");
+      const ring = await screen.findByRole("timer");
       expect(ring.textContent).toBe("0:15");
       vi.setSystemTime(start + 20_000);
       expect(ring.textContent).toBe("0:15"); // stale: the tab was throttled
@@ -200,7 +244,10 @@ describe("QuizPage", () => {
     expect(await screen.findByText("Ready when you are, Jane")).toBeInTheDocument();
     expect(screen.getByText(/no pause button/)).toBeInTheDocument();
     expect(screen.getByText(/questions - single choice/)).toBeInTheDocument();
-    expect(screen.getByText(/locks automatically at 0:00/)).toBeInTheDocument();
+    // the 0:00 rule says what happens to a selected answer and to no answer
+    expect(
+      screen.getByText(/at 0:00 your selected answer locks itself, no selection counts as missed/),
+    ).toBeInTheDocument();
     // complete monitoring disclosure - pastes included (M5.6 G1 transparency fix)
     expect(
       screen.getByText(/tab switches \(and how long\), pastes, and window resizes/),
@@ -213,12 +260,12 @@ describe("QuizPage", () => {
     ).toBeInTheDocument();
 
     await startRealAssessment();
-    expect(await screen.findByText(/Question 1/)).toBeInTheDocument();
+    expect(await screen.findByText(/Question 1/, { selector: "header span" })).toBeInTheDocument();
     expect(screen.getByText("What does the GIL prevent?")).toBeInTheDocument();
     // options rendered in served order, lettered A-D
     const optionA = screen.getByRole("button", { name: /Any use of threads/ });
     expect(optionA).toHaveTextContent(/^A/);
-    expect(screen.getByLabelText("time remaining")).toBeInTheDocument();
+    expect(screen.getByRole("timer")).toBeInTheDocument();
   });
 
   it("asks the team for extra time from the intro, no reason needed", async () => {
@@ -287,7 +334,7 @@ describe("QuizPage", () => {
     mocked.next.mockResolvedValue({ done: false, question });
     render(<QuizPage />);
     await startRealAssessment();
-    await screen.findByText(/Question 1/);
+    await screen.findByText(/Question 1/, { selector: "header span" });
 
     expect(lockButton()).toBeDisabled();
     expect(mocked.answer).not.toHaveBeenCalled();
@@ -322,9 +369,19 @@ describe("QuizPage", () => {
       .mockResolvedValueOnce({ done: true, question: null });
     render(<QuizPage />);
     await startRealAssessment();
-    await screen.findByText(/Question 1/);
+    await screen.findByText(/Question 1/, { selector: "header span" });
     const examMain = document.querySelector("main") as HTMLElement;
     expect(examMain.style.getPropertyValue("--brand-primary")).toBe("#3d5afe");
+    // brand as text gets its own AA-safe per-theme value (fills keep the raw brand)
+    expect(examMain.style.getPropertyValue("--brand-primary-text")).toBe(
+      "color-mix(in srgb, #3d5afe, #6078fe var(--theme-dark-mix, 0%))",
+    );
+    // helper text is g500 at >= 12px, never the decorative g400
+    const lockHint = screen.getAllByText(/locks automatically at 0:00/i);
+    for (const hint of lockHint) {
+      expect(hint.className).toContain("text-g500");
+      expect(hint.className).not.toContain("text-g400");
+    }
 
     await userEvent.click(screen.getByRole("button", { name: /Any use of threads/ }));
     await userEvent.click(lockButton());
@@ -339,7 +396,7 @@ describe("QuizPage", () => {
       .mockResolvedValueOnce({ done: true, question: null });
     render(<QuizPage />);
     await startRealAssessment();
-    await screen.findByText(/Question 1/);
+    await screen.findByText(/Question 1/, { selector: "header span" });
 
     await userEvent.keyboard("b");
     expect(screen.getByRole("button", { name: /Parallel bytecode/ })).toHaveAttribute(
@@ -388,7 +445,7 @@ describe("QuizPage", () => {
     Object.defineProperty(navigator, "sendBeacon", { value: beacon, configurable: true });
     render(<QuizPage />);
     await startRealAssessment();
-    await screen.findByText(/Question 1/);
+    await screen.findByText(/Question 1/, { selector: "header span" });
 
     window.dispatchEvent(new Event("paste"));
     window.dispatchEvent(new Event("pagehide"));
@@ -405,16 +462,58 @@ describe("QuizPage", () => {
     );
     render(<QuizPage />);
     expect(await screen.findByText(/submitted/)).toBeInTheDocument();
-    expect(screen.getByText("6 answered, 2 timed out")).toBeInTheDocument();
-    expect(screen.queryByText(/8 of 8 answered/)).not.toBeInTheDocument();
-    expect(screen.getByText("6 / 8")).toBeInTheDocument();
+    expect(screen.getByText("8 questions done - 6 answered in time")).toBeInTheDocument();
+    expect(screen.queryByText(/timed out/)).not.toBeInTheDocument();
+  });
+
+  it("renders no answered/total pair on the finished screen", async () => {
+    mocked.state.mockResolvedValue(
+      makeState({ status: "completed", answered: 5, timed_out: 3, total: 8 }),
+    );
+    render(<QuizPage />);
+    expect(await screen.findByText(/submitted/)).toBeInTheDocument();
+    const text = document.body.textContent ?? "";
+    expect(text).not.toMatch(/\b5\s*(\/|of)\s*8\b/);
+    expect(text).not.toMatch(/\d+\s*\/\s*\d+/);
+    // the header names the company and the job instead of a counter
+    const header = document.querySelector("header") as HTMLElement;
+    expect(within(header).getByText("Quiz Co")).toBeInTheDocument();
+    expect(within(header).getByText("Python Dev")).toBeInTheDocument();
+    expect(header.textContent).not.toMatch(/\d/);
+  });
+
+  it("promises the decision day only when the server sends one", async () => {
+    mocked.state.mockResolvedValue(
+      makeState({ status: "completed", answered: 2, decision_expected_by: "2026-12-18" }),
+    );
+    const { unmount } = render(<QuizPage />);
+    expect(
+      await screen.findByText("You'll hear back by Friday 18 December, by email, either way"),
+    ).toBeInTheDocument();
+    unmount();
+
+    mocked.state.mockResolvedValue(
+      makeState({ status: "completed", answered: 2, decision_expected_by: null }),
+    );
+    render(<QuizPage />);
+    expect(await screen.findByText("You hear back by email, either way")).toBeInTheDocument();
+    expect(screen.queryByText(/hear back by \w+day/)).toBeNull();
+  });
+
+  it("keeps finished-screen copy free of em and en dashes", async () => {
+    mocked.state.mockResolvedValue(
+      makeState({ status: "completed", answered: 1, timed_out: 1, decision_expected_by: "2026-12-18" }),
+    );
+    render(<QuizPage />);
+    await screen.findByText(/submitted/);
+    expect(document.body.textContent ?? "").not.toMatch(/[\u2013\u2014]/);
   });
 
   it("shows the completed state directly for finished attempts", async () => {
     mocked.state.mockResolvedValue(makeState({ status: "completed", answered: 2 }));
     render(<QuizPage />);
     expect(await screen.findByText(/submitted/)).toBeInTheDocument();
-    expect(screen.getByText("2 of 2 answered")).toBeInTheDocument();
+    expect(screen.getByText("2 questions done - all answered in time")).toBeInTheDocument();
     expect(mocked.next).not.toHaveBeenCalled();
     // finished screen links the status page
     expect(screen.getByRole("link", { name: /track your application/i })).toHaveAttribute(
@@ -490,32 +589,269 @@ describe("practice run", () => {
     expect(screen.queryByRole("button", { name: /practice run/i })).not.toBeInTheDocument();
   });
 
-  it("runs an unrecorded practice question: pick locks, nothing is submitted", async () => {
-    mocked.next.mockResolvedValue({ done: false, question });
+  async function startPractice() {
     render(<QuizPage />);
     await screen.findByText("Ready when you are, Jane");
-
     await userEvent.click(screen.getByRole("checkbox"));
     await userEvent.click(screen.getByRole("button", { name: /Try a practice run first/ }));
     expect(await screen.findByText("Practice - not recorded")).toBeInTheDocument();
+  }
+
+  it("runs an unrecorded practice question: pick, then Lock, nothing is submitted", async () => {
+    mocked.next.mockResolvedValue({ done: false, question });
+    await startPractice();
     expect(screen.getByText("Which array method returns a new array?")).toBeInTheDocument();
     expect(screen.getByText(/never revealed/)).toBeInTheDocument();
 
-    // picking locks immediately - and never calls the real answer endpoint
-    await userEvent.click(screen.getByRole("button", { name: /toSorted/ }));
-    expect(await screen.findByText(/your answer - locked/)).toBeInTheDocument();
+    // picking only selects - exactly like the real run, Lock is a separate step
+    expect(lockButton()).toBeDisabled();
+    const option = screen.getByRole("button", { name: /toSorted/ });
+    await userEvent.click(option);
+    expect(option).toHaveAttribute("aria-pressed", "true");
+    expect(option).toBeEnabled();
+    expect(screen.queryByLabelText("locked")).toBeNull();
+    // a pick can still change before locking
+    await userEvent.click(screen.getByRole("button", { name: /splice/ }));
+    expect(option).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(option);
+
+    await userEvent.click(lockButton());
+    expect(screen.getByLabelText("locked")).toBeInTheDocument();
+    expect(option).toBeDisabled();
+    expect(lockButton()).toBeDisabled();
+    expect(screen.getAllByText(/locked - the real run moves straight on/)[0]).toBeInTheDocument();
     expect(mocked.answer).not.toHaveBeenCalled();
     expect(mocked.events).not.toHaveBeenCalled();
 
-    // another practice question re-fetches
+    // another practice question re-fetches and starts unlocked
     await userEvent.click(screen.getByRole("button", { name: /Another practice question/ }));
     await waitFor(() => expect(mocked.practice).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByLabelText("locked")).toBeNull());
+    expect(screen.getByRole("button", { name: /toSorted/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
 
     // and the real assessment can start from here
     await userEvent.click(
       screen.getByRole("button", { name: /I'm ready - start the real assessment/ }),
     );
-    expect(await screen.findByText(/Question 1/)).toBeInTheDocument();
+    expect(await screen.findByText(/Question 1/, { selector: "header span" })).toBeInTheDocument();
     expect(mocked.next).toHaveBeenCalledTimes(1);
+    expect(mocked.answer).not.toHaveBeenCalled();
+  });
+
+  it("supports A-D selection and Enter to lock in practice", async () => {
+    await startPractice();
+    await userEvent.keyboard("b");
+    const option = screen.getByRole("button", { name: /toSorted/ });
+    expect(option).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByLabelText("locked")).toBeNull();
+
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByLabelText("locked")).toBeInTheDocument();
+    expect(option).toBeDisabled();
+    // once locked, letters change nothing
+    await userEvent.keyboard("a");
+    expect(option).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /sort\(\)/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(mocked.answer).not.toHaveBeenCalled();
+  });
+
+  it("freezes the practice ring once the answer locks", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"], shouldAdvanceTime: true });
+    try {
+      await startPractice();
+      await userEvent.keyboard("b");
+      await userEvent.keyboard("{Enter}");
+      const ring = screen.getByRole("timer");
+      const frozen = ring.textContent;
+      act(() => {
+        vi.advanceTimersByTime(10_000);
+      });
+      expect(ring.textContent).toBe(frozen);
+      expect(ring.textContent).not.toBe("0:00");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says time ran out in practice and shows the real-run consequence", async () => {
+    mocked.practice.mockResolvedValue({
+      question: { ...practiceQuestion, time_limit_seconds: 1 },
+    });
+    await startPractice();
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Time ran out"), {
+      timeout: 3000,
+    });
+    expect(screen.getAllByText(/in the real run this counts as missed/)[0]).toBeInTheDocument();
+    expect(lockButton()).toBeDisabled();
+    expect(screen.getByRole("button", { name: /toSorted/ })).toBeDisabled();
+    expect(mocked.answer).not.toHaveBeenCalled();
+    // practice never auto-advances: the candidate decides what is next
+    expect(screen.getByRole("button", { name: /Another practice question/ })).toBeEnabled();
+  });
+
+  it("auto-locks a practice pick at 0:00 like the real run", async () => {
+    mocked.practice.mockResolvedValue({
+      question: { ...practiceQuestion, time_limit_seconds: 1 },
+    });
+    await startPractice();
+    await userEvent.click(screen.getByRole("button", { name: /toSorted/ }));
+    expect(await screen.findByLabelText("locked", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.getByRole("status")).not.toHaveTextContent("Time ran out");
+    expect(mocked.answer).not.toHaveBeenCalled();
+  });
+
+  it("keeps the practice header on one line with a short counter", async () => {
+    await startPractice();
+    const chip = screen.getByText("Practice - not recorded");
+    expect(chip.className).toContain("whitespace-nowrap");
+    expect(chip.className).toContain("shrink-0");
+    expect(screen.getByText("Sample 1")).toBeInTheDocument();
+    expect(screen.queryByText(/practice question 1/)).toBeNull();
+    // the same footer hint and mobile Lock bar as the real run
+    expect(screen.getByText("A-D to select · Enter to lock")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /Lock answer/ })).toHaveLength(2);
+    expect(screen.getByText("practice - nothing is recorded")).toBeInTheDocument();
+  });
+});
+
+describe("screen-reader flow and timer status", () => {
+  const second: QuizQuestion = {
+    ...question,
+    id: "py-gil-2",
+    prompt_md: "Which call releases the GIL?",
+    index: 2,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocked.next.mockReset();
+    mocked.state.mockResolvedValue(makeState());
+    mocked.answer.mockResolvedValue({ recorded: true });
+    mocked.events.mockResolvedValue({ recorded: true });
+  });
+
+  function serve(...questions: QuizQuestion[]) {
+    // server_now = the moment it is served, so no clock-skew correction applies
+    for (const q of questions) {
+      mocked.next.mockImplementationOnce(async () => ({
+        done: false,
+        question: { ...q, server_now: new Date().toISOString() },
+      }));
+    }
+    mocked.next.mockResolvedValueOnce({ done: true, question: null });
+  }
+
+  it("moves focus to the question stem on every new question", async () => {
+    const now = Date.now();
+    serve(
+      { ...question, deadline_at: new Date(now + 15_000).toISOString() },
+      { ...second, deadline_at: new Date(now + 30_000).toISOString() },
+    );
+    render(<QuizPage />);
+    await startRealAssessment();
+    const first = await screen.findByRole("heading", { level: 1, name: "What does the GIL prevent?" });
+    await waitFor(() => expect(first).toHaveFocus());
+    await userEvent.click(screen.getByRole("button", { name: /Parallel bytecode/ }));
+    await userEvent.click(lockButton());
+    const next = await screen.findByRole("heading", {
+      level: 1,
+      name: "Which call releases the GIL?",
+    });
+    await waitFor(() => expect(next).toHaveFocus());
+    expect(next).toHaveAttribute("tabindex", "-1");
+  });
+
+  it("announces the question position in one always-mounted live region", async () => {
+    serve({ ...question, deadline_at: new Date(Date.now() + 15_000).toISOString() });
+    render(<QuizPage />);
+    await startRealAssessment();
+    const live = await screen.findByRole("status");
+    expect(live).toHaveAttribute("aria-live", "polite");
+    expect(live).toHaveTextContent("Question 1 of 2");
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+  });
+
+  it("gives the timer role a name that carries the value", async () => {
+    serve({ ...question, deadline_at: new Date(Date.now() + 15_000).toISOString() });
+    render(<QuizPage />);
+    await startRealAssessment();
+    const timer = await screen.findByRole("timer");
+    expect(timer).toHaveAccessibleName(/^1[0-5] seconds remaining$/);
+  });
+
+  it("announces the 10 second mark", async () => {
+    serve({ ...question, deadline_at: new Date(Date.now() + 9_000).toISOString() });
+    render(<QuizPage />);
+    await startRealAssessment();
+    expect(await screen.findByRole("status")).toHaveTextContent("10 seconds left");
+  });
+
+  it("announces 5 seconds left and shows the warning under the ring, not in the lock row", async () => {
+    serve({ ...question, deadline_at: new Date(Date.now() + 4_000).toISOString() });
+    render(<QuizPage />);
+    await startRealAssessment();
+    expect(await screen.findByRole("status")).toHaveTextContent("5 seconds left");
+    expect(screen.getByTestId("quiz-overline")).toHaveTextContent(
+      "No answer selected - missed at 0:00",
+    );
+    expect(screen.queryByText(/locks as missed/)).toBeNull();
+    // picking an answer clears the warning
+    await userEvent.click(screen.getByRole("button", { name: /Parallel bytecode/ }));
+    expect(screen.getByTestId("quiz-overline")).toHaveTextContent(/Single choice/);
+  });
+
+  it("swaps timing notices inside one fixed overline slot", async () => {
+    serve({ ...question, deadline_at: new Date(Date.now() + 5_400).toISOString() });
+    render(<QuizPage />);
+    await startRealAssessment();
+    const slot = await screen.findByTestId("quiz-overline");
+    expect(slot).toHaveTextContent(/Single choice/);
+    expect(slot).toHaveClass("truncate");
+    await waitFor(() => expect(slot).toHaveTextContent("No answer selected"), { timeout: 3000 });
+    await waitFor(() => expect(slot).toHaveTextContent("Time ran out - moving on"), {
+      timeout: 7000,
+    });
+    // the same node all along: text changes, layout does not
+    expect(screen.getByTestId("quiz-overline")).toBe(slot);
+  }, 15_000);
+
+  it("disables and dims the options at timeout and draws no arc at 0:00", async () => {
+    serve({ ...question, deadline_at: new Date(Date.now() + 300).toISOString() });
+    render(<QuizPage />);
+    await startRealAssessment();
+    await waitFor(
+      () => expect(screen.getByRole("status")).toHaveTextContent("Time ran out - moving on"),
+      { timeout: 3000 },
+    );
+    const option = screen.getByRole("button", { name: /Multiple processes/ });
+    expect(option).toBeDisabled();
+    expect(option).toHaveClass("opacity-60");
+    expect(lockButton()).toBeDisabled();
+    expect(screen.queryByTestId("ring-arc")).toBeNull();
+  });
+
+  it("says it locked the selected answer at 0:00 before moving on", async () => {
+    serve({ ...question, deadline_at: new Date(Date.now() + 600).toISOString() });
+    render(<QuizPage />);
+    await startRealAssessment();
+    await userEvent.click(await screen.findByRole("button", { name: /Parallel bytecode/ }));
+    await waitFor(
+      () =>
+        expect(screen.getByRole("status")).toHaveTextContent("Locked your answer - moving on"),
+      { timeout: 3000 },
+    );
+    expect(screen.getByTestId("quiz-overline")).toHaveTextContent("Locked your answer");
+    expect(screen.getByLabelText("locked")).toBeInTheDocument();
+    expect(screen.getByRole("status")).not.toHaveTextContent("Time ran out");
+    await waitFor(() => expect(mocked.answer).toHaveBeenCalledWith("tok-123", "py-gil-1", "a"));
+    // the beat holds the locked pick on screen before the next fetch
+    expect(screen.getByText("What does the GIL prevent?")).toBeInTheDocument();
+    expect(await screen.findByText(/submitted/, {}, { timeout: 4000 })).toBeInTheDocument();
   });
 });

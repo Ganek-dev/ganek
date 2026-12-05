@@ -52,6 +52,11 @@
   /* per-company brand (candidate surfaces) - set at runtime via brandStyle() */
   --brand-primary: #18181b;
   --brand-primary-foreground: #ffffff;
+  /* brand as text, AA on --surface; brandStyle() overrides per company */
+  --brand-primary-text: #18181b;
+  /* 0% light / 100% dark: lets brandStyle() pick its per-theme text colour
+     inside an inline style (color-mix, see lib/brand.ts brandTextValue) */
+  --theme-dark-mix: 0%;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -83,6 +88,9 @@
 
     --chart-accent: #9a4dff; /* #7e14ff is 2.81:1 on the dark surface, this 3.99:1 */
     --accent-text: var(--accent-soft);
+
+    --brand-primary-text: #858586; /* default #18181b lifted to 4.5:1 on #1b1b1f */
+    --theme-dark-mix: 100%;
   }
 }
 
@@ -111,6 +119,7 @@
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-brand: var(--brand-primary);
   --color-brand-foreground: var(--brand-primary-foreground);
+  --color-brand-text: var(--brand-primary-text);
   --color-ok: var(--ok);
   --color-ok-soft: var(--ok-soft);
   --color-warn: var(--warn);
@@ -238,8 +247,8 @@ h4 {
   }
 }
 
-/* mono overline - 11px uppercase tracked label used across the design */
-.overline {
+/* mono overline label (not "overline": that name is a Tailwind text-decoration utility) - 11px uppercase tracked label used across the design */
+.label-overline {
   font-family: var(--font-mono);
   font-size: 11px;
   letter-spacing: 0.08em;

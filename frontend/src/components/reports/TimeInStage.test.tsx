@@ -17,7 +17,8 @@ describe("TimeInStage", () => {
     render(<TimeInStage rows={reportsFixture.time_in_stage} />);
     const bars = screen.getAllByTestId("stage-bar");
     expect(bars[1]).toHaveStyle({ width: "100%" });
-    expect(bars[0].getAttribute("style")).toContain(String((3 / 9) * 100));
+    // compare numbers, not strings: jsdom 31 serializes 33.3333%, 30 kept every digit
+    expect(parseFloat(bars[0].style.width)).toBeCloseTo((3 / 9) * 100, 3);
   });
 
   it("shows a dash and no bar below n = 3", () => {

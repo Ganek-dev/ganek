@@ -4,7 +4,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 
-import { Check, Clock, Eye, Lock } from "lucide-react";
+import { Check, CircleAlert, Clock, Eye, Link2Off, Lock } from "lucide-react";
 
 import {
   ApiError,
@@ -15,7 +15,7 @@ import {
 } from "@/lib/api";
 import { assessmentMinutes } from "@/lib/assessment-duration";
 import { brandStyle } from "@/lib/brand";
-import { answeredSummary } from "@/lib/quiz-progress";
+import { finishedSummary, formatPromisedDay } from "@/lib/quiz-progress";
 import { clockOffsetMs, useCountdownMs } from "@/lib/use-countdown";
 
 import { Captcha, isCaptchaError } from "@/components/Captcha";
@@ -26,8 +26,19 @@ import { Captcha, isCaptchaError } from "@/components/Captcha";
  * mid-question. Client timers are cosmetic; the server owns deadlines. */
 
 const RED = "var(--danger)";
-// how long "time ran out" stays on screen before the next question is served
-const TIMED_OUT_PAUSE_MS = 900;
+// how long "time ran out" (or the 0:00 auto-lock) stays on screen before
+// the next question is served - long enough to read, options stay inert
+const TIMED_OUT_PAUSE_MS = 1500;
+
+/** "1 minute 5 seconds" for the timer's accessible name. */
+function spokenTime(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  const parts: string[] = [];
+  if (minutes > 0) parts.push(`${minutes} minute${minutes === 1 ? "" : "s"}`);
+  if (rest > 0 || minutes === 0) parts.push(`${rest} second${rest === 1 ? "" : "s"}`);
+  return parts.join(" ");
+}
 
 function CountdownRing({
   remainingMs,
@@ -46,22 +57,30 @@ function CountdownRing({
     <div className="relative h-[84px] w-[84px] shrink-0 sm:h-[104px] sm:w-[104px]">
       <svg viewBox="0 0 104 104" className="h-full w-full -rotate-90">
         <circle cx="52" cy="52" r="45" fill="none" stroke="var(--divider)" strokeWidth="7" />
-        <circle
-          cx="52"
-          cy="52"
-          r="45"
-          fill="none"
-          stroke={urgent ? RED : "var(--brand-primary)"}
-          strokeWidth="7"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={circumference * (1 - fraction)}
-          style={{ transition: "stroke-dashoffset 0.2s linear" }}
-        />
+        {/* an empty ring at 0:00 - a round cap would leave a lone dot */}
+        {fraction > 0 ? (
+          <circle
+            data-testid="ring-arc"
+            cx="52"
+            cy="52"
+            r="45"
+            fill="none"
+            stroke={urgent ? RED : "var(--brand-primary-text)"}
+            strokeWidth="7"
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={circumference * (1 - fraction)}
+            style={{ transition: "stroke-dashoffset 0.2s linear" }}
+          />
+        ) : null}
       </svg>
       <div className="absolute inset-0 flex items-center justify-center">
+        {/* role=timer is aria-live off: the name carries the value when a
+            screen reader visits it; announcements go through the page's
+            one live region instead of every tick */}
         <span
-          aria-label="time remaining"
+          role="timer"
+          aria-label={`${spokenTime(seconds)} remaining`}
           className="font-mono text-[19px] font-semibold tabular-nums sm:text-2xl"
           style={urgent ? { color: RED } : undefined}
         >
@@ -180,6 +199,11 @@ export default function QuizPage() {
   const [altcha, setAltcha] = useState<string | null>(null);
   const [captchaError, setCaptchaError] = useState<ReturnType<typeof isCaptchaError>>(null);
   const advancedFor = useRef<string | null>(null);
+  // the question whose pick 0:00 locked; drives the "Locked your answer" beat
+  const [autoLockedFor, setAutoLockedFor] = useState<string | null>(null);
+  // each new question moves focus to its stem, so screen readers start
+  // reading there instead of at <body> after Lock
+  const stemRef = useRef<HTMLHeadingElement | null>(null);
   // the deadline effect reads the selection through a ref: a click during
   // the "time ran out" pause must not cancel the pending advance
   const selectedRef = useRef<string | null>(null);
@@ -207,17 +231,30 @@ export default function QuizPage() {
     else setError(err instanceof Error ? err.message : "Something went wrong");
   }, []);
 
+  // the first load; a failure other than 404/410 stays in "loading" with
+  // `error` set, which renders the retry screen instead of the skeleton
+  const [retrying, setRetrying] = useState(false);
+  const loadState = useCallback(
+    () =>
+      publicQuiz
+        .state(token)
+        .then((s) => {
+          setError(null);
+          setState(s);
+          if (s.status === "completed") setPhase("done");
+          else if (s.status === "expired") setPhase("expired");
+          else setPhase("intro");
+        })
+        .catch(fail),
+    [token, fail],
+  );
   useEffect(() => {
-    publicQuiz
-      .state(token)
-      .then((s) => {
-        setState(s);
-        if (s.status === "completed") setPhase("done");
-        else if (s.status === "expired") setPhase("expired");
-        else setPhase("intro");
-      })
-      .catch(fail);
-  }, [token, fail]);
+    void loadState();
+  }, [loadState]);
+  const retryLoad = useCallback(() => {
+    setRetrying(true);
+    void loadState().finally(() => setRetrying(false));
+  }, [loadState]);
 
   const advance = useCallback(() => {
     setBusy(true);
@@ -247,9 +284,30 @@ export default function QuizPage() {
   const [practiceDeadline, setPracticeDeadline] = useState<string | null>(null);
   const [practiceSelected, setPracticeSelected] = useState<string | null>(null);
   const [practiceCount, setPracticeCount] = useState(0);
-  const practiceRemaining = useCountdownMs(phase === "practice" ? practiceDeadline : null);
-  // picking locks immediately (mirrors the real flow); 0:00 locks an empty pick
-  const practiceLocked = practiceSelected !== null || practiceRemaining === 0;
+  // practice mirrors the real run: pick, then Lock (or 0:00 locks the pick).
+  // The lock is local only - nothing leaves the browser - and it freezes
+  // the ring at the moment it happened. key null = time ran out unanswered.
+  const [practiceLock, setPracticeLock] = useState<{ key: string | null; ms: number } | null>(
+    null,
+  );
+  const practiceRemaining = useCountdownMs(
+    phase === "practice" && practiceLock === null ? practiceDeadline : null,
+  );
+  const practiceSelectedRef = useRef<string | null>(null);
+  useEffect(() => {
+    practiceSelectedRef.current = practiceSelected;
+  }, [practiceSelected]);
+  const lockPractice = useCallback(
+    (key: string) => {
+      setPracticeLock((current) => current ?? { key, ms: practiceRemaining ?? 0 });
+    },
+    [practiceRemaining],
+  );
+  useEffect(() => {
+    if (phase === "practice" && practiceLock === null && practiceRemaining === 0) {
+      setPracticeLock({ key: practiceSelectedRef.current, ms: 0 });
+    }
+  }, [phase, practiceLock, practiceRemaining]);
 
   const startPractice = useCallback(() => {
     setBusy(true);
@@ -263,6 +321,7 @@ export default function QuizPage() {
         }
         setPracticeQ(sample);
         setPracticeSelected(null);
+        setPracticeLock(null);
         setPracticeDeadline(new Date(Date.now() + sample.time_limit_seconds * 1000).toISOString());
         setPracticeCount((count) => count + 1);
         setPhase("practice");
@@ -272,7 +331,10 @@ export default function QuizPage() {
   }, [token, fail]);
 
   const lock = useCallback(
-    async (key: string, { forced = false }: { forced?: boolean } = {}) => {
+    async (
+      key: string,
+      { forced = false, pauseMs = 0 }: { forced?: boolean; pauseMs?: number } = {},
+    ) => {
       if (question === null || busy) return;
       setBusy(true);
       setError(null);
@@ -303,6 +365,9 @@ export default function QuizPage() {
         return;
       }
       flushTelemetry();
+      // the 0:00 auto-lock holds the locked pick on screen for a beat, so
+      // the candidate sees what was recorded before the next question
+      if (pauseMs > 0) await new Promise((resolve) => setTimeout(resolve, pauseMs));
       advance();
     },
     [question, busy, token, clockOffset, flushTelemetry, advance],
@@ -321,7 +386,11 @@ export default function QuizPage() {
       advancedFor.current = question.id;
       const submit = selectedRef.current;
       if (submit !== null) {
-        const timer = setTimeout(() => void lock(submit, { forced: true }), 0);
+        setAutoLockedFor(question.id);
+        const timer = setTimeout(
+          () => void lock(submit, { forced: true, pauseMs: TIMED_OUT_PAUSE_MS }),
+          0,
+        );
         return () => clearTimeout(timer);
       }
       // a missed question says so (see timedOut below) before the next one
@@ -331,26 +400,91 @@ export default function QuizPage() {
     }
   }, [phase, question, remainingMs, lock, advance]);
 
-  // keyboard: A-D (or beyond) selects, Enter locks
+  const servedId = phase === "practice" ? (practiceQ?.id ?? null) : (question?.id ?? null);
+  const practiceServed = phase === "practice" ? practiceCount : 0;
   useEffect(() => {
-    if (phase !== "question" || question === null) return;
+    if (servedId === null) return;
+    stemRef.current?.focus({ preventScroll: true });
+  }, [servedId, practiceServed]);
+
+  // keyboard: A-D (or beyond) selects, Enter locks - same keys in practice
+  useEffect(() => {
+    const practice = phase === "practice";
+    const current = practice ? practiceQ : phase === "question" ? question : null;
+    if (current === null) return;
+    const pick = practice ? practiceSelected : selected;
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       if (target && /^(input|textarea|select)$/i.test(target.tagName)) return;
+      if (practice && practiceLock !== null) return;
       const letterIndex = event.key.length === 1 ? event.key.toUpperCase().charCodeAt(0) - 65 : -1;
-      if (letterIndex >= 0 && letterIndex < question.options.length) {
-        setSelected(question.options[letterIndex].key);
-      } else if (event.key === "Enter" && selected !== null && !busy) {
-        void lock(selected);
+      if (letterIndex >= 0 && letterIndex < current.options.length) {
+        const key = current.options[letterIndex].key;
+        if (practice) setPracticeSelected(key);
+        else setSelected(key);
+      } else if (event.key === "Enter" && pick !== null) {
+        // Enter on a focused button would also click it: one lock only
+        event.preventDefault();
+        if (practice) lockPractice(pick);
+        else if (!busy) void lock(pick);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [phase, question, selected, busy, lock]);
+  }, [
+    phase,
+    question,
+    selected,
+    busy,
+    lock,
+    practiceQ,
+    practiceSelected,
+    practiceLock,
+    lockPractice,
+  ]);
 
   const centered = "mx-auto flex min-h-screen max-w-[560px] flex-col justify-center px-5 py-16";
 
+  if (phase === "loading" && error !== null) {
+    return (
+      <main className="min-h-screen bg-surface text-foreground">
+        <div className={centered}>
+          <div className="text-center">
+            <div
+              className="mx-auto flex h-11 w-11 items-center justify-center rounded-full"
+              style={{ background: "var(--warn-soft)" }}
+            >
+              <CircleAlert
+                aria-hidden
+                className="h-5 w-5"
+                strokeWidth={2.5}
+                style={{ color: "var(--warn)" }}
+              />
+            </div>
+            <h1 className="mt-5 font-heading text-[25px] leading-[1.2] font-semibold">
+              We couldn&apos;t load your assessment
+            </h1>
+            <p
+              role="alert"
+              className="mx-auto mt-2.5 max-w-[420px] text-[14.5px] leading-[22px] text-g600 [text-wrap:pretty]"
+            >
+              This is usually a dropped connection or a short hiccup on our side. Check
+              your connection and try again.
+            </p>
+            <button
+              type="button"
+              disabled={retrying}
+              onClick={retryLoad}
+              className="mt-6 inline-flex h-10 items-center rounded-lg border-[1.5px] border-edge bg-surface px-5 text-[14px] font-semibold text-foreground hover:bg-muted-fill disabled:opacity-50"
+            >
+              {retrying ? "Trying again…" : "Try again"}
+            </button>
+          </div>
+        </div>
+      </main>
+    );
+  }
   if (phase === "loading") {
     return (
       <main className={centered} aria-busy="true">
@@ -361,11 +495,33 @@ export default function QuizPage() {
   }
   if (phase === "invalid") {
     return (
-      <main className={centered}>
-        <h1 className="font-heading text-[22px] font-semibold">This quiz link is not valid</h1>
-        <p className="mt-2 text-[15px] leading-[23px] text-g600">
-          Double-check the link from your application confirmation.
-        </p>
+      <main className="min-h-screen bg-surface text-foreground">
+        <div className={centered}>
+          <div className="text-center">
+            <div
+              className="mx-auto flex h-11 w-11 items-center justify-center rounded-full"
+              style={{ background: "var(--warn-soft)" }}
+            >
+              <Link2Off
+                aria-hidden
+                className="h-5 w-5"
+                strokeWidth={2.5}
+                style={{ color: "var(--warn)" }}
+              />
+            </div>
+            <h1 className="mt-5 font-heading text-[25px] leading-[1.2] font-semibold">
+              This assessment link isn&apos;t valid
+            </h1>
+            <p className="mx-auto mt-2.5 max-w-[420px] text-[14.5px] leading-[22px] text-g600 [text-wrap:pretty]">
+              We couldn&apos;t find an assessment for this link. It may have been cut off
+              when it was copied.
+            </p>
+            <p className="mx-auto mt-4 max-w-[420px] text-[14px] leading-[21px] font-medium [text-wrap:pretty]">
+              Search your inbox for the application email from the company and open the
+              assessment link straight from it.
+            </p>
+          </div>
+        </div>
       </main>
     );
   }
@@ -444,14 +600,12 @@ export default function QuizPage() {
         className="flex min-h-screen flex-col bg-surface text-foreground"
         style={brandStyle(state?.brand_primary)}
       >
-        <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-divider px-4 sm:h-[60px] sm:px-7">
-          <span className="text-[13px] font-medium text-g500 sm:text-sm">
-            Skills assessment
+        <header className="flex h-[52px] shrink-0 items-center justify-between gap-4 border-b border-divider px-4 sm:h-[60px] sm:px-7">
+          <span className="truncate text-[13px] font-semibold text-foreground sm:text-sm">
+            {state ? state.company_name : "Skills assessment"}
           </span>
           {state ? (
-            <span className="font-mono text-xs text-g600 sm:text-[13px]">
-              {state.answered} / {state.total}
-            </span>
+            <span className="truncate text-[13px] text-g600 sm:text-sm">{state.job_title}</span>
           ) : null}
         </header>
         <div className="flex flex-1 items-center justify-center">
@@ -463,13 +617,13 @@ export default function QuizPage() {
                   cy="48"
                   r="41"
                   fill="none"
-                  stroke="var(--brand-primary)"
+                  stroke="var(--brand-primary-text)"
                   strokeWidth="7"
                   strokeLinecap="round"
                 />
               </svg>
               <div className="absolute inset-0 flex items-center justify-center">
-                <Check aria-hidden className="h-[34px] w-[34px] text-brand" strokeWidth={2.5} />
+                <Check aria-hidden className="h-[34px] w-[34px] text-brand-text" strokeWidth={2.5} />
               </div>
             </div>
             <h1 className="mt-6 text-center font-heading text-[24px] leading-[1.2] font-semibold tracking-[-0.005em] sm:text-[28px]">
@@ -483,31 +637,35 @@ export default function QuizPage() {
               with your CV, never as a number on its own.
             </p>
             {state ? (
-              <div className="mt-6 font-mono text-xs text-g600">{answeredSummary(state)}</div>
+              <div className="mt-6 font-mono text-xs text-g600">{finishedSummary(state)}</div>
             ) : null}
             <div className="mt-6 w-full rounded-lg border border-edge px-5 py-[18px]">
-              <div className="overline text-g500">What happens next</div>
+              <div className="label-overline text-g500">What happens next</div>
               <div className="mt-2.5 flex items-center gap-2.5 text-sm leading-[21px] text-g700">
-                <span className="font-mono text-xs font-semibold text-brand">01</span>
+                <span className="font-mono text-xs font-semibold text-brand-text">01</span>
                 <span>The team reviews your application and assessment together</span>
               </div>
               <div className="mt-2 flex items-center gap-2.5 text-sm leading-[21px] text-g700">
-                <span className="font-mono text-xs font-semibold text-brand">02</span>
-                <span>You hear back by email, either way</span>
+                <span className="font-mono text-xs font-semibold text-brand-text">02</span>
+                <span>
+                  {state?.decision_expected_by
+                    ? `You'll hear back by ${formatPromisedDay(state.decision_expected_by)}, by email, either way`
+                    : "You hear back by email, either way"}
+                </span>
               </div>
             </div>
             {state ? (
               <p className="mt-5 text-[13px] text-g500">
                 <a
                   href={`/application/${state.status_token}`}
-                  className="text-brand hover:underline"
+                  className="text-brand-text hover:underline"
                 >
                   Track your application
                 </a>{" "}
                 - private link, no account needed.
               </p>
             ) : null}
-            <p className="mt-4 font-mono text-[11px] text-g400">You can close this tab now.</p>
+            <p className="mt-4 font-mono text-xs text-g500">You can close this tab now.</p>
           </div>
         </div>
       </main>
@@ -538,7 +696,7 @@ export default function QuizPage() {
         ? ([
             [
               `${state.seconds_per_question}s`,
-              "per question - it locks automatically at 0:00",
+              "per question - at 0:00 your selected answer locks itself, no selection counts as missed",
             ],
           ] as [React.ReactNode, string][])
         : []),
@@ -582,7 +740,7 @@ export default function QuizPage() {
                     (index < rules.length - 1 ? " border-b border-divider" : "")
                   }
                 >
-                  <span className="flex w-[34px] shrink-0 items-center font-mono text-[13px] font-semibold text-brand">
+                  <span className="flex w-[34px] shrink-0 items-center font-mono text-[13px] font-semibold text-brand-text">
                     {marker}
                   </span>
                   <span>{rule}</span>
@@ -607,7 +765,7 @@ export default function QuizPage() {
                   href={state.privacy_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-brand hover:underline"
+                  className="text-brand-text hover:underline"
                 >
                   Full details
                 </a>
@@ -619,7 +777,7 @@ export default function QuizPage() {
                   type="button"
                   onClick={startPractice}
                   disabled={busy || !acknowledged}
-                  className="flex h-12 w-full items-center justify-center rounded-[10px] border-[1.5px] border-edge px-5 text-[15px] font-semibold hover:border-brand hover:text-brand disabled:text-g500 disabled:hover:border-edge disabled:hover:text-g500 sm:w-auto"
+                  className="flex h-12 w-full items-center justify-center rounded-[10px] border-[1.5px] border-edge px-5 text-[15px] font-semibold hover:border-brand hover:text-brand-text disabled:text-g500 disabled:hover:border-edge disabled:hover:text-g500 sm:w-auto"
                 >
                   Try a practice run first
                 </button>
@@ -634,7 +792,7 @@ export default function QuizPage() {
               </button>
             </div>
             {state.practice_available ? (
-              <p className="mt-3 text-center font-mono text-[11px] text-g400">
+              <p className="mt-3 text-center font-mono text-xs text-g500">
                 practice: sample questions, unlimited runs, nothing recorded · real: timer
                 starts immediately
               </p>
@@ -653,7 +811,7 @@ export default function QuizPage() {
                     type="button"
                     onClick={requestExtraTime}
                     disabled={extraTimeState === "busy"}
-                    className="font-medium text-brand hover:underline disabled:opacity-50"
+                    className="font-medium text-brand-text hover:underline disabled:opacity-50"
                   >
                     {extraTimeState === "busy" ? "Asking…" : "Ask the team for extra time"}
                   </button>{" "}
@@ -678,7 +836,7 @@ export default function QuizPage() {
             ) : null}
           </div>
         </div>
-        <footer className="flex h-11 shrink-0 flex-wrap items-center justify-center gap-x-6 font-mono text-[11px] text-g400">
+        <footer className="flex h-11 shrink-0 flex-wrap items-center justify-center gap-x-6 font-mono text-xs text-g500">
           {estimatedMinutes !== null ? <span>~{estimatedMinutes} minutes total</span> : null}
           <span>works best on a laptop</span>
           <span>link valid until {validUntil}</span>
@@ -686,172 +844,148 @@ export default function QuizPage() {
       </main>
     );
   }
-  if (phase === "practice" && state !== null && practiceQ !== null) {
-    // screen 19 - unlimited unrecorded practice; nothing leaves the browser
-    const practiceMs = practiceRemaining ?? practiceQ.time_limit_seconds * 1000;
-    return (
-      <main
-        className="flex min-h-screen flex-col bg-surface text-foreground"
-        style={brandStyle(state.brand_primary)}
-      >
-        <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-dashed border-g400 px-4 sm:h-[60px] sm:px-7">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-6 w-6 items-center justify-center rounded-[7px] bg-brand font-heading text-[13px] font-bold text-brand-foreground">
-              {state.company_name[0]?.toUpperCase()}
-            </span>
-            <span className="hidden text-sm font-medium sm:inline">{state.company_name}</span>
-            <span className="overline inline-flex h-[22px] items-center rounded-full border border-dashed border-g400 bg-muted-fill px-2.5 text-[11px] text-g600">
-              Practice - not recorded
-            </span>
-          </div>
-          <span className="font-mono text-xs text-g600 sm:text-[13px]">
-            practice question {practiceCount}
-          </span>
-        </header>
-        <div className="flex-1">
-          <div className="mx-auto flex w-full max-w-[680px] flex-col items-center px-4 pt-6 pb-8 sm:px-6 sm:pt-9">
-            <CountdownRing remainingMs={practiceMs} limitSeconds={practiceQ.time_limit_seconds} />
-            <div className="overline mt-3.5 text-[10.5px] text-g500 sm:mt-5 sm:text-[11.5px]">
-              Sample question · Single choice · {practiceQ.time_limit_seconds}s
-            </div>
-            <h1 className="quiz-stem mt-2.5 text-center font-heading text-[19px] leading-[1.35] font-medium [text-wrap:pretty] sm:mt-3.5 sm:text-[25px] sm:tracking-[-0.005em]">
-              <ReactMarkdown components={inlineMd}>{practiceQ.prompt_md}</ReactMarkdown>
-            </h1>
-            <div className="mt-[18px] flex w-full flex-col gap-2 sm:mt-7 sm:gap-2.5">
-              {practiceQ.options.map((option, index) => {
-                const letter = String.fromCharCode(65 + index);
-                const isSelected = practiceSelected === option.key;
-                return (
-                  <button
-                    key={option.key}
-                    type="button"
-                    disabled={practiceLocked}
-                    aria-pressed={isSelected}
-                    onClick={() => setPracticeSelected(option.key)}
-                    className={
-                      "flex min-h-11 w-full items-center gap-3 rounded-lg border-[1.5px] px-3.5 py-[13px] text-left sm:gap-3.5 sm:px-4 sm:py-3.5 " +
-                      (isSelected ? "border-brand" : "border-edge") +
-                      (practiceLocked && !isSelected ? " opacity-60" : "")
-                    }
-                    style={
-                      isSelected
-                        ? {
-                            background:
-                              "color-mix(in oklab, var(--brand-primary) 5%, var(--surface))",
-                          }
-                        : undefined
-                    }
-                  >
-                    <span
-                      className={
-                        "flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] font-mono text-[11.5px] font-semibold sm:h-[26px] sm:w-[26px] sm:text-[12.5px] " +
-                        (isSelected
-                          ? "bg-brand text-brand-foreground"
-                          : "border border-edge text-g500")
-                      }
-                    >
-                      {isSelected ? <Lock aria-hidden className="h-3 w-3" /> : letter}
-                    </span>
-                    <span className="text-[14.5px] leading-[21px] sm:text-base sm:leading-6">
-                      <ReactMarkdown components={inlineMd}>{option.text_md}</ReactMarkdown>
-                    </span>
-                    {isSelected && practiceLocked ? (
-                      <span className="ml-auto shrink-0 font-mono text-[11px] text-g500">
-                        your answer - locked
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="mt-5 flex w-full items-center gap-2.5 rounded-[10px] border border-edge px-3.5 py-3 text-[13px] leading-[19px] text-g600">
-              <span>
-                Practice works exactly like the real thing - you pick, it locks, you move on.
-                Correct answers are never revealed, in practice or in the real run.
-              </span>
-            </div>
-            <div className="mt-[18px] flex w-full flex-col items-stretch justify-between gap-2.5 sm:flex-row sm:items-center">
-              <button
-                type="button"
-                onClick={startPractice}
-                disabled={busy}
-                className="flex h-11 items-center justify-center rounded-[10px] border-[1.5px] border-edge px-4 text-[14.5px] font-semibold hover:border-g400 disabled:text-g500"
-              >
-                Another practice question
-              </button>
-              <button
-                type="button"
-                onClick={advance}
-                disabled={busy}
-                className="flex h-11 items-center justify-center rounded-[10px] bg-brand px-5 text-[15px] font-semibold text-brand-foreground hover:brightness-[0.94] disabled:bg-muted-fill disabled:text-g500"
-              >
-                {busy ? "…" : "I'm ready - start the real assessment"}
-              </button>
-            </div>
-            {error ? (
-              <p role="alert" className="mt-3 text-sm" style={{ color: RED }}>
-                {error}
-              </p>
-            ) : null}
-          </div>
-        </div>
-        <footer className="flex h-11 shrink-0 flex-wrap items-center justify-center gap-x-6 font-mono text-[11px] text-g400">
-          <span>practice as many times as you like</span>
-          <span>sample questions only - never from the real quiz</span>
-        </footer>
-      </main>
-    );
-  }
-  if (phase === "question" && question !== null) {
-    const ms = remainingMs ?? question.time_limit_seconds * 1000;
+  // screens 05 / 19 - the real question and the practice question share one
+  // screen, so practice teaches exactly the mechanic the real run uses:
+  // pick, then Lock (or 0:00 locks the pick). Practice only adds the dashed
+  // frame and chip, and nothing it does leaves the browser.
+  const practice = phase === "practice" && state !== null && practiceQ !== null;
+  const exam = practice ? practiceQ : phase === "question" ? question : null;
+  if (exam !== null) {
+    const limitMs = exam.time_limit_seconds * 1000;
+    const ms = practice
+      ? (practiceLock?.ms ?? practiceRemaining ?? limitMs)
+      : (remainingMs ?? limitMs);
     const seconds = Math.ceil(ms / 1000);
+    const pick = practice ? practiceSelected : selected;
+    const practiceLocked = practice && practiceLock !== null;
+    const autoLocked = !practice && question !== null && autoLockedFor === question.id;
     // deadline gone with nothing locked: the server scored a miss already
-    const timedOut = ms === 0 && selected === null;
-    const missWarning = seconds <= 5 && selected === null;
+    const timedOut = practice
+      ? practiceLock !== null && practiceLock.key === null
+      : ms === 0 && selected === null && !autoLocked;
+    // 0:00 reached: nothing on the question is clickable any more
+    const frozen = !practice && ms === 0;
+    const missWarning = !practiceLocked && !frozen && seconds <= 5 && pick === null;
+    const choose = practice ? setPracticeSelected : setSelected;
+    const lockDisabled = practice
+      ? practiceLocked || pick === null
+      : busy || frozen || pick === null;
+    const onLock = () => {
+      if (pick === null) return;
+      if (practice) lockPractice(pick);
+      else void lock(pick);
+    };
+    const lockHint = practiceLocked
+      ? timedOut
+        ? "in the real run this counts as missed"
+        : "locked - the real run moves straight on"
+      : null;
+    // the overline under the ring carries every timing notice, so warnings
+    // sit next to the clock and swap text in a fixed slot (no new layout)
+    const overline = timedOut
+      ? practice
+        ? "Time ran out"
+        : "Time ran out - moving on"
+      : autoLocked
+        ? "Locked your answer - moving on"
+        : missWarning
+          ? "No answer selected - missed at 0:00"
+          : `${practice ? "Sample question · " : ""}Single choice · ${exam.time_limit_seconds}s${practice ? "" : " for this question"}`;
+    const overlineColor = timedOut || missWarning ? RED : autoLocked ? "var(--brand-primary-text)" : undefined;
+    // the one always-mounted live region: question position, the 10 s and
+    // 5 s marks, and how the question ended. Text only changes at those
+    // moments, so it never chatters with the ticking clock.
+    const limit = exam.time_limit_seconds;
+    const announcement = timedOut
+      ? practice
+        ? "Time ran out"
+        : "Time ran out - moving on"
+      : autoLocked
+        ? "Locked your answer - moving on"
+        : practiceLocked
+          ? "Answer locked"
+          : seconds <= 5 && limit > 5
+            ? "5 seconds left"
+            : seconds <= 10 && limit > 10
+              ? "10 seconds left"
+              : practice
+                ? `Practice question ${practiceCount}`
+                : `Question ${question?.index ?? ""} of ${question?.total ?? ""}`;
     return (
       <main
         className="flex min-h-screen flex-col bg-surface text-foreground"
         style={brandStyle(state?.brand_primary)}
       >
-        <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-divider px-4 sm:h-[60px] sm:px-7">
-          <span className="text-[13px] font-medium text-g500 sm:text-sm">
-            Skills assessment
-          </span>
-          <span className="font-mono text-xs text-g600 sm:text-[13px]">
-            Question {question.index} <span className="text-g400">of {question.total}</span>
-          </span>
-        </header>
+        {practice ? (
+          <header className="flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-dashed border-g400 px-4 sm:h-[60px] sm:px-7">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] bg-brand font-heading text-[13px] font-bold text-brand-foreground">
+                {state.company_name[0]?.toUpperCase()}
+              </span>
+              <span className="hidden truncate text-sm font-medium sm:inline">
+                {state.company_name}
+              </span>
+              <span className="label-overline inline-flex h-[22px] shrink-0 items-center rounded-full border border-dashed border-g400 bg-muted-fill px-2.5 text-xs whitespace-nowrap text-g600">
+                Practice - not recorded
+              </span>
+            </div>
+            <span className="shrink-0 font-mono text-xs whitespace-nowrap text-g600 sm:text-[13px]">
+              Sample {practiceCount}
+            </span>
+          </header>
+        ) : (
+          <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-divider px-4 sm:h-[60px] sm:px-7">
+            <span className="text-[13px] font-medium text-g500 sm:text-sm">
+              Skills assessment
+            </span>
+            {question !== null ? (
+              <span className="font-mono text-xs text-g600 sm:text-[13px]">
+                Question {question.index} <span className="text-g500">of {question.total}</span>
+              </span>
+            ) : null}
+          </header>
+        )}
 
         <div className="flex-1">
           <div className="mx-auto flex w-full max-w-[680px] flex-col items-center px-4 pt-6 pb-8 sm:px-6 sm:pt-9">
-            <CountdownRing remainingMs={ms} limitSeconds={question.time_limit_seconds} />
+            <CountdownRing remainingMs={ms} limitSeconds={exam.time_limit_seconds} />
             <div
-              role={timedOut ? "status" : undefined}
-              className="overline mt-3.5 text-[10.5px] text-g500 sm:mt-5 sm:text-[11.5px]"
-              style={timedOut ? { color: RED } : undefined}
+              aria-hidden
+              data-testid="quiz-overline"
+              className="label-overline mt-3.5 w-full truncate text-center text-xs text-g500 sm:mt-5 sm:text-[12.5px]"
+              style={overlineColor ? { color: overlineColor } : undefined}
             >
-              {timedOut
-                ? "Time ran out - moving on"
-                : `Single choice · ${question.time_limit_seconds}s for this question`}
+              {overline}
             </div>
-            <h1 className="quiz-stem mt-2.5 text-center font-heading text-[19px] leading-[1.35] font-medium [text-wrap:pretty] sm:mt-3.5 sm:text-[25px] sm:tracking-[-0.005em]">
-              <ReactMarkdown components={inlineMd}>{question.prompt_md}</ReactMarkdown>
+            <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+              {announcement}
+            </div>
+            <h1
+              ref={stemRef}
+              tabIndex={-1}
+              className="quiz-stem mt-2.5 focus:outline-none text-center font-heading text-[19px] leading-[1.35] font-medium [text-wrap:pretty] sm:mt-3.5 sm:text-[25px] sm:tracking-[-0.005em]"
+            >
+              <ReactMarkdown components={inlineMd}>{exam.prompt_md}</ReactMarkdown>
             </h1>
 
             <div className="mt-[18px] flex w-full flex-col gap-2 sm:mt-7 sm:gap-2.5">
-              {question.options.map((option, index) => {
+              {exam.options.map((option, index) => {
                 const letter = String.fromCharCode(65 + index);
-                const isSelected = selected === option.key;
+                const isSelected = pick === option.key;
+                // a locked practice pick swaps the letter for a lock icon in
+                // the same fixed-size chip: selecting never changes height
+                const showLock = (practiceLocked || autoLocked) && isSelected;
                 return (
                   <button
                     key={option.key}
                     type="button"
-                    disabled={busy}
+                    disabled={practice ? practiceLocked : busy || frozen}
                     aria-pressed={isSelected}
-                    onClick={() => setSelected(option.key)}
+                    onClick={() => choose(option.key)}
                     className={
                       "flex min-h-11 w-full items-center gap-3 rounded-lg border-[1.5px] px-3.5 py-[13px] text-left sm:gap-3.5 sm:px-4 sm:py-3.5 " +
-                      (isSelected ? "border-brand" : "border-edge hover:border-g400")
+                      (isSelected ? "border-brand" : "border-edge hover:border-g400") +
+                      ((practiceLocked || frozen) && !isSelected ? " opacity-60" : "")
                     }
                     style={
                       isSelected
@@ -864,20 +998,15 @@ export default function QuizPage() {
                   >
                     <span
                       className={
-                        "flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] font-mono text-[11.5px] font-semibold sm:h-[26px] sm:w-[26px] sm:text-[12.5px] " +
+                        "flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] font-mono text-xs font-semibold sm:h-[26px] sm:w-[26px] sm:text-[12.5px] " +
                         (isSelected
                           ? "bg-brand text-brand-foreground"
                           : "border border-edge text-g500")
                       }
                     >
-                      {letter}
+                      {showLock ? <Lock aria-label="locked" className="h-3 w-3" /> : letter}
                     </span>
-                    <span
-                      className={
-                        "text-[14.5px] leading-[21px] sm:text-base sm:leading-6" +
-                        (isSelected ? " font-medium" : "")
-                      }
-                    >
+                    <span className="text-[14.5px] leading-[21px] sm:text-base sm:leading-6">
                       <ReactMarkdown components={inlineMd}>{option.text_md}</ReactMarkdown>
                     </span>
                   </button>
@@ -888,25 +1017,52 @@ export default function QuizPage() {
             {/* desktop lock row */}
             <div className="mt-6 hidden w-full items-center justify-between sm:flex">
               <span
-                className="font-mono text-[11.5px]"
-                style={missWarning ? { color: RED } : undefined}
+                className="font-mono text-xs"
+                style={timedOut ? { color: RED } : undefined}
               >
-                <span className={missWarning ? "" : "text-g400"}>
-                  {missWarning
-                    ? "no answer selected - locks as missed at 0:00"
-                    : "Locks automatically at 0:00"}
+                <span className={timedOut ? "" : "text-g500"}>
+                  {lockHint ?? "Locks automatically at 0:00"}
                 </span>
               </span>
               <button
                 type="button"
-                disabled={busy || selected === null}
-                onClick={() => selected !== null && void lock(selected)}
+                disabled={lockDisabled}
+                onClick={onLock}
                 className="inline-flex h-11 items-center gap-2 rounded-md bg-brand px-[22px] text-[15px] font-semibold text-brand-foreground hover:brightness-[0.94] disabled:bg-muted-fill disabled:text-g500 disabled:hover:brightness-100"
               >
                 <Lock aria-hidden className="h-[15px] w-[15px]" />
                 Lock answer
               </button>
             </div>
+
+            {practice ? (
+              <>
+                <div className="mt-5 flex w-full items-center gap-2.5 rounded-[10px] border border-dashed border-g400 px-3.5 py-3 text-[13px] leading-[19px] text-g600">
+                  <span>
+                    Practice works exactly like the real thing - pick an answer, then lock
+                    it. Correct answers are never revealed, in practice or in the real run.
+                  </span>
+                </div>
+                <div className="mt-[18px] flex w-full flex-col items-stretch justify-between gap-2.5 sm:flex-row sm:items-center">
+                  <button
+                    type="button"
+                    onClick={startPractice}
+                    disabled={busy}
+                    className="flex h-11 items-center justify-center rounded-[10px] border-[1.5px] border-edge px-4 text-[14.5px] font-semibold hover:border-g400 disabled:text-g500"
+                  >
+                    Another practice question
+                  </button>
+                  <button
+                    type="button"
+                    onClick={advance}
+                    disabled={busy}
+                    className="flex h-11 items-center justify-center rounded-[10px] bg-brand px-5 text-[15px] font-semibold text-brand-foreground hover:brightness-[0.94] disabled:bg-muted-fill disabled:text-g500"
+                  >
+                    {busy ? "…" : "I'm ready - start the real assessment"}
+                  </button>
+                </div>
+              </>
+            ) : null}
 
             {error ? (
               <p role="alert" className="mt-3 text-sm" style={{ color: RED }}>
@@ -920,33 +1076,42 @@ export default function QuizPage() {
         <div className="shrink-0 border-t border-divider px-4 pt-3.5 pb-[18px] sm:hidden">
           <button
             type="button"
-            disabled={busy || selected === null}
-            onClick={() => selected !== null && void lock(selected)}
+            disabled={lockDisabled}
+            onClick={onLock}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-md bg-brand text-[15px] font-semibold text-brand-foreground hover:brightness-[0.94] disabled:bg-muted-fill disabled:text-g500"
           >
             <Lock aria-hidden className="h-[15px] w-[15px]" />
             Lock answer
           </button>
           <p
-            className="mt-2 text-center font-mono text-[10px]"
-            style={missWarning ? { color: RED } : undefined}
+            className="mt-2 text-center font-mono text-xs"
+            style={timedOut ? { color: RED } : undefined}
           >
-            <span className={missWarning ? "" : "text-g400"}>
-              {missWarning
-                ? "no answer selected - locks as missed at 0:00"
-                : "one shot - locks automatically at 0:00"}
+            <span className={timedOut ? "" : "text-g500"}>
+              {lockHint ?? "one shot - locks automatically at 0:00"}
             </span>
           </p>
           {/* monitoring disclosure - desktop shows it in the footer; static, no layout shift */}
-          <p className="mt-1 text-center font-mono text-[10px] text-g400">
-            tab switches, pastes &amp; resizes are recorded
+          <p className="mt-1 text-center font-mono text-xs text-g500">
+            {practice
+              ? "practice - nothing is recorded"
+              : "tab switches, pastes & resizes are recorded"}
           </p>
         </div>
 
-        <footer className="hidden h-11 shrink-0 items-center justify-center gap-6 font-mono text-[11px] text-g400 sm:flex">
+        <footer className="hidden h-11 shrink-0 items-center justify-center gap-6 font-mono text-xs text-g500 sm:flex">
           <span>A-D to select · Enter to lock</span>
-          <span>one shot - no going back</span>
-          <span>tab switches, pastes &amp; resizes are recorded</span>
+          {practice ? (
+            <>
+              <span>practice as many times as you like</span>
+              <span>sample questions only - never from the real quiz</span>
+            </>
+          ) : (
+            <>
+              <span>one shot - no going back</span>
+              <span>tab switches, pastes &amp; resizes are recorded</span>
+            </>
+          )}
         </footer>
       </main>
     );

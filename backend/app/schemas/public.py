@@ -312,6 +312,9 @@ class QuizStateOut(BaseModel):
     can_request_extra_time: bool = False
     # the candidate already asked the team for extra time on this attempt
     extra_time_requested: bool = False
+    # the finished screen's "You'll hear back by" line: the same day the
+    # status page promises; None once the application is closed
+    decision_expected_by: date | None = None
 
 
 class QuizNextOut(BaseModel):

@@ -85,7 +85,7 @@ export function JobHero({
           </div>
           <Link
             href={backHref}
-            className="overline inline-flex items-center gap-1 opacity-80 hover:opacity-100"
+            className="label-overline inline-flex items-center gap-1 opacity-80 hover:opacity-100"
           >
             <ArrowLeft aria-hidden className="h-3 w-3" strokeWidth={2.5} />
             All positions
@@ -130,7 +130,7 @@ export function HowWeHire({
   ];
   return (
     <section className="mt-8 rounded-lg border border-edge p-5">
-      <h2 className="overline text-g500">How we hire</h2>
+      <h2 className="label-overline text-g500">How we hire</h2>
       <ol className="mt-2.5 space-y-2">
         {steps.map((step, index) => (
           <li

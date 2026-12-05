@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  AA_TEXT,
   brandForeground,
   brandStyle,
+  brandTextValue,
   contrastRatio,
   isBrandRadius,
   parseHex,
+  readableOn,
   relativeLuminance,
+  SURFACE_DARK,
+  SURFACE_LIGHT,
 } from "./brand";
 
 describe("brand", () => {
@@ -35,6 +40,7 @@ describe("brand", () => {
     expect(brandStyle("#E4572E")).toEqual({
       "--brand-primary": "#E4572E",
       "--brand-primary-foreground": "#ffffff",
+      "--brand-primary-text": "color-mix(in srgb, #cb4d29, #e4572e var(--theme-dark-mix, 0%))",
     });
     const fallback = brandStyle(undefined);
     expect(fallback["--brand-primary" as keyof typeof fallback]).toBe("#18181b");
@@ -48,6 +54,50 @@ describe("brand", () => {
     // near-black brand on white text clears AA comfortably
     expect(contrastRatio("#18181b", brandForeground("#18181b"))!).toBeGreaterThan(4.5);
     expect(contrastRatio("nope", "#ffffff")).toBeNull();
+  });
+
+  describe("readableOn (brand as text, AA on each theme surface)", () => {
+    const brands: Array<[string, string]> = [
+      ["near-black default", "#18181b"],
+      ["ganek purple", "#6d28d9"],
+      ["demo orange", "#E4572E"],
+      ["very light yellow", "#f5d90a"],
+      ["white", "#ffffff"],
+      ["black", "#000000"],
+      ["mid blue", "#3d5afe"],
+    ];
+    it.each(brands)("%s clears 4.5:1 on light and dark surfaces", (_name, brand) => {
+      expect(contrastRatio(readableOn(brand, SURFACE_LIGHT), SURFACE_LIGHT)!).toBeGreaterThanOrEqual(
+        AA_TEXT,
+      );
+      expect(contrastRatio(readableOn(brand, SURFACE_DARK), SURFACE_DARK)!).toBeGreaterThanOrEqual(
+        AA_TEXT,
+      );
+    });
+
+    it("keeps a brand that already passes and only darkens on light / lightens on dark", () => {
+      expect(readableOn("#6d28d9", SURFACE_LIGHT)).toBe("#6d28d9"); // 7.1:1 on white
+      expect(readableOn("#f5d90a", SURFACE_DARK)).toBe("#f5d90a"); // yellow on dark is fine
+      const lightened = readableOn("#6d28d9", SURFACE_DARK); // 2.4:1 -> mixed toward white
+      expect(relativeLuminance(lightened)!).toBeGreaterThan(relativeLuminance("#6d28d9")!);
+      const darkened = readableOn("#f5d90a", SURFACE_LIGHT); // 1.4:1 -> mixed toward black
+      expect(relativeLuminance(darkened)!).toBeLessThan(relativeLuminance("#f5d90a")!);
+    });
+
+    it("stays as close to the brand as possible (one step less fails AA)", () => {
+      const lifted = readableOn("#6d28d9", SURFACE_DARK);
+      expect(contrastRatio(lifted, SURFACE_DARK)!).toBeLessThan(AA_TEXT + 0.2);
+    });
+
+    it("falls back to the default brand on malformed input", () => {
+      expect(readableOn("nope", SURFACE_LIGHT)).toBe(readableOn("#18181b", SURFACE_LIGHT));
+    });
+
+    it("brandTextValue switches per theme via --theme-dark-mix", () => {
+      expect(brandTextValue("#6d28d9")).toBe(
+        `color-mix(in srgb, #6d28d9, ${readableOn("#6d28d9", SURFACE_DARK)} var(--theme-dark-mix, 0%))`,
+      );
+    });
   });
 
   it("brandStyle layers radius token overrides for sharp/round only", () => {

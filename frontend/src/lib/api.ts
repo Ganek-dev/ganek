@@ -1210,6 +1210,8 @@ export interface QuizState {
   can_request_extra_time?: boolean;
   /** The candidate already asked the team for extra time. */
   extra_time_requested?: boolean;
+  /** YYYY-MM-DD the candidate hears back by (status page date); null once closed. */
+  decision_expected_by?: string | null;
 }
 
 export interface PracticeQuestion {
