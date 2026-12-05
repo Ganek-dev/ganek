@@ -518,10 +518,61 @@ export default function QuizPage() {
     );
   }
   if (phase === "loading") {
+    // the skeleton is the start gate's own shell (full-width header, centered
+    // 620px column, footer) with blocks at the intro's sizes, so the swap to
+    // the intro (or a resumed question) moves nothing on screen
+    const bar = "animate-pulse rounded-sm bg-muted-fill";
     return (
-      <main className={centered} aria-busy="true">
-        <div className="mx-auto h-[84px] w-[84px] animate-pulse rounded-full bg-muted-fill sm:h-[104px] sm:w-[104px]" />
-        <div className="mx-auto mt-6 h-4 w-48 animate-pulse rounded-sm bg-muted-fill" />
+      <main
+        className="flex min-h-screen flex-col bg-surface text-foreground"
+        aria-busy="true"
+        data-testid="quiz-skeleton"
+      >
+        <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-divider px-4 sm:h-[60px] sm:px-7">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="h-6 w-6 shrink-0 animate-pulse rounded-[7px] bg-muted-fill" />
+            <div className={`h-3.5 w-32 ${bar}`} />
+          </div>
+        </header>
+        <div className="flex flex-1 items-start justify-center sm:items-center">
+          <div className="w-full max-w-[620px] px-5 py-10">
+            {/* one placeholder group: none of its nodes are reused by the
+                intro, so only the shell (which matches) carries over */}
+            <div aria-hidden data-testid="quiz-skeleton-blocks">
+              {/* heights measured from the intro at 390px and at sm+ (default
+                  timed gate with practice): heading, two-line lede, the rules
+                  card's four rows, stacked or side-by-side buttons, two notes */}
+              <div className={`mx-auto h-[29px] w-60 max-w-full sm:h-[34px] sm:w-72 ${bar}`} />
+              <div className={`mx-auto mt-2.5 h-[46px] max-w-[460px] ${bar}`} />
+              <div className="mt-6 rounded-[14px] border border-edge px-5 py-1">
+                {["h-[67px] sm:h-[47px]", "h-[87px] sm:h-[67px]", "h-[67px] sm:h-[47px]"].map(
+                  (height, row) => (
+                    <div
+                      key={row}
+                      className={`flex items-center gap-3.5 border-b border-divider ${height}`}
+                    >
+                      <div className={`h-4 w-[34px] shrink-0 ${bar}`} />
+                      <div className={`h-4 flex-1 ${bar}`} />
+                    </div>
+                  ),
+                )}
+                <div className="flex h-[204px] items-start gap-3.5 py-[13px] sm:h-[144px]">
+                  <div className="w-[34px] shrink-0" />
+                  <div className={`h-full flex-1 ${bar}`} />
+                </div>
+              </div>
+              <div className="mt-5 flex h-[108px] flex-col items-center justify-center gap-3 sm:h-12 sm:flex-row">
+                <div className="h-12 w-full animate-pulse rounded-[10px] bg-muted-fill sm:w-48" />
+                <div className="h-12 w-full animate-pulse rounded-[10px] bg-muted-fill sm:w-56" />
+              </div>
+              <div className={`mx-auto mt-3 h-12 w-80 max-w-full sm:h-8 ${bar}`} />
+              <div className={`mx-auto mt-4 h-[39px] w-72 max-w-full sm:h-5 ${bar}`} />
+            </div>
+          </div>
+        </div>
+        <div className="flex h-11 shrink-0 items-center justify-center">
+          <div className={`h-3 w-40 ${bar}`} />
+        </div>
       </main>
     );
   }
@@ -800,7 +851,9 @@ export default function QuizPage() {
             <span className="hidden text-sm text-g500 sm:inline">{state.job_title}</span>
           </div>
         </header>
-        <div className="flex flex-1 items-center justify-center">
+        {/* top-aligned on phones (it overflows there anyway), so the column
+            starts where the loading skeleton's did whatever its height */}
+        <div className="flex flex-1 items-start justify-center sm:items-center">
           <div className="w-full max-w-[620px] px-5 py-10">
             <h1 className="text-center font-heading text-[24px] leading-[1.2] font-semibold tracking-[-0.005em] sm:text-[28px]">
               Ready when you are, {firstName}
@@ -1206,8 +1259,12 @@ export default function QuizPage() {
           </div>
         </div>
 
-        {/* mobile bottom bar */}
-        <div className="shrink-0 border-t border-divider px-4 pt-3.5 pb-[18px] sm:hidden">
+        {/* mobile bottom bar: pinned to the viewport bottom from first paint,
+            so Lock stays reachable under a long stem without scrolling */}
+        <div
+          data-testid="quiz-mobile-bar"
+          className="sticky bottom-0 z-10 shrink-0 border-t border-divider bg-surface px-4 pt-3.5 pb-[18px] sm:hidden"
+        >
           <button
             type="button"
             disabled={lockDisabled}

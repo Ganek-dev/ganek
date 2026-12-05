@@ -267,6 +267,42 @@ describe("QuizPage", () => {
     expect(screen.getByRole("timer")).toBeInTheDocument();
   });
 
+  it("loads in the start gate's own shell, so the swap to the intro does not shift", async () => {
+    let resolve: (value: QuizState) => void = () => {};
+    mocked.state.mockReturnValueOnce(new Promise<QuizState>((r) => (resolve = r)));
+    render(<QuizPage />);
+    const skeleton = screen.getByTestId("quiz-skeleton");
+    expect(skeleton).toHaveAttribute("aria-busy", "true");
+    const shell = "flex min-h-screen flex-col bg-surface text-foreground";
+    // full-width shell, not the old 560px centred column that the intro replaced
+    expect(skeleton).toHaveClass(...shell.split(" "));
+    expect(skeleton.className).not.toMatch(/max-w-/);
+    expect(skeleton.querySelector("header")).toHaveClass("h-[52px]", "sm:h-[60px]", "border-b");
+    expect(skeleton.querySelector(".max-w-\\[620px\\]")).not.toBeNull();
+    expect(skeleton.lastElementChild).toHaveClass("h-11", "shrink-0");
+    // placeholder blocks sit in one aria-hidden group the intro never reuses
+    expect(screen.getByTestId("quiz-skeleton-blocks")).toHaveAttribute("aria-hidden", "true");
+
+    await act(async () => resolve(makeState()));
+    const heading = await screen.findByText("Ready when you are, Jane");
+    const intro = heading.closest("main");
+    expect(intro).toHaveClass(...shell.split(" "));
+    expect(intro?.querySelector("header")).toHaveClass("h-[52px]", "sm:h-[60px]", "border-b");
+    expect(intro?.querySelector(".max-w-\\[620px\\]")).not.toBeNull();
+    expect(intro?.lastElementChild).toHaveClass("h-11", "shrink-0");
+    expect(screen.queryByTestId("quiz-skeleton")).not.toBeInTheDocument();
+  });
+
+  it("pins the mobile Lock bar to the viewport bottom on the surface", async () => {
+    mocked.next.mockResolvedValue({ done: false, question });
+    render(<QuizPage />);
+    await startRealAssessment();
+    await screen.findByText("What does the GIL prevent?");
+    const bar = screen.getByTestId("quiz-mobile-bar");
+    expect(bar).toHaveClass("sticky", "bottom-0", "bg-surface", "sm:hidden");
+    expect(within(bar).getByRole("button", { name: /Lock answer/ })).toBeInTheDocument();
+  });
+
   it("asks the team for extra time from the intro, no reason needed", async () => {
     mocked.state.mockResolvedValue(makeState({ can_request_extra_time: true }));
     mocked.requestExtraTime.mockResolvedValue({ requested: true });
