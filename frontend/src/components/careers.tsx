@@ -136,7 +136,7 @@ export function CompanyHero({
             <a
               href={company.website}
               rel="noopener noreferrer"
-              className="overline hidden items-center gap-1 opacity-75 hover:opacity-100 sm:inline-flex"
+              className="label-overline hidden items-center gap-1 opacity-75 hover:opacity-100 sm:inline-flex"
             >
               {websiteLabel(company.website)}
               <ArrowUpRight aria-hidden className="h-3 w-3" strokeWidth={2.5} />
