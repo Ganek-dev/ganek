@@ -5,7 +5,7 @@ import pytest
 from httpx import AsyncClient
 
 from app.core.config import settings
-from app.schemas.public import PracticeQuestionOut, QuizQuestionOut
+from app.schemas.public import PracticeQuestionOut, QuizQuestionOut, QuizStateOut
 from tests.db import database_reachable, s3_reachable
 from tests.helpers import upload_pdf
 
@@ -23,7 +23,9 @@ def multi_mode(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "mode", "multi")
 
 
-async def _apply_with_quiz(client: AsyncClient, *, quiz_config: dict | None = None) -> str | None:
+async def _apply_with_quiz(
+    client: AsyncClient, *, quiz_config: dict | None = None, branding: dict | None = None
+) -> str | None:
     """Register company + quiz-enabled job, apply as candidate; returns quiz_token."""
     name = f"Quiz Co {uuid4().hex[:6]}"
     resp = await client.post(
@@ -36,6 +38,9 @@ async def _apply_with_quiz(client: AsyncClient, *, quiz_config: dict | None = No
     )
     assert resp.status_code == 201, resp.text
     slug = name.lower().replace(" ", "-")
+    if branding is not None:
+        resp = await client.patch("/api/v1/company/branding", json=branding)
+        assert resp.status_code == 200, resp.text
 
     job = (
         await client.post(
@@ -80,6 +85,7 @@ def test_candidate_schema_has_no_answer_fields() -> None:
     forbidden = {"correct_key", "correct", "explanation_md", "explanation"}
     assert not forbidden & set(QuizQuestionOut.model_fields)
     assert not forbidden & set(PracticeQuestionOut.model_fields)
+    assert not forbidden & set(QuizStateOut.model_fields)
 
 
 def test_review_schemas_have_no_answer_or_recruiter_fields() -> None:
@@ -133,6 +139,9 @@ async def test_apply_issues_quiz_token_and_full_run(client: AsyncClient) -> None
     assert state["practice_available"] is True
     # the start-gate acknowledgment links the full telemetry disclosure
     assert state["privacy_url"].endswith("/privacy")
+    # no branding set: the header falls back to the letter chip + default radius
+    assert state["logo_url"] is None
+    assert state["brand_radius"] is None
     assert "correct" not in str(state)
     # the finished screen links the status page via the same payload
     status = await client.get(f"/api/v1/public/applications/{state['status_token']}")
@@ -171,6 +180,46 @@ async def test_apply_issues_quiz_token_and_full_run(client: AsyncClient) -> None
     state = (await client.get(f"/api/v1/public/quiz/{token}")).json()
     assert state["status"] == "completed"
     assert state["answered"] == 4
+
+
+@pytest.mark.usefixtures("migrated_db", "seeded_bank", "bucket", "multi_mode")
+async def test_quiz_state_carries_company_branding(client: AsyncClient) -> None:
+    """The quiz header shows the branding page's logo and corner radius, like
+    the careers page, and never the answer key alongside them."""
+    token = await _apply_with_quiz(
+        client,
+        quiz_config=QUIZ_CONFIG,
+        branding={"primary_color": "#7E14FF", "radius": "round"},
+    )
+    assert token is not None
+
+    resp = await client.get(f"/api/v1/public/quiz/{token}")
+    assert resp.status_code == 200, resp.text
+    state = resp.json()
+    assert state["brand_primary"] == "#7E14FF"
+    assert state["brand_radius"] == "round"
+    assert state["logo_url"] is None
+    assert "correct_key" not in resp.text
+
+    # a stored logo rides along as its public URL
+    from sqlalchemy import update
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from sqlalchemy.pool import NullPool
+
+    from app.core.config import settings as app_settings
+    from app.models import Company
+
+    engine = create_async_engine(app_settings.database_url, poolclass=NullPool)
+    async with async_sessionmaker(engine)() as db:
+        await db.execute(
+            update(Company)
+            .where(Company.name == state["company_name"])
+            .values(logo_url="https://cdn.ganek-ci.dev/logo.png")
+        )
+        await db.commit()
+    await engine.dispose()
+    state = (await client.get(f"/api/v1/public/quiz/{token}")).json()
+    assert state["logo_url"] == "https://cdn.ganek-ci.dev/logo.png"
 
 
 @pytest.mark.usefixtures("migrated_db", "seeded_bank", "bucket", "multi_mode")

@@ -30,6 +30,31 @@ const RED = "var(--danger)";
 // the next question is served - long enough to read, options stay inert
 const TIMED_OUT_PAUSE_MS = 1500;
 
+/** The company's logo (or its letter chip) for the quiz header: a fixed 24px
+ * square in every state, so the header never shifts between intro, questions
+ * and the finished screen. The company is loud, Ganek stays quiet. */
+function CompanyMark({ state }: { state: QuizState }) {
+  if (state.logo_url) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- served by the instance's own API
+      <img
+        src={state.logo_url}
+        alt=""
+        data-testid="quiz-company-logo"
+        className="h-6 w-6 shrink-0 rounded-[7px] bg-white object-contain"
+      />
+    );
+  }
+  return (
+    <span
+      aria-hidden
+      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] bg-brand font-heading text-[13px] font-bold text-brand-foreground"
+    >
+      {state.company_name[0]?.toUpperCase()}
+    </span>
+  );
+}
+
 /** "1 minute 5 seconds" for the timer's accessible name. */
 function spokenTime(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
@@ -605,12 +630,21 @@ export default function QuizPage() {
     return (
       <main
         className="flex min-h-screen flex-col bg-surface text-foreground"
-        style={brandStyle(state?.brand_primary)}
+        style={brandStyle(state?.brand_primary, state?.brand_radius)}
       >
         <header className="flex h-[52px] shrink-0 items-center justify-between gap-4 border-b border-divider px-4 sm:h-[60px] sm:px-7">
-          <span className="truncate text-[13px] font-semibold text-foreground sm:text-sm">
-            {state ? state.company_name : "Skills assessment"}
-          </span>
+          {state ? (
+            <div className="flex min-w-0 items-center gap-2.5">
+              <CompanyMark state={state} />
+              <span className="truncate text-sm font-medium text-foreground">
+                {state.company_name}
+              </span>
+            </div>
+          ) : (
+            <span className="truncate text-[13px] font-semibold text-foreground sm:text-sm">
+              Skills assessment
+            </span>
+          )}
           {state ? (
             <span className="truncate text-[13px] text-g600 sm:text-sm">{state.job_title}</span>
           ) : null}
@@ -725,7 +759,7 @@ export default function QuizPage() {
       return (
         <main
           className="flex min-h-screen flex-col bg-surface text-foreground"
-          style={brandStyle(state.brand_primary)}
+          style={brandStyle(state.brand_primary, state.brand_radius)}
         >
           <div className="flex flex-1 items-center justify-center">
             <div className="w-full max-w-[520px] px-5 py-10 text-center">
@@ -754,14 +788,12 @@ export default function QuizPage() {
     return (
       <main
         className="flex min-h-screen flex-col bg-surface text-foreground"
-        style={brandStyle(state.brand_primary)}
+        style={brandStyle(state.brand_primary, state.brand_radius)}
       >
         <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-divider px-4 sm:h-[60px] sm:px-7">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-6 w-6 items-center justify-center rounded-[7px] bg-brand font-heading text-[13px] font-bold text-brand-foreground">
-              {state.company_name[0]?.toUpperCase()}
-            </span>
-            <span className="text-sm font-medium">{state.company_name}</span>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <CompanyMark state={state} />
+            <span className="truncate text-sm font-medium">{state.company_name}</span>
             <span aria-hidden className="hidden text-g400 sm:inline">
               ·
             </span>
@@ -1011,14 +1043,12 @@ export default function QuizPage() {
     return (
       <main
         className="flex min-h-screen flex-col bg-surface text-foreground"
-        style={brandStyle(state?.brand_primary)}
+        style={brandStyle(state?.brand_primary, state?.brand_radius)}
       >
         {practice ? (
           <header className="flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-dashed border-g400 px-4 sm:h-[60px] sm:px-7">
             <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] bg-brand font-heading text-[13px] font-bold text-brand-foreground">
-                {state.company_name[0]?.toUpperCase()}
-              </span>
+              <CompanyMark state={state} />
               <span className="hidden truncate text-sm font-medium sm:inline">
                 {state.company_name}
               </span>
@@ -1031,12 +1061,19 @@ export default function QuizPage() {
             </span>
           </header>
         ) : (
-          <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-divider px-4 sm:h-[60px] sm:px-7">
-            <span className="text-[13px] font-medium text-g500 sm:text-sm">
-              Skills assessment
-            </span>
+          <header className="flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-divider px-4 sm:h-[60px] sm:px-7">
+            {state ? (
+              <div className="flex min-w-0 items-center gap-2.5">
+                <CompanyMark state={state} />
+                <span className="truncate text-sm font-medium">{state.company_name}</span>
+              </div>
+            ) : (
+              <span className="text-[13px] font-medium text-g500 sm:text-sm">
+                Skills assessment
+              </span>
+            )}
             {question !== null ? (
-              <span className="font-mono text-xs text-g600 sm:text-[13px]">
+              <span className="shrink-0 font-mono text-xs whitespace-nowrap text-g600 sm:text-[13px]">
                 Question {question.index} <span className="text-g500">of {question.total}</span>
               </span>
             ) : null}

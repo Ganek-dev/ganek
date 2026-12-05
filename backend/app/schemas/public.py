@@ -300,6 +300,10 @@ class QuizStateOut(BaseModel):
     company_name: str
     job_title: str
     brand_primary: str | None
+    # the branding page's logo and corner radius: the quiz header carries the
+    # company like the careers page does (None = letter chip / default scale)
+    logo_url: str | None = None
+    brand_radius: Literal["sharp", "default", "round"] | None = None
     seconds_per_question: int | None
     expires_at: datetime
     practice_available: bool
