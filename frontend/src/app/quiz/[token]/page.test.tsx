@@ -490,26 +490,48 @@ describe("practice run", () => {
     expect(screen.queryByRole("button", { name: /practice run/i })).not.toBeInTheDocument();
   });
 
-  it("runs an unrecorded practice question: pick locks, nothing is submitted", async () => {
-    mocked.next.mockResolvedValue({ done: false, question });
+  async function startPractice() {
     render(<QuizPage />);
     await screen.findByText("Ready when you are, Jane");
-
     await userEvent.click(screen.getByRole("checkbox"));
     await userEvent.click(screen.getByRole("button", { name: /Try a practice run first/ }));
     expect(await screen.findByText("Practice - not recorded")).toBeInTheDocument();
+  }
+
+  it("runs an unrecorded practice question: pick, then Lock, nothing is submitted", async () => {
+    mocked.next.mockResolvedValue({ done: false, question });
+    await startPractice();
     expect(screen.getByText("Which array method returns a new array?")).toBeInTheDocument();
     expect(screen.getByText(/never revealed/)).toBeInTheDocument();
 
-    // picking locks immediately - and never calls the real answer endpoint
-    await userEvent.click(screen.getByRole("button", { name: /toSorted/ }));
-    expect(await screen.findByText(/your answer - locked/)).toBeInTheDocument();
+    // picking only selects - exactly like the real run, Lock is a separate step
+    expect(lockButton()).toBeDisabled();
+    const option = screen.getByRole("button", { name: /toSorted/ });
+    await userEvent.click(option);
+    expect(option).toHaveAttribute("aria-pressed", "true");
+    expect(option).toBeEnabled();
+    expect(screen.queryByLabelText("locked")).toBeNull();
+    // a pick can still change before locking
+    await userEvent.click(screen.getByRole("button", { name: /splice/ }));
+    expect(option).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(option);
+
+    await userEvent.click(lockButton());
+    expect(screen.getByLabelText("locked")).toBeInTheDocument();
+    expect(option).toBeDisabled();
+    expect(lockButton()).toBeDisabled();
+    expect(screen.getAllByText(/locked - the real run moves straight on/)[0]).toBeInTheDocument();
     expect(mocked.answer).not.toHaveBeenCalled();
     expect(mocked.events).not.toHaveBeenCalled();
 
-    // another practice question re-fetches
+    // another practice question re-fetches and starts unlocked
     await userEvent.click(screen.getByRole("button", { name: /Another practice question/ }));
     await waitFor(() => expect(mocked.practice).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByLabelText("locked")).toBeNull());
+    expect(screen.getByRole("button", { name: /toSorted/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
 
     // and the real assessment can start from here
     await userEvent.click(
@@ -517,5 +539,84 @@ describe("practice run", () => {
     );
     expect(await screen.findByText(/Question 1/)).toBeInTheDocument();
     expect(mocked.next).toHaveBeenCalledTimes(1);
+    expect(mocked.answer).not.toHaveBeenCalled();
+  });
+
+  it("supports A-D selection and Enter to lock in practice", async () => {
+    await startPractice();
+    await userEvent.keyboard("b");
+    const option = screen.getByRole("button", { name: /toSorted/ });
+    expect(option).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByLabelText("locked")).toBeNull();
+
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByLabelText("locked")).toBeInTheDocument();
+    expect(option).toBeDisabled();
+    // once locked, letters change nothing
+    await userEvent.keyboard("a");
+    expect(option).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /sort\(\)/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(mocked.answer).not.toHaveBeenCalled();
+  });
+
+  it("freezes the practice ring once the answer locks", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"], shouldAdvanceTime: true });
+    try {
+      await startPractice();
+      await userEvent.keyboard("b");
+      await userEvent.keyboard("{Enter}");
+      const ring = screen.getByLabelText("time remaining");
+      const frozen = ring.textContent;
+      act(() => {
+        vi.advanceTimersByTime(10_000);
+      });
+      expect(ring.textContent).toBe(frozen);
+      expect(ring.textContent).not.toBe("0:00");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says time ran out in practice and shows the real-run consequence", async () => {
+    mocked.practice.mockResolvedValue({
+      question: { ...practiceQuestion, time_limit_seconds: 1 },
+    });
+    await startPractice();
+    expect(await screen.findByRole("status", {}, { timeout: 3000 })).toHaveTextContent(
+      "Time ran out",
+    );
+    expect(screen.getAllByText(/in the real run this counts as missed/)[0]).toBeInTheDocument();
+    expect(lockButton()).toBeDisabled();
+    expect(screen.getByRole("button", { name: /toSorted/ })).toBeDisabled();
+    expect(mocked.answer).not.toHaveBeenCalled();
+    // practice never auto-advances: the candidate decides what is next
+    expect(screen.getByRole("button", { name: /Another practice question/ })).toBeEnabled();
+  });
+
+  it("auto-locks a practice pick at 0:00 like the real run", async () => {
+    mocked.practice.mockResolvedValue({
+      question: { ...practiceQuestion, time_limit_seconds: 1 },
+    });
+    await startPractice();
+    await userEvent.click(screen.getByRole("button", { name: /toSorted/ }));
+    expect(await screen.findByLabelText("locked", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(mocked.answer).not.toHaveBeenCalled();
+  });
+
+  it("keeps the practice header on one line with a short counter", async () => {
+    await startPractice();
+    const chip = screen.getByText("Practice - not recorded");
+    expect(chip.className).toContain("whitespace-nowrap");
+    expect(chip.className).toContain("shrink-0");
+    expect(screen.getByText("Sample 1")).toBeInTheDocument();
+    expect(screen.queryByText(/practice question 1/)).toBeNull();
+    // the same footer hint and mobile Lock bar as the real run
+    expect(screen.getByText("A-D to select · Enter to lock")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /Lock answer/ })).toHaveLength(2);
+    expect(screen.getByText("practice - nothing is recorded")).toBeInTheDocument();
   });
 });
