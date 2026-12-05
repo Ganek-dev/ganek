@@ -238,8 +238,8 @@ h4 {
   }
 }
 
-/* mono overline - 11px uppercase tracked label used across the design */
-.overline {
+/* mono overline label (not "overline": that name is a Tailwind text-decoration utility) - 11px uppercase tracked label used across the design */
+.label-overline {
   font-family: var(--font-mono);
   font-size: 11px;
   letter-spacing: 0.08em;

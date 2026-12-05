@@ -482,7 +482,7 @@ export function ApplyForm({
       </div>
 
       <div className="mt-8">
-        <span className="overline text-g500">Optional</span>
+        <span className="label-overline text-g500">Optional</span>
         <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
           <label className="block space-y-2">
             <span className={labelCls}>GitHub</span>
@@ -499,7 +499,7 @@ export function ApplyForm({
         </div>
         {screeningQuestions.length > 0 ? (
           <div className="mt-8">
-            <span className="overline text-g500">
+            <span className="label-overline text-g500">
               A few questions from {companyName ?? "the company"}
             </span>
             <div className="mt-3 flex flex-col gap-4">

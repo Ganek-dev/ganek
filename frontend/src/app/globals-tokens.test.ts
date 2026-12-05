@@ -37,3 +37,31 @@ describe("gray token coverage", () => {
     }
   });
 });
+
+// A custom class named like a Tailwind utility gets BOTH rules: our label
+// class was called "overline", so Tailwind also emitted
+// text-decoration-line: overline and every label had a stray rule above it.
+const TAILWIND_BARE_UTILITIES = [
+  "overline", "underline", "line-through", "no-underline",
+  "uppercase", "lowercase", "capitalize", "normal-case",
+  "italic", "not-italic", "truncate", "antialiased", "subpixel-antialiased",
+  "block", "inline", "inline-block", "flex", "inline-flex", "grid", "inline-grid",
+  "contents", "hidden", "table", "flow-root", "list-item",
+  "static", "fixed", "absolute", "relative", "sticky",
+  "visible", "invisible", "collapse", "isolate", "container", "grow", "shrink",
+  "border", "rounded", "shadow", "outline", "ring", "blur", "transition",
+  "transform", "filter", "sr-only", "not-sr-only", "prose",
+];
+
+describe("custom classes in globals.css", () => {
+  it("never reuse a bare Tailwind utility name", () => {
+    const css = readFileSync(join(SRC, "app", "globals.css"), "utf8");
+    const declared = [...css.matchAll(/^\s*\.([a-z][\w-]*)\s*[{,:]/gm)].map((m) => m[1]);
+    expect(declared).toContain("label-overline"); // the scan itself must find something
+    for (const name of declared) {
+      expect(TAILWIND_BARE_UTILITIES, `.${name} collides with a Tailwind utility`).not.toContain(
+        name,
+      );
+    }
+  });
+});
