@@ -73,9 +73,10 @@ test("candidate applies, takes the quiz, and lands on the status page", async ({
     await expect(
       page.getByText(/tab switches \(and how long\), pastes, and window resizes/),
     ).toBeVisible();
-    await expect(page.getByText(/application still stands/)).toBeVisible();
-    // the start button stays disabled until monitoring is acknowledged
-    await expect(page.getByRole("button", { name: "Start the real assessment" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Skip the assessment" })).toBeVisible();
+    // Start pressed before the acknowledgment says why and starts nothing
+    await page.getByRole("button", { name: "Start the real assessment" }).click();
+    await expect(page.getByText(/above to start/)).toBeVisible();
     await page.getByRole("checkbox", { name: /integrity monitoring/ }).check();
     await page.getByRole("button", { name: "Start the real assessment" }).click();
   });
