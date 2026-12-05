@@ -91,6 +91,48 @@ describe("QuizPage", () => {
     mocked.events.mockResolvedValue({ recorded: true });
   });
 
+  it("shows an error with a retry when the first load fails, and retry reaches the intro", async () => {
+    mocked.state.mockRejectedValueOnce(new ApiError(500, "Internal Server Error"));
+    render(<QuizPage />);
+    expect(
+      await screen.findByRole("heading", { name: "We couldn't load your assessment" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(/check your connection/i);
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("checkbox")).toBeInTheDocument();
+    expect(screen.queryByText("We couldn't load your assessment")).not.toBeInTheDocument();
+    expect(mocked.state).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the error screen on a network failure, not an endless skeleton", async () => {
+    mocked.state.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    render(<QuizPage />);
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(document.querySelector("[aria-busy='true']")).toBeNull();
+  });
+
+  it("keeps the retry screen when the retry fails again", async () => {
+    mocked.state
+      .mockRejectedValueOnce(new ApiError(503, "Service Unavailable"))
+      .mockRejectedValueOnce(new ApiError(503, "Service Unavailable"));
+    render(<QuizPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(mocked.state).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeEnabled();
+  });
+
+  it("explains an invalid link with a next step, centred on the surface like the expired screen", async () => {
+    mocked.state.mockRejectedValueOnce(new ApiError(404, "Not Found"));
+    render(<QuizPage />);
+    const heading = await screen.findByRole("heading", {
+      name: "This assessment link isn't valid",
+    });
+    expect(screen.getByText(/Search your inbox for the application email/)).toBeInTheDocument();
+    expect(heading.closest("main")).toHaveClass("bg-surface");
+    expect(heading.parentElement).toHaveClass("text-center");
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+  });
+
   it("never shows more time than the server granted when the client clock is behind", async () => {
     const serverNow = Date.now() + 30_000; // server runs 30 s ahead of this browser
     mocked.next.mockResolvedValueOnce({

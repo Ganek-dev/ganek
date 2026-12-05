@@ -4,7 +4,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 
-import { Check, Clock, Eye, Lock } from "lucide-react";
+import { Check, CircleAlert, Clock, Eye, Link2Off, Lock } from "lucide-react";
 
 import {
   ApiError,
@@ -207,17 +207,30 @@ export default function QuizPage() {
     else setError(err instanceof Error ? err.message : "Something went wrong");
   }, []);
 
+  // the first load; a failure other than 404/410 stays in "loading" with
+  // `error` set, which renders the retry screen instead of the skeleton
+  const [retrying, setRetrying] = useState(false);
+  const loadState = useCallback(
+    () =>
+      publicQuiz
+        .state(token)
+        .then((s) => {
+          setError(null);
+          setState(s);
+          if (s.status === "completed") setPhase("done");
+          else if (s.status === "expired") setPhase("expired");
+          else setPhase("intro");
+        })
+        .catch(fail),
+    [token, fail],
+  );
   useEffect(() => {
-    publicQuiz
-      .state(token)
-      .then((s) => {
-        setState(s);
-        if (s.status === "completed") setPhase("done");
-        else if (s.status === "expired") setPhase("expired");
-        else setPhase("intro");
-      })
-      .catch(fail);
-  }, [token, fail]);
+    void loadState();
+  }, [loadState]);
+  const retryLoad = useCallback(() => {
+    setRetrying(true);
+    void loadState().finally(() => setRetrying(false));
+  }, [loadState]);
 
   const advance = useCallback(() => {
     setBusy(true);
@@ -392,6 +405,45 @@ export default function QuizPage() {
 
   const centered = "mx-auto flex min-h-screen max-w-[560px] flex-col justify-center px-5 py-16";
 
+  if (phase === "loading" && error !== null) {
+    return (
+      <main className="min-h-screen bg-surface text-foreground">
+        <div className={centered}>
+          <div className="text-center">
+            <div
+              className="mx-auto flex h-11 w-11 items-center justify-center rounded-full"
+              style={{ background: "var(--warn-soft)" }}
+            >
+              <CircleAlert
+                aria-hidden
+                className="h-5 w-5"
+                strokeWidth={2.5}
+                style={{ color: "var(--warn)" }}
+              />
+            </div>
+            <h1 className="mt-5 font-heading text-[25px] leading-[1.2] font-semibold">
+              We couldn&apos;t load your assessment
+            </h1>
+            <p
+              role="alert"
+              className="mx-auto mt-2.5 max-w-[420px] text-[14.5px] leading-[22px] text-g600 [text-wrap:pretty]"
+            >
+              This is usually a dropped connection or a short hiccup on our side. Check
+              your connection and try again.
+            </p>
+            <button
+              type="button"
+              disabled={retrying}
+              onClick={retryLoad}
+              className="mt-6 inline-flex h-10 items-center rounded-lg border-[1.5px] border-edge bg-surface px-5 text-[14px] font-semibold text-foreground hover:bg-muted-fill disabled:opacity-50"
+            >
+              {retrying ? "Trying again…" : "Try again"}
+            </button>
+          </div>
+        </div>
+      </main>
+    );
+  }
   if (phase === "loading") {
     return (
       <main className={centered} aria-busy="true">
@@ -402,11 +454,33 @@ export default function QuizPage() {
   }
   if (phase === "invalid") {
     return (
-      <main className={centered}>
-        <h1 className="font-heading text-[22px] font-semibold">This quiz link is not valid</h1>
-        <p className="mt-2 text-[15px] leading-[23px] text-g600">
-          Double-check the link from your application confirmation.
-        </p>
+      <main className="min-h-screen bg-surface text-foreground">
+        <div className={centered}>
+          <div className="text-center">
+            <div
+              className="mx-auto flex h-11 w-11 items-center justify-center rounded-full"
+              style={{ background: "var(--warn-soft)" }}
+            >
+              <Link2Off
+                aria-hidden
+                className="h-5 w-5"
+                strokeWidth={2.5}
+                style={{ color: "var(--warn)" }}
+              />
+            </div>
+            <h1 className="mt-5 font-heading text-[25px] leading-[1.2] font-semibold">
+              This assessment link isn&apos;t valid
+            </h1>
+            <p className="mx-auto mt-2.5 max-w-[420px] text-[14.5px] leading-[22px] text-g600 [text-wrap:pretty]">
+              We couldn&apos;t find an assessment for this link. It may have been cut off
+              when it was copied.
+            </p>
+            <p className="mx-auto mt-4 max-w-[420px] text-[14px] leading-[21px] font-medium [text-wrap:pretty]">
+              Search your inbox for the application email from the company and open the
+              assessment link straight from it.
+            </p>
+          </div>
+        </div>
       </main>
     );
   }
