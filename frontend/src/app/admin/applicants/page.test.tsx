@@ -1608,6 +1608,44 @@ describe("filters, sort and URL state", () => {
     expect(mockedApps.list).toHaveBeenCalledTimes(1);
   });
 
+  it("picking a row moves focus to the heading of a sticky, scrollable panel", async () => {
+    render(<ApplicantsPage />);
+    const jane = await screen.findByRole("heading", { level: 2, name: "Jane Applicant" });
+    // a first load never takes focus away from where the reviewer is
+    expect(jane).not.toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: /Kenji Sato/ }));
+    const heading = await screen.findByRole("heading", { level: 2, name: "Kenji Sato" });
+    expect(heading).toHaveFocus();
+    expect(heading).toHaveAttribute("tabindex", "-1");
+    const panel = heading.closest("div.card")!;
+    expect(panel).toHaveClass("lg:sticky", "lg:overflow-y-auto", "lg:max-h-[calc(100vh-2rem)]");
+  });
+
+  it("keeps the open row in view after a sort change", async () => {
+    const scrolled: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      render(<ApplicantsPage />);
+      await userEvent.click(await screen.findByRole("button", { name: /Kenji Sato/ }));
+      // opening a row is not a view change: nothing scrolls
+      expect(scrolled).toHaveLength(0);
+      const first = await mockedApps.list.mock.results[0].value;
+      mockedApps.list.mockResolvedValueOnce({ ...first, items: [...first.items].reverse() });
+      await userEvent.selectOptions(screen.getByLabelText("Sort applicants"), "name_asc");
+      await waitFor(() => expect(scrolled).toHaveLength(1));
+      const row = screen.getByRole("button", { name: /Kenji Sato/ });
+      expect(row).toHaveAttribute("aria-current", "true");
+      expect(scrolled[0]).toBe(row.closest("li"));
+      // the sort control keeps focus: a reload never moves it to the panel
+      expect(screen.getByRole("heading", { level: 2, name: "Kenji Sato" })).not.toHaveFocus();
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it("still pins a ?selected= applicant from outside the page when a search is set", async () => {
     search = new URLSearchParams("q=jane&selected=app-9");
     mockedApps.get.mockResolvedValue(

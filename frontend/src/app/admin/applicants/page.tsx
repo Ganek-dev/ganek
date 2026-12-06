@@ -833,6 +833,7 @@ function DetailPanel({
   now,
   trailTick,
   onTimelineChanged,
+  focusHeading,
 }: {
   app: ApplicationOut;
   jobTitle: string;
@@ -851,8 +852,14 @@ function DetailPanel({
   trailTick: number;
   /** The timeline cancelled a scheduled mail: refresh the delivery trail. */
   onTimelineChanged: () => void;
+  /** The reviewer picked this row: move focus to the panel heading. */
+  focusHeading: boolean;
 }) {
   const searchParams = useSearchParams();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (focusHeading) heading.current?.focus();
+  }, [focusHeading]);
   const [notify, setNotify] = useState(false);
   // Reject always goes through the dialog (the internal reason, PR 2, plus
   // the email preview when the checkbox is on); interview shows the email
@@ -941,11 +948,15 @@ function DetailPanel({
   }
 
   return (
-    <div className="card p-6">
+    // sticky with its own scroll on desktop: a row picked far down the list
+    // still shows the panel header instead of a blank right column
+    <div className="card p-6 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
       <div className="flex items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h2 className="font-heading text-[19px] font-semibold">{app.candidate.name}</h2>
+            <h2 ref={heading} tabIndex={-1} className="font-heading text-[19px] font-semibold">
+              {app.candidate.name}
+            </h2>
             <StagePill stage={app.stage} />
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-3.5 text-[13px] text-g600">
@@ -1294,6 +1305,12 @@ function ApplicantsContent() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [jobs, setJobs] = useState<JobOut[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(requestedId);
+  // the row the reviewer picked by hand: only that pick moves focus to the
+  // panel heading, never a first load or a reload that changes the open row
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const list = useRef<HTMLUListElement>(null);
+  // set by a sort or filter change: the next list keeps the open row in view
+  const revealOpenRow = useRef(false);
   const [checked, setChecked] = useState<Map<string, string>>(new Map());
   const [answersById, setAnswersById] = useState<Record<string, QuizAnswerReview[]>>({});
   const loadingAnswersFor = useRef<string | null>(null);
@@ -1336,6 +1353,10 @@ function ApplicantsContent() {
     const next = { ...filters, ...change };
     setFilters(next);
     if (change.job !== undefined && change.job !== filters.job) setChecked(new Map());
+    setPickedId(null);
+    // not while typing a search: scrolling the list would take the search
+    // box out of view mid-word
+    revealOpenRow.current = change.q === undefined;
     // a view change drops ?selected=: the open row is whatever the new
     // list puts first, and a shared link should not carry a stale pin
     writeUrl(next, null);
@@ -1343,6 +1364,7 @@ function ApplicantsContent() {
 
   function selectApplicant(id: string) {
     setSelectedId(id);
+    setPickedId(id);
     writeUrl(filters, id);
   }
 
@@ -1399,6 +1421,16 @@ function ApplicantsContent() {
   }, [items, filterKey]);
 
   useEffect(reload, [reload]);
+
+  // after a sort or filter the open applicant may sit far down the new list
+  useEffect(() => {
+    if (!revealOpenRow.current || items === null) return;
+    revealOpenRow.current = false;
+    list.current
+      ?.querySelector('[aria-current="true"]')
+      ?.closest("li")
+      ?.scrollIntoView?.({ block: "nearest" });
+  }, [items]);
 
   useEffect(() => {
     api.jobs
@@ -1784,7 +1816,7 @@ function ApplicantsContent() {
               <p className="p-4 text-sm text-g500">No applications match.</p>
             )
           ) : (
-            <ul>
+            <ul ref={list}>
               {items.map((app) => {
                 const isSelected = selectedId === app.id;
                 const hasFlags = (app.quiz_attempt?.integrity.flags?.length ?? 0) > 0;
@@ -1889,6 +1921,7 @@ function ApplicantsContent() {
             now={now}
             trailTick={trailTick}
             onTimelineChanged={() => setTrailTick((n) => n + 1)}
+            focusHeading={pickedId === selected.id}
           />
         ) : items === null ? (
           <div className="card h-[540px] animate-pulse" />
