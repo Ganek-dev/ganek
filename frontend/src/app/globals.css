@@ -207,7 +207,7 @@ h4 {
 }
 
 .job-body a {
-  color: var(--brand-primary);
+  color: var(--brand-primary-text);
   text-decoration: underline;
 }
 
