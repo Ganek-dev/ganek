@@ -497,7 +497,8 @@ def _integrity_flags(
                 "code": "tab_hidden",
                 "summary": f"left the tab {blur_count}x (~{seconds}s)",
                 "detail": (
-                    f"The quiz tab was hidden {blur_count} time(s) for about {seconds}s "
+                    f"The quiz tab was hidden {blur_count} "
+                    f"{'time' if blur_count == 1 else 'times'} for about {seconds}s "
                     "total while a question was open - consistent with switching to "
                     "another window (search, notes, chat). Can also be a notification "
                     "or an accidental switch; check which questions were affected."

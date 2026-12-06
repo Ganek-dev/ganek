@@ -403,7 +403,7 @@ describe("JobOverviewPage", () => {
     const marta = await screen.findByRole("link", { name: "Marta Vidal" });
     expect(marta).toHaveAttribute("href", `/admin/applicants?job=${JOB_ID}&selected=${APP_A}`);
     const martaRow = marta.closest("tr")!;
-    expect(within(martaRow).getByText("75")).toBeInTheDocument();
+    expect(within(martaRow).getByText("75%")).toBeInTheDocument();
     expect(within(martaRow).getByText("new")).toBeInTheDocument();
     expect(within(martaRow).getByText("linkedin")).toBeInTheDocument();
     expect(within(martaRow).getByLabelText("1 integrity flag")).toBeInTheDocument();

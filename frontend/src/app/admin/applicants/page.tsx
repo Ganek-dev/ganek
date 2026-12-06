@@ -45,7 +45,8 @@ import {
   type SortKey,
 } from "@/lib/applicant-filters";
 import { relativeTime } from "@/lib/time";
-import { SCORE_SEGMENT, SCORE_TONE, ScoreChip, ScreeningChip, StagePill, toneFor } from "@/components/ApplicantChips";
+import { CHIP_TONE, FlagChip, SCORE_SEGMENT, ScoreChip, ScreeningChip, StagePill } from "@/components/ApplicantChips";
+import { ChipLegend } from "@/components/ChipLegend";
 import { MessageDialog } from "@/components/MessageDialog";
 import { useFocusReturn } from "@/lib/focus-return";
 import { SendAfterRadios } from "@/components/SendAfterRadios";
@@ -138,7 +139,6 @@ function ScoreStrip({
 }) {
   const total = result.question_ids.length || answers?.length || 12;
   const percent = result.score === null ? null : Math.round(result.score * 100);
-  const tone = percent === null ? SCORE_TONE.muted : SCORE_TONE[toneFor(percent)];
 
   // Segment source: prefer real answers if loaded; otherwise fall back to
   // the aggregate correct/wrong split, then a placeholder shape.
@@ -172,7 +172,11 @@ function ScoreStrip({
   return (
     <div className="mt-5 flex items-center gap-7 rounded-lg border border-divider px-5 py-4">
       <div>
-        <div className={`font-heading text-4xl leading-none font-semibold ${tone.text}`}>
+        <div
+          role="img"
+          aria-label={percent === null ? "Quiz not scored" : `Quiz score ${percent}%`}
+          className={`font-heading text-4xl leading-none font-semibold ${percent === null ? "text-g500" : "text-foreground"}`}
+        >
           {percent ?? "-"}
           {percent === null ? null : <span className="text-lg text-g500">%</span>}
         </div>
@@ -743,7 +747,7 @@ function BulkActionBar({
                   setBulkPreset("tomorrow");
                   setConfirming(true);
                 }}
-                className={`inline-flex h-7 items-center rounded-sm border border-edge bg-surface px-2.5 text-[12.5px] font-medium hover:bg-muted-fill disabled:opacity-50 ${SCORE_TONE.red.text}`}
+                className={`inline-flex h-7 items-center rounded-sm border border-edge bg-surface px-2.5 text-[12.5px] font-medium hover:bg-muted-fill disabled:opacity-50 ${CHIP_TONE.negative.text}`}
               >
                 Reject…
               </button>
@@ -844,10 +848,10 @@ function AnswerRow({ index, review }: { index: number; review: QuizAnswerReview 
 
   const Icon = review.is_correct ? Check : timedOut ? Clock : X;
   const iconTone = review.is_correct
-    ? SCORE_TONE.green.text
+    ? CHIP_TONE.positive.text
     : timedOut
       ? "text-g500"
-      : SCORE_TONE.red.text;
+      : CHIP_TONE.negative.text;
 
   return (
     <li className="flex items-start gap-3 border-b border-divider py-[11px] last:border-b-0">
@@ -866,9 +870,9 @@ function AnswerRow({ index, review }: { index: number; review: QuizAnswerReview 
         ) : (
           <p className="mt-1 text-[12.5px] text-g600">
             answered:{" "}
-            <span className={SCORE_TONE.red.text}>{candidate}</span>
+            <span className={CHIP_TONE.negative.text}>{candidate}</span>
             {" · "}correct:{" "}
-            <span className={`${SCORE_TONE.green.text} font-medium`}>
+            <span className={`${CHIP_TONE.positive.text} font-medium`}>
               {review.options[review.correct_key]}
             </span>
           </p>
@@ -897,8 +901,7 @@ function AnswerRow({ index, review }: { index: number; review: QuizAnswerReview 
 
 function IntegrityCard({ result, applicationId }: { result: QuizResult; applicationId: string }) {
   const flags = result.integrity.flags ?? [];
-  const risk = flags.length === 0 ? "low" : flags.length === 1 ? "some" : "high";
-  const tone = risk === "low" ? SCORE_TONE.green.chip : SCORE_TONE.amber.chip;
+  const tone = flags.length === 0 ? CHIP_TONE.muted.chip : CHIP_TONE.caution.chip;
 
   return (
     <section
@@ -912,7 +915,7 @@ function IntegrityCard({ result, applicationId }: { result: QuizResult; applicat
         </h3>
         <span className="flex items-center gap-2">
           <span className={`inline-flex h-5 items-center rounded-full border px-2 text-[11px] font-medium ${tone}`}>
-            {risk === "low" ? "low risk" : `${flags.length} flag${flags.length > 1 ? "s" : ""}`}
+            {flags.length === 0 ? "No flags" : `${flags.length} flag${flags.length > 1 ? "s" : ""}`}
           </span>
           <Link
             href={`/admin/applicants/${applicationId}/integrity`}
@@ -1266,7 +1269,7 @@ function DetailPanel({
               <button
                 type="button"
                 onClick={(event) => requestStage("rejected", event.currentTarget)}
-                className={`inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13.5px] font-medium hover:bg-muted-fill ${SCORE_TONE.red.text}`}
+                className={`inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13.5px] font-medium hover:bg-muted-fill ${CHIP_TONE.negative.text}`}
               >
                 Reject
               </button>
@@ -2205,6 +2208,7 @@ function ApplicantsContent() {
                   ? `${total} match`
                   : `${total} applicant${total === 1 ? "" : "s"}`}
             </span>
+            <ChipLegend />
             <div className="relative ml-auto">
               <select
                 aria-label="Sort applicants"
@@ -2249,7 +2253,7 @@ function ApplicantsContent() {
             <ul ref={list}>
               {items.map((app) => {
                 const isSelected = selectedId === app.id;
-                const hasFlags = (app.quiz_attempt?.integrity.flags?.length ?? 0) > 0;
+                const flagCount = app.quiz_attempt?.integrity.flags?.length ?? 0;
                 return (
                   <li
                     key={app.id}
@@ -2278,20 +2282,11 @@ function ApplicantsContent() {
                       className="flex min-w-0 flex-1 items-center gap-3 py-[13px] pr-4 text-left"
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className={`truncate text-sm ${isSelected ? "font-semibold" : "font-medium"}`}
-                          >
-                            {app.candidate.name}
-                          </span>
-                          {hasFlags ? (
-                            <span
-                              aria-label="integrity flag"
-                              title="integrity flag"
-                              className="h-[7px] w-[7px] shrink-0 rounded-full bg-amber-500"
-                            />
-                          ) : null}
-                        </div>
+                        <span
+                          className={`block truncate text-sm ${isSelected ? "font-semibold" : "font-medium"}`}
+                        >
+                          {app.candidate.name}
+                        </span>
                         {filters.job === "" ? (
                           <p className="mt-0.5 truncate text-[11.5px] text-g600">
                             {jobLookup[app.job_id] ?? "-"}
@@ -2302,6 +2297,7 @@ function ApplicantsContent() {
                         </p>
                       </div>
                       <span className="flex shrink-0 items-center gap-1.5">
+                        <FlagChip count={flagCount} />
                         <ScreeningChip answers={app.screening_answers} />
                         <ScoreChip result={app.quiz_attempt} />
                       </span>

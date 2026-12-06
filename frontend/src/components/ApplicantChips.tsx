@@ -1,18 +1,21 @@
 import type { ApplicationStage, QuizResult, ScreeningAnswer } from "@/lib/api";
 
-/** Score tones, the score chip and the stage pill shared by the applicant
+/** Chip tones, the score chip and the stage pill shared by the applicant
  * review list (screen 11) and the job overview's candidate table. */
 
-export const SCORE_TONE = {
-  green: {
+/** Tones for stage pills and the mismatch / flag chip family. Never used
+ * for a quiz score: scores are evidence, not a verdict (decision
+ * 2026-12-06), so they get the neutral ramp below. */
+export const CHIP_TONE = {
+  positive: {
     chip: "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300",
     text: "text-emerald-700 dark:text-emerald-300",
   },
-  amber: {
+  caution: {
     chip: "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300",
     text: "text-amber-700 dark:text-amber-300",
   },
-  red: {
+  negative: {
     chip: "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300",
     text: "text-red-700 dark:text-red-400",
   },
@@ -33,27 +36,50 @@ export const SCORE_SEGMENT = {
   timeout: "border border-g500",
 } as const;
 
-export function toneFor(percent: number): keyof typeof SCORE_TONE {
-  if (percent >= 60) return "green";
-  if (percent >= 40) return "amber";
-  return "red";
+/** One neutral ramp for every score: the same gray, a little denser as
+ * the score rises. Continuous on purpose - no bands and no pass line, so
+ * nothing on the row reads as a verdict. Text stays --foreground at every
+ * step, so contrast does not depend on the score. */
+export function scoreFill(percent: number): string {
+  const clamped = Math.min(100, Math.max(0, percent));
+  const mix = Math.round(6 + clamped * 0.22);
+  return `color-mix(in oklab, var(--gray-500) ${mix}%, transparent)`;
 }
 
 export function ScoreChip({ result }: { result: QuizResult | null }) {
   if (!result || result.status !== "completed" || result.score === null) {
     return (
-      <span className={`inline-flex h-[22px] items-center rounded-full px-2 font-mono text-xs ${SCORE_TONE.muted.chip}`}>
+      <span
+        role="img"
+        aria-label="Quiz not finished"
+        className={`inline-flex h-[22px] items-center rounded-full px-2 font-mono text-xs ${CHIP_TONE.muted.chip}`}
+      >
         -
       </span>
     );
   }
   const percent = Math.round(result.score * 100);
-  const tone = SCORE_TONE[toneFor(percent)];
   return (
     <span
-      className={`inline-flex h-[22px] items-center rounded-full border px-2 font-mono text-xs font-semibold ${tone.chip}`}
+      role="img"
+      aria-label={`Quiz score ${percent}%`}
+      style={{ backgroundColor: scoreFill(percent) }}
+      className="inline-flex h-[22px] items-center rounded-full border border-edge px-2 font-mono text-xs font-semibold text-foreground"
     >
-      {percent}
+      {`${percent}%`}
+    </span>
+  );
+}
+
+/** "N flag(s)": quiz integrity events worth a look. Same family as the
+ * mismatch chip and just as neutral: something to check, never a verdict. */
+export function FlagChip({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <span
+      className={`inline-flex h-[22px] items-center rounded-full border px-2 font-mono text-xs ${CHIP_TONE.caution.chip}`}
+    >
+      {count} {count === 1 ? "flag" : "flags"}
     </span>
   );
 }
@@ -66,7 +92,7 @@ export function ScreeningChip({ answers }: { answers: ScreeningAnswer[] }) {
   if (misses === 0) return null;
   return (
     <span
-      className={`inline-flex h-[22px] items-center rounded-full border px-2 font-mono text-xs ${SCORE_TONE.amber.chip}`}
+      className={`inline-flex h-[22px] items-center rounded-full border px-2 font-mono text-xs ${CHIP_TONE.caution.chip}`}
     >
       {misses} {misses === 1 ? "mismatch" : "mismatches"}
     </span>
@@ -76,11 +102,11 @@ export function ScreeningChip({ answers }: { answers: ScreeningAnswer[] }) {
 export function StagePill({ stage }: { stage: ApplicationStage }) {
   const cls =
     stage === "rejected"
-      ? SCORE_TONE.red.chip
+      ? CHIP_TONE.negative.chip
       : stage === "withdrawn"
-        ? SCORE_TONE.muted.chip
+        ? CHIP_TONE.muted.chip
       : stage === "hired" || stage === "offer"
-        ? SCORE_TONE.green.chip
+        ? CHIP_TONE.positive.chip
         : stage === "new"
           ? "border-accent/30 bg-accent/10 text-accent-text"
           : "border-edge bg-muted-fill text-g600";
