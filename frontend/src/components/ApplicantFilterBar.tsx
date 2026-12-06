@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
-import { Check, ChevronDown, Search, X } from "lucide-react";
+import { Check, ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
 
 import {
   clearNarrowing,
@@ -17,7 +17,9 @@ import {
  * ranges: one click each, and the URL stays generic (`score=60`) so any
  * value works when typed. Native selects on purpose: the admin's other
  * filters (job, access log) already are, they reopen on click and read
- * well to assistive tech without extra wiring. */
+ * well to assistive tech without extra wiring. Below `lg` the six pick
+ * lists sit behind a "Filters (n)" button so a phone shows the search, the
+ * waiting chips and the list instead of three rows of selects. */
 
 const SEARCH_DEBOUNCE_MS = 250;
 
@@ -139,6 +141,17 @@ export function ApplicantFilterBar({
   }, [draft, committed, onChange]);
 
   const active = countActive(filters);
+  // below lg only: the pick lists are collapsed behind the Filters button
+  const [picksOpen, setPicksOpen] = useState(false);
+  const picksId = useId();
+  const picksActive = [
+    filters.score,
+    filters.quiz,
+    filters.source,
+    filters.flagged,
+    filters.screening,
+    filters.days,
+  ].filter((value) => value !== null).length;
   const sourceOptions = [
     { value: "", label: "Any source" },
     ...sources.map((source) => ({ value: source, label: sourceLabel(source) })),
@@ -150,7 +163,7 @@ export function ApplicantFilterBar({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="relative">
+      <div className="relative w-full lg:w-auto">
         <Search
           aria-hidden
           className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-g400"
@@ -162,9 +175,27 @@ export function ApplicantFilterBar({
           value={draft}
           disabled={disabled}
           onChange={(event) => setDraft(event.target.value)}
-          className="h-8 w-56 rounded-md border border-edge bg-surface pr-2.5 pl-8 text-[13px] outline-none placeholder:text-g400 focus:border-g400 disabled:opacity-50"
+          className="h-8 w-full rounded-md border border-edge bg-surface pr-2.5 pl-8 text-[13px] outline-none placeholder:text-g400 focus:border-g400 disabled:opacity-50 lg:w-56"
         />
       </div>
+      <button
+        type="button"
+        aria-expanded={picksOpen}
+        aria-controls={picksId}
+        onClick={() => setPicksOpen((open) => !open)}
+        className={`inline-flex h-8 items-center gap-1.5 rounded-md border bg-surface px-2.5 text-[12.5px] text-g700 hover:bg-hover-fill lg:hidden ${
+          picksActive > 0 ? "border-accent/60 font-medium" : "border-edge"
+        }`}
+      >
+        <SlidersHorizontal aria-hidden className="h-3.5 w-3.5" />
+        {picksActive > 0 ? `Filters (${picksActive})` : "Filters"}
+      </button>
+      <div
+        id={picksId}
+        className={`flex-wrap items-center gap-2 lg:contents ${
+          picksOpen ? "flex w-full max-lg:order-last" : "hidden"
+        }`}
+      >
       <FilterSelect
         label="Score"
         value={filters.score === null ? "" : String(filters.score)}
@@ -225,7 +256,8 @@ export function ApplicantFilterBar({
         disabled={disabled}
         onChange={(value) => onChange({ days: value === "" ? null : Number(value) })}
       />
-      <span className="inline-flex gap-2">
+      </div>
+      <span className="inline-flex flex-wrap gap-2">
         {WAITING_CHIPS.map((chip) => {
           const on = filters.waiting === chip.value;
           return (

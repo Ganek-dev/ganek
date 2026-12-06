@@ -122,6 +122,32 @@ describe("ApplicantFilterBar", () => {
     expect(onChange).toHaveBeenLastCalledWith({ waiting: null });
   });
 
+  it("puts the pick lists behind a Filters button below lg", async () => {
+    const user = userEvent.setup();
+    setup({ score: 60, flagged: true, q: "ben", waiting: "team" });
+    // search and the waiting chips are not pick lists: they do not count
+    const toggle = screen.getByRole("button", { name: "Filters (2)" });
+    expect(toggle).toHaveClass("lg:hidden");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const picks = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+    expect(picks).toContainElement(screen.getByLabelText("Score"));
+    expect(picks).toContainElement(screen.getByLabelText("Applied"));
+    expect(picks).not.toContainElement(screen.getByLabelText("Search applicants"));
+    // collapsed on a phone, always laid out inline at lg and up
+    expect(picks).toHaveClass("hidden", "lg:contents");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(picks).not.toHaveClass("hidden");
+    expect(picks).toHaveClass("flex", "lg:contents");
+    await user.click(toggle);
+    expect(picks).toHaveClass("hidden");
+  });
+
+  it("names the button plain Filters when no pick list narrows the set", () => {
+    setup({ q: "ben" });
+    expect(screen.getByRole("button", { name: "Filters" })).toBeInTheDocument();
+  });
+
   it("shows the current search text and keeps typing local until the debounce fires", async () => {
     const user = userEvent.setup();
     const { onChange } = setup({ q: "ben" });
