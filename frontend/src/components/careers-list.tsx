@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
@@ -13,9 +13,12 @@ import {
   applyCareersFilters,
   careersFilterOptions,
   careersFiltersQuery,
+  careersFiltersSearch,
   careersRelaxations,
   groupByDepartment,
   hasActiveFilters,
+  parseCareersFiltersSearch,
+  sameCareersFilters,
 } from "@/lib/careers-filters";
 import type { PublicCompany, PublicJobSummary } from "@/lib/public-api";
 
@@ -30,8 +33,14 @@ function countedLabel(option: FilterOption): string {
  * The filters are a plain GET form and the tag pills plain links, so the
  * SSR page filters without JS (the page parses the same query params and
  * passes them in as `initialFilters`). With JS the controls filter in place
- * and keep the URL in sync with history.replaceState - no server round trip.
+ * and keep the URL in sync through the History API - no server round trip.
  * Job links stay plain <a> for crawlers.
+ *
+ * Back and Forward walk the filter steps: a select, a pill, a relaxation or
+ * Clear pushes a history entry, and popstate reads the URL back into state.
+ * A burst of typing in the search box is one entry (pushed on its first
+ * keystroke, replaced while it goes on, closed by Enter or blur), so Back
+ * leaves a search in one step instead of one per letter.
  */
 
 const PILL_BASE =
@@ -105,6 +114,19 @@ export function JobList({
   const [filters, setFilters] = useState<CareersFilters>(initialFilters);
   // the submit button is only needed without JS: the controls apply live
   const enhanced = useSyncExternalStore(noSubscribe, isClient, isServer);
+  // true between the first keystroke of a search and its Enter or blur
+  const [typing, setTyping] = useState(false);
+
+  // Back / Forward: the URL is the state, so read the filters back from it
+  useEffect(() => {
+    const restore = () => {
+      setTyping(false);
+      const next = parseCareersFiltersSearch(window.location.search);
+      setFilters((current) => (sameCareersFilters(current, next) ? current : next));
+    };
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
 
   // options follow the selection: each one is counted on the jobs matching
   // the other active filters, so no offered option leads to an empty list
@@ -134,11 +156,30 @@ export function JobList({
     );
   }
 
-  const update = (next: CareersFilters) => {
-    setFilters(next);
-    const query = careersFiltersQuery(next, extra);
-    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+  // only the filter params are rewritten: whatever else the visitor's URL
+  // carries (utm_*, a hash) stays. An unchanged URL adds no history entry.
+  const writeUrl = (next: CareersFilters, how: "push" | "replace") => {
+    const { pathname, search, hash } = window.location;
+    const query = careersFiltersSearch(search, next, extra);
+    const url = `${pathname}${query ? `?${query}` : ""}${hash}`;
+    if (url === `${pathname}${search}${hash}`) return;
+    if (how === "push") window.history.pushState(null, "", url);
+    else window.history.replaceState(null, "", url);
   };
+  /** A discrete change (select, pill, relaxation, clear): its own entry. */
+  const update = (next: CareersFilters) => {
+    setTyping(false);
+    setFilters(next);
+    writeUrl(next, "push");
+  };
+  /** A keystroke in the search box: the whole burst shares one entry. */
+  const type = (next: CareersFilters) => {
+    setFilters(next);
+    writeUrl(next, typing ? "replace" : "push");
+    setTyping(true);
+  };
+  /** Enter or blur ends the burst: the next keystroke starts a new entry. */
+  const commit = () => setTyping(false);
   const hrefFor = (next: CareersFilters) => {
     const query = careersFiltersQuery(next, extra);
     return query ? `?${query}` : "?";
@@ -173,7 +214,7 @@ export function JobList({
           className="mb-3 flex flex-col gap-2 sm:mb-4 sm:flex-row sm:flex-wrap"
           onSubmit={(event) => {
             event.preventDefault();
-            update(filters);
+            commit();
           }}
         >
           {src ? <input type="hidden" name="src" value={src} /> : null}
@@ -187,7 +228,8 @@ export function JobList({
                 value={filters.q}
                 maxLength={100}
                 placeholder="Search jobs"
-                onChange={(event) => update({ ...filters, q: event.target.value })}
+                onChange={(event) => type({ ...filters, q: event.target.value })}
+                onBlur={commit}
                 className={CONTROL}
               />
             </label>

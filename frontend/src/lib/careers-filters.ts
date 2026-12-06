@@ -3,8 +3,10 @@ import type { PublicJobSummary } from "@/lib/public-api";
 
 /** Careers page filters (card "Careers page: filters, search"). The state
  * lives in the query string so the SSR page filters without JS, a filtered
- * view is a shareable link, and the back button works. Defaults are omitted
- * so the plain careers URL stays clean. */
+ * view is a shareable link, and the back button works: each discrete change
+ * is its own history entry (card "Careers filters: Back button returns to
+ * previous filters"). Defaults are omitted so the plain careers URL stays
+ * clean. */
 
 export interface CareersFilters {
   q: string;
@@ -54,6 +56,35 @@ export function careersFiltersQuery(
   for (const [key, value] of Object.entries(extra)) if (value) params.set(key, value);
   for (const key of FILTER_KEYS) if (filters[key]) params.set(key, filters[key]);
   return params.toString();
+}
+
+/** The page's query string (`location.search`, with or without the "?")
+ * moved to a new filter state. Only the filter params are rewritten: every
+ * other param (utm_*, an embed flag, anything a linking site added) keeps
+ * its value and its place, so filtering never strips a visitor's URL. */
+export function careersFiltersSearch(
+  current: string,
+  filters: CareersFilters,
+  extra: Record<string, string> = {},
+): string {
+  const params = new URLSearchParams(current);
+  for (const key of FILTER_KEYS) params.delete(key);
+  for (const [key, value] of Object.entries(extra)) if (value) params.set(key, value);
+  for (const key of FILTER_KEYS) if (filters[key]) params.set(key, filters[key]);
+  return params.toString();
+}
+
+/** Read the filters back from `location.search` (Back and Forward). A
+ * repeated param counts once, first value first, as on the server. */
+export function parseCareersFiltersSearch(search: string): CareersFilters {
+  const params = new URLSearchParams(search);
+  const record: RawParams = {};
+  for (const key of FILTER_KEYS) record[key] = params.get(key) ?? undefined;
+  return parseCareersFilters(record);
+}
+
+export function sameCareersFilters(a: CareersFilters, b: CareersFilters): boolean {
+  return FILTER_KEYS.every((key) => a[key] === b[key]);
 }
 
 export function hasActiveFilters(filters: CareersFilters): boolean {
