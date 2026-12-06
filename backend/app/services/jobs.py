@@ -179,6 +179,7 @@ _DUPLICATED_FIELDS = (
     "salary_period",
     "tags",
     "quiz_config",
+    "score_line",
     "screening_questions",
     "scorecard_template",
     "department",

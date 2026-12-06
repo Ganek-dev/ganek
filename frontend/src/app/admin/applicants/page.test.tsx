@@ -331,6 +331,70 @@ describe("ApplicantsPage", () => {
     expect(panelScore).toHaveClass("text-foreground");
   });
 
+  it("draws no score line when the job has none", async () => {
+    mockedJobs.list.mockResolvedValue([{ id: "job-1", title: "Backend Engineer" } as never]);
+    render(<ApplicantsPage />);
+    await screen.findByRole("heading", { name: "Jane Applicant" });
+    await settled(mockedJobs.list);
+    expect(screen.queryByTestId("score-line-marker")).not.toBeInTheDocument();
+    expect(screen.queryByText(/your \d+% line/)).not.toBeInTheDocument();
+  });
+
+  it("draws the job's own score line as a labelled marker on the row and in the panel", async () => {
+    mockedJobs.list.mockResolvedValue([
+      { id: "job-1", title: "Backend Engineer", score_line: 70 } as never,
+    ]);
+    render(<ApplicantsPage />);
+    await screen.findByRole("heading", { name: "Jane Applicant" });
+    const janeButton = screen.getByRole("button", { name: /Jane Applicant/ });
+    const chip = await within(janeButton).findByRole("img", {
+      name: "Quiz score 75%, above your 70% line",
+    });
+    expect(chip).toHaveTextContent("line 70");
+    const kenjiButton = screen.getByRole("button", { name: /Kenji Sato/ });
+    expect(
+      within(kenjiButton).getByRole("img", { name: "Quiz score 35%, below your 70% line" }),
+    ).toBeInTheDocument();
+    // same neutral classes on both sides of the line
+    expect(within(kenjiButton).getByTestId("score-line-marker").className).toBe(
+      within(janeButton).getByTestId("score-line-marker").className,
+    );
+    const panel = document.getElementById("panel-score")!;
+    expect(within(panel).getByTestId("score-line-marker")).toHaveTextContent(
+      "above your 70% line",
+    );
+  });
+
+  it("never sends the score line to the list: no filter, sort or bulk action reads it", async () => {
+    mockedJobs.list.mockResolvedValue([{ id: "job-1", title: "Backend Engineer" } as never]);
+    const first = render(<ApplicantsPage />);
+    await screen.findByRole("heading", { name: "Jane Applicant" });
+    await settled(mockedJobs.list);
+    const withoutLine = mockedApps.list.mock.calls.map((call) => JSON.stringify(call));
+    const rowsWithout = screen.getAllByRole("button", { name: /Jane Applicant|Kenji Sato/ }).length;
+    first.unmount();
+
+    vi.mocked(mockedApps.list).mockClear();
+    mockedJobs.list.mockResolvedValue([
+      { id: "job-1", title: "Backend Engineer", score_line: 70 } as never,
+    ]);
+    render(<ApplicantsPage />);
+    await screen.findByRole("heading", { name: "Jane Applicant" });
+    await screen.findAllByTestId("score-line-marker");
+    // identical requests, identical rows in the same order: the line only draws
+    expect(mockedApps.list.mock.calls.map((call) => JSON.stringify(call))).toEqual(withoutLine);
+    expect(JSON.stringify(mockedApps.list.mock.calls)).not.toMatch(/score_line|scoreLine|70/);
+    const rows = screen.getAllByRole("button", { name: /Jane Applicant|Kenji Sato/ });
+    expect(rows).toHaveLength(rowsWithout);
+    expect(rows[0]).toHaveAccessibleName(/Jane Applicant/);
+
+    // checking a row below the line and rejecting in bulk sends ids and the
+    // usual fields only
+    await userEvent.click(screen.getByRole("checkbox", { name: /Kenji Sato/ }));
+    expect(JSON.stringify(mockedApps.bulkReject.mock.calls)).not.toMatch(/score_line|scoreLine/);
+    expect(JSON.stringify(mockedApps.bulkStage.mock.calls)).not.toMatch(/score_line|scoreLine/);
+  });
+
   it("says 'No flags' rather than rating the risk when nothing was flagged", async () => {
     search = new URLSearchParams("selected=app-2");
     render(<ApplicantsPage />);

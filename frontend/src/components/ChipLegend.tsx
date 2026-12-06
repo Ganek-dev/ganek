@@ -11,7 +11,7 @@ import { CircleHelp } from "lucide-react";
 const ENTRIES: Array<{ term: string; text: string }> = [
   {
     term: "Score",
-    text: "Share of quiz questions answered correctly. Shading only tracks the number - there is no pass line, and nothing is rejected on it.",
+    text: "Share of quiz questions answered correctly. Shading only tracks the number - there is no pass line, and nothing is rejected on it. A job can show its own line beside the score (set on the job form): a marker to read against, never a filter.",
   },
   {
     term: "Flag",

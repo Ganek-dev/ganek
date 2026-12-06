@@ -45,7 +45,15 @@ import {
   type SortKey,
 } from "@/lib/applicant-filters";
 import { relativeTime } from "@/lib/time";
-import { CHIP_TONE, FlagChip, SCORE_SEGMENT, ScoreChip, ScreeningChip, StagePill } from "@/components/ApplicantChips";
+import {
+  CHIP_TONE,
+  FlagChip,
+  SCORE_SEGMENT,
+  ScoreChip,
+  ScreeningChip,
+  StagePill,
+  scoreLineLabel,
+} from "@/components/ApplicantChips";
 import { ChipLegend } from "@/components/ChipLegend";
 import { MessageDialog } from "@/components/MessageDialog";
 import { useFocusReturn } from "@/lib/focus-return";
@@ -133,9 +141,13 @@ function formatDuration(seconds: number): string {
 function ScoreStrip({
   result,
   answers,
+  scoreLine,
 }: {
   result: QuizResult;
   answers: QuizAnswerReview[] | null;
+  /** The job's own line (jobs.score_line) or null: a labelled marker under
+   * the score, same neutral tone on either side. Display only. */
+  scoreLine: number | null;
 }) {
   const total = result.question_ids.length || answers?.length || 12;
   const percent = result.score === null ? null : Math.round(result.score * 100);
@@ -185,6 +197,15 @@ function ScoreStrip({
             ? `${counts.correct} of ${total} correct`
             : "no answers recorded"}
         </div>
+        {percent !== null && scoreLine !== null ? (
+          <div
+            data-testid="score-line-marker"
+            className="mt-1.5 flex items-center font-mono text-[11px] text-g600"
+          >
+            <span aria-hidden className="mr-1.5 inline-block h-3 w-0.5 rounded-sm bg-g500" />
+            {scoreLineLabel(percent, scoreLine)}
+          </div>
+        ) : null}
       </div>
       <div aria-hidden className="h-14 w-px self-stretch bg-divider" />
       <div className="flex-1">
@@ -1024,6 +1045,7 @@ function PanelSummary({ app }: { app: ApplicationOut }) {
 function DetailPanel({
   app,
   jobTitle,
+  scoreLine,
   answers,
   onStage,
   onDownloadCv,
@@ -1042,6 +1064,8 @@ function DetailPanel({
 }: {
   app: ApplicationOut;
   jobTitle: string;
+  /** The job's own score line, or null when the job has none. */
+  scoreLine: number | null;
   answers: QuizAnswerReview[] | null;
   onStage: (stage: ApplicationStage, notify: boolean, fields?: StageFields) => void;
   onDownloadCv: () => void;
@@ -1529,7 +1553,7 @@ function DetailPanel({
       {app.quiz_attempt && app.quiz_attempt.status === "completed" ? (
         <>
           <div id="panel-score" className="scroll-mt-4">
-            <ScoreStrip result={app.quiz_attempt} answers={answers} />
+            <ScoreStrip result={app.quiz_attempt} answers={answers} scoreLine={scoreLine} />
           </div>
           <IntegrityCard result={app.quiz_attempt} applicationId={app.id} />
           <section
@@ -1863,6 +1887,16 @@ function ApplicantsContent() {
 
   const jobLookup = useMemo(
     () => Object.fromEntries(jobs.map((job) => [job.id, job.title])),
+    [jobs],
+  );
+  // each job's own score line, drawn as a marker on the chip and the panel
+  // score. Display only: it never reaches a filter, the sort or a bulk action.
+  const scoreLines = useMemo(
+    () =>
+      Object.fromEntries(jobs.map((job) => [job.id, job.score_line ?? null])) as Record<
+        string,
+        number | null
+      >,
     [jobs],
   );
 
@@ -2299,7 +2333,10 @@ function ApplicantsContent() {
                       <span className="flex shrink-0 items-center gap-1.5">
                         <FlagChip count={flagCount} />
                         <ScreeningChip answers={app.screening_answers} />
-                        <ScoreChip result={app.quiz_attempt} />
+                        <ScoreChip
+                          result={app.quiz_attempt}
+                          scoreLine={scoreLines[app.job_id] ?? null}
+                        />
                       </span>
                     </button>
                   </li>
@@ -2337,6 +2374,7 @@ function ApplicantsContent() {
             key={selected.id}
             app={selected}
             jobTitle={jobLookup[selected.job_id] ?? "-"}
+            scoreLine={scoreLines[selected.job_id] ?? null}
             answers={answersById[selected.id] ?? null}
             onStage={(stage, notify, fields) => changeStage(selected.id, stage, notify, fields)}
             onDownloadCv={() => downloadCv(selected.id)}

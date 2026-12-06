@@ -331,6 +331,9 @@ export function JobForm({
         internal_note: str("internal_note"),
         tags,
         quiz_config,
+        // the field only renders with the quiz on; switched off, keep what
+        // the job had so a toggle never drops the line
+        score_line: data.has("score_line") ? num("score_line") : (initial?.score_line ?? null),
         screening_questions: screening,
         ...(initial ? { scorecard_template: scorecard } : {}),
       });
@@ -876,6 +879,34 @@ export function JobForm({
                     </button>
                   ))}
                 </div>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <label htmlFor="score_line" className="text-[12.5px] font-medium text-g700">
+                  Score line (optional, visual only)
+                </label>
+                <span className="flex items-center gap-2">
+                  <input
+                    id="score_line"
+                    name="score_line"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={100}
+                    step={1}
+                    placeholder="none"
+                    defaultValue={initial?.score_line ?? ""}
+                    aria-describedby="score-line-hint"
+                    className={`${inputCls} w-24 font-mono`}
+                  />
+                  <span aria-hidden className="font-mono text-[12.5px] text-g500">
+                    %
+                  </span>
+                </span>
+                <span id="score-line-hint" className="text-xs leading-[18px] text-g500">
+                  Your own line for this job, drawn as a marker beside each quiz score. Nothing is
+                  filtered, sorted or rejected on it. Leave empty for no line.
+                </span>
               </div>
             </div>
           ) : null}

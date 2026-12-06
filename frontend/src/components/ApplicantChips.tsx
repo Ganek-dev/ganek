@@ -46,7 +46,24 @@ export function scoreFill(percent: number): string {
   return `color-mix(in oklab, var(--gray-500) ${mix}%, transparent)`;
 }
 
-export function ScoreChip({ result }: { result: QuizResult | null }) {
+/** Where a score sits against the job's own line: "below your 70% line".
+ * Plain words for the marker's label and accessible name. */
+export function scoreLineLabel(percent: number, line: number): string {
+  const side = percent < line ? "below" : percent > line ? "above" : "at";
+  return `${side} your ${line}% line`;
+}
+
+/** `scoreLine` is the job's optional line (jobs.score_line). When set, the
+ * chip carries a labelled marker beside the score. It is drawn in the same
+ * neutral tone whichever side the score is on, and it is display only:
+ * nothing filters, sorts or moves a stage on it. */
+export function ScoreChip({
+  result,
+  scoreLine = null,
+}: {
+  result: QuizResult | null;
+  scoreLine?: number | null;
+}) {
   if (!result || result.status !== "completed" || result.score === null) {
     return (
       <span
@@ -59,14 +76,27 @@ export function ScoreChip({ result }: { result: QuizResult | null }) {
     );
   }
   const percent = Math.round(result.score * 100);
+  const label =
+    scoreLine === null
+      ? `Quiz score ${percent}%`
+      : `Quiz score ${percent}%, ${scoreLineLabel(percent, scoreLine)}`;
   return (
     <span
       role="img"
-      aria-label={`Quiz score ${percent}%`}
+      aria-label={label}
+      title={scoreLine === null ? undefined : label}
       style={{ backgroundColor: scoreFill(percent) }}
       className="inline-flex h-[22px] items-center rounded-full border border-edge px-2 font-mono text-xs font-semibold text-foreground"
     >
       {`${percent}%`}
+      {scoreLine === null ? null : (
+        <span
+          data-testid="score-line-marker"
+          className="ml-1.5 border-l border-g500 pl-1.5 text-[11px] font-normal text-g600"
+        >
+          line {scoreLine}
+        </span>
+      )}
     </span>
   );
 }

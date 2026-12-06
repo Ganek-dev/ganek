@@ -505,6 +505,42 @@ describe("JobForm job fields", () => {
     );
   });
 
+  it("offers the score line with the skills assessment, labelled as visual only", async () => {
+    const onSubmit = vi.fn<(values: JobInput) => Promise<void>>().mockResolvedValue();
+    render(<JobForm initial={makeJob({})} submitLabel="Save changes" onSubmit={onSubmit} />);
+    const field = screen.getByLabelText("Score line (optional, visual only)");
+    expect(field).toHaveValue(null);
+    expect(field).toHaveAccessibleDescription(/Nothing is\s+filtered, sorted or rejected on it/);
+    expect(field).toHaveAttribute("min", "0");
+    expect(field).toHaveAttribute("max", "100");
+    await userEvent.type(field, "70");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ score_line: 70 }));
+  });
+
+  it("shows the saved score line and clears it when emptied", async () => {
+    const onSubmit = vi.fn<(values: JobInput) => Promise<void>>().mockResolvedValue();
+    render(
+      <JobForm initial={makeJob({ score_line: 65 })} submitLabel="Save changes" onSubmit={onSubmit} />,
+    );
+    const field = screen.getByLabelText("Score line (optional, visual only)");
+    expect(field).toHaveValue(65);
+    await userEvent.clear(field);
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ score_line: null }));
+  });
+
+  it("keeps the saved score line when the assessment is switched off", async () => {
+    const onSubmit = vi.fn<(values: JobInput) => Promise<void>>().mockResolvedValue();
+    render(
+      <JobForm initial={makeJob({ score_line: 65 })} submitLabel="Save changes" onSubmit={onSubmit} />,
+    );
+    await userEvent.click(screen.getByRole("switch", { name: "Skills assessment" }));
+    expect(screen.queryByLabelText("Score line (optional, visual only)")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ score_line: 65 }));
+  });
+
   it("sends nulls for unset fields", async () => {
     const onSubmit = vi.fn<(values: JobInput) => Promise<void>>().mockResolvedValue();
     render(<JobForm submitLabel="Create job" onSubmit={onSubmit} />);
