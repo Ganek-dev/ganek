@@ -46,10 +46,10 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
   });
 
   await test.step("advance the stage", async () => {
-    const stageSelect = page.getByLabel(new RegExp(`Stage for ${CANDIDATE_NAME}`)).first();
-    await expect(stageSelect).toHaveValue("new");
-    await page.getByRole("button", { name: "Advance", exact: true }).first().click();
-    await expect(stageSelect).toHaveValue("screening");
+    const stageMenu = page.getByRole("button", { name: /^Stage: / }).first();
+    await expect(stageMenu).toContainText("Stage: New");
+    await page.getByRole("button", { name: "Move to Screening", exact: true }).first().click();
+    await expect(stageMenu).toContainText("Stage: Screening");
   });
 
   await test.step("job row opens the overview, Edit opens the form, save returns", async () => {

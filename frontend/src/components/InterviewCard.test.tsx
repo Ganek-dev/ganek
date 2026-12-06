@@ -165,6 +165,20 @@ describe("InterviewCard", () => {
     expect(screen.getByText(/dana@acme\.dev/)).toBeInTheDocument();
   });
 
+  it("offers no scheduling and no empty card when canSchedule is off", async () => {
+    const { container } = render(<InterviewCard applicationId="app1" canSchedule={false} />);
+    await waitFor(() => expect(mockedInterviews.list).toHaveBeenCalled());
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+    expect(screen.queryByRole("button", { name: "Schedule interview" })).not.toBeInTheDocument();
+  });
+
+  it("keeps an existing interview visible when canSchedule is off", async () => {
+    mockedInterviews.get.mockResolvedValue(interview());
+    render(<InterviewCard applicationId="app1" canSchedule={false} />);
+    expect(await screen.findByText(/Awaiting candidate/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Schedule/ })).not.toBeInTheDocument();
+  });
+
   it("shows the pending state with a two-step cancel", async () => {
     mockedInterviews.get.mockResolvedValue(interview());
     render(<InterviewCard applicationId="app1" />);

@@ -128,13 +128,37 @@ describe("ScorecardsCard", () => {
     ]);
     render(<ScorecardsCard applicationId="app1" />);
     await userEvent.click(await screen.findByRole("button", { name: "Request" }));
-    const select = await screen.findByRole("combobox", { name: "Request a scorecard from" });
-    await waitFor(() => expect(within(select).getByRole("option", { name: "Nia New" })).toBeInTheDocument());
-    const names = within(select).getAllByRole("option").map((o) => o.textContent);
-    expect(names).toEqual(["Choose a teammate", "Di Dismissed", "Nia New"]);
+    const menu = await screen.findByRole("menu", { name: "Request" });
+    const names = within(menu).getAllByRole("menuitem").map((o) => o.textContent);
+    expect(names).toEqual(["Di Dismissed", "Nia New", "Cancel"]);
 
-    await userEvent.selectOptions(select, "u-new");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Nia New" }));
     expect(mockedCards.requestFrom).toHaveBeenCalledWith("app1", "u-new");
+  });
+
+  it("arrowing through teammates asks nobody, and Cancel closes the picker", async () => {
+    mockedTeam.list.mockResolvedValue([member("u-a", "Ada A"), member("u-b", "Bo B")]);
+    render(<ScorecardsCard applicationId="app1" />);
+    const trigger = await screen.findByRole("button", { name: "Request" });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    trigger.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await screen.findByRole("menu");
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowUp}");
+    expect(mockedCards.requestFrom).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    expect(mockedCards.requestFrom).not.toHaveBeenCalled();
+  });
+
+  it("Request is disabled with a reason when nobody is left to ask", async () => {
+    mockedCards.list.mockResolvedValue([row({ reviewer_user_id: "u-open" })]);
+    mockedTeam.list.mockResolvedValue([member("u-me", "Me Myself"), member("u-open", "Opal Open")]);
+    render(<ScorecardsCard applicationId="app1" />);
+    const trigger = await screen.findByRole("button", { name: "Request" });
+    await waitFor(() => expect(trigger).toBeDisabled());
+    expect(trigger).toHaveAccessibleDescription("No one left to ask");
+    expect(screen.getByText("No one left to ask")).toBeVisible();
   });
 
   it("shows a request failure inline", async () => {
@@ -142,7 +166,7 @@ describe("ScorecardsCard", () => {
     mockedCards.requestFrom.mockRejectedValue(new Error("Already submitted"));
     render(<ScorecardsCard applicationId="app1" />);
     await userEvent.click(await screen.findByRole("button", { name: "Request" }));
-    await userEvent.selectOptions(await screen.findByRole("combobox"), "u-new");
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Nia New" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Already submitted");
   });
 

@@ -16,6 +16,8 @@ import {
 } from "@/lib/api";
 import { relativeTime } from "@/lib/time";
 
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
+
 import { ScorecardForm } from "./ScorecardForm";
 import { Avatar, Chip, SubmittedBody } from "./ScorecardParts";
 
@@ -129,6 +131,8 @@ export function ScorecardsCard({
     (member) => member.is_active && member.id !== me?.id && !taken.has(member.id),
   );
   const showForm = mine ?? null;
+  // the team is known and everyone active is already asked (or it is just you)
+  const noneLeft = members !== null && candidates.length === 0;
 
   return (
     <div className="card mt-5 p-4">
@@ -137,45 +141,52 @@ export function ScorecardsCard({
         <span className="inline-flex h-5 items-center rounded-full border border-edge bg-muted-fill px-2 font-mono text-[11px] font-medium text-g600">
           {visible.length}
         </span>
-        <button
-          type="button"
-          onClick={() => void openPicker()}
-          className="ml-auto inline-flex h-7 items-center gap-1 rounded-md border border-edge bg-surface px-2 text-[12px] font-medium hover:bg-muted-fill"
+        {noneLeft ? (
+          <span id={`scorecard-none-${applicationId}`} className="ml-auto text-[11.5px] text-g500">
+            No one left to ask
+          </span>
+        ) : null}
+        {/* a menu: picking a teammate is the one deliberate act that emails
+            them, and Cancel (or Escape) backs out without asking anyone */}
+        <Menu
+          open={picking}
+          onOpenChange={(open) => {
+            if (open) void openPicker();
+            else setPicking(false);
+          }}
         >
-          <UserPlus aria-hidden className="h-3.5 w-3.5" />
-          Request
-        </button>
-      </div>
-
-      {picking ? (
-        <div className="mt-3">
-          <select
-            aria-label="Request a scorecard from"
-            value=""
-            disabled={members === null}
-            onChange={(event) => {
-              const id = event.target.value;
-              if (!id) return;
-              setPicking(false);
-              void act(() => scorecards.requestFrom(applicationId, id), "Failed to request");
-            }}
-            className="h-8 w-full rounded-md border border-edge bg-surface px-2 text-[13px] outline-none focus:border-accent"
+          <MenuTrigger
+            disabled={noneLeft}
+            aria-describedby={noneLeft ? `scorecard-none-${applicationId}` : undefined}
+            className={`${noneLeft ? "" : "ml-auto "}inline-flex h-7 items-center gap-1 rounded-md border border-edge bg-surface px-2 text-[12px] font-medium hover:bg-muted-fill disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-surface data-[state=open]:bg-muted-fill`}
           >
-            <option value="">
-              {members === null
-                ? "Loading team"
-                : candidates.length === 0
-                  ? "No one left to ask"
-                  : "Choose a teammate"}
-            </option>
-            {candidates.map((member) => (
-              <option key={member.id} value={member.id}>
-                {member.display_label ?? member.display_name ?? member.email}
-              </option>
-            ))}
-          </select>
-        </div>
-      ) : null}
+            <UserPlus aria-hidden className="h-3.5 w-3.5" />
+            Request
+          </MenuTrigger>
+          <MenuContent className="w-56">
+            {members === null ? (
+              <MenuItem disabled className="text-g500">
+                Loading team
+              </MenuItem>
+            ) : (
+              candidates.map((member) => (
+                <MenuItem
+                  key={member.id}
+                  onSelect={() =>
+                    void act(
+                      () => scorecards.requestFrom(applicationId, member.id),
+                      "Failed to request",
+                    )
+                  }
+                >
+                  {member.display_label ?? member.display_name ?? member.email}
+                </MenuItem>
+              ))
+            )}
+            <MenuItem className="border-t border-edge text-g600">Cancel</MenuItem>
+          </MenuContent>
+        </Menu>
+      </div>
 
       {showForm ? (
         <div ref={formRef} className="mt-3 rounded-md border border-edge p-3">
