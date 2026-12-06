@@ -61,6 +61,35 @@ describe("TodayPanel", () => {
     expect(await screen.findByText("Nothing scheduled today.")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Connect/ })).not.toBeInTheDocument();
   });
+
+  it("says it could not load instead of claiming an empty day, and retries", async () => {
+    mocked.today.mockRejectedValueOnce(new Error("Internal Server Error"));
+    mocked.today.mockResolvedValue({
+      events: [{ start: "2026-08-08T14:00:00+02:00", summary: "Panel - Jonas Weber", location: "Room 2" }],
+    });
+    render(<TodayPanel />);
+    expect(await screen.findByText("Couldn't load today's interviews.")).toBeInTheDocument();
+    expect(screen.queryByText("Nothing scheduled today.")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Internal Server Error/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Panel - Jonas Weber")).toBeInTheDocument();
+    expect(mocked.today).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives up on a request that never answers", async () => {
+    vi.useFakeTimers();
+    try {
+      mocked.today.mockReturnValue(new Promise(() => {}));
+      render(<TodayPanel />);
+      expect(screen.getByRole("status", { name: "Loading today" })).toBeInTheDocument();
+      await act(async () => {
+        vi.advanceTimersByTime(ACTIVITY_TIMEOUT_MS);
+      });
+      expect(screen.getByText("Couldn't load today's interviews.")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 const QUEUE_ITEMS = [
@@ -138,11 +167,45 @@ describe("QueuePanel", () => {
     expect(await screen.findByText("Add a quiz to SRE")).toBeInTheDocument();
   });
 
-  it("keeps the panel usable when the queue request fails", async () => {
-    mocked.queue.list.mockRejectedValue(new Error("offline"));
+  it("keeps what loaded and names what is missing when the queue request fails", async () => {
+    mocked.queue.list.mockRejectedValueOnce(new Error("offline"));
+    mocked.queue.list.mockResolvedValue({ items: [QUEUE_ITEMS[0]] });
     render(<QueuePanel overview={OVERVIEW} />);
     expect(await screen.findByText("Review 7 new applicants")).toBeInTheDocument();
-    expect(screen.getByText("1 open")).toBeInTheDocument();
+    expect(screen.getByText(/Couldn't load part of your queue\./)).toBeInTheDocument();
+    // a partial count would read as the whole queue
+    expect(screen.queryByText(/ open$/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Add a quiz to SRE")).toBeInTheDocument();
+    expect(screen.getByText("2 open")).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn't load/)).not.toBeInTheDocument();
+  });
+
+  it("never says all clear when a source failed", async () => {
+    mocked.tasks.list.mockRejectedValue(new Error("offline"));
+    mocked.queue.list.mockRejectedValue(new Error("offline"));
+    const onRetryOverview = vi.fn();
+    render(<QueuePanel overview={null} overviewStatus="error" onRetryOverview={onRetryOverview} />);
+    expect(await screen.findByText("Couldn't load your queue.")).toBeInTheDocument();
+    expect(screen.queryByText(/All clear/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ open$/)).not.toBeInTheDocument();
+    // the add-a-task form stays usable
+    expect(screen.getByLabelText("Add a task")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetryOverview).toHaveBeenCalledTimes(1);
+    expect(mocked.tasks.list).toHaveBeenCalledTimes(2);
+    expect(mocked.queue.list).toHaveBeenCalledTimes(2);
+  });
+
+  it("holds the count and all clear until every source has answered", async () => {
+    const { rerender } = render(<QueuePanel overview={null} overviewStatus="loading" />);
+    await waitFor(() => expect(mocked.queue.list).toHaveBeenCalled());
+    expect(screen.getByRole("status", { name: "Loading your queue" })).toBeInTheDocument();
+    expect(screen.queryByText(/All clear/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ open$/)).not.toBeInTheDocument();
+    rerender(<QueuePanel overview={null} overviewStatus="ready" />);
+    expect(await screen.findByText("All clear - nothing waiting on you.")).toBeInTheDocument();
+    expect(screen.getByText("0 open")).toBeInTheDocument();
   });
 
   it("derives review items from per-job new counts", async () => {

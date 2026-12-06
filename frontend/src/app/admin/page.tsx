@@ -1,18 +1,32 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+
+import { useCallback, useEffect, useState } from "react";
 
 import { Plus } from "lucide-react";
 
 import { ActivityPanel, QueuePanel, TodayPanel } from "@/components/DashboardPanels";
-import { OnboardingChecklist } from "@/components/OnboardingChecklist";
-import { UsageCard } from "@/components/UsageCard";
+import { CHECKLIST_RESERVE_KEY, OnboardingChecklist } from "@/components/OnboardingChecklist";
+import { USAGE_RESERVE_KEY, UsageCard } from "@/components/UsageCard";
 import { OpenRolesBoard } from "@/components/OpenRolesBoard";
 import { stats, type BoardOut, type StatsOverview } from "@/lib/api";
+import { hasReservedHeight, useReservedHeight } from "@/lib/reservedHeight";
+import { useLoad } from "@/lib/useLoad";
 
 /** Recruiter dashboard: greeting, signal tiles from the board API, the open
- * roles board and recent applicants. Charts live in Reports. */
+ * roles board and recent applicants. Charts live in Reports. The header and
+ * the panels render at once; tiles, board and recent applicants each hold
+ * their own skeleton and their own error, so a slow or failed endpoint never
+ * blanks the page or moves what is already on it.
+ *
+ * The checklist and the usage card sit above everything and only some
+ * workspaces show them. Skeletons reserve the height they had on this
+ * browser's last visit. On a browser's first visit nothing is known, so the
+ * body waits (briefly, capped) until both cards know whether they show. */
+
+/** Longest a first visit holds the body for the two optional cards. */
+const FIRST_VISIT_HOLD_MS = 3_000;
 
 function greeting(now: Date): string {
   const hour = now.getHours();
@@ -29,6 +43,9 @@ function isoWeek(date: Date): number {
   return Math.ceil(((utc.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
 }
 
+/** Tile, tile skeleton and tile error share one height so the row never jumps. */
+const TILE_HEIGHT = "min-h-[98px]";
+
 function StatCard({
   label,
   value,
@@ -39,7 +56,7 @@ function StatCard({
   hint?: string;
 }) {
   return (
-    <div className="card px-4 py-3.5">
+    <div className={`card px-4 py-3.5 ${TILE_HEIGHT}`}>
       <p className="text-xs text-g500">{label}</p>
       <p className="mt-1.5 font-heading text-[26px] leading-none font-semibold">{value}</p>
       {hint ? <p className="mt-1.5 font-mono text-[11px] text-g500">{hint}</p> : null}
@@ -47,47 +64,74 @@ function StatCard({
   );
 }
 
-function InlineError({ message }: { message: string | null }) {
+/** A failed section keeps its footprint and says so in plain words. The
+ * API's own message never reaches the page. */
+function SectionError({
+  message,
+  onRetry,
+  className,
+  alert = true,
+}: {
+  message: string;
+  onRetry: () => void;
+  className: string;
+  alert?: boolean;
+}) {
   return (
-    <p role="alert" className="card px-5 py-4 text-sm" style={{ color: "var(--danger)" }}>
-      {message}
-    </p>
+    <div
+      role={alert ? "alert" : undefined}
+      className={`card flex flex-col items-start justify-center px-5 py-4 text-sm text-g600 ${className}`}
+    >
+      <p>{message}</p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="mt-2 rounded-md border border-edge px-2.5 py-1 text-[12px] hover:bg-muted-fill/50"
+      >
+        Try again
+      </button>
+    </div>
   );
 }
 
+function loadOverview(): Promise<StatsOverview> {
+  return stats.overview();
+}
+
+function loadBoard(): Promise<BoardOut> {
+  return stats.board();
+}
+
 export default function AdminDashboard() {
-  const [data, setData] = useState<StatsOverview | null>(null);
-  const [board, setBoard] = useState<BoardOut | null>(null);
-  const [overviewError, setOverviewError] = useState<string | null>(null);
-  const [boardError, setBoardError] = useState<string | null>(null);
-  const [settled, setSettled] = useState(false);
-
+  // Independent loads: one failing endpoint must not blank the rest.
+  const overviewLoad = useLoad(loadOverview);
+  const boardLoad = useLoad(loadBoard);
+  const [firstVisit] = useState(
+    () => !hasReservedHeight(CHECKLIST_RESERVE_KEY) || !hasReservedHeight(USAGE_RESERVE_KEY),
+  );
+  const [cardsSettled, setCardsSettled] = useState(0);
+  const [holdExpired, setHoldExpired] = useState(false);
+  const cardSettled = useCallback(() => setCardsSettled((n) => n + 1), []);
   useEffect(() => {
-    const message = (err: unknown) =>
-      err instanceof Error ? err.message : "Failed to load dashboard";
-    // Independent loads: one failing endpoint must not blank the rest.
-    void Promise.allSettled([stats.overview(), stats.board()]).then(([overview, boardData]) => {
-      if (overview.status === "fulfilled") setData(overview.value);
-      else setOverviewError(message(overview.reason));
-      if (boardData.status === "fulfilled") setBoard(boardData.value);
-      else setBoardError(message(boardData.reason));
-      setSettled(true);
-    });
-  }, []);
-
-  if (!settled) {
-    return (
-      <section aria-busy="true" className="space-y-4">
-        <div className="h-8 w-64 animate-pulse rounded-sm bg-muted-fill" />
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-          {Array.from({ length: 5 }, (_, i) => (
-            <div key={i} className="h-[92px] animate-pulse rounded-lg bg-muted-fill" />
-          ))}
-        </div>
-        <div className="h-56 animate-pulse rounded-lg bg-muted-fill" />
-      </section>
-    );
-  }
+    if (!firstVisit) return;
+    const timer = setTimeout(() => setHoldExpired(true), FIRST_VISIT_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [firstVisit]);
+  const held = firstVisit && !holdExpired && cardsSettled < 2;
+  const data = overviewLoad.state.status === "ready" ? overviewLoad.state.data : null;
+  const board = boardLoad.state.status === "ready" ? boardLoad.state.data : null;
+  // the board and the recent list are as tall as their data: their skeletons
+  // hold the height they had on this browser's last visit
+  const { ref: boardRef, reserved: boardHeight } = useReservedHeight<HTMLDivElement>(
+    "dashboard-board",
+    board !== null,
+    board,
+  );
+  const { ref: recentRef, reserved: recentHeight } = useReservedHeight<HTMLDivElement>(
+    "dashboard-recent",
+    data !== null,
+    data,
+  );
 
   const now = new Date();
   const jobs = board?.jobs ?? [];
@@ -122,86 +166,155 @@ export default function AdminDashboard() {
         </Link>
       </div>
 
-      <OnboardingChecklist />
-      <UsageCard />
-
-      {board ? (
-        <div role="group" aria-label="Signals" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-          <StatCard
-            label="Active jobs"
-            value={String(board.totals.active_jobs)}
-            hint={closedStillHiring > 0 ? `${closedStillHiring} closed, still hiring` : undefined}
-          />
-          <StatCard
-            label="Live candidates"
-            value={String(board.totals.live)}
-            hint={`across ${rolesWithLive} role${rolesWithLive === 1 ? "" : "s"}`}
-          />
-          <StatCard
-            label="Waiting on you"
-            value={String(board.totals.waiting_on_team)}
-            hint={longestWait > 0 ? `longest ${longestWait} d` : undefined}
-          />
-          <StatCard
-            label="Overdue"
-            value={String(board.totals.overdue)}
-            hint={`more than ${board.stage_limit_days} days`}
-          />
-          <StatCard label="New this week" value={String(board.totals.new_7d)} hint="last 7 days" />
-        </div>
-      ) : (
-        <InlineError message={boardError} />
-      )}
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <TodayPanel />
-        <QueuePanel overview={data} />
-        <ActivityPanel />
-      </div>
-
-      {board ? <OpenRolesBoard board={board} /> : null}
-
-      {data ? (
-        <div className="grid grid-cols-1 gap-4">
-          <div className="card px-5 py-[18px]">
-            <div className="flex items-center justify-between">
-              <h2 className="font-heading text-[15px] font-semibold">Recent applicants</h2>
-              <Link
-                href="/admin/applicants"
-                className="text-[13px] text-g500 hover:text-accent-text hover:underline"
-              >
-                View all
-              </Link>
-            </div>
-            {data.recent.length === 0 ? (
-              <p className="mt-2 text-sm text-g500">No applications yet.</p>
-            ) : (
-              <ul className="mt-2 divide-y divide-divider">
-                {data.recent.map((app) => (
-                  <li key={app.id} className="flex items-center justify-between gap-2 py-2.5">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">{app.candidate_name}</p>
-                      <p className="truncate text-xs text-g500">
-                        {app.job_title} · {new Date(app.created_at).toLocaleDateString("en-US")}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      {app.quiz_score !== null ? (
-                        <span className="rounded-full bg-muted-fill px-2 py-0.5 font-mono text-[11px] font-medium text-g600">
-                          quiz {Math.round(app.quiz_score * 100)}%
-                        </span>
-                      ) : null}
-                      <span className="font-mono text-[11px] text-g600">{app.stage}</span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
+      {held ? (
+        <div role="status" aria-busy="true" aria-label="Loading dashboard" className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+            {Array.from({ length: 5 }, (_, i) => (
+              <div key={i} className={`animate-pulse rounded-lg bg-muted-fill ${TILE_HEIGHT}`} />
+            ))}
           </div>
+          <div className="h-56 animate-pulse rounded-lg bg-muted-fill" />
         </div>
-      ) : (
-        <InlineError message={overviewError} />
-      )}
+      ) : null}
+
+      {/* held: laid out (the cards measure themselves) but out of sight and out of flow */}
+      <div
+        aria-hidden={held || undefined}
+        className={held ? "invisible h-0 space-y-4 overflow-hidden" : "space-y-4"}
+      >
+        <OnboardingChecklist onSettled={cardSettled} />
+        <UsageCard onSettled={cardSettled} />
+
+        {board ? (
+          <div role="group" aria-label="Signals" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+            <StatCard
+              label="Active jobs"
+              value={String(board.totals.active_jobs)}
+              hint={closedStillHiring > 0 ? `${closedStillHiring} closed, still hiring` : undefined}
+            />
+            <StatCard
+              label="Live candidates"
+              value={String(board.totals.live)}
+              hint={`across ${rolesWithLive} role${rolesWithLive === 1 ? "" : "s"}`}
+            />
+            <StatCard
+              label="Waiting on you"
+              value={String(board.totals.waiting_on_team)}
+              hint={longestWait > 0 ? `longest ${longestWait} d` : undefined}
+            />
+            <StatCard
+              label="Overdue"
+              value={String(board.totals.overdue)}
+              hint={`more than ${board.stage_limit_days} days`}
+            />
+            <StatCard label="New this week" value={String(board.totals.new_7d)} hint="last 7 days" />
+          </div>
+        ) : boardLoad.state.status === "error" ? (
+          <SectionError
+            message="Couldn't load the hiring signals."
+            onRetry={boardLoad.retry}
+            className={TILE_HEIGHT}
+          />
+        ) : (
+          <div
+            role="status"
+            aria-busy="true"
+            aria-label="Loading signals"
+            className="grid grid-cols-2 gap-3 lg:grid-cols-5"
+          >
+            {Array.from({ length: 5 }, (_, i) => (
+              <div key={i} className={`animate-pulse rounded-lg bg-muted-fill ${TILE_HEIGHT}`} />
+            ))}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <TodayPanel />
+          <QueuePanel
+            overview={data}
+            overviewStatus={overviewLoad.state.status}
+            onRetryOverview={overviewLoad.retry}
+          />
+          <ActivityPanel />
+        </div>
+
+        {/* keyed so the skeleton's DOM node is not reused for the content: a
+            reused node reads as one element jumping, a layout shift */}
+        {board ? (
+          <div key="board" ref={boardRef}>
+            <OpenRolesBoard board={board} />
+          </div>
+        ) : boardLoad.state.status === "error" ? (
+          <SectionError
+            message="Couldn't load open roles."
+            onRetry={boardLoad.retry}
+            className="min-h-56"
+            alert={false}
+          />
+        ) : (
+          <div
+            role="status"
+            aria-busy="true"
+            aria-label="Loading open roles"
+            className="animate-pulse rounded-lg bg-muted-fill"
+            style={{ height: boardHeight || 224 }}
+          />
+        )}
+
+        {data ? (
+          <div key="recent" ref={recentRef} className="grid grid-cols-1 gap-4">
+            <div className="card px-5 py-[18px]">
+              <div className="flex items-center justify-between">
+                <h2 className="font-heading text-[15px] font-semibold">Recent applicants</h2>
+                <Link
+                  href="/admin/applicants"
+                  className="text-[13px] text-g500 hover:text-accent-text hover:underline"
+                >
+                  View all
+                </Link>
+              </div>
+              {data.recent.length === 0 ? (
+                <p className="mt-2 text-sm text-g500">No applications yet.</p>
+              ) : (
+                <ul className="mt-2 divide-y divide-divider">
+                  {data.recent.map((app) => (
+                    <li key={app.id} className="flex items-center justify-between gap-2 py-2.5">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">{app.candidate_name}</p>
+                        <p className="truncate text-xs text-g500">
+                          {app.job_title} · {new Date(app.created_at).toLocaleDateString("en-US")}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {app.quiz_score !== null ? (
+                          <span className="rounded-full bg-muted-fill px-2 py-0.5 font-mono text-[11px] font-medium text-g600">
+                            quiz {Math.round(app.quiz_score * 100)}%
+                          </span>
+                        ) : null}
+                        <span className="font-mono text-[11px] text-g600">{app.stage}</span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        ) : overviewLoad.state.status === "error" ? (
+          <SectionError
+            message="Couldn't load recent applicants."
+            onRetry={overviewLoad.retry}
+            className="min-h-32"
+          />
+        ) : (
+          <div
+            role="status"
+            aria-busy="true"
+            aria-label="Loading recent applicants"
+            className="animate-pulse rounded-lg bg-muted-fill"
+            style={{ height: recentHeight || 128 }}
+          />
+        )}
+      </div>
     </section>
   );
 }

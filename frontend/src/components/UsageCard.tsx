@@ -3,13 +3,20 @@
 import { useEffect, useState } from "react";
 
 import { companyApi, type UsageOut } from "@/lib/api";
+import { useReservedHeight } from "@/lib/reservedHeight";
 
 /** Dashboard card with the per-tenant counters from GET /company/usage
  * (card B3: a new multi-mode company sees its limits in the first
  * session). Multi mode only: on a single-company instance the operator
  * set these guards themselves and the admin banner already warns at 80%.
  * A guard at 0 is off and shows as "no limit". Any load error renders
- * nothing; the card must never break the dashboard. */
+ * nothing; the card must never break the dashboard. While the data is in
+ * flight the card holds the height it had on this browser's last visit
+ * (nothing if it was not shown), so it does not push the dashboard down.
+ * `onSettled` fires once the card knows whether it shows. */
+
+/** Also read by the dashboard to tell a browser's first visit. */
+export const USAGE_RESERVE_KEY = "usage-card";
 
 interface Meter {
   label: string;
@@ -40,8 +47,14 @@ function fillColor(used: number, limit: number): string {
   return "var(--accent)";
 }
 
-export function UsageCard() {
+export function UsageCard({ onSettled }: { onSettled?: () => void } = {}) {
   const [usage, setUsage] = useState<UsageOut | null>(null);
+  const [settled, setSettled] = useState(false);
+  const { ref: card, reserved } = useReservedHeight<HTMLDivElement>(
+    USAGE_RESERVE_KEY,
+    settled,
+    usage,
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -53,17 +66,32 @@ export function UsageCard() {
         if (!cancelled) setUsage(data);
       } catch {
         // leave usage null; the dashboard renders fine without the card
+      } finally {
+        if (!cancelled) {
+          setSettled(true);
+          onSettled?.();
+        }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [onSettled]);
 
+  if (!settled) {
+    return reserved > 0 ? (
+      <div
+        aria-hidden
+        data-testid="usage-card-reserved"
+        className="animate-pulse rounded-lg bg-muted-fill"
+        style={{ height: reserved }}
+      />
+    ) : null;
+  }
   if (usage === null) return null;
 
   return (
-    <div className="card px-5 py-[18px]" data-testid="usage-card">
+    <div ref={card} className="card px-5 py-[18px]" data-testid="usage-card">
       <div className="flex items-baseline justify-between">
         <h2 className="font-heading text-[15px] font-semibold">Usage and limits</h2>
         <span className="font-mono text-[11px] text-g500">

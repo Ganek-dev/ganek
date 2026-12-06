@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   Activity,
@@ -26,10 +26,12 @@ import {
   type TodayPanelData,
 } from "@/lib/api";
 import { relativeTime, shortTime } from "@/lib/time";
+import { useLoad } from "@/lib/useLoad";
 
 /** Dashboard 06 right-rail trio: Today (this user's booked interviews),
  * Your queue (derived + manual tasks), Activity feed. Each panel fetches
- * its own data. */
+ * its own data and says so when it could not: a failed read is an error with
+ * Try again, never the empty state. */
 
 function timeOf(iso: string | null): string {
   if (!iso) return "-";
@@ -43,16 +45,38 @@ const panelCls = "card flex min-h-[180px] flex-col p-4";
 const headCls =
   "flex items-center gap-1.5 font-mono text-[11px] tracking-[0.08em] text-g500 uppercase";
 
-export function TodayPanel() {
-  const [data, setData] = useState<TodayPanelData | null>(null);
+function PanelSkeleton({ label }: { label: string }) {
+  return (
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label={label}
+      className="mt-3 h-20 animate-pulse rounded-md bg-muted-fill"
+    />
+  );
+}
 
-  useEffect(() => {
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    dashboard
-      .today(tz)
-      .then(setData)
-      .catch(() => setData({ events: [] }));
-  }, []);
+function PanelError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="mt-3 text-[12.5px] text-g500">
+      <p>{message}</p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="mt-2 rounded-md border border-edge px-2.5 py-1 text-[12px] hover:bg-muted-fill/50"
+      >
+        Try again
+      </button>
+    </div>
+  );
+}
+
+function loadToday(): Promise<TodayPanelData> {
+  return dashboard.today(Intl.DateTimeFormat().resolvedOptions().timeZone);
+}
+
+export function TodayPanel() {
+  const { state, retry } = useLoad(loadToday);
 
   return (
     <section className={panelCls}>
@@ -60,13 +84,15 @@ export function TodayPanel() {
         <CalendarDays aria-hidden className="h-3.5 w-3.5" />
         Today
       </h2>
-      {data === null ? (
-        <div aria-busy="true" className="mt-3 h-20 animate-pulse rounded-md bg-muted-fill" />
-      ) : data.events.length === 0 ? (
+      {state.status === "loading" ? (
+        <PanelSkeleton label="Loading today" />
+      ) : state.status === "error" ? (
+        <PanelError message="Couldn't load today's interviews." onRetry={retry} />
+      ) : state.data.events.length === 0 ? (
         <p className="mt-3 text-[12.5px] text-g500">Nothing scheduled today.</p>
       ) : (
         <ul className="mt-3 space-y-2.5">
-          {data.events.map((event, index) => (
+          {state.data.events.map((event, index) => (
             <li key={index} className="flex items-start gap-2.5">
               <span className="mt-0.5 w-11 shrink-0 font-mono text-[11.5px] text-g500">
                 {timeOf(event.start)}
@@ -130,34 +156,48 @@ function queueIcon(kind: QueueItemKind) {
   }
 }
 
-export function QueuePanel({ overview }: { overview: StatsOverview | null }) {
-  const [tasks, setTasks] = useState<TaskItem[] | null>(null);
-  const [queue, setQueue] = useState<QueueItem[]>([]);
+function loadTasks(): Promise<TaskItem[]> {
+  return dashboard.tasks.list();
+}
+
+function loadQueue(): Promise<QueueItem[]> {
+  return dashboard.queue.list().then((data) => data.items);
+}
+
+/** The queue has three sources: the page's overview (new applicants per job),
+ * the backend's derived items and this user's manual tasks. The count and
+ * "All clear" wait for all three; a failed source is named as missing. */
+export function QueuePanel({
+  overview,
+  overviewStatus = "ready",
+  onRetryOverview,
+}: {
+  overview: StatsOverview | null;
+  overviewStatus?: "loading" | "ready" | "error";
+  onRetryOverview?: () => void;
+}) {
+  const tasksLoad = useLoad(loadTasks);
+  const queueLoad = useLoad(loadQueue);
   const [title, setTitle] = useState("");
 
-  const load = useCallback(() => {
-    dashboard.tasks
-      .list()
-      .then(setTasks)
-      .catch(() => setTasks([]));
-  }, []);
+  const statuses = [overviewStatus, queueLoad.state.status, tasksLoad.state.status];
+  const loading = statuses.includes("loading");
+  const failed = statuses.filter((status) => status === "error").length;
+  const tasks = tasksLoad.state.status === "ready" ? tasksLoad.state.data : [];
+  const queue = queueLoad.state.status === "ready" ? queueLoad.state.data : [];
 
-  const loadQueue = useCallback(() => {
-    dashboard.queue
-      .list()
-      .then((data) => setQueue(data.items))
-      .catch(() => setQueue([]));
-  }, []);
-
-  useEffect(load, [load]);
-  useEffect(loadQueue, [loadQueue]);
+  function retryFailed() {
+    if (tasksLoad.state.status === "error") tasksLoad.retry();
+    if (queueLoad.state.status === "error") queueLoad.retry();
+    if (overviewStatus === "error") onRetryOverview?.();
+  }
 
   async function dismiss(item: QueueItem) {
-    setQueue((current) => current.filter((q) => q.key !== item.key));
+    queueLoad.update((current) => current.filter((q) => q.key !== item.key));
     try {
       await dashboard.queue.dismiss(item.key);
     } catch {
-      loadQueue();
+      queueLoad.reload();
     }
   }
 
@@ -168,18 +208,19 @@ export function QueuePanel({ overview }: { overview: StatsOverview | null }) {
     setTitle("");
     try {
       const created = await dashboard.tasks.create(trimmed);
-      setTasks((current) => [...(current ?? []), created]);
+      if (tasksLoad.state.status === "ready") tasksLoad.update((current) => [...current, created]);
+      else tasksLoad.reload();
     } catch {
-      load();
+      tasksLoad.reload();
     }
   }
 
   async function complete(task: TaskItem) {
-    setTasks((current) => (current ?? []).filter((t) => t.id !== task.id));
+    tasksLoad.update((current) => current.filter((t) => t.id !== task.id));
     try {
       await dashboard.tasks.toggle(task.id, true);
     } catch {
-      load();
+      tasksLoad.reload();
     }
   }
 
@@ -191,70 +232,86 @@ export function QueuePanel({ overview }: { overview: StatsOverview | null }) {
       hint: job.title,
       href: "/admin/applicants",
     }));
-  const openCount = derived.length + queue.length + (tasks?.length ?? 0);
+  const openCount = derived.length + queue.length + tasks.length;
 
   return (
     <section className={panelCls}>
       <h2 className={headCls}>
         <ListTodo aria-hidden className="h-3.5 w-3.5" />
         Your queue
-        <span className="ml-auto normal-case tracking-normal text-g500">{openCount} open</span>
-      </h2>
-      <ul className="mt-3 space-y-2">
-        {derived.map((item) => (
-          <li key={item.key}>
-            <Link href={item.href} className="group block">
-              <p className="text-[13px] font-medium group-hover:underline">{item.title}</p>
-              <p className="text-[11.5px] text-g500">{item.hint}</p>
-            </Link>
-          </li>
-        ))}
-        {queue.map((item) => (
-          <li key={item.key} className="flex items-start gap-2">
-            {queueIcon(item.kind)}
-            <Link href={item.href} className="group min-w-0 flex-1">
-              <p className="truncate text-[13px] font-medium group-hover:underline">
-                {item.title}
-              </p>
-              <p className="truncate text-[11.5px] text-g500">
-                {item.hint}
-                {item.since ? (
-                  <span className="font-mono text-[11px] text-g500">
-                    {" · "}
-                    {relativeTime(item.since)}
-                  </span>
-                ) : null}
-              </p>
-            </Link>
-            <button
-              type="button"
-              aria-label={`Dismiss: ${item.title}`}
-              onClick={() => dismiss(item)}
-              className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-g500 hover:bg-muted-fill/50 hover:text-strong"
-            >
-              <X aria-hidden className="h-3.5 w-3.5" />
-            </button>
-          </li>
-        ))}
-        {(tasks ?? []).map((task) => (
-          <li key={task.id} className="flex items-start gap-2">
-            <input
-              type="checkbox"
-              aria-label={`Done: ${task.title}`}
-              checked={false}
-              onChange={() => complete(task)}
-              className="mt-0.5"
-            />
-            <div className="min-w-0">
-              <p className="text-[13px] font-medium">{task.title}</p>
-              {task.note ? <p className="text-[11.5px] text-g500">{task.note}</p> : null}
-            </div>
-          </li>
-        ))}
-        {tasks !== null && openCount === 0 ? (
-          <li className="text-[12.5px] text-g500">All clear - nothing waiting on you.</li>
+        {!loading && failed === 0 ? (
+          <span className="ml-auto normal-case tracking-normal text-g500">{openCount} open</span>
         ) : null}
-      </ul>
+      </h2>
+      {loading ? (
+        <PanelSkeleton label="Loading your queue" />
+      ) : (
+        <ul className="mt-3 space-y-2">
+          {derived.map((item) => (
+            <li key={item.key}>
+              <Link href={item.href} className="group block">
+                <p className="text-[13px] font-medium group-hover:underline">{item.title}</p>
+                <p className="text-[11.5px] text-g500">{item.hint}</p>
+              </Link>
+            </li>
+          ))}
+          {queue.map((item) => (
+            <li key={item.key} className="flex items-start gap-2">
+              {queueIcon(item.kind)}
+              <Link href={item.href} className="group min-w-0 flex-1">
+                <p className="truncate text-[13px] font-medium group-hover:underline">
+                  {item.title}
+                </p>
+                <p className="truncate text-[11.5px] text-g500">
+                  {item.hint}
+                  {item.since ? (
+                    <span className="font-mono text-[11px] text-g500">
+                      {" · "}
+                      {relativeTime(item.since)}
+                    </span>
+                  ) : null}
+                </p>
+              </Link>
+              <button
+                type="button"
+                aria-label={`Dismiss: ${item.title}`}
+                onClick={() => dismiss(item)}
+                className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-g500 hover:bg-muted-fill/50 hover:text-strong"
+              >
+                <X aria-hidden className="h-3.5 w-3.5" />
+              </button>
+            </li>
+          ))}
+          {tasks.map((task) => (
+            <li key={task.id} className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                aria-label={`Done: ${task.title}`}
+                checked={false}
+                onChange={() => complete(task)}
+                className="mt-0.5"
+              />
+              <div className="min-w-0">
+                <p className="text-[13px] font-medium">{task.title}</p>
+                {task.note ? <p className="text-[11.5px] text-g500">{task.note}</p> : null}
+              </div>
+            </li>
+          ))}
+          {failed === 0 && openCount === 0 ? (
+            <li className="text-[12.5px] text-g500">All clear - nothing waiting on you.</li>
+          ) : null}
+        </ul>
+      )}
+      {!loading && failed > 0 ? (
+        <PanelError
+          message={
+            failed === statuses.length
+              ? "Couldn't load your queue."
+              : "Couldn't load part of your queue. There may be more waiting on you."
+          }
+          onRetry={retryFailed}
+        />
+      ) : null}
       <form onSubmit={add} className="mt-auto flex items-center gap-1.5 pt-3">
         <input
           value={title}

@@ -188,6 +188,34 @@ describe("OnboardingChecklist", () => {
     expect(screen.queryByText("Verify your email")).not.toBeInTheDocument();
   });
 
+  it("holds last visit's height while loading and drops it once the answer is nothing", async () => {
+    window.localStorage.setItem("ganek.reserve.onboarding-checklist.l", "392");
+    try {
+      mockedApi.me.mockResolvedValue({ ...admin, role: "member" });
+      render(<OnboardingChecklist />);
+      expect(screen.getByTestId("onboarding-checklist-reserved")).toHaveStyle({ height: "392px" });
+      await waitFor(() =>
+        expect(screen.queryByTestId("onboarding-checklist-reserved")).not.toBeInTheDocument(),
+      );
+      await waitFor(() =>
+        expect(window.localStorage.getItem("ganek.reserve.onboarding-checklist.l")).toBe("0"),
+      );
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+
+  it("reserves nothing on a browser's first visit and reports when it has settled", async () => {
+    mockState({});
+    const onSettled = vi.fn();
+    render(<OnboardingChecklist onSettled={onSettled} />);
+    expect(screen.queryByTestId("onboarding-checklist-reserved")).not.toBeInTheDocument();
+    expect(onSettled).not.toHaveBeenCalled();
+    expect(await screen.findByTestId("onboarding-checklist")).toBeInTheDocument();
+    expect(onSettled).toHaveBeenCalledTimes(1);
+    window.localStorage.clear();
+  });
+
   it("renders nothing for members", async () => {
     mockedApi.me.mockResolvedValue({ ...admin, role: "member" });
     render(<OnboardingChecklist />);
