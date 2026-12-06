@@ -283,3 +283,21 @@ h4 {
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+
+/* Careers filters (careers-list.tsx): the dropdowns sit in a <details> that
+ * is collapsed on phones. From sm up it is laid out open and its summary
+ * goes, without JS. Browsers without ::details-content keep the summary and
+ * open it by hand. */
+@media (min-width: 40rem) {
+  @supports selector(::details-content) {
+    .careers-filters::details-content {
+      content-visibility: visible;
+    }
+    .careers-filters > summary {
+      display: none;
+    }
+    .careers-filters > .careers-filters-row {
+      margin-top: 0;
+    }
+  }
+}
