@@ -90,7 +90,7 @@ export function JobHero({
           </div>
           <Link
             href={backHref}
-            className="label-overline inline-flex items-center gap-1 opacity-80 hover:opacity-100"
+            className="label-overline -my-2.5 inline-flex min-h-11 items-center gap-1 opacity-80 hover:opacity-100"
           >
             <ArrowLeft aria-hidden className="h-3 w-3" strokeWidth={2.5} />
             All positions

@@ -747,3 +747,105 @@ describe("ApplyForm screening answer errors from the server", () => {
     expect(alert).toHaveTextContent(/reload/i);
   });
 });
+
+describe("ApplyForm phone ergonomics", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocked.uploadTicket.mockResolvedValue({
+      upload_url: "http://minio.test/ganek-cvs",
+      upload_fields: { key: "cvs/co/abc.pdf", policy: "p", "Content-Type": "application/pdf" },
+      object_key: "cvs/co/abc.pdf",
+      content_type: "application/pdf",
+      max_size_mb: 10,
+    });
+    mocked.uploadCv.mockResolvedValue(undefined);
+  });
+
+  const questions = [
+    { id: "permit", type: "yes_no" as const, prompt: "Work permit?", options: null, required: true },
+    {
+      id: "days",
+      type: "single_choice" as const,
+      prompt: "Days on site?",
+      options: ["1-2", "3-4"],
+      required: false,
+    },
+    { id: "rota", type: "acknowledgment" as const, prompt: "I agree", options: null, required: true },
+    { id: "notice", type: "short_text" as const, prompt: "Notice period", options: null, required: false },
+  ];
+
+  it("tells phone autofill what each field is", () => {
+    render(<ApplyForm apiBasePath="/x" />);
+    expect(screen.getByLabelText("Name")).toHaveAttribute("autocomplete", "name");
+    expect(screen.getByLabelText("Email")).toHaveAttribute("autocomplete", "email");
+    for (const label of ["GitHub", "LinkedIn", "Portfolio"]) {
+      expect(screen.getByLabelText(label)).toHaveAttribute("autocomplete", "url");
+    }
+  });
+
+  it("labels the keyboard Enter key 'next' on the single-line fields", () => {
+    render(<ApplyForm apiBasePath="/x" screeningQuestions={questions} />);
+    for (const label of ["Name", "Email", "GitHub", "LinkedIn", "Portfolio", /Notice period/]) {
+      expect(screen.getByLabelText(label)).toHaveAttribute("enterkeyhint", "next");
+    }
+    expect(screen.getByRole("textbox", { name: /^Message/ })).not.toHaveAttribute("enterkeyhint");
+  });
+
+  it("Enter on a 'next' field moves on instead of submitting a half-filled form", async () => {
+    render(<ApplyForm apiBasePath="/x" />);
+    await userEvent.type(screen.getByLabelText("Name"), "Jane Doe{Enter}");
+    expect(screen.getByLabelText("Email")).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByLabelText("CV (PDF)")).toHaveFocus();
+    // the last single-line field hands over to the message box
+    screen.getByLabelText("Portfolio").focus();
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByRole("textbox", { name: /^Message/ })).toHaveFocus();
+    expect(mocked.submit).not.toHaveBeenCalled();
+    expect(screen.queryByText("Enter your email address.")).toBeNull();
+  });
+
+  it("text inputs, selects and the CV picker are 44px tall", () => {
+    render(<ApplyForm apiBasePath="/x" screeningQuestions={questions} />);
+    for (const label of ["Name", "Email", "CV (PDF)", "GitHub", /Notice period/]) {
+      expect(screen.getByLabelText(label)).toHaveClass("h-11");
+    }
+  });
+
+  it("every radio and checkbox option is a 44px row; yes/no is two segments", () => {
+    render(<ApplyForm apiBasePath="/x" screeningQuestions={questions} />);
+    for (const name of ["Yes", "No", "1-2", "3-4"]) {
+      expect(screen.getByRole("radio", { name }).closest("label")).toHaveClass("min-h-11");
+    }
+    expect(screen.getByRole("checkbox", { name: "I agree" }).closest("label")).toHaveClass(
+      "min-h-11",
+    );
+    const yesNo = screen.getByRole("radio", { name: "Yes" }).closest("label")!.parentElement!;
+    expect(yesNo).toHaveClass("grid", "grid-cols-2");
+    const stacked = screen.getByRole("radio", { name: "1-2" }).closest("label")!.parentElement!;
+    expect(stacked).toHaveClass("flex-col");
+  });
+
+  it("Replace and the privacy link get a 44px hit area", async () => {
+    render(<ApplyForm apiBasePath="/x" privacyHref="/c/acme/privacy" />);
+    await fillAndUpload(new File(["%PDF-1.4"], "cv.pdf", { type: "application/pdf" }));
+    expect(await screen.findByRole("button", { name: "Replace" })).toHaveClass("min-h-11");
+    // inline link: vertical padding grows the target without moving the lines
+    expect(screen.getByRole("link", { name: "privacy notice" })).toHaveClass("py-[15px]");
+  });
+
+  it("the success panel keeps the copy row and the status link thumb-sized", async () => {
+    mocked.submit.mockResolvedValue({
+      status: "received",
+      quiz_token: "quiz-tok",
+      status_token: "st-tok",
+    });
+    render(<ApplyForm apiBasePath="/x" />);
+    await fillAndUpload(new File(["%PDF-1.4"], "cv.pdf", { type: "application/pdf" }));
+    await screen.findByText(/uploaded · /);
+    await userEvent.click(screen.getByRole("button", { name: "Submit application" }));
+    expect(await screen.findByLabelText("Assessment link")).toHaveClass("h-11");
+    expect(screen.getByRole("button", { name: "Copy assessment link" })).toHaveClass("h-11");
+    expect(screen.getByRole("link", { name: "Track your application" })).toHaveClass("py-[15px]");
+  });
+});
