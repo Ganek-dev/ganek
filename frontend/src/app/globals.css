@@ -4,6 +4,10 @@
    Light values in :root, dark values swapped via prefers-color-scheme. */
 
 :root {
+  /* native controls (radios, checkboxes, select popups, scrollbars, the
+     search clear glyph) take their UA chrome from this, not from our tokens */
+  color-scheme: light;
+
   /* neutrals */
   --background: #fafafa; /* page bg (admin); candidate pages may set bg-white */
   --surface: #ffffff; /* cards */
@@ -61,6 +65,8 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
+    color-scheme: dark;
+
     --background: #131316;
     --surface: #1b1b1f;
     --email-canvas: #0f0f12;

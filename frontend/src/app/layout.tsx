@@ -1,7 +1,7 @@
 import "@fontsource-variable/jetbrains-mono";
 import "@fontsource-variable/space-grotesk";
 
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { GeistSans } from "geist/font/sans";
 
 import "./globals.css";
@@ -13,6 +13,13 @@ export const metadata: Metadata = {
   metadataBase: new URL(publicBaseUrl()),
   title: "Ganek",
   description: "Open-source careers pages with built-in skill screening",
+};
+
+// <meta name="color-scheme">: the browser paints the right canvas and native
+// controls before globals.css arrives (no white flash in dark mode). The
+// stylesheet then pins the scheme per theme.
+export const viewport: Viewport = {
+  colorScheme: "light dark",
 };
 
 export default function RootLayout({
