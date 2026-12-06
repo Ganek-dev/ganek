@@ -3,7 +3,8 @@
 Deliberately minimal: no ids, no status, no quiz_config, no timestamps
 beyond published_at. What is not serialized cannot leak. The job detail
 carries three derived assessment facts (whether there is one, how many
-questions, seconds per question) and nothing else about the quiz.
+questions, seconds per question) and nothing else about the quiz; a job
+summary carries only the first.
 """
 
 from datetime import date, datetime
@@ -35,6 +36,10 @@ class PublicJobSummary(BaseModel):
     department: str = ""
     seniority: Seniority | None = None
     language: str | None = None
+    # applying to this job leads to a skills assessment right now, derived
+    # server-side (quiz.public_assessment). The careers page's "How we hire"
+    # strip reads it; nothing else about the quiz is in a summary
+    has_assessment: bool = False
 
 
 class PublicScreeningQuestion(BaseModel):
@@ -56,8 +61,7 @@ class PublicJobDetail(PublicJobSummary):
     screening_questions: list[PublicScreeningQuestion] = []
     # what the "How we hire" card says about the assessment step, derived
     # server-side (quiz.public_assessment): never questions, answers, tags
-    # or any other part of quiz_config
-    has_assessment: bool = False
+    # or any other part of quiz_config (has_assessment is on the summary)
     assessment_question_count: int | None = None
     # None with an assessment = each question carries its own limit
     assessment_seconds_per_question: int | None = None

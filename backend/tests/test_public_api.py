@@ -322,3 +322,35 @@ async def test_public_assessment_follows_what_an_applicant_would_get(client: Asy
     assert detail["has_assessment"] is True
     assert detail["assessment_question_count"] == 3
     assert detail["assessment_seconds_per_question"] is None
+
+
+@pytest.mark.usefixtures("migrated_db", "seeded_bank", "multi_mode")
+async def test_public_company_page_says_which_jobs_have_an_assessment(
+    client: AsyncClient,
+) -> None:
+    """The careers list's "How we hire" strip reads one boolean per job,
+    decided like the job page decides it; no other quiz fact is listed."""
+    slug = await _register(client)
+    assessed = await _create_and_publish(
+        client,
+        "Listed Assessed Role",
+        quiz_config={"enabled": True, "tags": ["python"], "question_count": 3},
+    )
+    plain = await _create_and_publish(client, "Listed Plain Role")
+    empty = await _create_and_publish(
+        client,
+        "Listed Empty Pool Role",
+        quiz_config={"enabled": True, "tags": ["no-such-tag-anywhere"], "question_count": 5},
+    )
+    await client.post("/api/v1/auth/logout")
+
+    page = (await client.get(f"/api/v1/public/companies/{slug}")).json()
+    by_slug = {job["slug"]: job for job in page["jobs"]}
+
+    assert by_slug[assessed["slug"]]["has_assessment"] is True
+    assert by_slug[plain["slug"]]["has_assessment"] is False
+    assert by_slug[empty["slug"]]["has_assessment"] is False
+    for job in page["jobs"]:
+        assert not FORBIDDEN_PUBLIC_FIELDS & set(job)
+        assert "assessment_question_count" not in job
+        assert "assessment_seconds_per_question" not in job

@@ -23,6 +23,9 @@ export interface PublicJobSummary {
   seniority?: Seniority | null;
   /** ISO 639-1 code of the posting ("en", "pl"). */
   language?: string | null;
+  /** Applying to this job leads to a skills assessment. Absent on older
+   * backends, which reads as no assessment. */
+  has_assessment?: boolean;
 }
 
 /** A screening question as the apply form renders it: never the recruiter's
@@ -40,10 +43,7 @@ export interface PublicJobDetail extends PublicJobSummary {
   /** Advisory deadline -> JSON-LD validThrough; the posting stays applyable. */
   closes_at: string | null;
   screening_questions: PublicScreeningQuestion[];
-  /** Applying to this job leads to a skills assessment. Absent on older
-   * backends, which reads as no assessment. */
-  has_assessment?: boolean;
-  /** How many questions that assessment has right now. */
+  /** How many questions the assessment (has_assessment) has right now. */
   assessment_question_count?: number | null;
   /** Seconds per question; null = each question has its own limit. */
   assessment_seconds_per_question?: number | null;

@@ -196,6 +196,53 @@ export function CompanyHero({
   );
 }
 
+/** The hiring steps the careers list can state for the whole company, in
+ * the job page's own words. Each step is a fact about the open jobs: the
+ * assessment step is there only when applying to at least one of them
+ * leads to one (and says so when it is not all of them), and with nothing
+ * open there are no steps at all. Per-job numbers stay on the job page. */
+export function hiringSteps(jobs: Pick<PublicJobSummary, "has_assessment">[]): string[] {
+  if (jobs.length === 0) return [];
+  const assessed = jobs.filter((job) => job.has_assessment).length;
+  const assessment =
+    assessed === 0
+      ? null
+      : assessed === jobs.length
+        ? "A skills assessment - timed, one attempt"
+        : "A skills assessment for some roles - timed, one attempt";
+  return ["Apply - no account needed", assessment, "Interviews with the team"].filter(
+    (step): step is string => step !== null,
+  );
+}
+
+/** Compact "How we hire" strip between the hero and the job list, so a
+ * candidate meets the process before the first click instead of on the job
+ * page. Server-rendered; renders nothing when there are no steps to state. */
+export function HowWeHireStrip({ jobs }: { jobs: Pick<PublicJobSummary, "has_assessment">[] }) {
+  const steps = hiringSteps(jobs);
+  if (steps.length === 0) return null;
+  return (
+    <section
+      aria-labelledby="how-we-hire"
+      className="mb-[18px] rounded-lg border border-edge px-4 py-3.5 sm:mb-8 sm:px-5 sm:py-4"
+    >
+      <h2 id="how-we-hire" className="label-overline text-g500">
+        How we hire
+      </h2>
+      <ol className="mt-2 grid gap-1.5 sm:auto-cols-fr sm:grid-flow-col sm:gap-5">
+        {steps.map((step, index) => (
+          <li key={step} className="flex items-baseline gap-2 text-sm leading-[21px] text-g700">
+            <span className="font-mono text-xs font-semibold text-brand-text">
+              {String(index + 1).padStart(2, "0")}
+            </span>
+            <span>{step}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 /** Quiet centered footer line closing the careers page (screen 01). */
 /** Where the Free badge points. Plain URL on purpose: no utm or ref
  * parameters, nothing that tracks the candidate (BM10, no trackers). */

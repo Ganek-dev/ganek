@@ -110,10 +110,16 @@ async def _company_page(db: DbSession, company: Company) -> PublicCompanyPage:
     out = PublicCompanyOut.model_validate(company)
     out.powered_by = plans.get_plan_policy().powered_by(company)
     out.careers_url = urls.careers_url(company)
-    return PublicCompanyPage(
-        company=out,
-        jobs=[PublicJobSummary.model_validate(j) for j in jobs],
-    )
+    summaries = []
+    for job in jobs:
+        summary = PublicJobSummary.model_validate(job)
+        # the same check the job page makes, so the list's "How we hire"
+        # strip never promises an assessment the candidate will not get
+        summary.has_assessment = (
+            await quiz_service.public_assessment(db, company, job)
+        ) is not None
+        summaries.append(summary)
+    return PublicCompanyPage(company=out, jobs=summaries)
 
 
 async def _published_job_or_404(
