@@ -252,8 +252,8 @@ export function TimelineCard({
   const hidden = shown && visible ? shown.length - visible.length : 0;
 
   return (
-    <section aria-label="Timeline" className="card mt-5 p-4">
-      <p className="text-[13px] font-semibold">Timeline</p>
+    <section aria-label="Timeline" className="mt-5 scroll-mt-4 border-t border-divider pt-5">
+      <h3 className="text-[13px] font-semibold">Timeline</h3>
       {failed ? (
         <p className="mt-2 text-[12.5px] text-g500">The timeline could not be loaded.</p>
       ) : visible === null ? (

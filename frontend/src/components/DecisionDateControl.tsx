@@ -47,7 +47,7 @@ export function DecisionDateControl({
   }
 
   return (
-    <div className="mt-4 rounded-md border border-divider px-3 py-2.5 text-[13px] text-g600">
+    <div className="mt-4 text-[13px] text-g600">
       {editing ? (
         <form
           className="flex flex-wrap items-center gap-2"
@@ -78,7 +78,7 @@ export function DecisionDateControl({
           <button
             type="submit"
             disabled={busy}
-            className="inline-flex h-8 items-center rounded-md bg-accent px-3 text-[12.5px] font-semibold text-white hover:brightness-[0.94] disabled:opacity-50"
+            className="inline-flex h-8 items-center rounded-md bg-inverse px-3 text-[12.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
           >
             {busy ? "…" : "Save"}
           </button>

@@ -143,16 +143,16 @@ export function NotesCard({ applicationId }: { applicationId: string }) {
 
   if (!loaded) {
     return (
-      <div className="card mt-5 p-4">
+      <div className="mt-5 scroll-mt-4 border-t border-divider pt-5">
         <div aria-busy="true" className="h-16 animate-pulse rounded-md bg-muted-fill" />
       </div>
     );
   }
 
   return (
-    <div className="card mt-5 p-4">
+    <section aria-label="Notes" className="mt-5 scroll-mt-4 border-t border-divider pt-5">
       <div className="flex items-center gap-2">
-        <p className="text-[13px] font-semibold">Notes</p>
+        <h3 className="text-[13px] font-semibold">Notes</h3>
         <span className="inline-flex h-5 items-center rounded-full border border-edge bg-muted-fill px-2 font-mono text-[11px] font-medium text-g600">
           {items.length}
         </span>
@@ -204,6 +204,6 @@ export function NotesCard({ applicationId }: { applicationId: string }) {
           {error}
         </p>
       ) : null}
-    </div>
+    </section>
   );
 }
