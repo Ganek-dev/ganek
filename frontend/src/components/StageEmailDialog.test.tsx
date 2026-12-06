@@ -63,7 +63,7 @@ function renderDialog(
       applicationId="app-1"
       candidateName="Jane Applicant"
       stage={stage}
-      email={email}
+      defaultEmail={email}
       {...extra}
       onConfirm={handlers.onConfirm}
       onCancel={handlers.onCancel}
@@ -88,7 +88,7 @@ describe("StageEmailDialog", () => {
     expect(screen.getByTestId("stage-email-text")).toHaveTextContent("Thank you, Jane");
     expect(mockedApps.emailPreview).toHaveBeenCalledWith("app-1", "rejection", undefined);
     expect(screen.getByRole("button", { name: "Reject and send email" })).toBeEnabled();
-    expect(screen.getByRole("dialog", { name: "Email to Jane Applicant" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Reject Jane Applicant" })).toBeInTheDocument();
   });
 
   it("asks for the interview email on an interview move", async () => {
@@ -110,7 +110,7 @@ describe("StageEmailDialog", () => {
     await screen.findByText("Your application to ACME");
     await userEvent.click(screen.getByRole("button", { name: "Reject and send email" }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
-    expect(onConfirm).toHaveBeenCalledWith(REJECT_NOW);
+    expect(onConfirm).toHaveBeenCalledWith(REJECT_NOW, true);
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
@@ -122,7 +122,7 @@ describe("StageEmailDialog", () => {
     const confirm = screen.getByRole("button", { name: "Reject and send email" });
     expect(confirm).toBeEnabled();
     await userEvent.click(confirm);
-    expect(onConfirm).toHaveBeenCalledWith(REJECT_NOW);
+    expect(onConfirm).toHaveBeenCalledWith(REJECT_NOW, true);
   });
 
   it("shows a skeleton while loading and keeps confirm disabled", async () => {
@@ -155,17 +155,17 @@ describe("StageEmailDialog", () => {
       rejectionReason: "skills_gap",
       rejectionNote: "Take-home below the bar",
       sendAfter: null,
-    });
+    }, true);
   });
 
   it("sends nulls when nothing was picked", async () => {
     const { onConfirm } = renderDialog("rejected");
     await screen.findByText("Your application to ACME");
     await userEvent.click(screen.getByRole("button", { name: "Reject and send email" }));
-    expect(onConfirm).toHaveBeenCalledWith(REJECT_NOW);
+    expect(onConfirm).toHaveBeenCalledWith(REJECT_NOW, true);
   });
 
-  it("rejects without an email when the checkbox was off", async () => {
+  it("rejects without an email when the switch starts off", async () => {
     const { onConfirm } = renderDialog("rejected", undefined, false);
     expect(screen.getByRole("dialog", { name: "Reject Jane Applicant" })).toBeInTheDocument();
     expect(screen.getByText("No email will be sent.")).toBeInTheDocument();
@@ -176,7 +176,7 @@ describe("StageEmailDialog", () => {
       "Another candidate preferred",
     );
     await userEvent.click(screen.getByRole("button", { name: "Reject" }));
-    expect(onConfirm).toHaveBeenCalledWith({ rejectionReason: "another_candidate", rejectionNote: null });
+    expect(onConfirm).toHaveBeenCalledWith({ rejectionReason: "another_candidate", rejectionNote: null }, false);
   });
 
   it("shows no reason fields on an interview move", async () => {
@@ -219,7 +219,7 @@ describe("StageEmailDialog", () => {
     );
     await screen.findByText("Your application to ACME");
     await userEvent.click(screen.getByRole("button", { name: "Reject and send email" }));
-    expect(onConfirm).toHaveBeenCalledWith({ ...REJECT_NOW, templateId: "builtin" });
+    expect(onConfirm).toHaveBeenCalledWith({ ...REJECT_NOW, templateId: "builtin" }, true);
   });
 
   it("Edit this email prefills the subject and the body from the preview and sends them as overrides", async () => {
@@ -240,7 +240,7 @@ describe("StageEmailDialog", () => {
       ...REJECT_NOW,
       subject: "Your application to ACME - personal",
       body: REJECTION.body,
-    });
+    }, true);
   });
 
   it("Use the template text leaves edit mode and sends no overrides", async () => {
@@ -251,7 +251,7 @@ describe("StageEmailDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "Use the template text" }));
     expect(await screen.findByTestId("stage-email-text")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Reject and send email" }));
-    expect(onConfirm).toHaveBeenCalledWith(REJECT_NOW);
+    expect(onConfirm).toHaveBeenCalledWith(REJECT_NOW, true);
   });
 
   it("keeps confirm disabled while an edited field is blank and disables the template select", async () => {
@@ -275,12 +275,12 @@ describe("StageEmailDialog", () => {
     expect(screen.getByRole("radio", { name: /^In 3 days \(/ })).toBeInTheDocument();
     await screen.findByText(/Thank you, Jane/);
     await user.click(screen.getByRole("button", { name: "Reject and send email" }));
-    expect(onConfirm).toHaveBeenCalledWith(REJECT_NOW);
+    expect(onConfirm).toHaveBeenCalledWith(REJECT_NOW, true);
   });
 
   it("has no When group for an interview move or with email off", () => {
     const { unmount } = render(
-      <StageEmailDialog open applicationId="a" candidateName="J" stage="interview" email onConfirm={vi.fn()} onCancel={vi.fn()} />,
+      <StageEmailDialog open applicationId="a" candidateName="J" stage="interview" onConfirm={vi.fn()} onCancel={vi.fn()} />,
     );
     expect(screen.queryByRole("radio")).toBeNull();
     unmount();
@@ -320,7 +320,7 @@ describe("StageEmailDialog", () => {
     await user.click(screen.getByRole("radio", { name: "Send now" }));
     await screen.findByText(/Thank you, Jane/);
     await user.click(screen.getByRole("button", { name: "Send email" }));
-    expect(onConfirm).toHaveBeenCalledWith(REJECT_NOW);
+    expect(onConfirm).toHaveBeenCalledWith(REJECT_NOW, true);
   });
 
   it("reminder mode previews the assessment reminder, always with an email", async () => {
@@ -338,6 +338,45 @@ describe("StageEmailDialog", () => {
     expect(screen.queryByRole("radio")).toBeNull();
     expect(screen.queryByText("No email will be sent.")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Send reminder" }));
-    expect(onConfirm).toHaveBeenCalledWith(NO_FIELDS);
+    expect(onConfirm).toHaveBeenCalledWith(NO_FIELDS, true);
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
+
+  it("a stage move carries the Email the candidate switch, on by default", async () => {
+    renderDialog("rejected");
+    expect(screen.getByRole("switch", { name: "Email the candidate" })).toBeChecked();
+    expect(screen.getByText("This is the email the candidate receives.")).toBeInTheDocument();
+    expect(await screen.findByTestId("stage-email-text")).toBeInTheDocument();
+  });
+
+  it("switching the email off drops the preview and the When group and rejects silently", async () => {
+    const user = userEvent.setup();
+    mockedTemplates.list.mockResolvedValue(kinds([tpl("t-1", "Warm no", true)]));
+    const { onConfirm } = renderDialog("rejected", undefined, true, { defaultPreset: "tomorrow" });
+    await screen.findByTestId("stage-email-text");
+    expect(screen.getByRole("button", { name: "Reject and email tomorrow morning" })).toBeEnabled();
+    await user.click(screen.getByRole("switch", { name: "Email the candidate" }));
+    expect(screen.getByText("No email will be sent.")).toBeInTheDocument();
+    expect(screen.queryByTestId("stage-email-text")).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Template" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Reject" }));
+    // nothing about the mail travels: no template, no send time
+    expect(onConfirm).toHaveBeenCalledWith(NO_FIELDS, false);
+  });
+
+  it("switching the email back on brings the preview back", async () => {
+    const user = userEvent.setup();
+    renderDialog("interview", undefined, false);
+    expect(screen.getByRole("dialog", { name: "Move Jane Applicant to Interview" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Move to Interview" })).toBeEnabled();
+    await user.click(screen.getByRole("switch", { name: "Email the candidate" }));
+    expect(await screen.findByTestId("stage-email-text")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Move to Interview and send email" })).toBeEnabled();
+  });
+
+  it("mail-only mode has no switch: the email is the point", () => {
+    renderDialog("rejected", undefined, true, { mailOnly: true });
+    expect(screen.queryByRole("switch")).toBeNull();
   });
 });

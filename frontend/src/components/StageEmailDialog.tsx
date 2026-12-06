@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/switch";
 import {
   applications,
   emailTemplates,
@@ -15,10 +16,13 @@ import { SendAfterRadios } from "@/components/SendAfterRadios";
 import { presetSendAfter, type SendAfterPreset } from "@/lib/send-after";
 import { REJECTION_REASONS, type RejectionReason } from "@/lib/rejection-reasons";
 
-/** Confirm step before a stage move (card "Candidate emails", PR 1 + 2).
- * With `email` the rendered subject and text for this candidate, exactly
- * what the sender delivers; the preview failing never blocks the move: the
- * server renders the same email anyway. A rejection also takes the optional
+/** Confirm step before a candidate-facing stage move (interview, reject).
+ * The "Email the candidate" switch lives here, not in the panel header
+ * (owner decision 2026-12-06), so whether a mail goes out is decided and
+ * visible at the moment of the move. While it is on: the rendered subject
+ * and text for this candidate, exactly what the sender delivers; the
+ * preview failing never blocks the move: the server renders the same email
+ * anyway. A rejection also takes the optional
  * internal reason and note (PR 2), which never reach the candidate.
  * "reminder" is no stage move: the manual assessment reminder (17b) through
  * the same preview, template pick and edit, always with an email. The
@@ -41,6 +45,10 @@ const CONFIRM_LABEL_SILENT: Record<Stage, string> = {
   interview: "Move to Interview",
   rejected: "Reject",
   reminder: "Send reminder",
+};
+const MOVE_TITLE: Record<Exclude<Stage, "reminder">, (name: string) => string> = {
+  interview: (name) => `Move ${name} to Interview`,
+  rejected: (name) => `Reject ${name}`,
 };
 const CONFIRM_LABEL_LATER: Record<Exclude<SendAfterPreset, "now">, string> = {
   tomorrow: "Reject and email tomorrow morning",
@@ -74,7 +82,7 @@ export function StageEmailDialog({
   applicationId,
   candidateName,
   stage,
-  email: emailProp,
+  defaultEmail = true,
   defaultPreset = "now",
   mailOnly = false,
   onConfirm,
@@ -84,17 +92,22 @@ export function StageEmailDialog({
   applicationId: string;
   candidateName: string;
   stage: Stage;
-  /** Whether confirming also emails the candidate (the panel checkbox). */
-  email: boolean;
+  /** Where the "Email the candidate" switch starts on a stage move. */
+  defaultEmail?: boolean;
   /** Preselected "When" option for a rejection email. */
   defaultPreset?: SendAfterPreset;
   /** Mail without a stage move (already rejected): no reason or note, the
    * email is always on. */
   mailOnly?: boolean;
-  onConfirm: (fields: StageFields) => void;
+  /** `email`: whether the candidate is emailed, as the switch stood. */
+  onConfirm: (fields: StageFields, email: boolean) => void;
   onCancel: () => void;
 }) {
-  const email = emailProp || mailOnly || stage === "reminder";
+  // mail-only and the reminder are an email by definition: no switch there
+  const alwaysEmail = mailOnly || stage === "reminder";
+  const [emailOn, setEmailOn] = useState(defaultEmail);
+  const email = emailOn || alwaysEmail;
+  const switchId = useId();
   const [preset, setPreset] = useState<SendAfterPreset>(defaultPreset);
   const showWhen = email && stage === "rejected";
   const [reason, setReason] = useState<RejectionReason | "">("");
@@ -157,14 +170,19 @@ export function StageEmailDialog({
     fetched !== null && fetched.templateId === templateId ? fetched.state : { kind: "loading" };
 
   const editBlank = edit !== null && (!edit.subject.trim() || !edit.body.trim());
+  // with the switch off nothing about the mail travels: a template or an
+  // edit picked before switching off must not ride along
   const confirm = () =>
-    onConfirm({
-      rejectionReason: reason || null,
-      rejectionNote: note.trim() || null,
-      ...(showWhen ? { sendAfter: presetSendAfter(preset) } : {}),
-      ...(hasTemplates ? { templateId } : {}),
-      ...(edit ? { subject: edit.subject.trim(), body: edit.body.trim() } : {}),
-    });
+    onConfirm(
+      {
+        rejectionReason: reason || null,
+        rejectionNote: note.trim() || null,
+        ...(showWhen ? { sendAfter: presetSendAfter(preset) } : {}),
+        ...(email && hasTemplates ? { templateId } : {}),
+        ...(email && edit ? { subject: edit.subject.trim(), body: edit.body.trim() } : {}),
+      },
+      email,
+    );
 
   return (
     <Dialog
@@ -179,13 +197,19 @@ export function StageEmailDialog({
             ? `Send rejection email to ${candidateName}`
             : stage === "reminder"
               ? `Send reminder to ${candidateName}`
-              : email
-                ? `Email to ${candidateName}`
-                : `${CONFIRM_LABEL_SILENT[stage]} ${candidateName}`}
+              : MOVE_TITLE[stage](candidateName)}
         </DialogTitle>
         <DialogDescription>
           {email ? "This is the email the candidate receives." : "No email will be sent."}
         </DialogDescription>
+        {alwaysEmail ? null : (
+          <div className="mt-3 flex items-center gap-2">
+            <Switch id={switchId} size="sm" checked={emailOn} onCheckedChange={setEmailOn} />
+            <label htmlFor={switchId} className="text-[13px] font-medium text-g700">
+              Email the candidate
+            </label>
+          </div>
+        )}
         {email ? (
         <div className="mt-3">
           {hasTemplates ? (
