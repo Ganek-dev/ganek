@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 
-import { ApplyCta } from "@/components/ApplyCta";
+import { ApplyCta, HeroApplyCta, StickyApplyBar } from "@/components/ApplyCta";
 import { ApplyForm } from "@/components/ApplyForm";
 import { ApplyNote, HowWeHire, JobGone, JobHero, JobPosting } from "@/components/JobPosting";
 import { themeStyle } from "@/components/careers";
 import { DemoBanner } from "@/components/DemoBanner";
 import { PreviewBar } from "@/components/PreviewBar";
+import { applyEffort, applyMinutes } from "@/lib/apply-duration";
 import { canonicalMetadata } from "@/lib/careers";
 import { jobMetaDescription } from "@/lib/job-meta";
 import { demoRobots, fetchInstanceInfo, publicApi, resolveJobView } from "@/lib/public-api";
@@ -88,14 +89,25 @@ export default async function CompanyJobPage({ params, searchParams }: Props) {
     );
   }
 
+  const applyShape = { demo, screeningQuestions: job.screening_questions };
   return (
     <main
       className="candidate-focus min-h-screen bg-surface text-foreground"
       style={themeStyle(page.company)}
     >
       {previewing ? <PreviewBar /> : demo ? <DemoBanner tone="brand" /> : null}
-      <JobHero company={page.company} job={job} backHref={`/c/${slug}`} />
-      <div className="mx-auto max-w-[720px] px-5 pt-7 pb-10 sm:px-6 sm:pt-9 sm:pb-14">
+      <JobHero
+        company={page.company}
+        job={job}
+        backHref={`/c/${slug}`}
+        cta={previewing ? null : <HeroApplyCta effort={applyEffort(applyShape)} />}
+      />
+      {/* phones: bottom padding keeps the last line clear of the sticky bar */}
+      <div
+        className={`mx-auto max-w-[720px] px-5 pt-7 sm:px-6 sm:pt-9 sm:pb-14 ${
+          previewing ? "pb-10" : "pb-24"
+        }`}
+      >
         <JobPosting company={page.company} job={job} jsonLd={!demo && !previewing} />
         <HowWeHire demo={demo} screeningQuestions={job.screening_questions} />
         {previewing ? (
@@ -120,6 +132,7 @@ export default async function CompanyJobPage({ params, searchParams }: Props) {
           </>
         )}
       </div>
+      {previewing ? null : <StickyApplyBar minutes={applyMinutes(applyShape)} />}
     </main>
   );
 }

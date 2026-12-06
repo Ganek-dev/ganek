@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import { ArrowLeft } from "lucide-react";
@@ -38,15 +40,18 @@ export function ApplyNote({ poweredBy }: { poweredBy?: PoweredByMode }) {
 }
 
 /** Compact brand band for the job detail page (screen 02): logo chip + name,
- * back link, job title, meta chips on the brand color. */
+ * back link, job title, meta chips on the brand color. `cta` is the apply
+ * action under the chips (absent on a preview, where nobody can apply). */
 export function JobHero({
   company,
   job,
   backHref,
+  cta,
 }: {
   company: PublicCompany;
   job: PublicJobDetail;
   backHref: string;
+  cta?: ReactNode;
 }) {
   const chipStyle = {
     background: "color-mix(in oklab, var(--brand-primary-foreground) 16%, transparent)",
@@ -108,6 +113,7 @@ export function JobHero({
             <span className="font-mono text-[11.5px] opacity-80">Posted {postedAgo}</span>
           ) : null}
         </div>
+        {cta}
       </div>
     </header>
   );
