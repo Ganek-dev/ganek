@@ -378,17 +378,32 @@ function BulkPreview({
   );
 }
 
+/** One checked applicant as the bulk bar sees it: the stage is the list's
+ * latest when the row is loaded, else the one it had when it was checked. */
+type BulkRow = { id: string; name: string; stage: ApplicationStage; visible: boolean };
+
+/** "A, B and 3 more": toasts stay one line however large the selection. */
+function nameList(names: string[], max = 3): string {
+  if (names.length <= max) return names.join(", ");
+  return `${names.slice(0, max).join(", ")} and ${names.length - max} more`;
+}
+
 function BulkActionBar({
-  selected,
+  rows,
   onClear,
   onChanged,
+  onToast,
 }: {
-  selected: Map<string, string>;
+  rows: BulkRow[];
   onClear: () => void;
   onChanged: () => void;
+  /** Shows the page's toast (null clears it); the page stamps the id. */
+  onToast: (toast: Omit<ToastMessage, "id"> | null) => void;
 }) {
   const [notify, setNotify] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // "Move to..." only picks; the "Move N to <Stage>" button commits
+  const [target, setTarget] = useState<ApplicationStage | "">("");
   // when the rejection mails go out; reset to tomorrow morning on every open
   const [bulkPreset, setBulkPreset] = useState<SendAfterPreset>("tomorrow");
   // the internal rejection reason for every row (PR 2); never emailed
@@ -401,13 +416,14 @@ function BulkActionBar({
   const [interviewTemplate, setInterviewTemplate] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [flash, setFlash] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (flash === null) return;
-    const id = setTimeout(() => setFlash(null), 3000);
-    return () => clearTimeout(id);
-  }, [flash]);
+  // an emptied selection disarms the bar: the email opt-in, a picked target
+  // and an open confirm step never carry over to the next set of rows
+  if (rows.length === 0 && (notify || confirming || target !== "")) {
+    setNotify(false);
+    setConfirming(false);
+    setTarget("");
+  }
 
   useEffect(() => {
     if (!notify || kinds !== null) return;
@@ -428,17 +444,64 @@ function BulkActionBar({
     };
   }, [notify, kinds]);
 
-  if (selected.size === 0 && flash === null) return null;
+  if (rows.length === 0) return null;
   const rejectionTemplates = templatesOf(kinds, "rejection");
   const advanceTemplates = templatesOf(kinds, "stage_advance");
 
-  const ids = Array.from(selected.keys());
-  const names = Array.from(selected.values());
-  const namesLine =
-    names.length > 5
-      ? `${names.slice(0, 5).join(", ")} and ${names.length - 5} more`
-      : names.join(", ");
-  const tooMany = selected.size > BULK_CAP;
+  const ids = rows.map((row) => row.id);
+  const names = rows.map((row) => row.name);
+  const tooMany = rows.length > BULK_CAP;
+  const hidden = rows.filter((row) => !row.visible).length;
+  // the server skips rows already rejected or withdrawn; so does the count
+  const rejectable = rows.filter((row) => row.stage !== "rejected" && row.stage !== "withdrawn");
+  // a move skips rows already in the target and withdrawn ones
+  const movable =
+    target === "" ? [] : rows.filter((row) => row.stage !== target && row.stage !== "withdrawn");
+  const willEmail = notify && target === "interview";
+
+  /** Moves the rows back to the stage each one came from, one call per
+   * stage. Leaving rejected cancels a still-scheduled rejection mail. */
+  function undoAction(moved: BulkRow[], cancelsMail: boolean): ToastMessage["action"] {
+    return {
+      label: "Undo",
+      run: async () => {
+        onToast(null);
+        const byStage = new Map<ApplicationStage, string[]>();
+        for (const row of moved) {
+          byStage.set(row.stage, [...(byStage.get(row.stage) ?? []), row.id]);
+        }
+        try {
+          let restored = 0;
+          for (const [stage, stageIds] of byStage) {
+            restored += (await applications.bulkStage(stageIds, stage, false)).updated;
+          }
+          onToast({
+            text: `Moved ${restored} back.${cancelsMail ? " Scheduled emails cancelled." : ""}`,
+          });
+        } catch (err) {
+          onToast({
+            text: `Undo failed: ${err instanceof Error ? err.message : "try again"}`,
+          });
+        } finally {
+          onChanged();
+        }
+      },
+    };
+  }
+
+  /** "Skipped Kenji Sato (already in Interview)": every skipped row the bar
+   * knew about, by name and reason, plus a count for any the server skipped
+   * on its own (moved by someone else since the list loaded). */
+  function skippedNote(known: Array<{ row: BulkRow; reason: string }>, serverSkipped: number) {
+    const byReason = new Map<string, string[]>();
+    for (const { row, reason } of known) {
+      byReason.set(reason, [...(byReason.get(reason) ?? []), row.name]);
+    }
+    const parts = Array.from(byReason, ([reason, who]) => `${nameList(who)} (${reason})`);
+    const extra = serverSkipped - known.length;
+    if (extra > 0) parts.push(`${extra} more that changed since the list loaded`);
+    return parts.length > 0 ? ` Skipped ${parts.join("; ")}.` : "";
+  }
 
   async function confirmReject() {
     setBusy(true);
@@ -450,11 +513,31 @@ function BulkActionBar({
       };
       if (notify && rejectTemplate) fields.templateId = rejectTemplate;
       if (notify) fields.sendAfter = presetSendAfter(bulkPreset);
-      const { rejected } = await applications.bulkReject(ids, notify, fields);
+      const { rejected, skipped } = await applications.bulkReject(ids, notify, fields);
       setConfirming(false);
       setBulkReason("");
       setBulkNote("");
-      setFlash(`Rejected ${rejected}`);
+      const delayedAt = notify ? (fields.sendAfter ?? null) : null;
+      const mailNote =
+        rejected === 0 || !notify
+          ? ""
+          : delayedAt
+            ? ` Emails scheduled for ${formatSendAfter(delayedAt)}.`
+            : " Emails sent.";
+      const known = rows
+        .filter((row) => !rejectable.includes(row))
+        .map((row) => ({
+          row,
+          reason: row.stage === "withdrawn" ? "withdrawn" : "already rejected",
+        }));
+      onToast({
+        text: `Rejected ${rejected}.${mailNote}${skippedNote(known, skipped)}`,
+        // Undo only when the server rejected exactly the rows the bar expected
+        action:
+          rejected > 0 && rejected === rejectable.length
+            ? undoAction(rejectable, delayedAt !== null)
+            : undefined,
+      });
       onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Bulk reject failed");
@@ -471,7 +554,20 @@ function BulkActionBar({
         stage === "interview" && notify && interviewTemplate
           ? await applications.bulkStage(ids, stage, notify, { templateId: interviewTemplate })
           : await applications.bulkStage(ids, stage, notify);
-      setFlash(skipped > 0 ? `Moved ${updated}, skipped ${skipped}` : `Moved ${updated}`);
+      setTarget("");
+      const known = rows
+        .filter((row) => !movable.includes(row))
+        .map((row) => ({
+          row,
+          reason: row.stage === "withdrawn" ? "withdrawn" : `already in ${STAGE_LABELS[stage]}`,
+        }));
+      // an interview mail that went out cannot be unsent; the toast says so
+      const mailNote = updated > 0 && notify && stage === "interview" ? " Emails sent." : "";
+      onToast({
+        text: `Moved ${updated} to ${STAGE_LABELS[stage]}.${mailNote}${skippedNote(known, skipped)}`,
+        // Undo only when the server moved exactly the rows the bar expected
+        action: updated > 0 && updated === movable.length ? undoAction(movable, false) : undefined,
+      });
       onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Bulk move failed");
@@ -482,16 +578,26 @@ function BulkActionBar({
 
   return (
     <div className="sticky bottom-0 z-10 space-y-2 border-t border-edge bg-surface p-2.5 shadow-[0_-6px_12px_-8px_rgba(0,0,0,0.25)]">
-      {selected.size > 0 ? (
-        confirming ? (
+      {confirming ? (
           <div className="flex flex-wrap items-center gap-2">
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="text-[12.5px] text-g600">
-                Reject {selected.size} applicant{selected.size === 1 ? "" : "s"}?
+                Reject {rejectable.length} applicant{rejectable.length === 1 ? "" : "s"}?
               </span>
-              <span className="truncate text-[11.5px] text-g500" title={namesLine}>
-                {namesLine}
-              </span>
+              {/* everyone by name with their stage, also rows another view
+                  hides; scrolls so the sticky bar never covers the list */}
+              <ul
+                aria-label="Applicants to reject"
+                className="max-h-24 overflow-auto text-[11.5px] text-g500"
+              >
+                {rows.map((row) => (
+                  <li key={row.id}>
+                    {row.name} - {STAGE_LABELS[row.stage]}
+                    {rejectable.includes(row) ? "" : " (skipped)"}
+                    {row.visible ? "" : " (not in this view)"}
+                  </li>
+                ))}
+              </ul>
               {notify ? (
                 <span className="text-[11.5px] text-g500">
                   Email: {templateName(rejectionTemplates, rejectTemplate)}
@@ -561,16 +667,16 @@ function BulkActionBar({
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[13px] font-semibold">{selected.size} selected</span>
+              <span className="text-[13px] font-semibold">{rows.length} selected</span>
+              {hidden > 0 ? (
+                <span className="text-[12.5px] text-warn">({hidden} not in this view)</span>
+              ) : null}
               <div className="relative">
                 <select
                   aria-label="Move selected to stage"
-                  value=""
+                  value={target}
                   disabled={busy || tooMany}
-                  onChange={(event) => {
-                    const stage = event.target.value as ApplicationStage | "";
-                    if (stage !== "") void move(stage);
-                  }}
+                  onChange={(event) => setTarget(event.target.value as ApplicationStage | "")}
                   className="inline-flex h-7 appearance-none items-center rounded-sm border border-edge bg-surface pr-7 pl-2.5 text-[12.5px] font-medium text-g700 outline-none hover:bg-muted-fill focus:border-g400 disabled:opacity-50"
                 >
                   <option value="">Move to…</option>
@@ -585,9 +691,35 @@ function BulkActionBar({
                   className="pointer-events-none absolute top-1/2 right-2 h-3.5 w-3.5 -translate-y-1/2 text-g500"
                 />
               </div>
+              {target !== "" ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={busy || tooMany || movable.length === 0}
+                    onClick={() => void move(target)}
+                    className="inline-flex h-7 items-center rounded-sm bg-inverse px-2.5 text-[12.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
+                  >
+                    {busy ? "…" : `Move ${movable.length} to ${STAGE_LABELS[target]}`}
+                  </button>
+                  <span className="text-[12px] text-g600">
+                    {movable.length === 0
+                      ? `Everyone selected is already in ${STAGE_LABELS[target]} or withdrawn.`
+                      : willEmail
+                        ? `will email ${movable.length}`
+                        : notify
+                          ? "no email for this stage"
+                          : null}
+                  </span>
+                </>
+              ) : null}
               <button
                 type="button"
-                disabled={busy || tooMany}
+                disabled={busy || tooMany || rejectable.length === 0}
+                title={
+                  rejectable.length === 0
+                    ? "Everyone selected is already rejected or withdrawn"
+                    : undefined
+                }
                 onClick={() => {
                   setBulkPreset("tomorrow");
                   setConfirming(true);
@@ -664,17 +796,7 @@ function BulkActionBar({
               </>
             ) : null}
           </>
-        )
-      ) : null}
-      {flash !== null ? (
-        <span
-          role="status"
-          className="inline-flex items-center gap-1 text-[12.5px] text-emerald-700 dark:text-emerald-400"
-        >
-          <Check aria-hidden className="h-3.5 w-3.5" />
-          {flash}
-        </span>
-      ) : null}
+        )}
       {error ? (
         <span role="alert" className="text-[12.5px] text-red-600 dark:text-red-400">
           {error}
@@ -1344,7 +1466,11 @@ function ApplicantsContent() {
   const list = useRef<HTMLUListElement>(null);
   // set by a sort or filter change: the next list keeps the open row in view
   const revealOpenRow = useRef(false);
-  const [checked, setChecked] = useState<Map<string, string>>(new Map());
+  // checked rows by id, with the name and stage each had when checked, so
+  // the bulk bar can still name them once another view hides them
+  const [checked, setChecked] = useState<Map<string, { name: string; stage: ApplicationStage }>>(
+    new Map(),
+  );
   const [answersById, setAnswersById] = useState<Record<string, QuizAnswerReview[]>>({});
   const loadingAnswersFor = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1729,10 +1855,15 @@ function ApplicantsContent() {
   // (nothing matches, a dead deep link) a phone keeps the list
   const narrowOpen = narrowPicked && (items === null || selected !== null);
 
-  function toggleChecked(id: string, name: string, isChecked: boolean) {
+  const bulkRows: BulkRow[] = Array.from(checked, ([id, row]) => {
+    const live = items?.find((app) => app.id === id);
+    return { id, name: row.name, stage: live?.stage ?? row.stage, visible: live !== undefined };
+  });
+
+  function toggleChecked(id: string, name: string, stage: ApplicationStage, isChecked: boolean) {
     setChecked((current) => {
       const next = new Map(current);
-      if (isChecked) next.set(id, name);
+      if (isChecked) next.set(id, { name, stage });
       else next.delete(id);
       return next;
     });
@@ -1847,7 +1978,11 @@ function ApplicantsContent() {
               onChange={(event) => {
                 if (!items) return;
                 if (event.target.checked) {
-                  setChecked(new Map(items.map((app) => [app.id, app.candidate.name])));
+                  setChecked(
+                    new Map(
+                      items.map((app) => [app.id, { name: app.candidate.name, stage: app.stage }]),
+                    ),
+                  );
                 } else {
                   setChecked(new Map());
                 }
@@ -1922,7 +2057,7 @@ function ApplicantsContent() {
                       aria-label={`Select ${app.candidate.name}`}
                       checked={checked.has(app.id)}
                       onChange={(event) =>
-                        toggleChecked(app.id, app.candidate.name, event.target.checked)
+                        toggleChecked(app.id, app.candidate.name, app.stage, event.target.checked)
                       }
                       className="ml-4 h-[15px] w-[15px] shrink-0 cursor-pointer accent-[var(--color-accent)]"
                     />
@@ -1980,8 +2115,9 @@ function ApplicantsContent() {
             </div>
           ) : null}
           <BulkActionBar
-            selected={checked}
+            rows={bulkRows}
             onClear={() => setChecked(new Map())}
+            onToast={(next) => setToast(next === null ? null : { id: Date.now(), ...next })}
             onChanged={() => {
               setChecked(new Map());
               reload();

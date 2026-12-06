@@ -1107,7 +1107,7 @@ describe("ApplicantsPage", () => {
       }),
     );
     await waitFor(() => expect(mockedApps.list).toHaveBeenCalledTimes(2));
-    expect(await screen.findByText("Rejected 2")).toBeInTheDocument();
+    expect(await screen.findByText(/^Rejected 2\. Emails scheduled for /)).toBeInTheDocument();
     expect(screen.queryByText(/selected/)).not.toBeInTheDocument();
   });
 
@@ -1281,6 +1281,8 @@ describe("ApplicantsPage", () => {
     const select = await screen.findByRole("combobox", { name: "Interview template" });
     expect(select).toHaveValue("t-u");
     await userEvent.selectOptions(screen.getByLabelText("Move selected to stage"), "interview");
+    expect(screen.getByText("will email 2")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Move 2 to Interview" }));
     await waitFor(() =>
       expect(mockedApps.bulkStage).toHaveBeenCalledWith(["app-1", "app-2"], "interview", true, {
         templateId: "t-u",
@@ -1337,7 +1339,99 @@ describe("ApplicantsPage", () => {
     // affected.
     await userEvent.click(screen.getByRole("button", { name: "Reject…" }));
     expect(await screen.findByText("Reject 2 applicants?")).toBeInTheDocument();
-    expect(screen.getByText("Jane Applicant, Kenji Sato")).toBeInTheDocument();
+    const named = within(screen.getByRole("list", { name: "Applicants to reject" }));
+    expect(named.getByText("Jane Applicant - New (not in this view)")).toBeInTheDocument();
+    expect(named.getByText("Kenji Sato - Screening (not in this view)")).toBeInTheDocument();
+  });
+
+  it("after a stage-pill change the bar says how many selected rows the view hides, before any action", async () => {
+    render(<ApplicantsPage />);
+    await screen.findByRole("button", { name: /Jane Applicant/ });
+    await userEvent.click(screen.getByRole("checkbox", { name: /select jane applicant/i }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /select kenji sato/i }));
+    expect(screen.queryByText(/not in this view/)).not.toBeInTheDocument();
+
+    // the New pill keeps Jane and hides Kenji
+    mockedApps.list.mockResolvedValueOnce(pageOf([makeApp({ id: "app-1", stage: "new" })]));
+    await userEvent.click(screen.getByRole("button", { name: /^New · 1/ }));
+    expect(await screen.findByText("(1 not in this view)")).toBeInTheDocument();
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    expect(mockedApps.bulkStage).not.toHaveBeenCalled();
+    expect(mockedApps.bulkReject).not.toHaveBeenCalled();
+
+    // the commit button and the reject list still count and name the hidden row
+    await userEvent.selectOptions(screen.getByLabelText("Move selected to stage"), "offer");
+    expect(screen.getByRole("button", { name: "Move 2 to Offer" })).toBeInTheDocument();
+    expect(screen.getByText("(1 not in this view)")).toBeInTheDocument();
+  });
+
+  it("the email opt-in is off again after Clear and a reselect", async () => {
+    render(<ApplicantsPage />);
+    await screen.findByRole("button", { name: /Jane Applicant/ });
+    await userEvent.click(screen.getByRole("checkbox", { name: /select jane applicant/i }));
+    await userEvent.click(screen.getByLabelText("Also email candidates"));
+    expect(screen.getByLabelText("Also email candidates")).toBeChecked();
+
+    await userEvent.click(screen.getByRole("button", { name: "Clear" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /select jane applicant/i }));
+    expect(screen.getByLabelText("Also email candidates")).not.toBeChecked();
+
+    // unchecking the last row empties the selection too
+    await userEvent.click(screen.getByLabelText("Also email candidates"));
+    await userEvent.click(screen.getByRole("checkbox", { name: /select jane applicant/i }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /select jane applicant/i }));
+    expect(screen.getByLabelText("Also email candidates")).not.toBeChecked();
+  });
+
+  it("Reject is disabled when everyone selected is already rejected or withdrawn", async () => {
+    mockedApps.list.mockResolvedValue(
+      pageOf([
+        makeApp({ id: "app-1", stage: "rejected" }),
+        makeApp({
+          id: "app-2",
+          stage: "withdrawn",
+          candidate: { id: "cand-2", name: "Kenji Sato", email: "kenji@example.com", links: {} },
+        }),
+      ]),
+    );
+    render(<ApplicantsPage />);
+    await screen.findByRole("button", { name: /Jane Applicant/ });
+    await userEvent.click(screen.getByLabelText("Select all on this page"));
+    expect(screen.getByRole("button", { name: "Reject…" })).toBeDisabled();
+  });
+
+  it("a bulk reject toast names skipped rows and Undo moves the rest back, cancelling scheduled mail", async () => {
+    mockedApps.list.mockResolvedValue(
+      pageOf([
+        makeApp({ id: "app-1", stage: "new" }),
+        makeApp({
+          id: "app-2",
+          stage: "rejected",
+          candidate: { id: "cand-2", name: "Kenji Sato", email: "kenji@example.com", links: {} },
+        }),
+      ]),
+    );
+    mockedApps.bulkReject.mockResolvedValue({ rejected: 1, skipped: 1 });
+    mockedApps.bulkStage.mockResolvedValue({ updated: 1, skipped: 0 });
+    render(<ApplicantsPage />);
+    await screen.findByRole("button", { name: /Jane Applicant/ });
+    await userEvent.click(screen.getByLabelText("Select all on this page"));
+    await userEvent.click(screen.getByLabelText("Also email candidates"));
+    await userEvent.click(screen.getByRole("button", { name: "Reject…" }));
+    expect(await screen.findByText("Reject 1 applicant?")).toBeInTheDocument();
+    expect(screen.getByText("Kenji Sato - Rejected (skipped)")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Yes, reject" }));
+
+    const toast = await screen.findByText(
+      /^Rejected 1\. Emails scheduled for .*\. Skipped Kenji Sato \(already rejected\)\.$/,
+    );
+    await userEvent.click(
+      within(toast.parentElement as HTMLElement).getByRole("button", { name: "Undo" }),
+    );
+    await waitFor(() =>
+      expect(mockedApps.bulkStage).toHaveBeenCalledWith(["app-1"], "new", false),
+    );
+    expect(await screen.findByText("Moved 1 back. Scheduled emails cancelled.")).toBeInTheDocument();
   });
 
   it("Clear empties the selection and hides the bar", async () => {
@@ -1699,13 +1793,35 @@ describe("bulk bar", () => {
     await userEvent.click(screen.getByLabelText("Select Jane Applicant"));
     await userEvent.click(screen.getByLabelText("Select Kenji Sato"));
     await userEvent.click(screen.getByLabelText("Also email candidates"));
-    await userEvent.selectOptions(screen.getByLabelText("Move selected to stage"), "screening");
+    await userEvent.selectOptions(screen.getByLabelText("Move selected to stage"), "offer");
+    // picking a stage only arms the button: nothing moves, nobody is mailed
+    expect(mockedApps.bulkStage).not.toHaveBeenCalled();
+    expect(screen.getByText("no email for this stage")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Move 2 to Offer" }));
     await waitFor(() =>
-      expect(mockedApps.bulkStage).toHaveBeenCalledWith(["app-1", "app-2"], "screening", true),
+      expect(mockedApps.bulkStage).toHaveBeenCalledWith(["app-1", "app-2"], "offer", true),
     );
-    expect(await screen.findByText("Moved 2")).toBeInTheDocument();
+    expect(await screen.findByText("Moved 2 to Offer.")).toBeInTheDocument();
     expect(mockedApps.list).toHaveBeenCalledTimes(2);
     expect(screen.queryByText("2 selected")).not.toBeInTheDocument();
+  });
+
+  it("the bulk move toast has Undo, which moves each row back to its own stage", async () => {
+    render(<ApplicantsPage />);
+    await screen.findByRole("button", { name: /Jane Applicant/ });
+    await userEvent.click(screen.getByLabelText("Select all on this page"));
+    await userEvent.selectOptions(screen.getByLabelText("Move selected to stage"), "offer");
+    await userEvent.click(screen.getByRole("button", { name: "Move 2 to Offer" }));
+    const toast = await screen.findByText("Moved 2 to Offer.");
+    mockedApps.bulkStage.mockClear();
+    mockedApps.bulkStage.mockResolvedValue({ updated: 1, skipped: 0 });
+    await userEvent.click(
+      within(toast.parentElement as HTMLElement).getByRole("button", { name: "Undo" }),
+    );
+    await waitFor(() => expect(mockedApps.bulkStage).toHaveBeenCalledTimes(2));
+    expect(mockedApps.bulkStage).toHaveBeenCalledWith(["app-1"], "new", false);
+    expect(mockedApps.bulkStage).toHaveBeenCalledWith(["app-2"], "screening", false);
+    expect(await screen.findByText("Moved 2 back.")).toBeInTheDocument();
   });
 
   it("reports skipped rows after a move", async () => {
@@ -1713,8 +1829,27 @@ describe("bulk bar", () => {
     render(<ApplicantsPage />);
     await screen.findByRole("button", { name: /Jane Applicant/ });
     await userEvent.click(screen.getByLabelText("Select all on this page"));
-    await userEvent.selectOptions(screen.getByLabelText("Move selected to stage"), "interview");
-    expect(await screen.findByText("Moved 1, skipped 1")).toBeInTheDocument();
+    // Kenji is already in screening: the button counts only Jane
+    await userEvent.selectOptions(screen.getByLabelText("Move selected to stage"), "screening");
+    await userEvent.click(screen.getByRole("button", { name: "Move 1 to Screening" }));
+    expect(
+      await screen.findByText("Moved 1 to Screening. Skipped Kenji Sato (already in Screening)."),
+    ).toBeInTheDocument();
+  });
+
+  it("offers no Undo when the server moved other rows than the bar expected", async () => {
+    mockedApps.bulkStage.mockResolvedValue({ updated: 1, skipped: 1 });
+    render(<ApplicantsPage />);
+    await screen.findByRole("button", { name: /Jane Applicant/ });
+    await userEvent.click(screen.getByLabelText("Select all on this page"));
+    await userEvent.selectOptions(screen.getByLabelText("Move selected to stage"), "offer");
+    await userEvent.click(screen.getByRole("button", { name: "Move 2 to Offer" }));
+    const toast = await screen.findByText(
+      "Moved 1 to Offer. Skipped 1 more that changed since the list loaded.",
+    );
+    expect(
+      within(toast.parentElement as HTMLElement).queryByRole("button", { name: "Undo" }),
+    ).not.toBeInTheDocument();
   });
 
   it("Export CSV in the bar downloads just the selection", async () => {
