@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   api,
@@ -1778,6 +1778,148 @@ describe("export", () => {
     await userEvent.click(pill);
     expect(screen.getByRole("link", { name: "Export JSON" }).getAttribute("href")).toMatch(
       /format=json&job_id=job-2&stage=[a-z_]+$/,
+    );
+  });
+});
+
+describe("ApplicantsPage on a narrow screen", () => {
+  // jsdom applies no stylesheet, so these pin the classes and the state
+  // behind them: below lg the list and the panel are one screen at a time
+  function narrowViewport() {
+    const scrollTo = vi.fn();
+    vi.stubGlobal("scrollTo", scrollTo);
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query })),
+    );
+    return scrollTo;
+  }
+
+  beforeEach(() => {
+    search = new URLSearchParams();
+    mockedApps.list.mockResolvedValue(
+      pageOf([
+        makeApp({ id: "app-1", stage: "new" }),
+        makeApp({
+          id: "app-2",
+          stage: "screening",
+          candidate: { id: "cand-2", name: "Kenji Sato", email: "kenji@example.com", links: {} },
+        }),
+      ]),
+    );
+    mockedJobs.list.mockResolvedValue([{ id: "job-1", title: "Backend Engineer" } as never]);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("shows the list alone until a row is tapped, then the applicant alone", async () => {
+    const scrollTo = narrowViewport();
+    render(<ApplicantsPage />);
+    const row = await screen.findByRole("button", { name: /Kenji Sato/ });
+    const listCard = row.closest("div.card")!;
+    const panel = () => screen.getByRole("heading", { level: 2 }).closest("div.card")!;
+    // first load: the panel exists for lg and up but a phone sees the list
+    await screen.findByRole("heading", { level: 2, name: "Jane Applicant" });
+    expect(panel()).toHaveClass("hidden", "lg:block");
+    expect(listCard).not.toHaveClass("hidden");
+    expect(screen.queryByRole("button", { name: "Back to list" })).not.toBeInTheDocument();
+
+    Object.defineProperty(window, "scrollY", { value: 1840, configurable: true });
+    await userEvent.click(row);
+    const heading = await screen.findByRole("heading", { level: 2, name: "Kenji Sato" });
+    expect(heading).toHaveFocus();
+    expect(panel()).not.toHaveClass("hidden");
+    expect(listCard).toHaveClass("hidden", "lg:block");
+    // the title row, stage pills and filter bar step aside as well
+    expect(screen.getByRole("heading", { level: 1, name: "Applicants" }).parentElement).toHaveClass(
+      "hidden",
+      "lg:flex",
+    );
+    expect(screen.getByRole("button", { name: /^All · 2/ }).parentElement).toHaveClass("hidden");
+    // the applicant opens from its top, not from the old list offset
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 0);
+
+    const back = screen.getByRole("button", { name: "Back to list" });
+    expect(back).toHaveClass("lg:hidden");
+    await userEvent.click(back);
+    expect(listCard).not.toHaveClass("hidden");
+    expect(panel()).toHaveClass("hidden");
+    expect(screen.queryByRole("button", { name: "Back to list" })).not.toBeInTheDocument();
+    // same list position, and focus is back on the row that was opened
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 1840);
+    expect(screen.getByRole("button", { name: /Kenji Sato/ })).toHaveFocus();
+
+    // the same row opens again and takes focus again
+    await userEvent.click(screen.getByRole("button", { name: /Kenji Sato/ }));
+    expect(screen.getByRole("heading", { level: 2, name: "Kenji Sato" })).toHaveFocus();
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 0);
+  });
+
+  it("does not move the page when a row is picked at lg and up", async () => {
+    const scrollTo = vi.fn();
+    vi.stubGlobal("scrollTo", scrollTo);
+    vi.stubGlobal("matchMedia", vi.fn((query: string) => ({ matches: false, media: query })));
+    render(<ApplicantsPage />);
+    await userEvent.click(await screen.findByRole("button", { name: /Kenji Sato/ }));
+    await screen.findByRole("heading", { level: 2, name: "Kenji Sato" });
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it("opens a ?selected= deep link on the applicant with a way back", async () => {
+    narrowViewport();
+    search = new URLSearchParams("selected=app-2");
+    render(<ApplicantsPage />);
+    const heading = await screen.findByRole("heading", { level: 2, name: "Kenji Sato" });
+    expect(heading.closest("div.card")).not.toHaveClass("hidden");
+    await userEvent.click(screen.getByRole("button", { name: "Back to list" }));
+    expect(screen.getByRole("button", { name: /Kenji Sato/ }).closest("div.card")).not.toHaveClass(
+      "hidden",
+    );
+  });
+
+  it("keeps the list when a deep link has no applicant to show", async () => {
+    narrowViewport();
+    search = new URLSearchParams("selected=app-gone");
+    mockedApps.list.mockResolvedValue(pageOf([]));
+    mockedApps.get.mockRejectedValue(new ApiError(404, "Not found"));
+    render(<ApplicantsPage />);
+    const empty = await screen.findByText("No applications match.");
+    expect(empty.closest("div.card")).not.toHaveClass("hidden");
+    expect(screen.queryByRole("button", { name: "Back to list" })).not.toBeInTheDocument();
+  });
+
+  it("folds the two exports into one menu and gives the job select its own row", async () => {
+    render(<ApplicantsPage />);
+    await screen.findByRole("button", { name: /Jane Applicant/ });
+    expect(screen.getByRole("link", { name: "Export CSV" }).parentElement).toHaveClass(
+      "hidden",
+      "lg:flex",
+    );
+    const jobs = screen.getByLabelText("Filter by job");
+    expect(jobs).toHaveClass("w-full", "lg:w-auto");
+    expect(jobs.parentElement).toHaveClass("w-full", "lg:w-auto");
+    await userEvent.selectOptions(jobs, "job-1");
+    const trigger = screen.getByRole("button", { name: "Export" });
+    expect(trigger).toHaveClass("lg:hidden");
+    await userEvent.click(trigger);
+    const menu = within(await screen.findByRole("menu"));
+    expect(menu.getByRole("menuitem", { name: "Export CSV" })).toHaveAttribute(
+      "href",
+      "/api/v1/applications/export?format=csv&job_id=job-1",
+    );
+    expect(menu.getByRole("menuitem", { name: "Export JSON" })).toHaveAttribute("download");
+  });
+
+  it("stacks the panel header and lets the actions wrap", async () => {
+    render(<ApplicantsPage />);
+    const heading = await screen.findByRole("heading", { level: 2, name: "Jane Applicant" });
+    const header = heading.parentElement!.parentElement!.parentElement!;
+    expect(header).toHaveClass("flex-col", "sm:flex-row");
+    expect(screen.getByRole("button", { name: "Advance" }).parentElement).toHaveClass("flex-wrap");
+    expect(screen.getByRole("button", { name: "Send a message" }).parentElement).toHaveClass(
+      "flex-wrap",
     );
   });
 });

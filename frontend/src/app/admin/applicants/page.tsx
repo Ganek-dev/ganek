@@ -6,6 +6,7 @@ import { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } fr
 
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   BellRing,
   Check,
@@ -66,7 +67,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Menu, MenuContent, MenuDotsTrigger, MenuItem } from "@/components/ui/menu";
+import { Menu, MenuContent, MenuDotsTrigger, MenuItem, MenuTrigger } from "@/components/ui/menu";
 
 /** Applicant review, handoff screen 11: split view - a 360px list of
  * candidates (score chips, flag dots, stage chip) beside a detail panel
@@ -834,6 +835,8 @@ function DetailPanel({
   trailTick,
   onTimelineChanged,
   focusHeading,
+  narrowOpen,
+  onBackToList,
 }: {
   app: ApplicationOut;
   jobTitle: string;
@@ -854,6 +857,9 @@ function DetailPanel({
   onTimelineChanged: () => void;
   /** The reviewer picked this row: move focus to the panel heading. */
   focusHeading: boolean;
+  /** Below lg the panel replaces the list while this is on. */
+  narrowOpen: boolean;
+  onBackToList: () => void;
 }) {
   const searchParams = useSearchParams();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -950,17 +956,37 @@ function DetailPanel({
   return (
     // sticky with its own scroll on desktop: a row picked far down the list
     // still shows the panel header instead of a blank right column
-    <div className="card p-6 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h2 ref={heading} tabIndex={-1} className="font-heading text-[19px] font-semibold">
+    // below lg it is one screen at a time: hidden until a row is picked,
+    // then shown in place of the list
+    <div
+      className={`card min-w-0 p-4 sm:p-6 lg:sticky lg:top-4 lg:block lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto ${
+        narrowOpen ? "" : "hidden"
+      }`}
+    >
+      {narrowOpen ? (
+        <button
+          type="button"
+          onClick={onBackToList}
+          className="mb-3 -ml-1.5 inline-flex h-9 items-center gap-1.5 rounded-md px-1.5 text-[13px] font-medium text-g700 hover:bg-hover-fill lg:hidden"
+        >
+          <ArrowLeft aria-hidden className="h-4 w-4" />
+          Back to list
+        </button>
+      ) : null}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2
+              ref={heading}
+              tabIndex={-1}
+              className="min-w-0 font-heading text-[19px] font-semibold [overflow-wrap:anywhere]"
+            >
               {app.candidate.name}
             </h2>
             <StagePill stage={app.stage} />
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-3.5 text-[13px] text-g600">
-            <span className="font-mono text-xs">{app.candidate.email}</span>
+            <span className="font-mono text-xs break-all">{app.candidate.email}</span>
             <CvFileLink app={app} onDownload={onDownloadCv} />
             <span className="font-mono text-[11.5px] text-g400">
               {jobTitle} · applied {relativeTime(app.created_at, now)}
@@ -969,8 +995,8 @@ function DetailPanel({
             </span>
           </div>
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-2">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-col gap-2 sm:shrink-0 sm:items-end">
+          <div className="flex flex-wrap items-center gap-2">
             {nextStage && app.stage !== "rejected" && app.stage !== "withdrawn" ? (
               <button
                 type="button"
@@ -1041,7 +1067,7 @@ function DetailPanel({
               </MenuContent>
             </Menu>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <button
               type="button"
               onClick={() => {
@@ -1308,6 +1334,13 @@ function ApplicantsContent() {
   // the row the reviewer picked by hand: only that pick moves focus to the
   // panel heading, never a first load or a reload that changes the open row
   const [pickedId, setPickedId] = useState<string | null>(null);
+  // below lg the list and the panel are one screen at a time: a picked row
+  // (or a ?selected= deep link) shows the applicant in place of the list.
+  // At lg and up both are always visible and this changes nothing.
+  const [narrowPicked, setNarrowOpen] = useState(requestedId !== null);
+  // where the list was when the row was picked, restored by "Back to list"
+  const listScroll = useRef<number | null>(null);
+  const returnTo = useRef<string | null>(null);
   const list = useRef<HTMLUListElement>(null);
   // set by a sort or filter change: the next list keeps the open row in view
   const revealOpenRow = useRef(false);
@@ -1363,10 +1396,38 @@ function ApplicantsContent() {
   }
 
   function selectApplicant(id: string) {
+    listScroll.current = window.scrollY;
     setSelectedId(id);
     setPickedId(id);
+    setNarrowOpen(true);
     writeUrl(filters, id);
   }
+
+  function backToList() {
+    returnTo.current = selectedId;
+    setNarrowOpen(false);
+    // the same row picked again must move focus to the heading again
+    setPickedId(null);
+  }
+
+  // after "Back to list" put the list where it was and focus on the row
+  useEffect(() => {
+    if (narrowPicked || returnTo.current === null) return;
+    const id = returnTo.current;
+    returnTo.current = null;
+    if (listScroll.current !== null) window.scrollTo(0, listScroll.current);
+    listScroll.current = null;
+    Array.from(list.current?.querySelectorAll<HTMLElement>("[data-row]") ?? [])
+      .find((row) => row.dataset.row === id)
+      ?.focus({ preventScroll: true });
+  }, [narrowPicked]);
+
+  // a phone opens the applicant from its top, whatever the list scroll was;
+  // at lg and up the list stays where it is
+  useEffect(() => {
+    if (!narrowPicked || pickedId === null) return;
+    if (window.matchMedia?.("(max-width: 1023.98px)").matches) window.scrollTo(0, 0);
+  }, [narrowPicked, pickedId]);
 
   // one string is the whole query: the effect below reruns only when the
   // query actually changes, not on every object identity
@@ -1633,6 +1694,8 @@ function ApplicantsContent() {
           : "Candidate data erased",
       );
       setChecked(new Map());
+      // the erased applicant is gone: a phone goes back to the list
+      setNarrowOpen(false);
       reload();
       return true;
     } catch (err) {
@@ -1662,6 +1725,9 @@ function ApplicantsContent() {
   }
 
   const selected = items?.find((app) => app.id === selectedId) ?? null;
+  // never an empty screen with no list: without an applicant to show
+  // (nothing matches, a dead deep link) a phone keeps the list
+  const narrowOpen = narrowPicked && (items === null || selected !== null);
 
   function toggleChecked(id: string, name: string, isChecked: boolean) {
     setChecked((current) => {
@@ -1674,9 +1740,11 @@ function ApplicantsContent() {
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-heading text-[22px] font-semibold tracking-[-0.01em]">Applicants</h1>
-        <div className="flex items-center gap-2">
+      {/* below lg: title and one Export menu, then the job select on its own
+          full-width row; hidden while an applicant is open on a phone */}
+      <div className={`flex-wrap items-center gap-x-2 gap-y-3 lg:flex ${narrowOpen ? "hidden" : "flex"}`}>
+        <h1 className="mr-auto font-heading text-[22px] font-semibold tracking-[-0.01em]">Applicants</h1>
+        <div className="hidden items-center gap-2 lg:flex">
           {(["csv", "json"] as const).map((format) => (
             <a
               key={format}
@@ -1688,12 +1756,29 @@ function ApplicantsContent() {
               Export {format.toUpperCase()}
             </a>
           ))}
-        <div className="relative">
+        </div>
+        <Menu>
+          <MenuTrigger className="inline-flex h-[34px] items-center gap-1.5 rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill data-[state=open]:bg-muted-fill lg:hidden">
+            <Download aria-hidden className="h-3.5 w-3.5" />
+            Export
+            <ChevronDown aria-hidden className="h-3.5 w-3.5 text-g500" />
+          </MenuTrigger>
+          <MenuContent>
+            {(["csv", "json"] as const).map((format) => (
+              <MenuItem key={format} asChild>
+                <a href={applications.exportUrl(format, toApiFilters(filters))} download>
+                  Export {format.toUpperCase()}
+                </a>
+              </MenuItem>
+            ))}
+          </MenuContent>
+        </Menu>
+        <div className="relative w-full lg:w-auto">
           <select
             aria-label="Filter by job"
             value={filters.job}
             onChange={(event) => updateFilters({ job: event.target.value })}
-            className="inline-flex h-[34px] appearance-none items-center rounded-md border border-edge bg-surface pr-8 pl-3 text-[13px] text-g700 outline-none focus:border-g400"
+            className="inline-flex h-[34px] w-full appearance-none items-center rounded-md border border-edge bg-surface pr-8 pl-3 text-[13px] text-g700 outline-none focus:border-g400 lg:w-auto"
           >
             <option value="">All jobs</option>
             {jobs.map((job) => (
@@ -1707,10 +1792,9 @@ function ApplicantsContent() {
             className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-g500"
           />
         </div>
-        </div>
       </div>
 
-      <div className="flex flex-wrap gap-1.5">
+      <div className={`flex-wrap gap-1.5 lg:flex ${narrowOpen ? "hidden" : "flex"}`}>
         {STAGE_PILLS.map((pill) => (
           <button
             key={pill.value}
@@ -1728,7 +1812,9 @@ function ApplicantsContent() {
         ))}
       </div>
 
-      <ApplicantFilterBar filters={filters} sources={sources} onChange={updateFilters} />
+      <div className={narrowOpen ? "hidden lg:block" : undefined}>
+        <ApplicantFilterBar filters={filters} sources={sources} onChange={updateFilters} />
+      </div>
 
       {error ? (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
@@ -1748,7 +1834,7 @@ function ApplicantsContent() {
         {/* overflow-clip, not overflow-hidden: hidden would make this card the
             sticky containing block and the bulk bar would never pin to the
             viewport; clip rounds the corners the same way */}
-        <div className="card overflow-clip">
+        <div className={`card min-w-0 overflow-clip lg:block ${narrowOpen ? "hidden" : ""}`}>
           <div className="flex items-center gap-3 border-b border-divider py-1.5 pr-2 pl-4">
             <input
               type="checkbox"
@@ -1843,6 +1929,7 @@ function ApplicantsContent() {
                     <button
                       type="button"
                       onClick={() => selectApplicant(app.id)}
+                      data-row={app.id}
                       aria-current={isSelected ? "true" : undefined}
                       className="flex min-w-0 flex-1 items-center gap-3 py-[13px] pr-4 text-left"
                     >
@@ -1922,11 +2009,13 @@ function ApplicantsContent() {
             trailTick={trailTick}
             onTimelineChanged={() => setTrailTick((n) => n + 1)}
             focusHeading={pickedId === selected.id}
+            narrowOpen={narrowOpen}
+            onBackToList={backToList}
           />
         ) : items === null ? (
-          <div className="card h-[540px] animate-pulse" />
+          <div className={`card h-[540px] animate-pulse lg:block ${narrowOpen ? "" : "hidden"}`} />
         ) : (
-          <div className="card flex h-[540px] items-center justify-center p-6 text-sm text-g500">
+          <div className="card hidden h-[540px] items-center justify-center p-6 text-sm text-g500 lg:flex">
             Select an applicant to review.
           </div>
         )}
