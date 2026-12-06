@@ -1,5 +1,9 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { PublicCompany, PublicJobDetail, PublicJobSummary } from "@/lib/public-api";
@@ -598,5 +602,72 @@ describe("CareersFooter attribution (BM10)", () => {
     render(<CareersFooter privacyHref="/privacy" poweredBy="none" />);
     expect(screen.queryByText(/powered by ganek/i)).toBeNull();
     expect(screen.queryByText("·")).toBeNull();
+  });
+});
+
+describe("job list filters on phones", () => {
+  const jobs = [job, designJob];
+
+  it("keeps the dropdowns in a collapsed <details> that counts the active ones", async () => {
+    const user = userEvent.setup();
+    render(<JobList jobs={jobs} hrefPrefix="/jobs" />);
+    const location = screen.getByRole("combobox", { name: "Location", hidden: true });
+    const details = location.closest("details");
+    expect(details).not.toBeNull();
+    expect(details).toHaveClass("careers-filters");
+    // collapsed on load: the first job stays above the fold on a phone
+    expect(details).not.toHaveAttribute("open");
+    const summary = details!.querySelector("summary")!;
+    expect(summary).toHaveTextContent(/^Filters$/);
+    // every dropdown of the form sits inside it
+    const form = screen.getByRole("search", { name: "Filter jobs" });
+    for (const select of form.querySelectorAll("select")) {
+      expect(details).toContainElement(select as HTMLElement);
+    }
+
+    await user.click(summary);
+    expect(details).toHaveAttribute("open");
+    await user.selectOptions(location, "Warsaw");
+    expect(summary).toHaveTextContent("Filters (1 active)");
+    // filtering leaves the panel as the visitor put it
+    expect(details).toHaveAttribute("open");
+  });
+
+  it("server-renders the active count, still collapsed (no JS needed)", () => {
+    const html = renderToString(
+      <JobList
+        jobs={jobs}
+        hrefPrefix="/jobs"
+        initialFilters={{ ...EMPTY_CAREERS_FILTERS, location: "Warsaw", tag: "python" }}
+      />,
+    );
+    // the tag pill is not a dropdown: it does not count
+    expect(html.replace(/<!-- -->/g, "")).toContain("Filters (1 active)");
+    expect(html).not.toMatch(/<details[^>]*\sopen/);
+  });
+
+  it("puts the dropdowns on one row from sm up", () => {
+    render(<JobList jobs={jobs} hrefPrefix="/jobs" />);
+    const form = screen.getByRole("search", { name: "Filter jobs" });
+    const count = form.querySelectorAll("select").length;
+    const row = form.querySelector(".careers-filters-row")!;
+    expect(count).toBeGreaterThan(0);
+    expect(row.className).toContain(
+      count === 4 ? "md:grid-cols-4" : `sm:grid-cols-${count}`,
+    );
+    // globals.css lays the <details> out open, without its summary, from sm up
+    const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
+    expect(css).toMatch(
+      /@media \(min-width: 40rem\) \{\s*@supports selector\(::details-content\) \{\s*\.careers-filters::details-content \{\s*content-visibility: visible;/,
+    );
+    expect(css).toMatch(/\.careers-filters > summary \{\s*display: none;/);
+  });
+
+  it("keeps the no-JS Filter button in a noscript, so hydration shifts nothing", () => {
+    const html = renderToString(<JobList jobs={jobs} hrefPrefix="/jobs" />);
+    expect(html).toMatch(/<noscript[^>]*>\s*<button type="submit"[^>]*>Filter<\/button>/);
+    // with scripts running the button never renders
+    render(<JobList jobs={jobs} hrefPrefix="/jobs" />);
+    expect(screen.queryByRole("button", { name: "Filter" })).toBeNull();
   });
 });

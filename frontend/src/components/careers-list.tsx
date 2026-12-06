@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { ArrowRight, ArrowUpRight, ChevronDown } from "lucide-react";
 
 import { jobMetaLine, websiteLabel } from "@/components/careers";
 import {
@@ -35,6 +35,13 @@ function countedLabel(option: FilterOption): string {
  * passes them in as `initialFilters`). With JS the controls filter in place
  * and keep the URL in sync through the History API - no server round trip.
  * Job links stay plain <a> for crawlers.
+ *
+ * On phones the search stays visible and the dropdowns sit in a collapsed
+ * <details> ("Filters (2 active)"), so the first job stays above the fold;
+ * it opens without JS. From sm up globals.css lays the same <details> out
+ * open with no summary, the dropdowns sharing one row. The no-JS submit
+ * button lives in a <noscript>, so it never renders (and never shifts the
+ * page) when scripts run.
  *
  * Back and Forward walk the filter steps: a select, a pill, a relaxation or
  * Clear pushes a history entry, and popstate reads the URL back into state.
@@ -72,9 +79,14 @@ const EMPTY_ACTION =
 const EMPTY_PRIMARY = `${EMPTY_ACTION} bg-inverse text-inverse-foreground hover:opacity-90`;
 const EMPTY_SECONDARY = `${EMPTY_ACTION} border border-edge text-g700 hover:border-brand hover:text-brand-text`;
 
-const noSubscribe = () => () => {};
-const isClient = () => true;
-const isServer = () => false;
+/** Columns of the dropdown row from sm up: they always share one row,
+ * except four in the narrow sm column, which make a balanced 2 x 2. */
+const SELECT_COLS: Record<number, string> = {
+  1: "sm:grid-cols-1",
+  2: "sm:grid-cols-2",
+  3: "sm:grid-cols-3",
+  4: "sm:grid-cols-2 md:grid-cols-4",
+};
 
 function JobCard({ job, href }: { job: PublicJobSummary; href: string }) {
   return (
@@ -112,8 +124,6 @@ export function JobList({
   company?: Pick<PublicCompany, "name" | "website">;
 }) {
   const [filters, setFilters] = useState<CareersFilters>(initialFilters);
-  // the submit button is only needed without JS: the controls apply live
-  const enhanced = useSyncExternalStore(noSubscribe, isClient, isServer);
   // true between the first keystroke of a search and its Enter or blur
   const [typing, setTyping] = useState(false);
 
@@ -201,6 +211,9 @@ export function JobList({
   const selects = SELECTS.filter(({ key }) => controls[key].length > 0 || filters[key]);
   const showSearch = controls.search || filters.q !== "";
   const showForm = showSearch || selects.length > 0;
+  const activeSelects = selects.filter(({ key }) => filters[key]).length;
+  // one or two dropdowns fit beside the search box; more get their own row
+  const oneRow = showSearch && selects.length <= 2;
   const tagOptions = withCurrent(options.tag, filters.tag);
   const jobHref = (job: PublicJobSummary) => `${hrefPrefix}/${job.slug}${hrefSuffix}`;
 
@@ -211,7 +224,7 @@ export function JobList({
           method="get"
           role="search"
           aria-label="Filter jobs"
-          className="mb-3 flex flex-col gap-2 sm:mb-4 sm:flex-row sm:flex-wrap"
+          className={`mb-3 flex flex-col gap-2 sm:mb-4 ${oneRow ? "sm:flex-row" : ""}`}
           onSubmit={(event) => {
             event.preventDefault();
             commit();
@@ -220,7 +233,7 @@ export function JobList({
           {src ? <input type="hidden" name="src" value={src} /> : null}
           {filters.tag ? <input type="hidden" name="tag" value={filters.tag} /> : null}
           {showSearch ? (
-            <label className="sm:min-w-[220px] sm:flex-[2]">
+            <label className={oneRow ? "sm:min-w-0 sm:flex-1" : undefined}>
               <span className="sr-only">Search jobs</span>
               <input
                 type="search"
@@ -234,32 +247,55 @@ export function JobList({
               />
             </label>
           ) : null}
-          {selects.map(({ key, label, all }) => (
-            <label key={key} className="sm:min-w-[150px] sm:flex-1">
-              <span className="sr-only">{label}</span>
-              <select
-                name={key}
-                value={filters[key]}
-                onChange={(event) => update({ ...filters, [key]: event.target.value })}
-                className={CONTROL}
+          {selects.length > 0 ? (
+            <details
+              className={`careers-filters group ${oneRow ? `sm:min-w-0 ${selects.length === 2 ? "sm:flex-[2]" : "sm:flex-1"}` : ""}`}
+            >
+              <summary
+                className={`${CONTROL} flex cursor-pointer list-none items-center justify-between text-g700 [&::-webkit-details-marker]:hidden`}
               >
-                <option value="">{all}</option>
-                {withCurrent(options[key], filters[key]).map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {countedLabel(o)}
-                  </option>
+                <span>
+                  Filters{activeSelects > 0 ? ` (${activeSelects} active)` : ""}
+                </span>
+                <ChevronDown
+                  aria-hidden
+                  className="h-4 w-4 shrink-0 text-g500 group-open:rotate-180"
+                />
+              </summary>
+              <div
+                className={`careers-filters-row mt-2 grid gap-2 ${SELECT_COLS[selects.length]}`}
+              >
+                {selects.map(({ key, label, all }) => (
+                  <label key={key} className="min-w-0">
+                    <span className="sr-only">{label}</span>
+                    <select
+                      name={key}
+                      value={filters[key]}
+                      onChange={(event) => update({ ...filters, [key]: event.target.value })}
+                      className={CONTROL}
+                    >
+                      <option value="">{all}</option>
+                      {withCurrent(options[key], filters[key]).map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {countedLabel(o)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                 ))}
-              </select>
-            </label>
-          ))}
-          {enhanced ? null : (
+              </div>
+            </details>
+          ) : null}
+          {/* only needed without JS (the controls apply live with it): a
+              noscript never renders when scripts run, so nothing shifts */}
+          <noscript className="contents">
             <button
               type="submit"
               className="h-10 rounded-md bg-inverse px-4 text-sm font-medium text-inverse-foreground pointer-coarse:h-11"
             >
               Filter
             </button>
-          )}
+          </noscript>
         </form>
       ) : null}
       {controls.tag.length > 0 || tagOptions.length > 0 ? (
