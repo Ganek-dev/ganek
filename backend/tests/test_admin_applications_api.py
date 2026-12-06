@@ -273,6 +273,8 @@ async def test_admin_reviews_quiz_answers_with_integrity(client: AsyncClient) ->
         assert review["answer_key"] in review["options"]
         assert review["is_correct"] == (review["answer_key"] == review["correct_key"])
         assert review["response_ms"] is not None and review["response_ms"] >= 0
+        # the limit the candidate actually had, so time away reads against it
+        assert review["time_limit_seconds"] > 0
         expected = (
             [{"type": "blur", "duration_ms": 5000}]
             if review["question_id"] == flagged_question

@@ -410,4 +410,8 @@ class QuizAnswerReview(BaseModel):
     answer_key: str | None  # None = time ran out
     is_correct: bool
     response_ms: int | None
+    # seconds this candidate had for the question (per-job limit or the
+    # question's own, after the extra-time multiplier), so a review can read
+    # an answer time or a time away against it
+    time_limit_seconds: int
     integrity_events: list[ReviewIntegrityEvent]

@@ -895,7 +895,20 @@ function AnswerMd({ children }: { children: string }) {
   return <ReactMarkdown components={answerMd}>{children}</ReactMarkdown>;
 }
 
-function AnswerRow({ index, review }: { index: number; review: QuizAnswerReview }) {
+function AnswerRow({
+  index,
+  review,
+  requested = false,
+}: {
+  index: number;
+  review: QuizAnswerReview;
+  /** The integrity review linked to this answer: bring it into view. */
+  requested?: boolean;
+}) {
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (requested) row.current?.scrollIntoView?.({ block: "center" });
+  }, [requested]);
   const candidate =
     review.answer_key === null ? null : review.options[review.answer_key];
   const timedOut = review.answer_key === null;
@@ -910,7 +923,13 @@ function AnswerRow({ index, review }: { index: number; review: QuizAnswerReview 
       : CHIP_TONE.negative.text;
 
   return (
-    <li className="flex items-start gap-3 border-b border-divider py-[11px] last:border-b-0">
+    <li
+      ref={row}
+      aria-current={requested ? "true" : undefined}
+      className={`flex items-start gap-3 border-b border-divider py-[11px] last:border-b-0 ${
+        requested ? "-mx-2 rounded-sm bg-muted-fill px-2" : ""
+      }`}
+    >
       <span className="w-6 shrink-0 pt-0.5 font-mono text-[11px] text-g500">Q{index + 1}</span>
       <Icon aria-hidden className={`mt-0.5 h-[15px] w-[15px] shrink-0 ${iconTone}`} />
       <div className="min-w-0 flex-1">
@@ -1140,6 +1159,12 @@ function DetailPanel({
   onBackToList: () => void;
 }) {
   const searchParams = useSearchParams();
+  // the integrity review links to one answer (?selected=<id>&answer=<n>);
+  // read once, so it marks that applicant's answer and no one else's
+  const [requestedAnswer] = useState(() => ({
+    applicationId: searchParams.get("selected"),
+    position: Number(searchParams.get("answer")) || null,
+  }));
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (focusHeading) heading.current?.focus();
@@ -1657,7 +1682,15 @@ function DetailPanel({
             ) : (
               <ol className="mt-2">
                 {answers.map((review, index) => (
-                  <AnswerRow key={review.question_id} index={index} review={review} />
+                  <AnswerRow
+                    key={review.question_id}
+                    index={index}
+                    review={review}
+                    requested={
+                      requestedAnswer.applicationId === app.id &&
+                      requestedAnswer.position === index + 1
+                    }
+                  />
                 ))}
               </ol>
             )}
