@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
@@ -9,6 +9,7 @@ import {
   Check,
   ClipboardPaste,
   Clock,
+  Eye,
   EyeOff,
   RotateCcw,
   Scaling,
@@ -31,6 +32,7 @@ import {
   type QuizResult,
   type TeamUser,
 } from "@/lib/api";
+import { applicantListHref } from "@/lib/applicant-filters";
 import {
   MARK_LABELS,
   describeEvent,
@@ -46,7 +48,11 @@ import { describeFlag, flagQuestions } from "@/lib/integrity-flags";
  * kind of event) and the event log, where every row reads against the
  * limit and says what happened to the question. Last come the two
  * decisions - mark reviewed, invalidate & re-invite - each confirmed in a
- * dialog.
+ * dialog - and below them extra time, an accommodation and not a verdict.
+ * The page is one heading outline (the h1 names the candidate, every card
+ * title is an h2) in neutral tones: a flag is something to read, not an
+ * alarm. Links back to the applicants list keep the list's filters and
+ * reopen this applicant.
  * A quiz that is pending or still running has nothing to review, so it gets
  * one state line and no counters or decisions; a finished attempt without
  * flags says so and offers no decision. Load failures are said in plain
@@ -86,8 +92,13 @@ const TIMELINE_HEIGHT = 64;
 
 export default function IntegrityReviewPage() {
   const { id } = useParams<{ id: string }>();
+  const searchParams = useSearchParams();
+  // back to the same applicant, in the list the reviewer came from
+  const backHref = applicantListHref(searchParams, { selected: id });
   const [app, setApp] = useState<ApplicationOut | null>(null);
-  const [jobTitle, setJobTitle] = useState<string>("");
+  // null until the job lookup settles: the first paint waits for it, so the
+  // line under the heading does not rewrap and push the page down
+  const [jobTitle, setJobTitle] = useState<string | null>(null);
   const [answers, setAnswers] = useState<QuizAnswerReview[] | null>(null);
   // the application itself did not load (or reload)
   const [loadFailed, setLoadFailed] = useState(false);
@@ -130,7 +141,7 @@ export default function IntegrityReviewPage() {
         api.jobs
           .get(data.job_id)
           .then((job) => setJobTitle(job.title))
-          .catch(() => setJobTitle(""));
+          .catch(() => setJobTitle((current) => current ?? ""));
         if (data.quiz_attempt?.status === "completed") {
           loadAnswers();
         } else {
@@ -185,7 +196,7 @@ export default function IntegrityReviewPage() {
 
   if (app === null && loadFailed) {
     return (
-      <section className="max-w-[880px] space-y-3">
+      <section className="admin-focus max-w-[880px] space-y-3">
         <h1 className="font-heading text-[22px] font-semibold tracking-[-0.01em]">
           Integrity review
         </h1>
@@ -203,7 +214,7 @@ export default function IntegrityReviewPage() {
               Retry
             </button>
             <Link
-              href="/admin/applicants"
+              href={backHref}
               className="inline-flex items-center gap-1 text-[13px] text-g600 underline underline-offset-2 hover:text-g700"
             >
               <ArrowLeft aria-hidden className="h-3.5 w-3.5" />
@@ -215,18 +226,19 @@ export default function IntegrityReviewPage() {
     );
   }
 
-  if (app === null) {
+  // one paint for the whole review: the application, its job title and the
+  // answers arrive together, so nothing is inserted above what is being read
+  if (app === null || jobTitle === null || answers === null) {
     return (
-      <section aria-busy="true" className="space-y-3">
-        <div className="h-7 w-64 animate-pulse rounded-sm bg-muted-fill" />
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {Array.from({ length: 4 }, (_, i) => (
-            <div
-              key={i}
-              className="h-[84px] animate-pulse rounded-lg bg-muted-fill"
-            />
-          ))}
+      <section aria-busy="true" className="max-w-[880px] space-y-4">
+        <div>
+          <div className="h-[18px] w-20 animate-pulse rounded-sm bg-muted-fill" />
+          <div className="mt-1 h-[33px] w-72 max-w-full animate-pulse rounded-sm bg-muted-fill" />
+          <div className="mt-1 h-5 w-64 max-w-full animate-pulse rounded-sm bg-muted-fill" />
         </div>
+        <div className="h-[168px] animate-pulse rounded-lg bg-muted-fill" />
+        <div className="h-[46px] animate-pulse rounded-lg bg-muted-fill" />
+        <div className="h-[180px] animate-pulse rounded-lg bg-muted-fill" />
       </section>
     );
   }
@@ -270,7 +282,7 @@ export default function IntegrityReviewPage() {
   const multiplierChanged = chosenMultiplier !== currentMultiplier;
   // serve order, the numbering the timeline and the event log use
   const positions =
-    answers === null || answers.length === 0
+    answers.length === 0
       ? undefined
       : Object.fromEntries(
           answers.map((answer, index) => [answer.question_id, index + 1]),
@@ -302,20 +314,19 @@ export default function IntegrityReviewPage() {
   // one scale for every bar: the longest limit or answer in the attempt
   const timelineScaleMs = Math.max(
     1000,
-    ...(answers ?? []).map((answer) =>
+    ...answers.map((answer) =>
       Math.max(answer.time_limit_seconds * 1000, answer.response_ms ?? 0),
     ),
   );
   const marksShown = (["blur", "paste", "resize", "fast"] as const).filter(
-    (mark) =>
-      (answers ?? []).some((answer) => timelineMarks(answer).includes(mark)),
+    (mark) => answers.some((answer) => timelineMarks(answer).includes(mark)),
   );
 
   return (
-    <section className="max-w-[880px] space-y-4">
+    <section className="admin-focus max-w-[880px] space-y-4">
       <div>
         <Link
-          href="/admin/applicants"
+          href={backHref}
           className="inline-flex items-center gap-1 text-[12.5px] text-g500 hover:text-g700"
         >
           <ArrowLeft aria-hidden className="h-3.5 w-3.5" />
@@ -323,21 +334,17 @@ export default function IntegrityReviewPage() {
         </Link>
         <div className="mt-1 flex flex-wrap items-center gap-2.5">
           <h1 className="font-heading text-[22px] font-semibold tracking-[-0.01em]">
-            {app.candidate.name}
+            {app.candidate.name}{" "}
+            <span className="text-g500">- Integrity review</span>
           </h1>
-          <span className="font-heading text-[22px] font-light text-g300">
-            /
-          </span>
-          <span className="font-heading text-[22px] font-semibold tracking-[-0.01em] text-g500">
-            Integrity review
-          </span>
           {needsReview ? (
-            <span className="inline-flex h-6 items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 text-[11.5px] font-medium text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
+            <span className="inline-flex h-6 items-center gap-1 rounded-full border border-edge bg-muted-fill px-2.5 text-[11.5px] font-medium text-g700">
+              <Eye aria-hidden className="h-3 w-3" />
               needs review
             </span>
           ) : null}
           {reviewed ? (
-            <span className="inline-flex h-6 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 text-[11.5px] font-medium text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">
+            <span className="inline-flex h-6 items-center gap-1 rounded-full border border-edge bg-muted-fill px-2.5 text-[11.5px] font-medium text-g600">
               <Check aria-hidden className="h-3 w-3" />
               reviewed
             </span>
@@ -362,7 +369,8 @@ export default function IntegrityReviewPage() {
           ) : null}
           {integrity.extra_time_requested &&
           (attempt?.time_multiplier ?? 1) <= 1 ? (
-            <span className="inline-flex h-6 items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 text-[11.5px] font-medium text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
+            <span className="inline-flex h-6 items-center gap-1 rounded-full border border-edge bg-muted-fill px-2.5 text-[11.5px] font-medium text-g700">
+              <Clock aria-hidden className="h-3 w-3" />
               candidate asked for extra time
             </span>
           ) : null}
@@ -429,12 +437,8 @@ export default function IntegrityReviewPage() {
         const copy = describeFlag(flag, { integrity, positions, scorePercent });
         const affected = flagQuestions(flag, positions);
         return (
-          <div
-            key={flag.code}
-            data-flag={flag.code}
-            className="card border-l-[3px] border-l-amber-400 p-4 dark:border-l-amber-500"
-          >
-            <p className="flex flex-wrap items-baseline gap-x-2 text-[13.5px] font-semibold">
+          <div key={flag.code} data-flag={flag.code} className="card p-4">
+            <h2 className="flex flex-wrap items-baseline gap-x-2 text-[13.5px] font-semibold">
               {copy ? copy.title : flag.summary}
               {affected ? (
                 <span className="font-mono text-[11.5px] font-normal text-g600">
@@ -442,9 +446,9 @@ export default function IntegrityReviewPage() {
                   {affected}
                 </span>
               ) : null}
-            </p>
+            </h2>
             {copy ? (
-              <dl className="mt-1.5 space-y-1.5 text-[13px] leading-[20px] text-g600">
+              <dl className="mt-1.5 max-w-[68ch] space-y-1.5 text-[13px] leading-[20px] text-g600">
                 <div>
                   <dt className="inline font-medium text-g700">Recorded: </dt>
                   <dd className="inline">{copy.recorded}</dd>
@@ -463,7 +467,7 @@ export default function IntegrityReviewPage() {
                 </div>
               </dl>
             ) : (
-              <p className="mt-1 text-[13px] leading-[20px] text-g600">
+              <p className="mt-1 max-w-[68ch] text-[13px] leading-[20px] text-g600">
                 {flag.detail}
               </p>
             )}
@@ -472,7 +476,7 @@ export default function IntegrityReviewPage() {
       })}
 
       {flags.length > 0 ? (
-        <p className="text-[12.5px] leading-[18px] text-g500">
+        <p className="max-w-[68ch] text-[12.5px] leading-[18px] text-g500">
           A flag is something the browser recorded, not a finding. When in
           doubt, re-invite rather than reject.
         </p>
@@ -506,11 +510,7 @@ export default function IntegrityReviewPage() {
           </p>
           <button
             type="button"
-            onClick={() => {
-              setAnswersFailed(false);
-              setAnswers(null);
-              loadAnswers();
-            }}
+            onClick={loadAnswers}
             className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill"
           >
             Retry
@@ -518,10 +518,10 @@ export default function IntegrityReviewPage() {
         </div>
       ) : null}
 
-      {answers !== null && answers.length > 0 ? (
+      {answers.length > 0 ? (
         <div className="card p-4">
           <div className="flex items-baseline justify-between">
-            <p className="text-[13.5px] font-semibold">Session timeline</p>
+            <h2 className="text-[13.5px] font-semibold">Session timeline</h2>
             <p className="font-mono text-[11px] text-g500">
               {answers.length} questions
               {integrity.avg_answer_ms
@@ -567,9 +567,7 @@ export default function IntegrityReviewPage() {
                   >
                     <div
                       style={{ height }}
-                      className={`absolute inset-x-0 bottom-0 rounded-sm ${
-                        marks.includes("blur") ? "bg-warn" : "bg-g500"
-                      }`}
+                      className="absolute inset-x-0 bottom-0 rounded-sm bg-g500"
                     />
                     <div
                       data-limit-line
@@ -618,10 +616,9 @@ export default function IntegrityReviewPage() {
         </div>
       ) : null}
 
-      {answers !== null &&
-      answers.some((answer) => answer.integrity_events.length > 0) ? (
+      {answers.some((answer) => answer.integrity_events.length > 0) ? (
         <div className="card p-4">
-          <p className="text-[13.5px] font-semibold">Event log</p>
+          <h2 className="text-[13.5px] font-semibold">Event log</h2>
           <ul className="mt-2 divide-y divide-divider">
             {answers.flatMap((answer, index) =>
               answer.integrity_events.map((event, eventIndex) => {
@@ -633,7 +630,10 @@ export default function IntegrityReviewPage() {
                     className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2 text-[13px] first:pt-0 last:pb-0"
                   >
                     <Link
-                      href={`/admin/applicants?selected=${app.id}&answer=${index + 1}`}
+                      href={applicantListHref(searchParams, {
+                        selected: app.id,
+                        answer: String(index + 1),
+                      })}
                       aria-label={`Q${index + 1}: open this answer in the applicant panel`}
                       className="w-9 shrink-0 font-mono text-[11.5px] text-g600 underline underline-offset-2 hover:text-g700"
                     >
@@ -659,18 +659,71 @@ export default function IntegrityReviewPage() {
         </div>
       ) : null}
 
+      {showDecision ? (
+        <div className="card flex flex-wrap items-center gap-2.5 p-4">
+          <div className="mr-auto">
+            <h2 className="text-[13.5px] font-semibold">Decision</h2>
+            {reviewed ? (
+              <p className="mt-0.5 text-[12.5px] leading-[18px] text-g600">
+                Reviewed{reviewer ? ` by ${reviewer}` : ""}
+                {reviewedOn ? ` on ${reviewedOn}` : ""} - no concern.
+                {review?.note ? <> Note: {review.note}</> : null}
+              </p>
+            ) : null}
+            <Link
+              href={backHref}
+              className="mt-0.5 inline-block text-[12.5px] leading-[18px] text-g500 underline underline-offset-2 hover:text-g700"
+            >
+              Reject from the applicant panel
+            </Link>
+          </div>
+          {reviewed ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                act(() => applications.reopenReview(app.id), "Review reopened")
+              }
+              className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50"
+            >
+              Reopen review
+            </button>
+          ) : flags.length > 0 ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setReviewNote("");
+                setConfirming("review");
+              }}
+              className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50"
+            >
+              Mark reviewed - no concern
+            </button>
+          ) : null}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setConfirming("reissue")}
+            className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50"
+          >
+            Invalidate &amp; re-invite
+          </button>
+        </div>
+      ) : null}
+
       {attempt !== null ? (
         <div className="card flex flex-wrap items-center gap-2.5 p-4">
           <div className="mr-auto">
-            <p className="text-[13.5px] font-semibold">Extra time</p>
-            <p className="mt-0.5 text-[12.5px] leading-[18px] text-g500">
-              An accommodation the candidate asked for. Recorded on the attempt;
-              scoring is unchanged. A quiz that already started is re-issued
-              with the new timing.
+            <h2 className="text-[13.5px] font-semibold">Extra time</h2>
+            <p className="mt-0.5 max-w-[68ch] text-[12.5px] leading-[18px] text-g500">
+              More time per question, as an accommodation. Recorded on the
+              attempt; scoring is unchanged. A quiz that already started is
+              re-issued with the new timing.
             </p>
             {integrity.extra_time_requested &&
             (attempt.time_multiplier ?? 1) <= 1 ? (
-              <p className="mt-1.5 text-[12.5px] font-medium leading-[18px] text-amber-700 dark:text-amber-300">
+              <p className="mt-1.5 max-w-[68ch] text-[12.5px] font-medium leading-[18px] text-g700">
                 The candidate asked for extra time from the assessment intro (no
                 reason is asked for). Pick 1.5x or 2x and confirm: they get the
                 same link again with the longer timer.
@@ -711,71 +764,16 @@ export default function IntegrityReviewPage() {
                 ? `Confirm - give ${chosenMultiplier}x time and email the candidate`
                 : "Confirm - remove extra time and email the candidate"}
             </button>
-          ) : (
+          ) : multiplierChanged ? (
             <button
               type="button"
-              disabled={busy || !multiplierChanged}
+              disabled={busy}
               onClick={() => setConfirming("extra-time")}
               className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50"
             >
-              {Number(chosenMultiplier) > 1
-                ? "Grant extra time"
-                : "Remove extra time"}
-            </button>
-          )}
-        </div>
-      ) : null}
-
-      {showDecision ? (
-        <div className="card flex flex-wrap items-center gap-2.5 p-4">
-          <div className="mr-auto">
-            <p className="text-[13.5px] font-semibold">Decision</p>
-            {reviewed ? (
-              <p className="mt-0.5 text-[12.5px] leading-[18px] text-g600">
-                Reviewed{reviewer ? ` by ${reviewer}` : ""}
-                {reviewedOn ? ` on ${reviewedOn}` : ""} - no concern.
-                {review?.note ? <> Note: {review.note}</> : null}
-              </p>
-            ) : null}
-            <Link
-              href={`/admin/applicants?selected=${app.id}`}
-              className="mt-0.5 inline-block text-[12.5px] leading-[18px] text-g500 underline underline-offset-2 hover:text-g700"
-            >
-              Reject from the applicant panel
-            </Link>
-          </div>
-          {reviewed ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                act(() => applications.reopenReview(app.id), "Review reopened")
-              }
-              className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50"
-            >
-              Reopen review
-            </button>
-          ) : flags.length > 0 ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setReviewNote("");
-                setConfirming("review");
-              }}
-              className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50"
-            >
-              Mark reviewed - no concern
+              Save
             </button>
           ) : null}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => setConfirming("reissue")}
-            className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50"
-          >
-            Invalidate &amp; re-invite
-          </button>
         </div>
       ) : null}
 

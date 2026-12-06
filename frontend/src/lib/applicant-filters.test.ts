@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  applicantListHref,
   clearNarrowing,
   countActive,
   DEFAULT_FILTERS,
   filtersToParams,
+  integrityReviewHref,
   parseFilters,
   toApiFilters,
   type ApplicantFilters,
@@ -143,5 +145,23 @@ describe("waiting filter", () => {
     expect(parseFilters(new URLSearchParams("waiting=nobody")).waiting).toBeNull();
     expect(filtersToParams(DEFAULT_FILTERS).has("waiting")).toBe(false);
     expect(toApiFilters(DEFAULT_FILTERS).waiting).toBeUndefined();
+  });
+});
+
+describe("links between the list and the integrity review", () => {
+  it("the review link carries the filters and drops the open applicant", () => {
+    expect(
+      integrityReviewHref("a1", new URLSearchParams("job=j1&flagged=true&selected=a9&answer=2")),
+    ).toBe("/admin/applicants/a1/integrity?job=j1&flagged=true");
+    expect(integrityReviewHref("a1", new URLSearchParams())).toBe(
+      "/admin/applicants/a1/integrity",
+    );
+  });
+
+  it("the way back keeps the filters and reopens the applicant", () => {
+    expect(
+      applicantListHref(new URLSearchParams("job=j1&flagged=true"), { selected: "a1" }),
+    ).toBe("/admin/applicants?job=j1&flagged=true&selected=a1");
+    expect(applicantListHref(new URLSearchParams("sort=sideways&x=1"))).toBe("/admin/applicants");
   });
 });

@@ -41,6 +41,7 @@ import {
   clearNarrowing,
   countActive,
   filtersToParams,
+  integrityReviewHref,
   parseFilters,
   toApiFilters,
   type ApplicantFilters,
@@ -1003,6 +1004,7 @@ function AnswerRow({
 }
 
 function IntegrityCard({ result, applicationId }: { result: QuizResult; applicationId: string }) {
+  const searchParams = useSearchParams();
   const flags = result.integrity.flags ?? [];
   const tone = flags.length === 0 ? CHIP_TONE.muted.chip : CHIP_TONE.caution.chip;
 
@@ -1021,7 +1023,7 @@ function IntegrityCard({ result, applicationId }: { result: QuizResult; applicat
             {flags.length === 0 ? "No flags" : `${flags.length} flag${flags.length > 1 ? "s" : ""}`}
           </span>
           <Link
-            href={`/admin/applicants/${applicationId}/integrity`}
+            href={integrityReviewHref(applicationId, searchParams)}
             className="text-[11.5px] font-medium text-accent-text hover:underline"
           >
             Review
@@ -1767,7 +1769,7 @@ function DetailPanel({
             <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[12px] font-medium text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
               The candidate asked for extra time before starting.{" "}
               <Link
-                href={`/admin/applicants/${app.id}/integrity`}
+                href={integrityReviewHref(app.id, searchParams)}
                 className="underline hover:no-underline"
               >
                 Grant it on the review page

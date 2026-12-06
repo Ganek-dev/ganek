@@ -174,3 +174,25 @@ export function clearNarrowing(filters: ApplicantFilters): ApplicantFilters {
     waiting: null,
   };
 }
+
+/** Link from a page under an applicant (the integrity review) back to the
+ * applicants list: the list filters in `params` survive, `extra` names the
+ * applicant to open (and, optionally, one answer). */
+export function applicantListHref(
+  params: URLSearchParams,
+  extra: Record<string, string> = {},
+): string {
+  const qs = filtersToParams(parseFilters(params), extra).toString();
+  return qs ? `/admin/applicants?${qs}` : "/admin/applicants";
+}
+
+/** Link from the applicants list to an applicant's integrity review, carrying
+ * the list filters so the review can link back to the same list. */
+export function integrityReviewHref(
+  applicationId: string,
+  params: URLSearchParams,
+): string {
+  const qs = filtersToParams(parseFilters(params)).toString();
+  const path = `/admin/applicants/${applicationId}/integrity`;
+  return qs ? `${path}?${qs}` : path;
+}
