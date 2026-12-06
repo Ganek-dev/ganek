@@ -63,7 +63,7 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy app
-      - run: uv run pytest
+      - run: uv run pytest -n auto
 
   # The commercial ee/ package against the core. The backend job above runs
   # WITHOUT it (card B1a: the AGPL core must pass with ee/ absent).
