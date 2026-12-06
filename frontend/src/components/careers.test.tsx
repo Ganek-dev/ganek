@@ -12,8 +12,10 @@ import {
   CareersFooter,
   CompanyHero,
   GANEK_SITE_URL,
+  HowWeHireStrip,
   formatPostedAgo,
   formatSalary,
+  hiringSteps,
   jobMetaLine,
 } from "./careers";
 import { JobList } from "./careers-list";
@@ -82,6 +84,49 @@ describe("careers hero", () => {
     render(<CompanyHero company={company} jobCount={0} />);
     expect(screen.queryByText(/open position/)).toBeNull();
     expect(screen.getByRole("heading", { name: "We make anvils." })).toBeInTheDocument();
+  });
+});
+
+describe("how we hire strip", () => {
+  const assessed = { has_assessment: true };
+  const plain = { has_assessment: false };
+
+  it("lists apply, assessment and interviews when every job is assessed", () => {
+    render(<HowWeHireStrip jobs={[assessed, assessed]} />);
+    const strip = screen.getByRole("region", { name: "How we hire" });
+    expect(within(strip).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "01Apply - no account needed",
+      "02A skills assessment - timed, one attempt",
+      "03Interviews with the team",
+    ]);
+  });
+
+  it("says the assessment is for some roles when only some jobs have one", () => {
+    expect(hiringSteps([assessed, plain])).toEqual([
+      "Apply - no account needed",
+      "A skills assessment for some roles - timed, one attempt",
+      "Interviews with the team",
+    ]);
+  });
+
+  it("omits the assessment step when no job has one, also on older backends", () => {
+    render(<HowWeHireStrip jobs={[plain, {}]} />);
+    const items = screen.getAllByRole("listitem").map((li) => li.textContent);
+    expect(items).toEqual(["01Apply - no account needed", "02Interviews with the team"]);
+    expect(screen.queryByText(/assessment/i)).toBeNull();
+  });
+
+  it("renders nothing when no position is open", () => {
+    const { container } = render(<HowWeHireStrip jobs={[]} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("renders on the server with themed step numbers and no dashes in copy", () => {
+    const html = renderToString(<HowWeHireStrip jobs={[assessed, plain]} />);
+    expect(html).toContain("How we hire");
+    expect(html).toContain("A skills assessment for some roles");
+    expect(html).toContain("text-brand-text");
+    expect(html).not.toMatch(/[\u2013\u2014]/);
   });
 });
 
