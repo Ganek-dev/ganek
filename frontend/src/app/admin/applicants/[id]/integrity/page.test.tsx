@@ -157,7 +157,9 @@ describe("IntegrityReviewPage", () => {
     mocked.quizAnswers.mockResolvedValue(answers);
     mocked.dismissFlags.mockResolvedValue(makeAttempt());
     mocked.reissueQuiz.mockResolvedValue(makeAttempt({ status: "pending" }));
-    mocked.grantExtraTime.mockResolvedValue(makeAttempt({ status: "pending", time_multiplier: 2 }));
+    mocked.grantExtraTime.mockResolvedValue(
+      makeAttempt({ status: "pending", time_multiplier: 2 }),
+    );
     mocked.reopenReview.mockResolvedValue(makeAttempt());
     mockedTeam.list.mockResolvedValue([
       { id: "u1", email: "ada@x.dev", display_label: "Ada Novak" },
@@ -171,7 +173,9 @@ describe("IntegrityReviewPage", () => {
     render(<IntegrityReviewPage />);
     expect(await screen.findByText("Tomas Hruby")).toBeInTheDocument();
     expect(screen.getByText("needs review")).toBeInTheDocument();
-    expect(await screen.findByText(/Backend Engineer \(Python\) quiz/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Backend Engineer \(Python\) quiz/),
+    ).toBeInTheDocument();
     expect(screen.getByText("74")).toBeInTheDocument();
     expect(screen.getByText("Focus lost")).toBeInTheDocument();
     expect(screen.getByText("Window resized")).toBeInTheDocument();
@@ -184,14 +188,24 @@ describe("IntegrityReviewPage", () => {
     expect(within(log).getByText("focus lost")).toBeInTheDocument();
     expect(within(log).getByText("8s away of 25s limit")).toBeInTheDocument();
     // the flag card is rendered from the code and the counters, in serve order
-    expect(screen.getByText("Focus lost 6 times (about 41s away)")).toBeInTheDocument();
     expect(
-      screen.getByText(/The quiz window lost focus 6 times, for about 41s in total.*\(Q1\)/),
+      screen.getByText("Focus lost 6 times (about 41s away)"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/A notification or system dialog/)).toBeInTheDocument();
-    expect(screen.getByText(/See in the event log how long/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /The quiz window lost focus 6 times, for about 41s in total.*\(Q1\)/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/A notification or system dialog/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/See in the event log how long/),
+    ).toBeInTheDocument();
     // the prose frozen on the attempt stays stored, but is not shown
-    expect(screen.queryByText("Left the tab 6 times (~41s total)")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Left the tab 6 times (~41s total)"),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByText("Most blurs landed right after the stem appeared."),
     ).not.toBeInTheDocument();
@@ -218,22 +232,34 @@ describe("IntegrityReviewPage", () => {
     const { container } = render(<IntegrityReviewPage />);
     await screen.findByText("Event log");
     const row = (question: number) =>
-      container.querySelector(`[data-event-question="${question}"]`) as HTMLElement;
+      container.querySelector(
+        `[data-event-question="${question}"]`,
+      ) as HTMLElement;
     // time away against the limit, and the answered-after marker
-    expect(within(row(1)).getByText("27s away of 25s limit")).toBeInTheDocument();
     expect(
-      within(row(1)).getByText("answered after returning, 14s into the question"),
+      within(row(1)).getByText("27s away of 25s limit"),
+    ).toBeInTheDocument();
+    expect(
+      within(row(1)).getByText(
+        "answered after returning, 14s into the question",
+      ),
     ).toBeInTheDocument();
     // longer away than the whole answer: it began on an earlier screen
     expect(
-      within(row(1)).getByText("the time away began before this question appeared"),
+      within(row(1)).getByText(
+        "the time away began before this question appeared",
+      ),
     ).toBeInTheDocument();
-    expect(within(row(2)).getByText("6s away of 25s limit")).toBeInTheDocument();
+    expect(
+      within(row(2)).getByText("6s away of 25s limit"),
+    ).toBeInTheDocument();
     expect(
       within(row(2)).getByText("no answer after returning - time ran out"),
     ).toBeInTheDocument();
     expect(within(row(3)).getByText("paste")).toBeInTheDocument();
-    expect(within(row(3)).getByText("answered in 11s of 25s limit")).toBeInTheDocument();
+    expect(
+      within(row(3)).getByText("answered in 11s of 25s limit"),
+    ).toBeInTheDocument();
     // each row opens that answer in the applicant panel
     expect(
       within(row(3)).getByRole("link", {
@@ -255,9 +281,11 @@ describe("IntegrityReviewPage", () => {
     const { container } = render(<IntegrityReviewPage />);
     await screen.findByText("Session timeline");
     const marks = (question: number) =>
-      [...container.querySelectorAll(`[data-timeline-question="${question}"] [data-mark]`)].map(
-        (mark) => mark.getAttribute("data-mark"),
-      );
+      [
+        ...container.querySelectorAll(
+          `[data-timeline-question="${question}"] [data-mark]`,
+        ),
+      ].map((mark) => mark.getAttribute("data-mark"));
     expect(marks(1)).toEqual(["blur"]);
     expect(marks(2)).toEqual(["paste", "fast"]);
     expect(marks(3)).toEqual(["resize"]);
@@ -313,7 +341,12 @@ describe("IntegrityReviewPage", () => {
       within(counters)
         .getAllByRole("term")
         .map((term) => term.textContent),
-    ).toEqual(["Paste events", "Focus lost", "Time away from quiz window", "Window resized"]);
+    ).toEqual([
+      "Paste events",
+      "Focus lost",
+      "Time away from quiz window",
+      "Window resized",
+    ]);
   });
 
   it("falls back to the stored text for a flag code it has no renderer for", async () => {
@@ -347,63 +380,242 @@ describe("IntegrityReviewPage", () => {
     const dialog = screen.getByRole("dialog", {
       name: "Mark as reviewed - no concern?",
     });
-    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
-    await userEvent.type(within(dialog).getByLabelText("Note (optional)"), " shared screen ");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Mark reviewed" }));
-    await waitFor(() => expect(mocked.dismissFlags).toHaveBeenCalledWith("a1", "shared screen"));
-    expect(await screen.findByRole("status")).toHaveTextContent("Marked as reviewed - no concern");
+    expect(
+      within(dialog).getByRole("button", { name: "Cancel" }),
+    ).toHaveFocus();
+    await userEvent.type(
+      within(dialog).getByLabelText("Note (optional)"),
+      " shared screen ",
+    );
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Mark reviewed" }),
+    );
+    await waitFor(() =>
+      expect(mocked.dismissFlags).toHaveBeenCalledWith("a1", "shared screen"),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Marked as reviewed - no concern",
+    );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("offers no Mark reviewed for an attempt without flags", async () => {
+  it("says a clean attempt has no flags and offers no decision", async () => {
     mocked.get.mockResolvedValue(
       makeApp({
         quiz_attempt: makeAttempt({ integrity: { blur_count: 0, flags: [] } }),
       }),
     );
     render(<IntegrityReviewPage />);
-    expect(await screen.findByRole("button", { name: "Invalidate & re-invite" })).toBeEnabled();
-    expect(screen.queryByRole("button", { name: /Mark reviewed/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Reopen review" })).not.toBeInTheDocument();
+    expect(
+      await screen.findByText("No integrity flags on this attempt"),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Session timeline")).toBeInTheDocument();
+    // the counters stay: a clean attempt can still have a resize or two
+    expect(
+      screen.getByLabelText("Recorded in this attempt"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Decision")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Mark reviewed/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Reopen review" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Invalidate & re-invite" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("needs review")).not.toBeInTheDocument();
+  });
+
+  it("keeps the re-invite on a clean attempt when the candidate asked for a new link", async () => {
+    mocked.get.mockResolvedValue(
+      makeApp({
+        quiz_attempt: makeAttempt({
+          integrity: {
+            flags: [],
+            reissue_requested: { at: "2026-08-06T09:00:00Z", count: 1 },
+          },
+        }),
+      }),
+    );
+    render(<IntegrityReviewPage />);
+    expect(
+      await screen.findByRole("button", { name: "Invalidate & re-invite" }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByRole("button", { name: /Mark reviewed/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says in plain words that the review did not load, and retries", async () => {
+    mocked.get.mockRejectedValueOnce(
+      new Error("relation applications does not exist"),
+    );
+    const { container } = render(<IntegrityReviewPage />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't load this quiz review");
+    expect(screen.queryByText(/relation applications/)).not.toBeInTheDocument();
+    // not a skeleton that pulses forever
+    expect(container.querySelector("[aria-busy]")).toBeNull();
+    expect(container.querySelector(".animate-pulse")).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Back to applicants" }),
+    ).toHaveAttribute("href", "/admin/applicants");
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Tomas Hruby")).toBeInTheDocument();
+    expect(mocked.get).toHaveBeenCalledTimes(2);
+    expect(
+      screen.queryByText("Couldn't load this quiz review"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says the answers did not load instead of looking clean, and retries them", async () => {
+    mocked.quizAnswers.mockRejectedValueOnce(new Error("500 upstream timeout"));
+    render(<IntegrityReviewPage />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Couldn't load the answers for this attempt, so the session timeline and event log are missing.",
+    );
+    expect(screen.queryByText(/upstream timeout/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Session timeline")).not.toBeInTheDocument();
+    // the rest of the review is still there
+    expect(screen.getByText("Tomas Hruby")).toBeInTheDocument();
+    expect(
+      screen.getByText("Focus lost 6 times (about 41s away)"),
+    ).toBeInTheDocument();
+    await userEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Session timeline")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows one state line for a pending quiz, without counters or decisions", async () => {
+    mocked.get.mockResolvedValue(
+      makeApp({
+        quiz_attempt: makeAttempt({
+          status: "pending",
+          score: null,
+          completed_at: null,
+          integrity: {},
+        }),
+      }),
+    );
+    render(<IntegrityReviewPage />);
+    expect(
+      await screen.findByText("Quiz pending - nothing recorded yet"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Recorded in this attempt"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("0:00")).not.toBeInTheDocument();
+    expect(screen.queryByText("Decision")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Invalidate & re-invite" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("No integrity flags on this attempt"),
+    ).not.toBeInTheDocument();
+    // extra time is granted before the quiz starts: that card stays
+    expect(screen.getByLabelText("Extra time")).toBeInTheDocument();
+    expect(mocked.quizAnswers).not.toHaveBeenCalled();
+  });
+
+  it("shows one state line while the quiz is in progress", async () => {
+    mocked.get.mockResolvedValue(
+      makeApp({
+        quiz_attempt: makeAttempt({
+          status: "in_progress",
+          score: null,
+          completed_at: null,
+          integrity: {},
+        }),
+      }),
+    );
+    render(<IntegrityReviewPage />);
+    expect(
+      await screen.findByText(
+        "Quiz in progress - nothing to review until it is finished",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Recorded in this attempt"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Decision")).not.toBeInTheDocument();
+  });
+
+  it("never prints the server's message when an action fails", async () => {
+    mocked.reopenReview.mockRejectedValue(
+      new Error("IntegrityError: duplicate key"),
+    );
+    mocked.get.mockResolvedValue(reviewedApp());
+    render(<IntegrityReviewPage />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Reopen review" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "That didn't go through. Nothing was changed - try again.",
+    );
+    expect(screen.queryByText(/duplicate key/)).not.toBeInTheDocument();
   });
 
   it("shows who reviewed and when, with the note, instead of needs-review", async () => {
-    mocked.get.mockResolvedValue(reviewedApp({ ...REVIEW, note: "shared screen in a call" }));
+    mocked.get.mockResolvedValue(
+      reviewedApp({ ...REVIEW, note: "shared screen in a call" }),
+    );
     render(<IntegrityReviewPage />);
     expect(await screen.findByText("reviewed")).toBeInTheDocument();
     expect(screen.queryByText("needs review")).not.toBeInTheDocument();
     expect(
-      await screen.findByText(/Reviewed by Ada Novak on Aug 6, .* - no concern\./),
+      await screen.findByText(
+        /Reviewed by Ada Novak on Aug 6, .* - no concern\./,
+      ),
     ).toHaveTextContent("Note: shared screen in a call");
-    expect(screen.queryByRole("button", { name: /Mark reviewed/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Mark reviewed/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("names a reviewer who left as a former teammate, and none when the team fails", async () => {
-    mocked.get.mockResolvedValue(reviewedApp({ ...REVIEW, by_user_id: "gone" }));
+    mocked.get.mockResolvedValue(
+      reviewedApp({ ...REVIEW, by_user_id: "gone" }),
+    );
     const { unmount } = render(<IntegrityReviewPage />);
-    expect(await screen.findByText(/Reviewed by a former teammate on Aug 6/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Reviewed by a former teammate on Aug 6/),
+    ).toBeInTheDocument();
     unmount();
 
     mockedTeam.list.mockRejectedValue(new Error("offline"));
     render(<IntegrityReviewPage />);
-    expect(await screen.findByText(/Reviewed on Aug 6, .* - no concern\./)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Reviewed on Aug 6, .* - no concern\./),
+    ).toBeInTheDocument();
   });
 
   it("reopens a review", async () => {
     mocked.get.mockResolvedValue(reviewedApp());
     render(<IntegrityReviewPage />);
-    await userEvent.click(await screen.findByRole("button", { name: "Reopen review" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Reopen review" }),
+    );
     await waitFor(() => expect(mocked.reopenReview).toHaveBeenCalledWith("a1"));
-    expect(await screen.findByRole("status")).toHaveTextContent("Review reopened");
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Review reopened",
+    );
   });
 
   it("re-invites only after confirming in the dialog", async () => {
     render(<IntegrityReviewPage />);
-    await userEvent.click(await screen.findByRole("button", { name: "Invalidate & re-invite" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Invalidate & re-invite" }),
+    );
     expect(mocked.reissueQuiz).not.toHaveBeenCalled();
-    const dialog = screen.getByRole("dialog", { name: "Invalidate this attempt and re-invite?" });
+    const dialog = screen.getByRole("dialog", {
+      name: "Invalidate this attempt and re-invite?",
+    });
     expect(dialog).toHaveTextContent("tomas@x.dev");
-    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    expect(
+      within(dialog).getByRole("button", { name: "Cancel" }),
+    ).toHaveFocus();
     await userEvent.click(
       within(dialog).getByRole("button", {
         name: "Invalidate and email a fresh quiz",
@@ -438,13 +650,19 @@ describe("IntegrityReviewPage", () => {
       }),
     );
     render(<IntegrityReviewPage />);
-    await userEvent.click(await screen.findByRole("button", { name: "Invalidate & re-invite" }));
-    screen.getByRole("button", { name: "Invalidate and email a fresh quiz" }).focus();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Invalidate & re-invite" }),
+    );
+    screen
+      .getByRole("button", { name: "Invalidate and email a fresh quiz" })
+      .focus();
     await userEvent.keyboard("{Enter}{Enter}");
     expect(mocked.reissueQuiz).toHaveBeenCalledTimes(1);
     // the request is still running: nothing on the page can start a second one
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Invalidate & re-invite" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Invalidate & re-invite" }),
+    ).toBeDisabled();
     finish(makeAttempt({ status: "pending" }));
     expect(await screen.findByRole("status")).toBeInTheDocument();
   });
@@ -456,21 +674,30 @@ describe("IntegrityReviewPage", () => {
         name: "Reject from the applicant panel",
       }),
     ).toHaveAttribute("href", "/admin/applicants?selected=a1");
-    expect(screen.queryByRole("button", { name: /reject/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /reject/i }),
+    ).not.toBeInTheDocument();
     expect(mocked.setStage).not.toHaveBeenCalled();
   });
 
   it("grants extra time only after an explicit confirm", async () => {
     render(<IntegrityReviewPage />);
-    await userEvent.selectOptions(await screen.findByLabelText("Extra time"), "2");
-    await userEvent.click(screen.getByRole("button", { name: "Grant extra time" }));
+    await userEvent.selectOptions(
+      await screen.findByLabelText("Extra time"),
+      "2",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Grant extra time" }),
+    );
     expect(mocked.grantExtraTime).not.toHaveBeenCalled();
     await userEvent.click(
       screen.getByRole("button", {
         name: "Confirm - give 2x time and email the candidate",
       }),
     );
-    await waitFor(() => expect(mocked.grantExtraTime).toHaveBeenCalledWith("a1", 2));
+    await waitFor(() =>
+      expect(mocked.grantExtraTime).toHaveBeenCalledWith("a1", 2),
+    );
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Extra time set to 2x, invite sent to tomas@x.dev",
     );
@@ -482,7 +709,11 @@ describe("IntegrityReviewPage", () => {
         quiz_attempt: makeAttempt({
           time_multiplier: 1.5,
           integrity: {
-            accommodation: { time_multiplier: 1.5, by_user_id: "u1", at: "2026-08-06T10:00:00Z" },
+            accommodation: {
+              time_multiplier: 1.5,
+              by_user_id: "u1",
+              at: "2026-08-06T10:00:00Z",
+            },
           },
         }),
       }),
@@ -502,8 +733,12 @@ describe("IntegrityReviewPage", () => {
       }),
     );
     const { unmount } = render(<IntegrityReviewPage />);
-    expect(await screen.findByText("candidate asked for extra time")).toBeInTheDocument();
-    expect(screen.getByText(/asked for extra time from the assessment intro/)).toBeInTheDocument();
+    expect(
+      await screen.findByText("candidate asked for extra time"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/asked for extra time from the assessment intro/),
+    ).toBeInTheDocument();
     unmount();
 
     mocked.get.mockResolvedValue(
@@ -547,7 +782,9 @@ describe("IntegrityReviewPage", () => {
       }),
     );
     render(<IntegrityReviewPage />);
-    expect(await screen.findByText("re-issued (link expired, auto)")).toBeInTheDocument();
+    expect(
+      await screen.findByText("re-issued (link expired, auto)"),
+    ).toBeInTheDocument();
     expect(mocked.quizAnswers).not.toHaveBeenCalled();
   });
 });

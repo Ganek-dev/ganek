@@ -16,7 +16,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   api,
   applications,
@@ -42,6 +47,10 @@ import { describeFlag, flagQuestions } from "@/lib/integrity-flags";
  * limit and says what happened to the question. Last come the two
  * decisions - mark reviewed, invalidate & re-invite - each confirmed in a
  * dialog.
+ * A quiz that is pending or still running has nothing to review, so it gets
+ * one state line and no counters or decisions; a finished attempt without
+ * flags says so and offers no decision. Load failures are said in plain
+ * words with a Retry - the server's own message is never printed.
  * Rejecting happens in the applicant panel, where the reason and the
  * candidate email are (owner decision 2026-12-06). Flags inform humans;
  * nothing here auto-rejects. */
@@ -64,6 +73,14 @@ const MARK_ICONS: Record<TimelineMark, LucideIcon> = {
   fast: Zap,
 };
 
+const LOAD_FAILED = "Couldn't load this quiz review";
+const ANSWERS_FAILED =
+  "Couldn't load the answers for this attempt, so the session timeline and event log are missing.";
+const REFRESH_FAILED =
+  "Couldn't refresh this review. What you see may be out of date.";
+const ACTION_FAILED =
+  "That didn't go through. Nothing was changed - try again.";
+
 /** Bar area of the session timeline, in px. */
 const TIMELINE_HEIGHT = 64;
 
@@ -72,11 +89,15 @@ export default function IntegrityReviewPage() {
   const [app, setApp] = useState<ApplicationOut | null>(null);
   const [jobTitle, setJobTitle] = useState<string>("");
   const [answers, setAnswers] = useState<QuizAnswerReview[] | null>(null);
+  // the application itself did not load (or reload)
+  const [loadFailed, setLoadFailed] = useState(false);
+  // the answers did not load: the page must not pass for a clean attempt
+  const [answersFailed, setAnswersFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<"review" | "reissue" | "extra-time" | null>(
-    null,
-  );
+  const [confirming, setConfirming] = useState<
+    "review" | "reissue" | "extra-time" | null
+  >(null);
   const [busy, setBusy] = useState(false);
   // a second Enter can land before the busy render: one request at a time
   const inFlight = useRef(false);
@@ -87,29 +108,44 @@ export default function IntegrityReviewPage() {
   // "" = follow the attempt; the select shows the current grant until changed
   const [extraTime, setExtraTime] = useState<string>("");
 
+  const loadAnswers = useCallback(() => {
+    applications
+      .quizAnswers(id)
+      .then((list) => {
+        setAnswers(list);
+        setAnswersFailed(false);
+      })
+      .catch(() => {
+        setAnswers([]);
+        setAnswersFailed(true);
+      });
+  }, [id]);
+
   const reload = useCallback(() => {
     applications
       .get(id)
       .then((data) => {
         setApp(data);
+        setLoadFailed(false);
         api.jobs
           .get(data.job_id)
           .then((job) => setJobTitle(job.title))
           .catch(() => setJobTitle(""));
         if (data.quiz_attempt?.status === "completed") {
-          applications
-            .quizAnswers(id)
-            .then(setAnswers)
-            .catch(() => setAnswers([]));
+          loadAnswers();
         } else {
           setAnswers([]);
+          setAnswersFailed(false);
         }
       })
-      .catch((err: unknown) =>
-        setError(err instanceof Error ? err.message : "Failed to load applicant"),
-      );
-  }, [id]);
+      .catch(() => setLoadFailed(true));
+  }, [id, loadAnswers]);
   useEffect(reload, [reload]);
+
+  function retry() {
+    setLoadFailed(false);
+    reload();
+  }
 
   const reviewerId = app?.quiz_attempt?.integrity?.review?.by_user_id;
   useEffect(() => {
@@ -139,12 +175,44 @@ export default function IntegrityReviewPage() {
       await action();
       setNotice(done);
       reload();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Action failed");
+    } catch {
+      setError(ACTION_FAILED);
     } finally {
       inFlight.current = false;
       setBusy(false);
     }
+  }
+
+  if (app === null && loadFailed) {
+    return (
+      <section className="max-w-[880px] space-y-3">
+        <h1 className="font-heading text-[22px] font-semibold tracking-[-0.01em]">
+          Integrity review
+        </h1>
+        <div role="alert" className="card p-4">
+          <p className="text-[13.5px] font-semibold">{LOAD_FAILED}</p>
+          <p className="mt-1 text-[13px] leading-[20px] text-g600">
+            Nothing was changed. Try again, or go back to the applicants list.
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={retry}
+              className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill"
+            >
+              Retry
+            </button>
+            <Link
+              href="/admin/applicants"
+              className="inline-flex items-center gap-1 text-[13px] text-g600 underline underline-offset-2 hover:text-g700"
+            >
+              <ArrowLeft aria-hidden className="h-3.5 w-3.5" />
+              Back to applicants
+            </Link>
+          </div>
+        </div>
+      </section>
+    );
   }
 
   if (app === null) {
@@ -153,14 +221,12 @@ export default function IntegrityReviewPage() {
         <div className="h-7 w-64 animate-pulse rounded-sm bg-muted-fill" />
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="h-[84px] animate-pulse rounded-lg bg-muted-fill" />
+            <div
+              key={i}
+              className="h-[84px] animate-pulse rounded-lg bg-muted-fill"
+            />
           ))}
         </div>
-        {error ? (
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-            {error}
-          </p>
-        ) : null}
       </section>
     );
   }
@@ -174,9 +240,26 @@ export default function IntegrityReviewPage() {
   const reviewer =
     review === undefined || members === null
       ? null
-      : (members.find((member) => member.id === review.by_user_id)?.display_label ??
-        "a former teammate");
+      : (members.find((member) => member.id === review.by_user_id)
+          ?.display_label ?? "a former teammate");
   const needsReview = flags.length > 0 && !reviewed;
+  const completed = attempt?.status === "completed";
+  // nothing has been recorded that a human could review yet
+  const stateLine =
+    attempt === null
+      ? "No quiz on this application - nothing to review"
+      : attempt.status === "pending"
+        ? "Quiz pending - nothing recorded yet"
+        : attempt.status === "in_progress"
+          ? "Quiz in progress - nothing to review until it is finished"
+          : null;
+  const clean = completed && flags.length === 0;
+  // a clean attempt has no decision to make; the row stays when there is
+  // a review to reopen or the candidate asked for a new link
+  const showDecision =
+    attempt !== null &&
+    stateLine === null &&
+    (!clean || reviewed || integrity.reissue_requested !== undefined);
   const scorePercent =
     attempt?.score === null || attempt?.score === undefined
       ? null
@@ -189,7 +272,9 @@ export default function IntegrityReviewPage() {
   const positions =
     answers === null || answers.length === 0
       ? undefined
-      : Object.fromEntries(answers.map((answer, index) => [answer.question_id, index + 1]));
+      : Object.fromEntries(
+          answers.map((answer, index) => [answer.question_id, index + 1]),
+        );
   // non-zero counters first: an attempt flagged only for speed does not
   // open on four zeros
   const stats = [
@@ -221,8 +306,9 @@ export default function IntegrityReviewPage() {
       Math.max(answer.time_limit_seconds * 1000, answer.response_ms ?? 0),
     ),
   );
-  const marksShown = (["blur", "paste", "resize", "fast"] as const).filter((mark) =>
-    (answers ?? []).some((answer) => timelineMarks(answer).includes(mark)),
+  const marksShown = (["blur", "paste", "resize", "fast"] as const).filter(
+    (mark) =>
+      (answers ?? []).some((answer) => timelineMarks(answer).includes(mark)),
   );
 
   return (
@@ -239,7 +325,9 @@ export default function IntegrityReviewPage() {
           <h1 className="font-heading text-[22px] font-semibold tracking-[-0.01em]">
             {app.candidate.name}
           </h1>
-          <span className="font-heading text-[22px] font-light text-g300">/</span>
+          <span className="font-heading text-[22px] font-light text-g300">
+            /
+          </span>
           <span className="font-heading text-[22px] font-semibold tracking-[-0.01em] text-g500">
             Integrity review
           </span>
@@ -272,7 +360,8 @@ export default function IntegrityReviewPage() {
               extra time {integrity.accommodation.time_multiplier}x
             </span>
           ) : null}
-          {integrity.extra_time_requested && (attempt?.time_multiplier ?? 1) <= 1 ? (
+          {integrity.extra_time_requested &&
+          (attempt?.time_multiplier ?? 1) <= 1 ? (
             <span className="inline-flex h-6 items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 text-[11.5px] font-medium text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
               candidate asked for extra time
             </span>
@@ -302,9 +391,37 @@ export default function IntegrityReviewPage() {
           {error}
         </p>
       ) : null}
+      {loadFailed ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-2.5 text-[13px] text-g700"
+        >
+          <p>{REFRESH_FAILED}</p>
+          <button
+            type="button"
+            onClick={retry}
+            className="inline-flex h-7 items-center rounded-md border border-edge bg-surface px-2.5 text-[12.5px] font-medium text-g700 hover:bg-muted-fill"
+          >
+            Retry
+          </button>
+        </div>
+      ) : null}
       {notice ? (
-        <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">
+        <p
+          role="status"
+          className="text-sm text-emerald-700 dark:text-emerald-400"
+        >
           {notice}
+        </p>
+      ) : null}
+
+      {stateLine !== null ? (
+        <p className="card px-4 py-3 text-[13px] text-g700">{stateLine}</p>
+      ) : null}
+      {clean ? (
+        <p className="card flex items-center gap-2 px-4 py-3 text-[13px] text-g700">
+          <Check aria-hidden className="h-3.5 w-3.5 text-g500" />
+          No integrity flags on this attempt
         </p>
       ) : null}
 
@@ -333,16 +450,22 @@ export default function IntegrityReviewPage() {
                   <dd className="inline">{copy.recorded}</dd>
                 </div>
                 <div>
-                  <dt className="inline font-medium text-g700">Common innocent causes: </dt>
+                  <dt className="inline font-medium text-g700">
+                    Common innocent causes:{" "}
+                  </dt>
                   <dd className="inline">{copy.causes}</dd>
                 </div>
                 <div>
-                  <dt className="inline font-medium text-g700">What to check: </dt>
+                  <dt className="inline font-medium text-g700">
+                    What to check:{" "}
+                  </dt>
                   <dd className="inline">{copy.check}</dd>
                 </div>
               </dl>
             ) : (
-              <p className="mt-1 text-[13px] leading-[20px] text-g600">{flag.detail}</p>
+              <p className="mt-1 text-[13px] leading-[20px] text-g600">
+                {flag.detail}
+              </p>
             )}
           </div>
         );
@@ -350,24 +473,50 @@ export default function IntegrityReviewPage() {
 
       {flags.length > 0 ? (
         <p className="text-[12.5px] leading-[18px] text-g500">
-          A flag is something the browser recorded, not a finding. When in doubt, re-invite
-          rather than reject.
+          A flag is something the browser recorded, not a finding. When in
+          doubt, re-invite rather than reject.
         </p>
       ) : null}
 
-      <dl
-        aria-label="Recorded in this attempt"
-        className="card flex flex-wrap gap-x-6 gap-y-1.5 px-4 py-3 text-[13px]"
-      >
-        {stats.map((stat) => (
-          <div key={stat.label} className="flex items-baseline gap-1.5">
-            <dt className="text-g500">{stat.label}</dt>
-            <dd className={`font-mono font-semibold ${stat.zero ? "text-g500" : ""}`}>
-              {stat.value}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      {stateLine === null ? (
+        <dl
+          aria-label="Recorded in this attempt"
+          className="card flex flex-wrap gap-x-6 gap-y-1.5 px-4 py-3 text-[13px]"
+        >
+          {stats.map((stat) => (
+            <div key={stat.label} className="flex items-baseline gap-1.5">
+              <dt className="text-g500">{stat.label}</dt>
+              <dd
+                className={`font-mono font-semibold ${stat.zero ? "text-g500" : ""}`}
+              >
+                {stat.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+
+      {answersFailed ? (
+        <div
+          role="alert"
+          className="card flex flex-wrap items-center gap-2.5 p-4"
+        >
+          <p className="mr-auto text-[13px] leading-[20px] text-g700">
+            {ANSWERS_FAILED}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setAnswersFailed(false);
+              setAnswers(null);
+              loadAnswers();
+            }}
+            className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill"
+          >
+            Retry
+          </button>
+        </div>
+      ) : null}
 
       {answers !== null && answers.length > 0 ? (
         <div className="card p-4">
@@ -387,9 +536,13 @@ export default function IntegrityReviewPage() {
               const height =
                 answer.response_ms === null
                   ? 0
-                  : Math.max(3, (answer.response_ms / timelineScaleMs) * TIMELINE_HEIGHT);
+                  : Math.max(
+                      3,
+                      (answer.response_ms / timelineScaleMs) * TIMELINE_HEIGHT,
+                    );
               const limitAt =
-                ((answer.time_limit_seconds * 1000) / timelineScaleMs) * TIMELINE_HEIGHT;
+                ((answer.time_limit_seconds * 1000) / timelineScaleMs) *
+                TIMELINE_HEIGHT;
               return (
                 <div
                   key={answer.question_id}
@@ -399,10 +552,19 @@ export default function IntegrityReviewPage() {
                   <div className="flex min-h-3.5 flex-wrap justify-center gap-0.5 text-g700">
                     {marks.map((mark) => {
                       const Icon = MARK_ICONS[mark];
-                      return <Icon key={mark} data-mark={mark} className="h-3.5 w-3.5" />;
+                      return (
+                        <Icon
+                          key={mark}
+                          data-mark={mark}
+                          className="h-3.5 w-3.5"
+                        />
+                      );
                     })}
                   </div>
-                  <div className="relative w-full" style={{ height: TIMELINE_HEIGHT }}>
+                  <div
+                    className="relative w-full"
+                    style={{ height: TIMELINE_HEIGHT }}
+                  >
                     <div
                       style={{ height }}
                       className={`absolute inset-x-0 bottom-0 rounded-sm ${
@@ -420,7 +582,9 @@ export default function IntegrityReviewPage() {
                       ? "-"
                       : `${Math.round(answer.response_ms / 1000)}s`}
                   </span>
-                  <span className="font-mono text-[11px] text-g500">Q{index + 1}</span>
+                  <span className="font-mono text-[11px] text-g500">
+                    Q{index + 1}
+                  </span>
                 </div>
               );
             })}
@@ -446,13 +610,16 @@ export default function IntegrityReviewPage() {
           </ul>
           <ol aria-label="Session timeline as text" className="sr-only">
             {answers.map((answer, index) => (
-              <li key={answer.question_id}>{timelineSummary(answer, index + 1)}</li>
+              <li key={answer.question_id}>
+                {timelineSummary(answer, index + 1)}
+              </li>
             ))}
           </ol>
         </div>
       ) : null}
 
-      {answers !== null && answers.some((answer) => answer.integrity_events.length > 0) ? (
+      {answers !== null &&
+      answers.some((answer) => answer.integrity_events.length > 0) ? (
         <div className="card p-4">
           <p className="text-[13.5px] font-semibold">Event log</p>
           <ul className="mt-2 divide-y divide-divider">
@@ -474,7 +641,9 @@ export default function IntegrityReviewPage() {
                     </Link>
                     <span className="font-medium">{copy.label}</span>
                     {copy.away ? (
-                      <span className="font-mono text-[12px] text-g700">{copy.away}</span>
+                      <span className="font-mono text-[12px] text-g700">
+                        {copy.away}
+                      </span>
                     ) : null}
                     <span className="text-g600">{copy.outcome}</span>
                     {copy.note ? (
@@ -495,14 +664,16 @@ export default function IntegrityReviewPage() {
           <div className="mr-auto">
             <p className="text-[13.5px] font-semibold">Extra time</p>
             <p className="mt-0.5 text-[12.5px] leading-[18px] text-g500">
-              An accommodation the candidate asked for. Recorded on the attempt; scoring is
-              unchanged. A quiz that already started is re-issued with the new timing.
+              An accommodation the candidate asked for. Recorded on the attempt;
+              scoring is unchanged. A quiz that already started is re-issued
+              with the new timing.
             </p>
-            {integrity.extra_time_requested && (attempt.time_multiplier ?? 1) <= 1 ? (
+            {integrity.extra_time_requested &&
+            (attempt.time_multiplier ?? 1) <= 1 ? (
               <p className="mt-1.5 text-[12.5px] font-medium leading-[18px] text-amber-700 dark:text-amber-300">
-                The candidate asked for extra time from the assessment intro (no reason is
-                asked for). Pick 1.5x or 2x and confirm: they get the same link again with the
-                longer timer.
+                The candidate asked for extra time from the assessment intro (no
+                reason is asked for). Pick 1.5x or 2x and confirm: they get the
+                same link again with the longer timer.
               </p>
             ) : null}
           </div>
@@ -526,7 +697,11 @@ export default function IntegrityReviewPage() {
               disabled={busy}
               onClick={() =>
                 act(
-                  () => applications.grantExtraTime(app.id, Number(chosenMultiplier)),
+                  () =>
+                    applications.grantExtraTime(
+                      app.id,
+                      Number(chosenMultiplier),
+                    ),
                   `Extra time set to ${chosenMultiplier}x, invite sent to ${app.candidate.email}`,
                 ).then(() => setExtraTime(""))
               }
@@ -543,13 +718,15 @@ export default function IntegrityReviewPage() {
               onClick={() => setConfirming("extra-time")}
               className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50"
             >
-              {Number(chosenMultiplier) > 1 ? "Grant extra time" : "Remove extra time"}
+              {Number(chosenMultiplier) > 1
+                ? "Grant extra time"
+                : "Remove extra time"}
             </button>
           )}
         </div>
       ) : null}
 
-      {attempt !== null ? (
+      {showDecision ? (
         <div className="card flex flex-wrap items-center gap-2.5 p-4">
           <div className="mr-auto">
             <p className="text-[13.5px] font-semibold">Decision</p>
@@ -571,7 +748,9 @@ export default function IntegrityReviewPage() {
             <button
               type="button"
               disabled={busy}
-              onClick={() => act(() => applications.reopenReview(app.id), "Review reopened")}
+              onClick={() =>
+                act(() => applications.reopenReview(app.id), "Review reopened")
+              }
               className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50"
             >
               Reopen review
@@ -618,7 +797,11 @@ export default function IntegrityReviewPage() {
               event.preventDefault();
               if (confirming === "review") {
                 void act(
-                  () => applications.dismissFlags(app.id, reviewNote.trim() || undefined),
+                  () =>
+                    applications.dismissFlags(
+                      app.id,
+                      reviewNote.trim() || undefined,
+                    ),
                   "Marked as reviewed - no concern",
                 );
               } else {
@@ -631,18 +814,20 @@ export default function IntegrityReviewPage() {
           >
             {confirming === "reissue" ? (
               <>
-                <DialogTitle>Invalidate this attempt and re-invite?</DialogTitle>
+                <DialogTitle>
+                  Invalidate this attempt and re-invite?
+                </DialogTitle>
                 <DialogDescription>
-                  This attempt stops counting and stays in the history. {app.candidate.email}{" "}
-                  gets an email with a fresh quiz.
+                  This attempt stops counting and stays in the history.{" "}
+                  {app.candidate.email} gets an email with a fresh quiz.
                 </DialogDescription>
               </>
             ) : (
               <>
                 <DialogTitle>Mark as reviewed - no concern?</DialogTitle>
                 <DialogDescription>
-                  Records that you looked at these flags and found nothing to act on. You can
-                  reopen the review later.
+                  Records that you looked at these flags and found nothing to
+                  act on. You can reopen the review later.
                 </DialogDescription>
                 <label className="mt-3 block text-[13px] font-medium text-g700">
                   Note (optional)
@@ -670,7 +855,9 @@ export default function IntegrityReviewPage() {
                 disabled={busy}
                 className="inline-flex h-8 items-center rounded-md bg-accent px-3.5 text-[13px] font-semibold text-white hover:brightness-[0.94] disabled:opacity-50"
               >
-                {confirming === "reissue" ? "Invalidate and email a fresh quiz" : "Mark reviewed"}
+                {confirming === "reissue"
+                  ? "Invalidate and email a fresh quiz"
+                  : "Mark reviewed"}
               </button>
             </div>
           </form>
