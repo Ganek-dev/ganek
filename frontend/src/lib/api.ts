@@ -631,8 +631,9 @@ export interface QuizIntegrity {
   };
   /** Extra-time accommodation a recruiter granted (1.5 or 2); carried over on re-issue. */
   accommodation?: { time_multiplier: number; by_user_id: string | null; at: string };
-  /** Human review of the flags (screen 24 "looks fine"). */
-  review?: { decision: string; by_user_id: string; at: string };
+  /** Human review of the flags ("Mark reviewed - no concern"), with the
+   * reviewer's optional one-line note. */
+  review?: { decision: string; by_user_id: string; at: string; note?: string };
   /** Candidate asked for a new link from the expired screen (27c). */
   reissue_requested?: { at: string; count: number };
   /** Candidate asked for extra time from the quiz intro; no reason is stored. */
@@ -955,8 +956,15 @@ export const applications = {
       method: "POST",
       body: JSON.stringify({ time_multiplier: timeMultiplier }),
     }),
-  dismissFlags: (id: string) =>
-    request<QuizResult>(`/api/v1/applications/${id}/quiz/dismiss-flags`, { method: "POST" }),
+  /** "Mark reviewed - no concern": only for an attempt with flags (409 otherwise). */
+  dismissFlags: (id: string, note?: string) =>
+    request<QuizResult>(`/api/v1/applications/${id}/quiz/dismiss-flags`, {
+      method: "POST",
+      body: JSON.stringify({ note: note || null }),
+    }),
+  /** "Reopen review": the flags need a human again. */
+  reopenReview: (id: string) =>
+    request<QuizResult>(`/api/v1/applications/${id}/quiz/reopen-review`, { method: "POST" }),
   bulkReject: (applicationIds: string[], notifyCandidates: boolean, fields: StageFields = {}) =>
     request<{ rejected: number; skipped: number }>("/api/v1/applications/bulk-reject", {
       method: "POST",

@@ -1,10 +1,11 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   api,
   applications,
+  team,
   type ApplicationOut,
   type QuizAnswerReview,
   type QuizResult,
@@ -21,12 +22,14 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return {
     ...original,
     api: { ...original.api, jobs: { ...original.api.jobs, get: vi.fn() } },
+    team: { ...original.team, list: vi.fn() },
     applications: {
       get: vi.fn(),
       quizAnswers: vi.fn(),
       reissueQuiz: vi.fn(),
       grantExtraTime: vi.fn(),
       dismissFlags: vi.fn(),
+      reopenReview: vi.fn(),
       setStage: vi.fn(),
       list: vi.fn(),
       cvUrl: vi.fn(),
@@ -37,6 +40,17 @@ vi.mock("@/lib/api", async (importOriginal) => {
 
 const mocked = vi.mocked(applications);
 const mockedJobs = vi.mocked(api.jobs);
+const mockedTeam = vi.mocked(team);
+
+const REVIEW = { decision: "dismissed", by_user_id: "u1", at: "2026-08-06T10:00:00Z" };
+
+function reviewedApp(review: Record<string, string> = REVIEW): ApplicationOut {
+  return makeApp({
+    quiz_attempt: makeAttempt({
+      integrity: { ...makeAttempt().integrity, review: review as typeof REVIEW },
+    }),
+  });
+}
 
 function makeAttempt(overrides: Partial<QuizResult> = {}): QuizResult {
   return {
@@ -129,7 +143,10 @@ describe("IntegrityReviewPage", () => {
     mocked.dismissFlags.mockResolvedValue(makeAttempt());
     mocked.reissueQuiz.mockResolvedValue(makeAttempt({ status: "pending" }));
     mocked.grantExtraTime.mockResolvedValue(makeAttempt({ status: "pending", time_multiplier: 2 }));
-    mocked.setStage.mockResolvedValue(makeApp({ stage: "rejected" }));
+    mocked.reopenReview.mockResolvedValue(makeAttempt());
+    mockedTeam.list.mockResolvedValue([
+      { id: "u1", email: "ada@x.dev", display_label: "Ada Novak" },
+    ] as never);
     mockedJobs.get.mockResolvedValue({ title: "Backend Engineer (Python)" } as never);
   });
 
@@ -149,40 +166,70 @@ describe("IntegrityReviewPage", () => {
     expect(screen.getByText("Left the tab 6 times (~41s total)")).toBeInTheDocument();
   });
 
-  it("dismisses flags", async () => {
+  it("marks reviewed from a dialog, with the optional note", async () => {
     render(<IntegrityReviewPage />);
     await userEvent.click(
-      await screen.findByRole("button", { name: "Dismiss flags - looks fine" }),
+      await screen.findByRole("button", { name: "Mark reviewed - no concern" }),
     );
-    await waitFor(() => expect(mocked.dismissFlags).toHaveBeenCalledWith("a1"));
+    expect(mocked.dismissFlags).not.toHaveBeenCalled();
+    const dialog = screen.getByRole("dialog", { name: "Mark as reviewed - no concern?" });
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await userEvent.type(within(dialog).getByLabelText("Note (optional)"), " shared screen ");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Mark reviewed" }));
+    await waitFor(() => expect(mocked.dismissFlags).toHaveBeenCalledWith("a1", "shared screen"));
+    expect(await screen.findByRole("status")).toHaveTextContent("Marked as reviewed - no concern");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("shows the reviewed state instead of needs-review once dismissed", async () => {
+  it("offers no Mark reviewed for an attempt without flags", async () => {
     mocked.get.mockResolvedValue(
-      makeApp({
-        quiz_attempt: makeAttempt({
-          integrity: {
-            ...makeAttempt().integrity,
-            review: { decision: "dismissed", by_user_id: "u1", at: "2026-08-06T10:00:00Z" },
-          },
-        }),
-      }),
+      makeApp({ quiz_attempt: makeAttempt({ integrity: { blur_count: 0, flags: [] } }) }),
     );
     render(<IntegrityReviewPage />);
-    expect(await screen.findByText("flags dismissed")).toBeInTheDocument();
-    expect(screen.queryByText("needs review")).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Invalidate & re-invite" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /Mark reviewed/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reopen review" })).not.toBeInTheDocument();
   });
 
-  it("re-invites only after an explicit confirm", async () => {
+  it("shows who reviewed and when, with the note, instead of needs-review", async () => {
+    mocked.get.mockResolvedValue(reviewedApp({ ...REVIEW, note: "shared screen in a call" }));
     render(<IntegrityReviewPage />);
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Invalidate & re-invite to a fresh quiz" }),
-    );
+    expect(await screen.findByText("reviewed")).toBeInTheDocument();
+    expect(screen.queryByText("needs review")).not.toBeInTheDocument();
+    expect(
+      await screen.findByText(/Reviewed by Ada Novak on Aug 6, .* - no concern\./),
+    ).toHaveTextContent("Note: shared screen in a call");
+    expect(screen.queryByRole("button", { name: /Mark reviewed/ })).not.toBeInTheDocument();
+  });
+
+  it("names a reviewer who left as a former teammate, and none when the team fails", async () => {
+    mocked.get.mockResolvedValue(reviewedApp({ ...REVIEW, by_user_id: "gone" }));
+    const { unmount } = render(<IntegrityReviewPage />);
+    expect(await screen.findByText(/Reviewed by a former teammate on Aug 6/)).toBeInTheDocument();
+    unmount();
+
+    mockedTeam.list.mockRejectedValue(new Error("offline"));
+    render(<IntegrityReviewPage />);
+    expect(await screen.findByText(/Reviewed on Aug 6, .* - no concern\./)).toBeInTheDocument();
+  });
+
+  it("reopens a review", async () => {
+    mocked.get.mockResolvedValue(reviewedApp());
+    render(<IntegrityReviewPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Reopen review" }));
+    await waitFor(() => expect(mocked.reopenReview).toHaveBeenCalledWith("a1"));
+    expect(await screen.findByRole("status")).toHaveTextContent("Review reopened");
+  });
+
+  it("re-invites only after confirming in the dialog", async () => {
+    render(<IntegrityReviewPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Invalidate & re-invite" }));
     expect(mocked.reissueQuiz).not.toHaveBeenCalled();
+    const dialog = screen.getByRole("dialog", { name: "Invalidate this attempt and re-invite?" });
+    expect(dialog).toHaveTextContent("tomas@x.dev");
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
     await userEvent.click(
-      screen.getByRole("button", {
-        name: "Confirm - invalidate this attempt and email a fresh quiz",
-      }),
+      within(dialog).getByRole("button", { name: "Invalidate and email a fresh quiz" }),
     );
     await waitFor(() => expect(mocked.reissueQuiz).toHaveBeenCalledWith("a1"));
     expect(await screen.findByRole("status")).toHaveTextContent(
@@ -190,12 +237,45 @@ describe("IntegrityReviewPage", () => {
     );
   });
 
-  it("rejects only after an explicit confirm", async () => {
+  it("closes the confirm on Escape and on Cancel without acting", async () => {
     render(<IntegrityReviewPage />);
-    await userEvent.click(await screen.findByRole("button", { name: "Reject application…" }));
+    const opener = await screen.findByRole("button", { name: "Invalidate & re-invite" });
+    await userEvent.click(opener);
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await userEvent.click(opener);
+    // focus starts on Cancel, so Enter right after opening backs out
+    await userEvent.keyboard("{Enter}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(mocked.reissueQuiz).not.toHaveBeenCalled();
+  });
+
+  it("calls the endpoint once on a double Enter", async () => {
+    let finish: (value: QuizResult) => void = () => {};
+    mocked.reissueQuiz.mockReturnValue(
+      new Promise<QuizResult>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    render(<IntegrityReviewPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Invalidate & re-invite" }));
+    screen.getByRole("button", { name: "Invalidate and email a fresh quiz" }).focus();
+    await userEvent.keyboard("{Enter}{Enter}");
+    expect(mocked.reissueQuiz).toHaveBeenCalledTimes(1);
+    // the request is still running: nothing on the page can start a second one
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Invalidate & re-invite" })).toBeDisabled();
+    finish(makeAttempt({ status: "pending" }));
+    expect(await screen.findByRole("status")).toBeInTheDocument();
+  });
+
+  it("has no Reject button, only a link to the applicant panel", async () => {
+    render(<IntegrityReviewPage />);
+    expect(
+      await screen.findByRole("link", { name: "Reject from the applicant panel" }),
+    ).toHaveAttribute("href", "/admin/applicants?selected=a1");
+    expect(screen.queryByRole("button", { name: /reject/i })).not.toBeInTheDocument();
     expect(mocked.setStage).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Confirm reject" }));
-    await waitFor(() => expect(mocked.setStage).toHaveBeenCalledWith("a1", "rejected"));
   });
 
   it("grants extra time only after an explicit confirm", async () => {

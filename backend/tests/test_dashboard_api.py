@@ -253,6 +253,11 @@ async def test_queue_integrity_flags_until_reviewed(
     assert resp.status_code == 200, resp.text
     assert await _queue_keys(client) == []
 
+    # "Reopen review" puts it back in the queue
+    resp = await client.post(f"/api/v1/applications/{application_id}/quiz/reopen-review")
+    assert resp.status_code == 200, resp.text
+    assert await _queue_keys(client) == [f"integrity:{attempt.id}"]
+
 
 @pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
 async def test_queue_flags_ignored_once_application_closed(

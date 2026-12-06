@@ -392,18 +392,32 @@ async def record_extra_time_request(db: AsyncSession, attempt: QuizAttempt) -> Q
 
 
 async def dismiss_flags(
-    db: AsyncSession, attempt: QuizAttempt, *, by_user_id: uuid.UUID
+    db: AsyncSession, attempt: QuizAttempt, *, by_user_id: uuid.UUID, note: str | None = None
 ) -> QuizAttempt:
-    """Screen 24 'looks fine': record the human review on the attempt."""
+    """'Mark reviewed - no concern': record the human review on the attempt."""
     integrity = dict(attempt.integrity)
-    integrity["review"] = {
+    review = {
         "decision": "dismissed",
         "by_user_id": str(by_user_id),
         "at": _now().isoformat(),
     }
+    if note:
+        review["note"] = note
+    integrity["review"] = review
     attempt.integrity = integrity
     await db.commit()
     await db.refresh(attempt)
+    return attempt
+
+
+async def reopen_review(db: AsyncSession, attempt: QuizAttempt) -> QuizAttempt:
+    """'Reopen review': forget the recorded review; the flags are open again."""
+    if "review" in attempt.integrity:
+        integrity = dict(attempt.integrity)
+        del integrity["review"]
+        attempt.integrity = integrity
+        await db.commit()
+        await db.refresh(attempt)
     return attempt
 
 
