@@ -71,7 +71,7 @@ describe("BrandingPage", () => {
       await screen.findByText(`${window.location.host}/c/acme`),
     ).toBeInTheDocument();
     expect(screen.getByText("Work at ACME Ganek")).toBeInTheDocument();
-    expect(screen.getByText("AA contrast ok")).toBeInTheDocument();
+    expect(screen.getByText("AA contrast ok: white text")).toBeInTheDocument();
     expect(screen.getByLabelText("Brand color hex")).toHaveValue("#18181b");
     expect(screen.getByRole("radio", { name: "default" })).toHaveAttribute(
       "aria-checked",
@@ -132,11 +132,18 @@ describe("BrandingPage", () => {
   });
 
   it("warns when the brand color misses AA contrast", async () => {
-    // mid gray pairs with white text at ~3.9:1 - under the 4.5 AA bar
+    // mid gray: white text 3.9:1, black text 4.48:1 - neither reaches 4.5
     mocked.get.mockResolvedValue(makeCompany({ theme: { primary_color: "#808080" } }));
     render(<BrandingPage />);
-    expect(await screen.findByText("contrast below AA")).toBeInTheDocument();
-    expect(screen.queryByText("AA contrast ok")).not.toBeInTheDocument();
+    expect(await screen.findByText("contrast below AA: black text")).toBeInTheDocument();
+    expect(screen.queryByText(/AA contrast ok/)).not.toBeInTheDocument();
+  });
+
+  it("says the page uses black text on a mid-tone brand", async () => {
+    // green #22c55e: white text would be 2.3:1, black 7.8:1
+    mocked.get.mockResolvedValue(makeCompany({ theme: { primary_color: "#22c55e" } }));
+    render(<BrandingPage />);
+    expect(await screen.findByText("AA contrast ok: black text")).toBeInTheDocument();
   });
 
   it("uploads a logo from the Upload control and shows it", async () => {
@@ -204,7 +211,7 @@ describe("BrandingPage in German", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Einstellungen");
     expect(screen.getByText("Hochladen")).toBeInTheDocument();
     expect(screen.getByText(/^PNG, JPG oder SVG/)).toBeInTheDocument();
-    expect(screen.getByText("AA-Kontrast ok")).toBeInTheDocument();
+    expect(screen.getByText("AA-Kontrast ok: weiße Schrift")).toBeInTheDocument();
     expect(screen.getByRole("radiogroup", { name: "Eckenradius" })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Standard" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("radio", { name: "eckig" })).toBeInTheDocument();

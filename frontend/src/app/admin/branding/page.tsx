@@ -66,8 +66,10 @@ export default function BrandingPage() {
 
   const validColor = parseHex(color) !== null;
   const previewColor = validColor ? color : DEFAULT_BRAND;
-  const contrast = contrastRatio(previewColor, brandForeground(previewColor));
+  const foreground = brandForeground(previewColor);
+  const contrast = contrastRatio(previewColor, foreground);
   const aaOk = contrast !== null && contrast >= 4.5;
+  const textName = t(foreground === "#ffffff" ? "branding.textWhite" : "branding.textDark");
 
   async function save() {
     setError(null);
@@ -168,7 +170,7 @@ export default function BrandingPage() {
               <div
                 aria-hidden
                 className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg text-lg font-bold"
-                style={{ background: previewColor, color: brandForeground(previewColor) }}
+                style={{ background: previewColor, color: foreground }}
               >
                 {company.name.charAt(0).toUpperCase()}
               </div>
@@ -228,11 +230,11 @@ export default function BrandingPage() {
                 aaOk ? (
                   <span className="inline-flex h-6 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 text-[11.5px] font-medium text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">
                     <Check aria-hidden className="h-3 w-3" />
-                    {t("branding.contrastOk")}
+                    {t("branding.contrastOk", { text: textName })}
                   </span>
                 ) : (
                   <span className="inline-flex h-6 items-center rounded-full border border-amber-200 bg-amber-50 px-2 text-[11.5px] font-medium text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
-                    {t("branding.contrastLow")}
+                    {t("branding.contrastLow", { text: textName })}
                   </span>
                 )
               ) : (
