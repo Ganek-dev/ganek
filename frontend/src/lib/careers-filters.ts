@@ -91,6 +91,9 @@ export function applyCareersFilters(
 export interface FilterOption {
   value: string;
   label: string;
+  /** Jobs the list shows once this option is picked, the other active
+   * filters staying as they are. */
+  count: number;
 }
 
 export interface CareersFilterOptions {
@@ -105,49 +108,86 @@ export interface CareersFilterOptions {
 
 const SEARCH_MIN_JOBS = 6;
 
-function distinct(values: string[], label: (value: string) => string): FilterOption[] {
-  const unique = [...new Set(values.filter(Boolean))];
-  // one value filters nothing: no dropdown for it
-  if (unique.length < 2) return [];
-  return unique
-    .map((value) => ({ value, label: label(value) }))
+type Dimension = "location" | "remote" | "type" | "dept";
+
+const DIMENSION_VALUE: Record<Dimension, (job: PublicJobSummary) => string> = {
+  location: (job) => job.location,
+  remote: (job) => job.remote_policy,
+  type: (job) => job.employment_type,
+  dept: (job) => job.department ?? "",
+};
+
+const DIMENSION_LABEL: Record<Dimension, (value: string) => string> = {
+  location: (value) => value,
+  remote: (value) => REMOTE_LABELS[value] ?? value,
+  type: (value) => EMPLOYMENT_LABELS[value] ?? value,
+  dept: (value) => value,
+};
+
+function tally(values: string[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return counts;
+}
+
+/** The options of one dropdown. Which dimensions get a control is decided on
+ * all open jobs (one value filters nothing: no dropdown for it), so controls
+ * do not come and go while filtering. The options inside are counted on the
+ * jobs matching the OTHER active filters, and an option nothing matches is
+ * left out - unless it is the current pick, which must stay visible. */
+function dimensionOptions(
+  jobs: PublicJobSummary[],
+  filters: CareersFilters,
+  key: Dimension,
+): FilterOption[] {
+  const all = new Set(jobs.map(DIMENSION_VALUE[key]).filter(Boolean));
+  if (all.size < 2) return [];
+  const counts = tally(
+    applyCareersFilters(jobs, { ...filters, [key]: "" }).map(DIMENSION_VALUE[key]),
+  );
+  return [...all]
+    .map((value) => ({
+      value,
+      label: DIMENSION_LABEL[key](value),
+      count: counts.get(value) ?? 0,
+    }))
+    .filter((option) => option.count > 0 || option.value === filters[key])
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
 /** The filter controls a job list warrants. A dimension with a single value
  * (every job in Warsaw) gets no control, so a small page stays as quiet as
- * it was. Options come from the open jobs, so none of them leads to an
- * empty list on its own. */
-export function careersFilterOptions(jobs: PublicJobSummary[]): CareersFilterOptions {
-  const counts = new Map<string, number>();
-  for (const job of jobs) {
-    for (const tag of job.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
-  }
+ * it was.
+ *
+ * Options follow the current selection (card "Careers filters: options
+ * follow the current selection, with counts"): each dimension is counted on
+ * the jobs that match every other active filter, search included, and
+ * options with no match are dropped. So picking any offered option always
+ * lists exactly `count` jobs, never zero. The page and the client call this
+ * with the same filters, so the no-JS render agrees with the live one. */
+export function careersFilterOptions(
+  jobs: PublicJobSummary[],
+  filters: CareersFilters = EMPTY_CAREERS_FILTERS,
+): CareersFilterOptions {
+  // the pill set is the most common tags of all open jobs, so it stays put
+  const overall = tally(jobs.flatMap((job) => job.tags));
+  const tagCounts = tally(
+    applyCareersFilters(jobs, { ...filters, tag: "" }).flatMap((job) => job.tags),
+  );
   const tag =
     jobs.length < 2
       ? []
-      : [...counts.entries()]
+      : [...overall.entries()]
           .filter(([, count]) => count < jobs.length) // a tag on every job filters nothing
           .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
           .slice(0, MAX_TAG_FILTERS)
-          .map(([value]) => ({ value, label: value }));
+          .map(([value]) => ({ value, label: value, count: tagCounts.get(value) ?? 0 }))
+          .filter((option) => option.count > 0 || option.value === filters.tag);
   return {
-    location: distinct(
-      jobs.map((job) => job.location),
-      (value) => value,
-    ),
-    remote: distinct(
-      jobs.map((job) => job.remote_policy),
-      (value) => REMOTE_LABELS[value] ?? value,
-    ),
-    type: distinct(
-      jobs.map((job) => job.employment_type),
-      (value) => EMPLOYMENT_LABELS[value] ?? value,
-    ),
-    dept: distinct(
-      jobs.map((job) => job.department ?? ""),
-      (value) => value,
-    ),
+    location: dimensionOptions(jobs, filters, "location"),
+    remote: dimensionOptions(jobs, filters, "remote"),
+    type: dimensionOptions(jobs, filters, "type"),
+    dept: dimensionOptions(jobs, filters, "dept"),
     tag,
     search: jobs.length >= SEARCH_MIN_JOBS,
   };

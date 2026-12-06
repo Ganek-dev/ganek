@@ -142,6 +142,99 @@ describe("careersFilterOptions", () => {
   });
 });
 
+describe("careersFilterOptions with a selection", () => {
+  const values = (options: { value: string }[]) => options.map((o) => o.value);
+
+  it("counts every option on all jobs when nothing is selected", () => {
+    const options = careersFilterOptions(jobs);
+    expect(options.location).toEqual([
+      { value: "Berlin", label: "Berlin", count: 1 },
+      { value: "Kraków", label: "Kraków", count: 1 },
+      { value: "Warsaw", label: "Warsaw", count: 2 },
+    ]);
+    expect(options.tag[0]).toEqual({ value: "python", label: "python", count: 2 });
+  });
+
+  it("narrows the other dimensions to what the selection still reaches", () => {
+    const options = careersFilterOptions(jobs, { ...EMPTY_CAREERS_FILTERS, remote: "remote" });
+    // only the Berlin SRE is remote
+    expect(options.location).toEqual([{ value: "Berlin", label: "Berlin", count: 1 }]);
+    expect(values(options.dept)).toEqual(["Engineering"]);
+    expect(values(options.tag).sort()).toEqual(["kubernetes", "python"]);
+    // the selected dimension keeps its siblings, so switching stays one click
+    expect(options.remote).toEqual([
+      { value: "hybrid", label: "Hybrid", count: 1 },
+      { value: "onsite", label: "On-site", count: 2 },
+      { value: "remote", label: "Remote", count: 1 },
+    ]);
+  });
+
+  it("follows the search too", () => {
+    const options = careersFilterOptions(jobs, { ...EMPTY_CAREERS_FILTERS, q: "engineer" });
+    expect(values(options.dept)).toEqual(["Engineering"]);
+    expect(values(options.location)).toEqual(["Berlin", "Kraków"]);
+  });
+
+  it("keeps a selected value that matches nothing, with a zero count", () => {
+    // reachable only by a hand-made or stale link, never by option clicks
+    const options = careersFilterOptions(jobs, {
+      ...EMPTY_CAREERS_FILTERS,
+      location: "Warsaw",
+      tag: "python",
+    });
+    expect(options.location).toContainEqual({ value: "Warsaw", label: "Warsaw", count: 0 });
+    expect(options.tag).toContainEqual({ value: "python", label: "python", count: 0 });
+  });
+
+  it("never offers an option that leads to an empty list", () => {
+    // walk every state reachable by clicking offered options (or "All"),
+    // starting from the unfiltered page
+    const board = [
+      ...jobs,
+      makeJob({
+        slug: "data",
+        location: "Berlin",
+        remote_policy: "hybrid",
+        department: "Data",
+        tags: ["python", "sql"],
+      }),
+      makeJob({
+        slug: "sales",
+        location: "Kraków",
+        remote_policy: "remote",
+        employment_type: "contract",
+        department: "Sales",
+        tags: ["sales"],
+      }),
+      makeJob({ slug: "support", remote_policy: "remote", tags: ["sql"] }),
+    ];
+    const keys = ["location", "remote", "type", "dept", "tag"] as const;
+    const seen = new Set<string>();
+    const queue = [EMPTY_CAREERS_FILTERS];
+    let clicks = 0;
+    while (queue.length > 0) {
+      const state = queue.pop()!;
+      const id = careersFiltersQuery(state);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const options = careersFilterOptions(board, state);
+      for (const key of keys) {
+        for (const option of options[key]) {
+          const next = { ...state, [key]: option.value };
+          const listed = applyCareersFilters(board, next).length;
+          expect(listed, `${id || "(none)"} + ${key}=${option.value}`).toBe(option.count);
+          expect(listed).toBeGreaterThan(0);
+          clicks += 1;
+          queue.push(next);
+        }
+        queue.push({ ...state, [key]: "" }); // the "All ..." entry
+      }
+    }
+    expect(seen.size).toBeGreaterThan(50);
+    expect(clicks).toBeGreaterThan(200);
+  });
+});
+
 describe("groupByDepartment", () => {
   it("groups in job order with the unassigned jobs last", () => {
     const groups = groupByDepartment([intern, backend, designer, sre]);
