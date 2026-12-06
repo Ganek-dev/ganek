@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
 
 import {
   AlertTriangle,
@@ -870,6 +871,30 @@ function eventLabel(event: ReviewIntegrityEvent): string {
   return event.type;
 }
 
+/**
+ * The quiz's markdown for the recruiter's answer review: the same renderer the
+ * candidate saw (react-markdown, raw HTML dropped), paragraphs unwrapped so a
+ * stem or option stays on its line, inline code in the mono face.
+ */
+const answerMd = {
+  p: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+  code: ({ children }: { children?: React.ReactNode }) => (
+    <code className="rounded-[5px] bg-muted-fill px-1.5 py-0.5 font-mono text-[0.9em]">
+      {children}
+    </code>
+  ),
+};
+
+/** Explanations may run to several paragraphs: keep them apart. */
+const explanationMd = {
+  ...answerMd,
+  p: ({ children }: { children?: React.ReactNode }) => <p className="mt-1">{children}</p>,
+};
+
+function AnswerMd({ children }: { children: string }) {
+  return <ReactMarkdown components={answerMd}>{children}</ReactMarkdown>;
+}
+
 function AnswerRow({ index, review }: { index: number; review: QuizAnswerReview }) {
   const candidate =
     review.answer_key === null ? null : review.options[review.answer_key];
@@ -890,21 +915,26 @@ function AnswerRow({ index, review }: { index: number; review: QuizAnswerReview 
       <Icon aria-hidden className={`mt-0.5 h-[15px] w-[15px] shrink-0 ${iconTone}`} />
       <div className="min-w-0 flex-1">
         <p className={`text-[13.5px] font-medium ${timedOut ? "text-g500" : ""}`}>
-          {review.prompt_md}
+          <AnswerMd>{review.prompt_md}</AnswerMd>
         </p>
         {timedOut ? (
           <p className="mt-1 text-xs text-g500">time ran out - no answer</p>
         ) : review.is_correct ? (
           <p className="mt-1 text-[12.5px] text-g600">
-            answered: <span className="font-medium">{candidate}</span>
+            answered:{" "}
+            <span className="font-medium">
+              <AnswerMd>{candidate ?? ""}</AnswerMd>
+            </span>
           </p>
         ) : (
           <p className="mt-1 text-[12.5px] text-g600">
             answered:{" "}
-            <span className={CHIP_TONE.negative.text}>{candidate}</span>
+            <span className={CHIP_TONE.negative.text}>
+              <AnswerMd>{candidate ?? ""}</AnswerMd>
+            </span>
             {" · "}correct:{" "}
             <span className={`${CHIP_TONE.positive.text} font-medium`}>
-              {review.options[review.correct_key]}
+              <AnswerMd>{review.options[review.correct_key] ?? ""}</AnswerMd>
             </span>
           </p>
         )}
@@ -921,7 +951,7 @@ function AnswerRow({ index, review }: { index: number; review: QuizAnswerReview 
         {review.explanation_md ? (
           <details className="mt-1 text-xs text-g500">
             <summary className="cursor-pointer font-medium hover:text-g700">Explanation</summary>
-            <p className="mt-1">{review.explanation_md}</p>
+            <ReactMarkdown components={explanationMd}>{review.explanation_md}</ReactMarkdown>
           </details>
         ) : null}
       </div>

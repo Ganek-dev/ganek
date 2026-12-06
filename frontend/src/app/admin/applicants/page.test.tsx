@@ -628,6 +628,43 @@ describe("ApplicantsPage", () => {
     expect(within(fold).getByText("Explanation")).toBeInTheDocument();
   });
 
+  it("renders answer markdown like the quiz: inline code, no literal backticks", async () => {
+    mockedApps.quizAnswers.mockResolvedValue([
+      {
+        ...ANSWERS[1],
+        prompt_md: "What is `g = (n for n in range(3))`?",
+        options: { a: "A `generator`", b: "A `list`", c: "A tuple", d: "An error" },
+        explanation_md: "Parentheses make a `generator expression`.\n\nIt is **lazy**.",
+      },
+    ]);
+    render(<ApplicantsPage />);
+    const stem = await screen.findByText("g = (n for n in range(3))");
+    expect(stem.tagName).toBe("CODE");
+    const row = stem.closest("li")!;
+    expect(row.textContent).not.toContain("`");
+    const code = Array.from(row.querySelectorAll("code")).map((el) => el.textContent);
+    // stem, the candidate's answer, the correct answer, the explanation
+    expect(code).toEqual([
+      "g = (n for n in range(3))",
+      "list",
+      "generator",
+      "generator expression",
+    ]);
+    for (const el of row.querySelectorAll("code")) expect(el).toHaveClass("font-mono");
+    expect(within(row).getByText("lazy").tagName).toBe("STRONG");
+    // two explanation paragraphs stay two paragraphs
+    expect(row.querySelectorAll("details p")).toHaveLength(2);
+  });
+
+  it("answer markdown drops raw HTML instead of rendering it", async () => {
+    mockedApps.quizAnswers.mockResolvedValue([
+      { ...ANSWERS[0], prompt_md: 'Pick one <img src="x" onerror="alert(1)">' },
+    ]);
+    render(<ApplicantsPage />);
+    const stem = await screen.findByText(/Pick one/);
+    expect(stem.closest("li")!.querySelector("img")).toBeNull();
+  });
+
   it("the summary leaves out what does not exist: no quiz, no screening questions", async () => {
     mockedApps.list.mockResolvedValue(pageOf([makeApp({ quiz_attempt: null })]));
     render(<ApplicantsPage />);
