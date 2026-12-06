@@ -18,6 +18,11 @@ import {
 } from "@/lib/careers-filters";
 import type { PublicJobSummary } from "@/lib/public-api";
 
+/** "Remote (3)": every option says how many jobs it leads to. */
+function countedLabel(option: FilterOption): string {
+  return `${option.label} (${option.count})`;
+}
+
 /** Screen 01: filter row + bordered job cards with brand arrow, grouped by
  * department once the jobs span two or more.
  *
@@ -48,7 +53,7 @@ const SELECTS: { key: SelectKey; label: string; all: string }[] = [
  * (a shared link to a role that has since closed). */
 function withCurrent(options: FilterOption[], current: string): FilterOption[] {
   if (!current || options.some((o) => o.value === current)) return options;
-  return [...options, { value: current, label: current }];
+  return [...options, { value: current, label: current, count: 0 }];
 }
 
 const noSubscribe = () => () => {};
@@ -91,7 +96,12 @@ export function JobList({
   // the submit button is only needed without JS: the controls apply live
   const enhanced = useSyncExternalStore(noSubscribe, isClient, isServer);
 
-  const options = useMemo(() => careersFilterOptions(jobs), [jobs]);
+  // options follow the selection: each one is counted on the jobs matching
+  // the other active filters, so no offered option leads to an empty list
+  const options = useMemo(() => careersFilterOptions(jobs, filters), [jobs, filters]);
+  // which controls exist is decided on all open jobs, so none of them comes
+  // or goes while filtering (a search with no match keeps its dropdowns)
+  const controls = useMemo(() => careersFilterOptions(jobs), [jobs]);
   const src = useMemo(() => new URLSearchParams(hrefSuffix).get("src") ?? "", [hrefSuffix]);
   const extra = useMemo((): Record<string, string> => (src ? { src } : {}), [src]);
 
@@ -112,8 +122,8 @@ export function JobList({
   const visible = applyCareersFilters(jobs, filters);
   const groups = groupByDepartment(visible);
   const active = hasActiveFilters(filters);
-  const selects = SELECTS.filter(({ key }) => options[key].length > 0 || filters[key]);
-  const showSearch = options.search || filters.q !== "";
+  const selects = SELECTS.filter(({ key }) => controls[key].length > 0 || filters[key]);
+  const showSearch = controls.search || filters.q !== "";
   const showForm = showSearch || selects.length > 0;
   const tagOptions = withCurrent(options.tag, filters.tag);
   const jobHref = (job: PublicJobSummary) => `${hrefPrefix}/${job.slug}${hrefSuffix}`;
@@ -159,7 +169,7 @@ export function JobList({
                 <option value="">{all}</option>
                 {withCurrent(options[key], filters[key]).map((o) => (
                   <option key={o.value} value={o.value}>
-                    {o.label}
+                    {countedLabel(o)}
                   </option>
                 ))}
               </select>
@@ -175,9 +185,9 @@ export function JobList({
           )}
         </form>
       ) : null}
-      {tagOptions.length > 0 ? (
+      {controls.tag.length > 0 || tagOptions.length > 0 ? (
         <nav className="flex flex-wrap gap-1.5 sm:gap-2" aria-label="Filter by skill">
-          {[{ value: "", label: "All" }, ...tagOptions].map((o) => {
+          {[{ value: "", label: "All", count: visible.length }, ...tagOptions].map((o) => {
             const next = { ...filters, tag: o.value };
             const current = filters.tag === o.value;
             return (
@@ -191,7 +201,7 @@ export function JobList({
                 }}
                 className={current ? PILL_ACTIVE : PILL_IDLE}
               >
-                {o.label}
+                {o.value ? countedLabel(o) : o.label}
               </a>
             );
           })}

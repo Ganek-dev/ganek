@@ -100,14 +100,14 @@ describe("job list", () => {
     render(<JobList jobs={[job, designJob]} hrefPrefix="/jobs" />);
 
     const pills = screen.getByRole("navigation", { name: "Filter by skill" });
-    const design = within(pills).getByRole("link", { name: "design" });
+    const design = within(pills).getByRole("link", { name: "design (1)" });
     // a plain link: filters without JS on the SSR page
     expect(design).toHaveAttribute("href", "?tag=design");
 
     await user.click(design);
     expect(screen.queryByRole("link", { name: /Senior Python Developer/ })).toBeNull();
     expect(screen.getByRole("link", { name: /Product Designer/ })).toBeInTheDocument();
-    expect(within(pills).getByRole("link", { name: "design" })).toHaveAttribute(
+    expect(within(pills).getByRole("link", { name: "design (1)" })).toHaveAttribute(
       "aria-current",
       "true",
     );
@@ -129,6 +129,39 @@ describe("job list", () => {
     window.history.replaceState(null, "", "/");
   });
 
+  it("labels every option with its count and drops dead ends", async () => {
+    const user = userEvent.setup();
+    render(<JobList jobs={[job, designJob]} hrefPrefix="/jobs" />);
+    const location = screen.getByRole("combobox", { name: "Location" });
+    expect(within(location).getByRole("option", { name: "London (1)" })).toBeInTheDocument();
+    expect(within(location).getByRole("option", { name: "Warsaw (1)" })).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Work model" }), "remote");
+    // only the London designer is remote: Warsaw and the python pill would
+    // list nothing, so they are no longer offered
+    expect(within(location).getByRole("option", { name: "London (1)" })).toBeInTheDocument();
+    expect(within(location).queryByRole("option", { name: /Warsaw/ })).toBeNull();
+    const pills = screen.getByRole("navigation", { name: "Filter by skill" });
+    expect(within(pills).getByRole("link", { name: "design (1)" })).toBeInTheDocument();
+    expect(within(pills).queryByRole("link", { name: /python/ })).toBeNull();
+    // the picked dimension still shows its siblings for a one-click switch
+    const model = screen.getByRole("combobox", { name: "Work model" });
+    expect(within(model).getByRole("option", { name: "Hybrid (1)" })).toBeInTheDocument();
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("keeps the controls in place when a search matches nothing", () => {
+    render(
+      <JobList
+        jobs={[job, designJob]}
+        hrefPrefix="/jobs"
+        initialFilters={{ ...EMPTY_CAREERS_FILTERS, q: "kubernetes" }}
+      />,
+    );
+    expect(screen.getByRole("combobox", { name: "Location" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Filter by skill" })).toBeInTheDocument();
+  });
+
   it("renders the SSR filter state from the query params", () => {
     render(
       <JobList
@@ -140,6 +173,9 @@ describe("job list", () => {
     );
     expect(screen.queryByRole("link", { name: /Product Designer/ })).toBeNull();
     expect(screen.getByRole("combobox", { name: "Location" })).toHaveValue("Warsaw");
+    // server-rendered options already follow the selection (no JS needed)
+    expect(screen.getByRole("option", { name: "Warsaw (1)" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Remote/ })).toBeNull();
     // the filter form and the clear link keep the source bucket
     const form = screen.getByRole("search", { name: "Filter jobs" });
     expect(form).toHaveAttribute("method", "get");
