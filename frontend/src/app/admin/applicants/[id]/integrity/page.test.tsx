@@ -13,8 +13,10 @@ import {
 
 import IntegrityReviewPage from "./page";
 
+let search = new URLSearchParams();
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "a1" }),
+  useSearchParams: () => search,
 }));
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -153,6 +155,7 @@ const answers: QuizAnswerReview[] = [
 describe("IntegrityReviewPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    search = new URLSearchParams();
     mocked.get.mockResolvedValue(makeApp());
     mocked.quizAnswers.mockResolvedValue(answers);
     mocked.dismissFlags.mockResolvedValue(makeAttempt());
@@ -171,7 +174,12 @@ describe("IntegrityReviewPage", () => {
 
   it("renders header, stat cards, timeline, event log, and flag callout", async () => {
     render(<IntegrityReviewPage />);
-    expect(await screen.findByText("Tomas Hruby")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Tomas Hruby - Integrity review",
+      }),
+    ).toBeInTheDocument();
     expect(screen.getByText("needs review")).toBeInTheDocument();
     expect(
       await screen.findByText(/Backend Engineer \(Python\) quiz/),
@@ -460,9 +468,9 @@ describe("IntegrityReviewPage", () => {
     expect(container.querySelector(".animate-pulse")).toBeNull();
     expect(
       screen.getByRole("link", { name: "Back to applicants" }),
-    ).toHaveAttribute("href", "/admin/applicants");
+    ).toHaveAttribute("href", "/admin/applicants?selected=a1");
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByText("Tomas Hruby")).toBeInTheDocument();
+    expect(await screen.findByText(/Tomas Hruby/)).toBeInTheDocument();
     expect(mocked.get).toHaveBeenCalledTimes(2);
     expect(
       screen.queryByText("Couldn't load this quiz review"),
@@ -479,7 +487,7 @@ describe("IntegrityReviewPage", () => {
     expect(screen.queryByText(/upstream timeout/)).not.toBeInTheDocument();
     expect(screen.queryByText("Session timeline")).not.toBeInTheDocument();
     // the rest of the review is still there
-    expect(screen.getByText("Tomas Hruby")).toBeInTheDocument();
+    expect(screen.getByText(/Tomas Hruby/)).toBeInTheDocument();
     expect(
       screen.getByText("Focus lost 6 times (about 41s away)"),
     ).toBeInTheDocument();
@@ -686,9 +694,7 @@ describe("IntegrityReviewPage", () => {
       await screen.findByLabelText("Extra time"),
       "2",
     );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Grant extra time" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(mocked.grantExtraTime).not.toHaveBeenCalled();
     await userEvent.click(
       screen.getByRole("button", {
@@ -701,6 +707,109 @@ describe("IntegrityReviewPage", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Extra time set to 2x, invite sent to tomas@x.dev",
     );
+  });
+
+  it("has one heading outline: the h1 names the candidate, card titles are h2", async () => {
+    const { container } = render(<IntegrityReviewPage />);
+    await screen.findByRole("heading", { level: 2, name: "Event log" });
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(
+      screen
+        .getAllByRole("heading")
+        .map((heading) => [heading.tagName, heading.textContent]),
+    ).toEqual([
+      ["H1", "Tomas Hruby - Integrity review"],
+      ["H2", "Focus lost 6 times (about 41s away)Affected questions: Q1"],
+      ["H2", "Session timeline"],
+      ["H2", "Event log"],
+      ["H2", "Decision"],
+      ["H2", "Extra time"],
+    ]);
+    // the admin focus ring scope is on the root
+    expect(container.firstElementChild).toHaveClass("admin-focus");
+  });
+
+  it("uses neutral tones: no amber or emerald, no side-tab on a flag", async () => {
+    const { container, unmount } = render(<IntegrityReviewPage />);
+    await screen.findByText("needs review");
+    expect(container.innerHTML).not.toMatch(/amber|emerald|bg-warn|border-l-/);
+    unmount();
+    mocked.get.mockResolvedValue(reviewedApp());
+    const second = render(<IntegrityReviewPage />);
+    const chip = await screen.findByText("reviewed");
+    expect(chip.querySelector("svg")).not.toBeNull();
+    expect(second.container.innerHTML).not.toMatch(/amber|border-l-/);
+    expect(chip.className).not.toMatch(/emerald/);
+  });
+
+  it("links back to the same applicant and keeps the list filters", async () => {
+    search = new URLSearchParams("stage=screening&flagged=true&q=tom&answer=2");
+    render(<IntegrityReviewPage />);
+    expect(
+      await screen.findByRole("link", { name: "Applicants" }),
+    ).toHaveAttribute(
+      "href",
+      "/admin/applicants?stage=screening&q=tom&flagged=true&selected=a1",
+    );
+    expect(
+      screen.getByRole("link", { name: "Reject from the applicant panel" }),
+    ).toHaveAttribute(
+      "href",
+      "/admin/applicants?stage=screening&q=tom&flagged=true&selected=a1",
+    );
+    expect(
+      screen.getByRole("link", {
+        name: "Q3: open this answer in the applicant panel",
+      }),
+    ).toHaveAttribute(
+      "href",
+      "/admin/applicants?stage=screening&q=tom&flagged=true&selected=a1&answer=3",
+    );
+  });
+
+  it("links back to the applicant when there are no filters", async () => {
+    render(<IntegrityReviewPage />);
+    expect(
+      await screen.findByRole("link", { name: "Applicants" }),
+    ).toHaveAttribute("href", "/admin/applicants?selected=a1");
+  });
+
+  it("puts extra time after the decision and shows Save only on a change", async () => {
+    render(<IntegrityReviewPage />);
+    const decision = await screen.findByRole("heading", { name: "Decision" });
+    const extra = screen.getByRole("heading", { name: "Extra time" });
+    expect(
+      decision.compareDocumentPosition(extra) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // nobody is said to have asked when nobody did
+    expect(screen.queryByText(/the candidate asked/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /extra time/i }),
+    ).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Extra time"), "1.5");
+    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Extra time"), "1");
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  });
+
+  it("keeps the skeleton until the job title and answers are in, so nothing shifts", async () => {
+    let release: (list: QuizAnswerReview[]) => void = () => {};
+    mocked.quizAnswers.mockReturnValue(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    const { container } = render(<IntegrityReviewPage />);
+    await waitFor(() => expect(mockedJobs.get).toHaveBeenCalled());
+    expect(container.querySelector("[aria-busy]")).not.toBeNull();
+    expect(screen.queryByRole("heading")).toBeNull();
+    release(answers);
+    expect(
+      await screen.findByRole("heading", { name: "Session timeline" }),
+    ).toBeInTheDocument();
+    expect(container.querySelector("[aria-busy]")).toBeNull();
   });
 
   it("shows the granted extra time as a chip and preselects it", async () => {

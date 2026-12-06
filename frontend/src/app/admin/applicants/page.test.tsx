@@ -597,6 +597,18 @@ describe("ApplicantsPage", () => {
     expect(panel.querySelectorAll(".card")).toHaveLength(0);
   });
 
+  it("the integrity review link carries the list filters, not the open applicant", async () => {
+    search = new URLSearchParams("stage=screening&flagged=true&selected=app-1&answer=2");
+    mockedApps.list.mockResolvedValue(pageOf([makeApp({})]));
+    render(<ApplicantsPage />);
+    await screen.findByRole("heading", { name: "Jane Applicant" });
+    const card = screen.getByRole("region", { name: "Integrity" });
+    expect(within(card).getByRole("link", { name: /Review/ })).toHaveAttribute(
+      "href",
+      "/admin/applicants/app-1/integrity?stage=screening&flagged=true",
+    );
+  });
+
   it("the header summary names score, flags and mismatches and jumps to each section", async () => {
     mockedApps.list.mockResolvedValue(
       pageOf([
