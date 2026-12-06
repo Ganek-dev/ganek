@@ -112,7 +112,7 @@ export function ScorecardsCard({
 
   if (!loaded) {
     return (
-      <div className="card mt-5 p-4">
+      <div className="mt-5 scroll-mt-4 border-t border-divider pt-5">
         <div aria-busy="true" className="h-16 animate-pulse rounded-md bg-muted-fill" />
       </div>
     );
@@ -135,9 +135,9 @@ export function ScorecardsCard({
   const noneLeft = members !== null && candidates.length === 0;
 
   return (
-    <div className="card mt-5 p-4">
+    <section aria-label="Scorecards" className="mt-5 scroll-mt-4 border-t border-divider pt-5">
       <div className="flex items-center gap-2">
-        <p className="text-[13px] font-semibold">Scorecards</p>
+        <h3 className="text-[13px] font-semibold">Scorecards</h3>
         <span className="inline-flex h-5 items-center rounded-full border border-edge bg-muted-fill px-2 font-mono text-[11px] font-medium text-g600">
           {visible.length}
         </span>
@@ -296,6 +296,6 @@ export function ScorecardsCard({
           {error}
         </p>
       ) : null}
-    </div>
+    </section>
   );
 }

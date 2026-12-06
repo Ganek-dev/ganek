@@ -24,15 +24,15 @@ function preferredLabel(answer: ScreeningAnswer): string {
 export function ScreeningAnswers({ answers }: { answers: ScreeningAnswer[] }) {
   if (answers.length === 0) return null;
   return (
-    <div className="mt-5">
-      <p className="font-mono text-[11px] tracking-[0.08em] text-g500 uppercase">
+    <section id="panel-screening" aria-label="Screening answers" className="mt-5 scroll-mt-4 border-t border-divider pt-5">
+      <h3 className="font-mono text-[11px] tracking-[0.08em] text-g500 uppercase">
         Screening answers
-      </p>
-      <ul className="mt-2 divide-y divide-divider rounded-md border border-edge">
+      </h3>
+      <ul className="mt-1 divide-y divide-divider">
         {answers.map((answer) => {
           const skipped = answer.answer === null || answer.answer === "";
           return (
-            <li key={answer.question_id} className="flex items-start gap-3 px-3.5 py-2.5">
+            <li key={answer.question_id} className="flex items-start gap-3 py-2.5">
               <span className="mt-0.5 shrink-0" aria-hidden>
                 {answer.match === false ? (
                   <CircleAlert className="h-4 w-4 text-amber-600 dark:text-amber-400" />
@@ -60,6 +60,6 @@ export function ScreeningAnswers({ answers }: { answers: ScreeningAnswer[] }) {
           );
         })}
       </ul>
-    </div>
+    </section>
   );
 }

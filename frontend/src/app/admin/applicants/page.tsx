@@ -865,7 +865,10 @@ function AnswerRow({ index, review }: { index: number; review: QuizAnswerReview 
           </p>
         ) : null}
         {review.explanation_md ? (
-          <p className="mt-1 text-xs text-g500">{review.explanation_md}</p>
+          <details className="mt-1 text-xs text-g500">
+            <summary className="cursor-pointer font-medium hover:text-g700">Explanation</summary>
+            <p className="mt-1">{review.explanation_md}</p>
+          </details>
         ) : null}
       </div>
       <span className="shrink-0 font-mono text-[11px] text-g400">{seconds}</span>
@@ -879,11 +882,15 @@ function IntegrityCard({ result, applicationId }: { result: QuizResult; applicat
   const tone = risk === "low" ? SCORE_TONE.green.chip : SCORE_TONE.amber.chip;
 
   return (
-    <div className="rounded-lg border border-divider p-4">
+    <section
+      id="panel-integrity"
+      aria-label="Integrity"
+      className="mt-5 scroll-mt-4 border-t border-divider pt-5"
+    >
       <div className="flex items-center justify-between">
-        <span className="font-mono text-[11px] tracking-[0.08em] text-g500 uppercase">
+        <h3 className="font-mono text-[11px] tracking-[0.08em] text-g500 uppercase">
           Integrity
-        </span>
+        </h3>
         <span className="flex items-center gap-2">
           <span className={`inline-flex h-5 items-center rounded-full border px-2 text-[11px] font-medium ${tone}`}>
             {risk === "low" ? "low risk" : `${flags.length} flag${flags.length > 1 ? "s" : ""}`}
@@ -937,7 +944,58 @@ function IntegrityCard({ result, applicationId }: { result: QuizResult; applicat
           ))}
         </ul>
       )}
-    </div>
+    </section>
+  );
+}
+
+/** The panel header's one-line digest: each figure jumps to its section.
+ * Scrolls in place instead of following the hash, so the URL (which is the
+ * list state) stays untouched. */
+function PanelSummary({ app }: { app: ApplicationOut }) {
+  const attempt = app.quiz_attempt?.status === "completed" ? app.quiz_attempt : null;
+  const items: Array<{ target: string; label: string }> = [];
+  if (attempt) {
+    if (attempt.score !== null) {
+      items.push({ target: "panel-score", label: `Quiz ${Math.round(attempt.score * 100)}%` });
+    }
+    const flags = (attempt.integrity.flags ?? []).length;
+    items.push({ target: "panel-integrity", label: `${flags} flag${flags === 1 ? "" : "s"}` });
+  }
+  if (app.screening_answers.length > 0) {
+    const mismatches = app.screening_answers.filter((answer) => answer.match === false).length;
+    items.push({
+      target: "panel-screening",
+      label: `${mismatches} screening mismatch${mismatches === 1 ? "" : "es"}`,
+    });
+  }
+  if (items.length === 0) return null;
+  return (
+    <nav
+      aria-label="Applicant summary"
+      className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] font-medium text-g700"
+    >
+      {items.map((item, index) => (
+        <span key={item.target} className="inline-flex items-center gap-2">
+          {index > 0 ? (
+            <span aria-hidden className="text-g400">
+              ·
+            </span>
+          ) : null}
+          <a
+            href={`#${item.target}`}
+            onClick={(event) => {
+              const section = document.getElementById(item.target);
+              if (!section) return;
+              event.preventDefault();
+              section.scrollIntoView?.({ block: "start" });
+            }}
+            className="underline decoration-edge underline-offset-2 hover:decoration-current"
+          >
+            {item.label}
+          </a>
+        </span>
+      ))}
+    </nav>
   );
 }
 
@@ -1111,6 +1169,7 @@ function DetailPanel({
               {app.stage_changed_at !== app.created_at ? ` · ${stageAge(app, now)}` : ""}
             </span>
           </div>
+          <PanelSummary app={app} />
         </div>
         <div className="flex flex-col gap-2 sm:shrink-0 sm:items-end">
           <div className="flex flex-wrap items-center gap-2">
@@ -1322,59 +1381,38 @@ function DetailPanel({
         onCancel={() => setDialog(null)}
       />
 
-      {app.message ? (
-        <p className="mt-4 text-sm text-g600">{app.message}</p>
-      ) : null}
-
-      <ScreeningAnswers answers={app.screening_answers} />
-
-      {app.stage !== "rejected" && app.stage !== "withdrawn" && app.stage !== "hired" ? (
-        <DecisionDateControl
-          key={`decision-${app.id}`}
-          value={app.decision_expected_on ?? null}
-          appliedAt={app.created_at}
-          onSave={onSetDecisionDate}
-        />
-      ) : null}
-
-      {app.stage !== "rejected" && app.stage !== "withdrawn" ? (
-        <div className="mt-4">
-          <InterviewCard
-            key={app.id}
-            applicationId={app.id}
-            canSchedule={app.stage !== "hired"}
-          />
-        </div>
-      ) : null}
-
-      <ScorecardsCard
-        key={`scorecards-${app.id}`}
-        applicationId={app.id}
-        autoOpen={searchParams.get("scorecard") === "1"}
-      />
-
+      {/* Evidence first: what the candidate did in the quiz, then what they
+          told us, then the team's own blocks (scorecards, notes, interview),
+          and the audit trails last. Flat sections split by dividers: the
+          panel is the only card. */}
       {app.quiz_attempt && app.quiz_attempt.status === "completed" ? (
         <>
-          <ScoreStrip result={app.quiz_attempt} answers={answers} />
-          <p className="mt-5 font-mono text-[11px] tracking-[0.08em] text-g500 uppercase">
-            Answers
-          </p>
-          {answers === null ? (
-            <div aria-busy="true" className="mt-2 space-y-2">
-              {Array.from({ length: 3 }, (_, i) => (
-                <div key={i} className="h-14 animate-pulse rounded-sm bg-muted-fill" />
-              ))}
-            </div>
-          ) : (
-            <ol className="mt-2">
-              {answers.map((review, index) => (
-                <AnswerRow key={review.question_id} index={index} review={review} />
-              ))}
-            </ol>
-          )}
-          <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <IntegrityCard result={app.quiz_attempt} applicationId={app.id} />
+          <div id="panel-score" className="scroll-mt-4">
+            <ScoreStrip result={app.quiz_attempt} answers={answers} />
           </div>
+          <IntegrityCard result={app.quiz_attempt} applicationId={app.id} />
+          <section
+            id="panel-answers"
+            aria-label="Answers"
+            className="mt-5 scroll-mt-4 border-t border-divider pt-5"
+          >
+            <h3 className="font-mono text-[11px] tracking-[0.08em] text-g500 uppercase">
+              Answers
+            </h3>
+            {answers === null ? (
+              <div aria-busy="true" className="mt-2 space-y-2">
+                {Array.from({ length: 3 }, (_, i) => (
+                  <div key={i} className="h-14 animate-pulse rounded-sm bg-muted-fill" />
+                ))}
+              </div>
+            ) : (
+              <ol className="mt-2">
+                {answers.map((review, index) => (
+                  <AnswerRow key={review.question_id} index={index} review={review} />
+                ))}
+              </ol>
+            )}
+          </section>
         </>
       ) : app.quiz_attempt ? (
         <>
@@ -1399,20 +1437,58 @@ function DetailPanel({
         <p className="mt-5 text-sm text-g500">This job did not include a screening quiz.</p>
       )}
 
-      {Object.keys(app.candidate.links).length > 0 ? (
-        <p className="mt-5 flex flex-wrap gap-4 text-sm">
-          {Object.entries(app.candidate.links).map(([kind, url]) => (
-            <a
-              key={kind}
-              href={url}
-              rel="noopener noreferrer"
-              target="_blank"
-              className="text-g600 underline hover:text-accent"
-            >
-              {kind}
-            </a>
-          ))}
-        </p>
+      <ScreeningAnswers answers={app.screening_answers} />
+
+      {app.message || Object.keys(app.candidate.links).length > 0 ? (
+        <section
+          aria-label="From the application"
+          className="mt-5 scroll-mt-4 border-t border-divider pt-5"
+        >
+          <h3 className="font-mono text-[11px] tracking-[0.08em] text-g500 uppercase">
+            From the application
+          </h3>
+          {app.message ? <p className="mt-2 text-sm text-g600">{app.message}</p> : null}
+          {Object.keys(app.candidate.links).length > 0 ? (
+            <p className="mt-2 flex flex-wrap gap-4 text-sm">
+              {Object.entries(app.candidate.links).map(([kind, url]) => (
+                <a
+                  key={kind}
+                  href={url}
+                  rel="noopener noreferrer"
+                  target="_blank"
+                  className="text-g600 underline hover:text-accent"
+                >
+                  {kind}
+                </a>
+              ))}
+            </p>
+          ) : null}
+        </section>
+      ) : null}
+
+      <ScorecardsCard
+        key={`scorecards-${app.id}`}
+        applicationId={app.id}
+        autoOpen={searchParams.get("scorecard") === "1"}
+      />
+      <NotesCard key={app.id} applicationId={app.id} />
+
+      {app.stage !== "rejected" && app.stage !== "withdrawn" ? (
+        <div className="mt-5">
+          <InterviewCard
+            key={app.id}
+            applicationId={app.id}
+            canSchedule={app.stage !== "hired"}
+          />
+        </div>
+      ) : null}
+      {app.stage !== "rejected" && app.stage !== "withdrawn" && app.stage !== "hired" ? (
+        <DecisionDateControl
+          key={`decision-${app.id}`}
+          value={app.decision_expected_on ?? null}
+          appliedAt={app.created_at}
+          onSave={onSetDecisionDate}
+        />
       ) : null}
 
       <TimelineCard
@@ -1423,7 +1499,6 @@ function DetailPanel({
         onChanged={onTimelineChanged}
       />
       <AccessTrailCard key={`access-${app.id}`} applicationId={app.id} now={now} />
-      <NotesCard key={app.id} applicationId={app.id} />
     </div>
   );
 }
