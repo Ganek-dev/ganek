@@ -88,6 +88,8 @@ import { Menu, MenuContent, MenuDotsTrigger, MenuItem, MenuTrigger } from "@/com
 type StagePill = { value: ApplicationStage | "all"; label: string };
 
 const LIST_PAGE_SIZE = 50;
+/** Room for a two-digit count in a stage pill, whatever the count is. */
+const PILL_COUNT_SLOT = "inline-block min-w-[2ch] text-left tabular-nums";
 /** Server cap on bulk reject, bulk stage and the export selection. */
 const BULK_CAP = 100;
 
@@ -243,6 +245,12 @@ function ScoreStrip({
             <span className="ml-auto">
               total {totalDuration}
               {avgDuration ? ` · avg ${avgDuration}/q` : ""}
+            </span>
+          ) : answers === null ? (
+            // the timing arrives with the answers: hold its place so the
+            // legend wraps once, not again when they load
+            <span aria-hidden className="invisible ml-auto">
+              total 0:00 · avg 0:00/q
             </span>
           ) : null}
         </div>
@@ -1671,7 +1679,9 @@ function DetailPanel({
 function ApplicantsContent() {
   // The URL is the state (card "Applicant list"): every filter, the sort
   // and the open applicant live in the query string so a view can be
-  // shared, survives a refresh and works with the back button. Deep links
+  // shared, survives a refresh and works with the back button: a stage,
+  // filter or sort change is a history entry, typing in the search and
+  // opening an applicant only rewrite the current one. Deep links
   // (dashboard queue, emails) name the applicant to open as ?selected=<id>;
   // the list is paginated, so one outside the first page is fetched on its
   // own and pinned to the top.
@@ -1688,6 +1698,9 @@ function ApplicantsContent() {
   const [sources, setSources] = useState<string[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
   const [jobs, setJobs] = useState<JobOut[]>([]);
+  // rows and the panel name the job and draw its score line: both wait for
+  // the job list so neither is laid out twice
+  const [jobsSettled, setJobsSettled] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(requestedId);
   // the row the reviewer picked by hand: only that pick moves focus to the
   // panel heading, never a first load or a reload that changes the open row
@@ -1733,13 +1746,19 @@ function ApplicantsContent() {
     if (current === lastWritten.current) return;
     lastWritten.current = current;
     setFilters(parseFilters(searchParams));
+    // the entry we went back to names the applicant that was open in it
+    const restored = searchParams.get("selected");
+    setSelectedId((open) => restored ?? open);
   }, [searchParams]);
 
   const writeUrl = useCallback(
-    (next: ApplicantFilters, selected: string | null) => {
+    (next: ApplicantFilters, selected: string | null, mode: "push" | "replace") => {
       const qs = filtersToParams(next, selected ? { selected } : {}).toString();
+      if (qs === lastWritten.current) return;
       lastWritten.current = qs;
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      const url = qs ? `${pathname}?${qs}` : pathname;
+      if (mode === "push") router.push(url, { scroll: false });
+      else router.replace(url, { scroll: false });
     },
     [router, pathname],
   );
@@ -1753,8 +1772,11 @@ function ApplicantsContent() {
     // box out of view mid-word
     revealOpenRow.current = change.q === undefined;
     // a view change drops ?selected=: the open row is whatever the new
-    // list puts first, and a shared link should not carry a stale pin
-    writeUrl(next, null);
+    // list puts first, and a shared link should not carry a stale pin.
+    // A view change is a step Back can undo; the debounced search is not,
+    // or every pause while typing would be a history entry.
+    const typing = Object.keys(change).every((key) => key === "q");
+    writeUrl(next, null, typing ? "replace" : "push");
   }
 
   function selectApplicant(id: string) {
@@ -1762,7 +1784,7 @@ function ApplicantsContent() {
     setSelectedId(id);
     setPickedId(id);
     setNarrowOpen(true);
-    writeUrl(filters, id);
+    writeUrl(filters, id, "replace");
   }
 
   function backToList() {
@@ -1859,7 +1881,8 @@ function ApplicantsContent() {
     api.jobs
       .list()
       .then(setJobs)
-      .catch(() => setJobs([]));
+      .catch(() => setJobs([]))
+      .finally(() => setJobsSettled(true));
   }, []);
 
   useEffect(() => {
@@ -2096,10 +2119,12 @@ function ApplicantsContent() {
     }
   }
 
-  const selected = items?.find((app) => app.id === selectedId) ?? null;
+  // the first paint of rows and panel waits for both requests
+  const shown = jobsSettled ? items : null;
+  const selected = shown?.find((app) => app.id === selectedId) ?? null;
   // never an empty screen with no list: without an applicant to show
   // (nothing matches, a dead deep link) a phone keeps the list
-  const narrowOpen = narrowPicked && (items === null || selected !== null);
+  const narrowOpen = narrowPicked && (shown === null || selected !== null);
 
   const bulkRows: BulkRow[] = Array.from(checked, ([id, row]) => {
     const live = items?.find((app) => app.id === id);
@@ -2184,7 +2209,26 @@ function ApplicantsContent() {
                 : "border border-edge bg-surface text-g700 hover:border-g400"
             }`}
           >
-            {pill.label} · {counts[pill.value]}
+            {/* one inline run, not flex items: the spaces around the dot
+                survive. No count before the first response, never a made-up
+                0; the slot keeps its width so the row of pills does not
+                rewrap when the counts land */}
+            <span>
+              {pill.label}
+              {items === null ? (
+                <span aria-hidden>
+                  {" · "}
+                  <span className={PILL_COUNT_SLOT}>
+                    <span className="inline-block h-2 w-[1ch] animate-pulse rounded-xs bg-current opacity-30" />
+                  </span>
+                </span>
+              ) : (
+                <>
+                  {" · "}
+                  <span className={PILL_COUNT_SLOT}>{counts[pill.value]}</span>
+                </>
+              )}
+            </span>
           </button>
         ))}
       </div>
@@ -2262,13 +2306,13 @@ function ApplicantsContent() {
               />
             </div>
           </div>
-          {items === null ? (
+          {shown === null ? (
             <div aria-busy="true" className="p-3">
               {Array.from({ length: 4 }, (_, i) => (
                 <div key={i} className="mb-2 h-14 animate-pulse rounded-sm bg-muted-fill" />
               ))}
             </div>
-          ) : items.length === 0 ? (
+          ) : shown.length === 0 ? (
             countActive(filters) > 0 ? (
               <div className="flex flex-col items-start gap-2 p-4 text-sm text-g500">
                 <span>No applicants match these filters.</span>
@@ -2285,7 +2329,7 @@ function ApplicantsContent() {
             )
           ) : (
             <ul ref={list}>
-              {items.map((app) => {
+              {shown.map((app) => {
                 const isSelected = selectedId === app.id;
                 const flagCount = app.quiz_attempt?.integrity.flags?.length ?? 0;
                 return (
@@ -2391,7 +2435,7 @@ function ApplicantsContent() {
             narrowOpen={narrowOpen}
             onBackToList={backToList}
           />
-        ) : items === null ? (
+        ) : shown === null ? (
           <div className={`card h-[540px] animate-pulse lg:block ${narrowOpen ? "" : "hidden"}`} />
         ) : (
           <div className="card hidden h-[540px] items-center justify-center p-6 text-sm text-g500 lg:flex">
