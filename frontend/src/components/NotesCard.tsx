@@ -177,6 +177,8 @@ export function NotesCard({ applicationId }: { applicationId: string }) {
       <div className="mt-3 flex items-center gap-2">
         <input
           type="text"
+          // the applicant list's "n" shortcut lands here
+          data-note-input
           value={draft}
           disabled={busy}
           onChange={(event) => setDraft(event.target.value)}

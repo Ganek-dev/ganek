@@ -137,6 +137,29 @@ function stageAge(app: ApplicationOut, now: Date): string {
 }
 
 
+/** True while a key press belongs to a field: shortcuts stay out of the way
+ * of typing. Checkboxes and radios are not typing. */
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable || target.closest('[contenteditable="true"]')) return true;
+  if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
+  if (target instanceof HTMLInputElement) {
+    return !["checkbox", "radio", "button", "submit", "reset"].includes(target.type);
+  }
+  return false;
+}
+
+/** A dialog, confirm or menu owns the keyboard while it is open. */
+const OVERLAY = '[role="dialog"], [role="alertdialog"], [role="menu"]';
+
+function Kbd({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="rounded-[4px] border border-edge bg-muted-fill px-1 font-mono text-[11px] text-g700">
+      {children}
+    </kbd>
+  );
+}
+
 function formatDuration(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
   const secs = Math.round(seconds % 60);
@@ -1867,6 +1890,10 @@ function ApplicantsContent() {
   const [checked, setChecked] = useState<Map<string, { name: string; stage: ApplicationStage }>>(
     new Map(),
   );
+  // the row the arrow keys last landed on: the list is one tab stop, and
+  // Tab comes back to this row (else the open one, else the first)
+  const [rovingId, setRovingId] = useState<string | null>(null);
+  const [selectingAll, setSelectingAll] = useState(false);
   const [answersById, setAnswersById] = useState<Record<string, QuizAnswerReview[]>>({});
   const loadingAnswersFor = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -2310,8 +2337,142 @@ function ApplicantsContent() {
     });
   }
 
+  const allLoadedChecked =
+    !!items && items.length > 0 && items.every((app) => checked.has(app.id));
+
+  /** "Select all N matching": the header checkbox only takes the loaded
+   * rows. Fetches the rest of the view (up to the bulk cap), shows them in
+   * the list and checks them, so the bar never acts on rows nobody saw. */
+  function selectAllMatching() {
+    if (items === null || selectingAll) return;
+    setSelectingAll(true);
+    applications
+      .list({
+        ...toApiFilters(parseFilters(new URLSearchParams(filterKey))),
+        limit: BULK_CAP,
+      })
+      .then((page) => {
+        const known = new Set(items.map((app) => app.id));
+        const merged = [...items, ...page.items.filter((app) => !known.has(app.id))];
+        setItems(merged);
+        setTotal(page.total);
+        setStageCounts(page.stage_counts);
+        setChecked(
+          new Map(
+            merged
+              .slice(0, BULK_CAP)
+              .map((app) => [app.id, { name: app.candidate.name, stage: app.stage }]),
+          ),
+        );
+      })
+      .catch((err: unknown) =>
+        setError(err instanceof Error ? err.message : "Failed to load applications"),
+      )
+      .finally(() => setSelectingAll(false));
+  }
+
+  function rowButtons(): HTMLElement[] {
+    return Array.from(list.current?.querySelectorAll<HTMLElement>("[data-row]") ?? []);
+  }
+
+  // one tab stop for the whole list: the row the arrows last reached, else
+  // the open applicant, else the first row
+  const tabStopId =
+    shown === null || shown.length === 0
+      ? null
+      : shown.some((app) => app.id === rovingId)
+        ? rovingId
+        : shown.some((app) => app.id === selectedId)
+          ? selectedId
+          : shown[0].id;
+
+  function onRowKeyDown(event: React.KeyboardEvent<HTMLButtonElement>, app: ApplicationOut) {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key === " ") {
+      // Space checks the row; Enter (the button's own click) opens it
+      event.preventDefault();
+      toggleChecked(app.id, app.candidate.name, app.stage, !checked.has(app.id));
+      return;
+    }
+    const rows = rowButtons();
+    const index = rows.indexOf(event.currentTarget);
+    const target =
+      event.key === "ArrowDown"
+        ? rows[index + 1]
+        : event.key === "ArrowUp"
+          ? rows[index - 1]
+          : event.key === "Home"
+            ? rows[0]
+            : event.key === "End"
+              ? rows[rows.length - 1]
+              : undefined;
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    target?.focus();
+  }
+
+  /** j / k: the next or previous applicant opens in the panel. Focus follows
+   * only when it was already in the list; from the panel it stays put, so a
+   * run of j presses reads applicant after applicant. */
+  function stepApplicant(delta: 1 | -1) {
+    if (shown === null || shown.length === 0) return;
+    const index = shown.findIndex((app) => app.id === selectedId);
+    const next = shown[Math.min(shown.length - 1, Math.max(0, index + delta))];
+    if (!next || next.id === selectedId) return;
+    setSelectedId(next.id);
+    setPickedId(null);
+    writeUrl(filters, next.id, "replace");
+    const row = rowButtons().find((button) => button.dataset.row === next.id);
+    if (list.current?.contains(document.activeElement)) row?.focus();
+    else row?.scrollIntoView?.({ block: "nearest" });
+  }
+
+  function onShortcut(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (isTypingTarget(event.target)) return;
+    if (document.querySelector(OVERLAY)) return;
+    if (event.key === "/") {
+      const box = document.querySelector<HTMLInputElement>(
+        'input[type="search"][aria-label="Search applicants"]',
+      );
+      if (!box) return;
+      event.preventDefault();
+      box.focus();
+    } else if (event.key === "j" || event.key === "k") {
+      event.preventDefault();
+      stepApplicant(event.key === "j" ? 1 : -1);
+    } else if (event.key === "n") {
+      const note = document.querySelector<HTMLInputElement>("[data-note-input]");
+      if (!note) return;
+      event.preventDefault();
+      note.focus();
+    }
+  }
+  // the listener is bound once; it always calls the latest closure
+  const shortcut = useRef(onShortcut);
+  useEffect(() => {
+    shortcut.current = onShortcut;
+  });
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => shortcut.current(event);
+    document.addEventListener("keydown", handler);
+    return () => document.removeEventListener("keydown", handler);
+  }, []);
+
   return (
     <section className="admin-focus space-y-4">
+      <a
+        href="#applicant-list"
+        onClick={(event) => {
+          event.preventDefault();
+          rowButtons()
+            .find((button) => button.tabIndex === 0)
+            ?.focus();
+        }}
+        className="sr-only focus:not-sr-only focus:inline-flex focus:h-8 focus:items-center focus:rounded-md focus:border focus:border-edge focus:bg-surface focus:px-3 focus:text-[13px] focus:font-medium focus:text-g700"
+      >
+        Skip to applicants
+      </a>
       {/* below lg: title and one Export menu, then the job select on its own
           full-width row; hidden while an applicant is open on a phone */}
       <div className={`flex-wrap items-center gap-x-2 gap-y-3 lg:flex ${narrowOpen ? "hidden" : "flex"}`}>
@@ -2431,7 +2592,7 @@ function ApplicantsContent() {
               type="checkbox"
               aria-label="Select all on this page"
               disabled={!items || items.length === 0}
-              checked={!!items && items.length > 0 && items.every((app) => checked.has(app.id))}
+              checked={allLoadedChecked}
               ref={(el) => {
                 if (el) el.indeterminate = checked.size > 0 && !!items && !items.every((app) => checked.has(app.id));
               }}
@@ -2476,6 +2637,56 @@ function ApplicantsContent() {
               />
             </div>
           </div>
+          {/* keys need a keyboard: the hint shows where the split view does */}
+          <p
+            data-testid="shortcut-hint"
+            className="hidden flex-wrap items-center gap-x-3 gap-y-1 border-b border-divider px-4 py-1.5 text-[11px] text-g500 lg:flex"
+          >
+            <span>
+              <Kbd>/</Kbd> search
+            </span>
+            <span>
+              <Kbd>j</Kbd> <Kbd>k</Kbd> next, previous
+            </span>
+            <span>
+              <Kbd>n</Kbd> note
+            </span>
+            <span>
+              <Kbd>Space</Kbd> select
+            </span>
+          </p>
+          {allLoadedChecked && items !== null && items.length < total ? (
+            <div
+              role="status"
+              className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-divider bg-muted-fill px-4 py-2 text-[12px] text-g600"
+            >
+              {items.length >= BULK_CAP ? (
+                <span>
+                  {checked.size} of {total} matching selected. Bulk actions take up to {BULK_CAP} at
+                  a time.
+                </span>
+              ) : (
+                <>
+                  <span>
+                    {items.length} loaded applicant{items.length === 1 ? " is" : "s are"} selected.
+                  </span>
+                  <button
+                    type="button"
+                    disabled={selectingAll}
+                    onClick={selectAllMatching}
+                    className="font-medium text-accent-text hover:underline disabled:opacity-50"
+                  >
+                    {total <= BULK_CAP
+                      ? `Select all ${total} matching`
+                      : `Select the first ${BULK_CAP} of ${total} matching`}
+                  </button>
+                  {total > BULK_CAP ? (
+                    <span>Bulk actions take up to {BULK_CAP} at a time.</span>
+                  ) : null}
+                </>
+              )}
+            </div>
+          ) : null}
           {shown === null ? (
             <div aria-busy="true" className="p-3">
               {Array.from({ length: 4 }, (_, i) => (
@@ -2498,7 +2709,7 @@ function ApplicantsContent() {
               <p className="p-4 text-sm text-g500">No applications match.</p>
             )
           ) : (
-            <ul ref={list}>
+            <ul ref={list} id="applicant-list" aria-label="Applicants">
               {shown.map((app) => {
                 const isSelected = selectedId === app.id;
                 const flagCount = app.quiz_attempt?.integrity.flags?.length ?? 0;
@@ -2517,6 +2728,9 @@ function ApplicantsContent() {
                       type="checkbox"
                       aria-label={`Select ${app.candidate.name}`}
                       checked={checked.has(app.id)}
+                      // Space on the row checks it: the box is not a second
+                      // tab stop per applicant
+                      tabIndex={-1}
                       onChange={(event) =>
                         toggleChecked(app.id, app.candidate.name, app.stage, event.target.checked)
                       }
@@ -2526,6 +2740,13 @@ function ApplicantsContent() {
                       type="button"
                       onClick={() => selectApplicant(app.id)}
                       data-row={app.id}
+                      tabIndex={tabStopId === app.id ? 0 : -1}
+                      onFocus={() => setRovingId(app.id)}
+                      onKeyDown={(event) => onRowKeyDown(event, app)}
+                      onKeyUp={(event) => {
+                        // a button clicks on Space keyup: Space only checks
+                        if (event.key === " ") event.preventDefault();
+                      }}
                       aria-current={isSelected ? "true" : undefined}
                       className="flex min-w-0 flex-1 items-center gap-3 py-[13px] pr-4 text-left"
                     >
