@@ -87,6 +87,18 @@ class ExtraTimeIn(BaseModel):
         return float(value)
 
 
+class FlagReviewIn(BaseModel):
+    """'Mark reviewed - no concern' on the integrity page: an optional
+    one-line note kept on the review."""
+
+    note: str | None = Field(default=None, max_length=200)
+
+    @field_validator("note")
+    @classmethod
+    def _one_line(cls, value: str | None) -> str | None:
+        return " ".join(value.split()) or None if value is not None else None
+
+
 class ApplicationOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

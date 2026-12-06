@@ -129,22 +129,51 @@ async def test_reissue_supersedes_attempt_with_fresh_questions(
 
 
 @pytest.mark.usefixtures("migrated_db", "seeded_bank", "bucket", "multi_mode")
-async def test_dismiss_flags_records_review(client: AsyncClient) -> None:
+async def test_dismiss_flags_records_review(client: AsyncClient, db_session: AsyncSession) -> None:
     _, creds = await _apply_with_quiz(client)
     application = await _login_and_get_application(client, creds)
 
-    resp = await client.post(f"/api/v1/applications/{application['id']}/quiz/dismiss-flags")
+    url = f"/api/v1/applications/{application['id']}/quiz"
+
+    # nothing to review until the attempt carries flags
+    resp = await client.post(f"{url}/dismiss-flags")
+    assert resp.status_code == 409, resp.text
+    assert resp.json()["detail"] == "No flags to review"
+
+    await db_session.execute(
+        update(QuizAttempt)
+        .where(QuizAttempt.application_id == UUID(str(application["id"])))
+        .values(integrity={"flags": [{"code": "paste", "summary": "paste detected x1"}]})
+    )
+    await db_session.commit()
+
+    # no body at all still works; a note is trimmed to one line
+    resp = await client.post(f"{url}/dismiss-flags")
     assert resp.status_code == 200, resp.text
     review = resp.json()["integrity"]["review"]
     assert review["decision"] == "dismissed"
     assert review["by_user_id"] is not None
+    assert "note" not in review
+
+    resp = await client.post(f"{url}/dismiss-flags", json={"note": "  shared screen\n in a call "})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["integrity"]["review"]["note"] == "shared screen in a call"
+    assert (await client.post(f"{url}/dismiss-flags", json={"note": "x" * 201})).status_code == 422
+
+    # reopening drops the review and keeps the flags; twice is harmless
+    for _ in range(2):
+        resp = await client.post(f"{url}/reopen-review")
+        assert resp.status_code == 200, resp.text
+        integrity = resp.json()["integrity"]
+        assert "review" not in integrity
+        assert [flag["code"] for flag in integrity["flags"]] == ["paste"]
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
 async def test_reissue_without_assessment_conflicts(client: AsyncClient) -> None:
     _, creds = await _apply_with_quiz(client, with_quiz=False)
     application = await _login_and_get_application(client, creds)
-    for action in ("reissue", "dismiss-flags"):
+    for action in ("reissue", "dismiss-flags", "reopen-review"):
         resp = await client.post(f"/api/v1/applications/{application['id']}/quiz/{action}")
         assert resp.status_code == 409, action
 

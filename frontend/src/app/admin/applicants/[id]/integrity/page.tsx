@@ -2,22 +2,27 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ArrowLeft, Check, Clock, RotateCcw } from "lucide-react";
 
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
   api,
   applications,
+  team,
   type ApplicationOut,
   type QuizAnswerReview,
   type QuizResult,
+  type TeamUser,
 } from "@/lib/api";
 
 /** Integrity review, handoff screen 24: telemetry stat cards, session
- * timeline, per-question event log, flag callouts, and the three decisions
- * - dismiss, invalidate & re-invite, reject. Flags inform humans; nothing
- * here auto-rejects. */
+ * timeline, per-question event log, flag callouts, and the two decisions
+ * - mark reviewed, invalidate & re-invite - each confirmed in a dialog.
+ * Rejecting happens in the applicant panel, where the reason and the
+ * candidate email are (owner decision 2026-12-06). Flags inform humans;
+ * nothing here auto-rejects. */
 
 function formatMinSec(ms: number): string {
   const total = Math.round(ms / 1000);
@@ -43,10 +48,16 @@ export default function IntegrityReviewPage() {
   const [answers, setAnswers] = useState<QuizAnswerReview[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<"reissue" | "reject" | "extra-time" | null>(
+  const [confirming, setConfirming] = useState<"review" | "reissue" | "extra-time" | null>(
     null,
   );
   const [busy, setBusy] = useState(false);
+  // a second Enter can land before the busy render: one request at a time
+  const inFlight = useRef(false);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const [reviewNote, setReviewNote] = useState("");
+  // names the reviewer; null until loaded (the line then shows the date only)
+  const [members, setMembers] = useState<TeamUser[] | null>(null);
   // "" = follow the attempt; the select shows the current grant until changed
   const [extraTime, setExtraTime] = useState<string>("");
 
@@ -74,7 +85,26 @@ export default function IntegrityReviewPage() {
   }, [id]);
   useEffect(reload, [reload]);
 
+  const reviewerId = app?.quiz_attempt?.integrity?.review?.by_user_id;
+  useEffect(() => {
+    if (reviewerId === undefined) return;
+    let cancelled = false;
+    team
+      .list()
+      .then((list) => {
+        if (!cancelled) setMembers(list);
+      })
+      .catch(() => {
+        // stays null: the reviewed line falls back to the date alone
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [reviewerId]);
+
   async function act(action: () => Promise<unknown>, done: string) {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setError(null);
     setNotice(null);
     setBusy(true);
@@ -86,6 +116,7 @@ export default function IntegrityReviewPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Action failed");
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
@@ -111,7 +142,14 @@ export default function IntegrityReviewPage() {
   const attempt: QuizResult | null = app.quiz_attempt;
   const integrity = attempt?.integrity ?? {};
   const flags = integrity.flags ?? [];
-  const reviewed = integrity.review !== undefined;
+  const review = integrity.review;
+  const reviewed = review !== undefined;
+  const reviewedOn = formatTaken(review?.at ?? null);
+  const reviewer =
+    review === undefined || members === null
+      ? null
+      : (members.find((member) => member.id === review.by_user_id)?.display_label ??
+        "a former teammate");
   const needsReview = flags.length > 0 && !reviewed;
   const scorePercent =
     attempt?.score === null || attempt?.score === undefined
@@ -153,7 +191,7 @@ export default function IntegrityReviewPage() {
           {reviewed ? (
             <span className="inline-flex h-6 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 text-[11.5px] font-medium text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">
               <Check aria-hidden className="h-3 w-3" />
-              flags dismissed
+              reviewed
             </span>
           ) : null}
           {integrity.reissue ? (
@@ -378,62 +416,131 @@ export default function IntegrityReviewPage() {
 
       {attempt !== null ? (
         <div className="card flex flex-wrap items-center gap-2.5 p-4">
-          <p className="mr-auto text-[13.5px] font-semibold">Decision</p>
-          <button
-            type="button"
-            disabled={busy || reviewed}
-            onClick={() => act(() => applications.dismissFlags(app.id), "Flags dismissed")}
-            className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50"
-          >
-            {reviewed ? "Flags dismissed" : "Dismiss flags - looks fine"}
-          </button>
-          {confirming === "reissue" ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                act(
-                  () => applications.reissueQuiz(app.id),
-                  `Fresh quiz sent to ${app.candidate.email}`,
-                )
-              }
-              className="inline-flex h-8 items-center rounded-md bg-accent px-3 text-[13px] font-semibold text-white hover:brightness-[0.94] disabled:opacity-50"
+          <div className="mr-auto">
+            <p className="text-[13.5px] font-semibold">Decision</p>
+            {reviewed ? (
+              <p className="mt-0.5 text-[12.5px] leading-[18px] text-g600">
+                Reviewed{reviewer ? ` by ${reviewer}` : ""}
+                {reviewedOn ? ` on ${reviewedOn}` : ""} - no concern.
+                {review?.note ? <> Note: {review.note}</> : null}
+              </p>
+            ) : null}
+            <Link
+              href={`/admin/applicants?selected=${app.id}`}
+              className="mt-0.5 inline-block text-[12.5px] leading-[18px] text-g500 underline underline-offset-2 hover:text-g700"
             >
-              Confirm - invalidate this attempt and email a fresh quiz
-            </button>
-          ) : (
+              Reject from the applicant panel
+            </Link>
+          </div>
+          {reviewed ? (
             <button
               type="button"
               disabled={busy}
-              onClick={() => setConfirming("reissue")}
+              onClick={() => act(() => applications.reopenReview(app.id), "Review reopened")}
               className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50"
             >
-              Invalidate &amp; re-invite to a fresh quiz
+              Reopen review
             </button>
-          )}
-          {confirming === "reject" ? (
+          ) : flags.length > 0 ? (
             <button
               type="button"
               disabled={busy}
-              onClick={() =>
-                act(() => applications.setStage(app.id, "rejected"), "Application rejected")
-              }
-              className="inline-flex h-8 items-center rounded-md bg-red-600 px-3 text-[13px] font-semibold text-white hover:brightness-[0.94] disabled:opacity-50"
+              onClick={() => {
+                setReviewNote("");
+                setConfirming("review");
+              }}
+              className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50"
             >
-              Confirm reject
+              Mark reviewed - no concern
             </button>
-          ) : (
-            <button
-              type="button"
-              disabled={busy || app.stage === "rejected"}
-              onClick={() => setConfirming("reject")}
-              className="inline-flex h-8 items-center rounded-md px-3 text-[13px] font-medium text-red-600 hover:bg-muted-fill disabled:opacity-50 dark:text-red-400"
-            >
-              {app.stage === "rejected" ? "Rejected" : "Reject application…"}
-            </button>
-          )}
+          ) : null}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setConfirming("reissue")}
+            className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50"
+          >
+            Invalidate &amp; re-invite
+          </button>
         </div>
       ) : null}
+
+      <Dialog
+        open={confirming === "review" || confirming === "reissue"}
+        onOpenChange={(next) => {
+          if (!next) setConfirming(null);
+        }}
+      >
+        <DialogContent
+          onOpenAutoFocus={(event) => {
+            // the safe choice gets focus: Enter right after opening cancels
+            event.preventDefault();
+            cancelRef.current?.focus();
+          }}
+        >
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (confirming === "review") {
+                void act(
+                  () => applications.dismissFlags(app.id, reviewNote.trim() || undefined),
+                  "Marked as reviewed - no concern",
+                );
+              } else {
+                void act(
+                  () => applications.reissueQuiz(app.id),
+                  `Fresh quiz sent to ${app.candidate.email}`,
+                );
+              }
+            }}
+          >
+            {confirming === "reissue" ? (
+              <>
+                <DialogTitle>Invalidate this attempt and re-invite?</DialogTitle>
+                <DialogDescription>
+                  This attempt stops counting and stays in the history. {app.candidate.email}{" "}
+                  gets an email with a fresh quiz.
+                </DialogDescription>
+              </>
+            ) : (
+              <>
+                <DialogTitle>Mark as reviewed - no concern?</DialogTitle>
+                <DialogDescription>
+                  Records that you looked at these flags and found nothing to act on. You can
+                  reopen the review later.
+                </DialogDescription>
+                <label className="mt-3 block text-[13px] font-medium text-g700">
+                  Note (optional)
+                  <input
+                    type="text"
+                    value={reviewNote}
+                    maxLength={200}
+                    onChange={(event) => setReviewNote(event.target.value)}
+                    className="mt-1 block h-8 w-full rounded-md border border-edge bg-surface px-2 text-[13px] font-normal text-foreground"
+                  />
+                </label>
+              </>
+            )}
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                ref={cancelRef}
+                type="button"
+                onClick={() => setConfirming(null)}
+                className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="inline-flex h-8 items-center rounded-md bg-accent px-3.5 text-[13px] font-semibold text-white hover:brightness-[0.94] disabled:opacity-50"
+              >
+                {confirming === "reissue" ? "Invalidate and email a fresh quiz" : "Mark reviewed"}
+              </button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

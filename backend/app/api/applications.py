@@ -49,6 +49,7 @@ from app.schemas.applications import (
     EmailPreviewOut,
     EraseCandidateOut,
     ExtraTimeIn,
+    FlagReviewIn,
     MessageIn,
     MessageOut,
     NoteCreate,
@@ -801,13 +802,35 @@ async def dismiss_quiz_flags(
     db: DbSession,
     company: StaffCompany,
     user: StaffUser,
+    payload: FlagReviewIn | None = None,
 ) -> QuizAttempt:
-    """Screen 24 'looks fine': record who reviewed the flags and when."""
+    """'Mark reviewed - no concern': record who reviewed the flags, when, and
+    an optional one-line note. Only an attempt with flags can be reviewed."""
     application = await _get_or_404(db, company, application_id)
     attempt = application.quiz_attempt
     if attempt is None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="No assessment to review")
-    return await quiz_service.dismiss_flags(db, attempt, by_user_id=user.id)
+    if not attempt.integrity.get("flags"):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="No flags to review")
+    return await quiz_service.dismiss_flags(
+        db, attempt, by_user_id=user.id, note=payload.note if payload else None
+    )
+
+
+@router.post("/{application_id}/quiz/reopen-review", response_model=QuizResultOut)
+async def reopen_quiz_review(
+    application_id: uuid.UUID,
+    db: DbSession,
+    company: StaffCompany,
+    _user: StaffUser,
+) -> QuizAttempt:
+    """'Reopen review': drop the recorded review so the flags need a human
+    again (and return to the dashboard queue). A no-op without a review."""
+    application = await _get_or_404(db, company, application_id)
+    attempt = application.quiz_attempt
+    if attempt is None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="No assessment to review")
+    return await quiz_service.reopen_review(db, attempt)
 
 
 async def _interviewer_or_404(
