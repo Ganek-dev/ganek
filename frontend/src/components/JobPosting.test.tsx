@@ -47,6 +47,13 @@ describe("JobHero", () => {
     expect(screen.getByText(/^Posted .+ ago$|^Posted today$/)).toBeInTheDocument();
   });
 
+  it("renders the apply action it is given under the chips", () => {
+    render(
+      <JobHero company={company} job={job} backHref="/" cta={<a href="#apply">Apply now</a>} />,
+    );
+    expect(screen.getByRole("link", { name: "Apply now" })).toHaveAttribute("href", "#apply");
+  });
+
   it("omits the posted line when unpublished", () => {
     render(<JobHero company={company} job={{ ...job, published_at: null }} backHref="/" />);
     expect(screen.queryByText(/^Posted/)).toBeNull();
