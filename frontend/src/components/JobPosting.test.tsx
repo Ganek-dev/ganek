@@ -151,7 +151,12 @@ describe("JobPosting", () => {
 describe("Ganek attribution on job pages (BM10)", () => {
   it("shows the badge under the apply button on Free", () => {
     render(<ApplyNote poweredBy="badge" />);
-    expect(screen.getByText("No account needed")).toBeInTheDocument();
+    const note = screen.getByText("No account needed");
+    expect(note).toBeInTheDocument();
+    // fine print stays readable: 12px on g500, never g400
+    expect(note.className).toContain("text-xs");
+    expect(note.className).toContain("text-g500");
+    expect(note.className).not.toContain("text-g400");
     expect(screen.getByRole("link", { name: "Powered by Ganek" })).toHaveAttribute(
       "href",
       "https://ganek.io",
