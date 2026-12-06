@@ -143,8 +143,10 @@ async def test_duplicate_apply_resends_the_private_links_once_per_window(
     assert mail["candidate_name"] == "Jane Applicant"
     assert mail["job_title"] == "Backend Engineer"
     assert "/application/" in str(mail["status_url"])
-    # the assessment is still open, so its link rides along
-    assert str(mail["quiz_url"]).endswith(f"/quiz/{first.json()['quiz_token']}")
+    # the assessment is still open, so its link rides along: a fresh signed
+    # token (timestamped) for the same attempt as the one issued at apply
+    attempt_part = first.json()["quiz_token"].split(".")[0]
+    assert f"/quiz/{attempt_part}." in str(mail["quiz_url"])
     assert mail["quiz_expires_at"] is not None
 
     # inside the window: same answer, no second mail
