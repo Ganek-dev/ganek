@@ -1,30 +1,24 @@
-import Link from "next/link";
+import { cookies } from "next/headers";
 
-import { Wordmark } from "@/components/Wordmark";
+import { NotFoundScreen } from "@/components/NotFoundScreen";
+import { fetchInstanceInfo } from "@/lib/public-api";
 
-/** Global 404 (screen 27b): ganek-branded - used when there is no company
- * context to theme with (unknown workspace, unknown path). */
-export default function NotFound() {
+/** Global 404: unknown path, or a page with no company to theme with.
+ * On a multi-tenant instance `/` is the recruiter app (it redirects to
+ * /admin), so the homepage link is only offered to a signed-in recruiter:
+ * a candidate with a mistyped link never lands on recruiter sign-in. In
+ * single mode `/` is the careers page and the link stays for everyone. */
+export default async function NotFound() {
+  const [{ mode }, jar] = await Promise.all([fetchInstanceInfo(), cookies()]);
+  const home =
+    mode === "single" || jar.has("ganek_session")
+      ? { href: "/", label: "Go to the homepage" }
+      : null;
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-6 text-foreground">
-      <div className="max-w-[380px] text-center">
-        <Wordmark className="text-[20px]" />
-        <h1 className="mt-5 font-heading text-[25px] leading-[1.2] font-semibold">
-          Page not found
-        </h1>
-        <p className="mt-2.5 text-[14.5px] leading-[22px] text-g600 [text-wrap:pretty]">
-          There&apos;s nothing at this address. Check the link - paths and subdomains
-          are exact.
-        </p>
-        <div className="mt-[22px] flex items-center justify-center">
-          <Link
-            href="/"
-            className="inline-flex h-10 items-center rounded-md border-[1.5px] border-edge px-[18px] text-[13.5px] font-semibold hover:border-accent hover:text-accent"
-          >
-            Go to the homepage
-          </Link>
-        </div>
-      </div>
-    </main>
+    <NotFoundScreen
+      title="Page not found"
+      body="There's nothing at this address. Check the link you followed for typos."
+      home={home}
+    />
   );
 }
