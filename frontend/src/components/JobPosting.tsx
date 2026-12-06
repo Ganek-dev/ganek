@@ -187,18 +187,28 @@ export function JobGone({
     <div className="flex min-h-screen flex-col bg-surface text-foreground">
       <div className="border-b border-edge">
         <div className="mx-auto flex h-[60px] max-w-[720px] items-center gap-2.5 px-5 sm:px-6">
-          <div
-            aria-hidden
-            className="flex h-6 w-6 items-center justify-center rounded-[7px] bg-brand font-heading text-[13px] font-bold text-brand-foreground"
-          >
-            {company.name.charAt(0).toUpperCase()}
-          </div>
+          {company.logo_url ? (
+            // same rule as the heroes: the real logo when there is one
+            // eslint-disable-next-line @next/next/no-img-element -- remote host unknown at build time
+            <img
+              src={company.logo_url}
+              alt=""
+              className="h-6 w-6 rounded-sm bg-white object-contain"
+            />
+          ) : (
+            <div
+              aria-hidden
+              className="flex h-6 w-6 items-center justify-center rounded-[7px] bg-brand font-heading text-[13px] font-bold text-brand-foreground"
+            >
+              {company.name.charAt(0).toUpperCase()}
+            </div>
+          )}
           <span className="font-heading text-[16px] font-semibold">{company.name}</span>
         </div>
       </div>
       <div className="flex flex-1 items-center justify-center px-6 py-16">
         <div className="max-w-[380px] text-center">
-          <div className="font-mono text-xs tracking-[0.08em] text-brand-text">404</div>
+          <div className="font-mono text-xs tracking-[0.08em] text-brand-text">No longer open</div>
           <h1 className="mt-3 font-heading text-[25px] leading-[1.2] font-semibold">
             This role is gone
           </h1>

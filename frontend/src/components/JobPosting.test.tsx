@@ -135,9 +135,11 @@ describe("HowWeHire", () => {
 });
 
 describe("JobGone", () => {
-  it("renders the 404 state with a link back to open positions", () => {
+  it("says the role is no longer open, with a link back to open positions", () => {
     render(<JobGone company={company} jobsHref="/c/acme" jobCount={3} />);
-    expect(screen.getByText("404")).toBeInTheDocument();
+    expect(screen.getByText("No longer open")).toBeInTheDocument();
+    // an error code is not wording for a candidate
+    expect(screen.queryByText("404")).toBeNull();
     expect(screen.getByRole("heading", { name: "This role is gone" })).toBeInTheDocument();
     expect(screen.getByText(/3 other open positions/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "See open positions" })).toHaveAttribute(
@@ -149,6 +151,25 @@ describe("JobGone", () => {
   it("omits the open-positions count when there are none", () => {
     render(<JobGone company={company} jobsHref="/" jobCount={0} />);
     expect(screen.queryByText(/other open position/)).toBeNull();
+  });
+
+  it("shows the company logo when there is one, like the heroes", () => {
+    const { container } = render(
+      <JobGone
+        company={{ ...company, logo_url: "https://acme.test/logo.png" }}
+        jobsHref="/"
+        jobCount={0}
+      />,
+    );
+    expect(container.querySelector("img")).toHaveAttribute("src", "https://acme.test/logo.png");
+    // the initial is only the fallback
+    expect(screen.queryByText("A")).toBeNull();
+  });
+
+  it("falls back to the company initial without a logo", () => {
+    const { container } = render(<JobGone company={company} jobsHref="/" jobCount={0} />);
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByText("A")).toBeInTheDocument();
   });
 });
 

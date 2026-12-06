@@ -84,10 +84,19 @@ describe("company job page metadata", () => {
     expect(meta.robots).toEqual({ index: false, follow: false });
   });
 
-  it("returns nothing for an unknown job", async () => {
+  it("names the company in the tab when the job is gone", async () => {
     resolveJobView.mockResolvedValue({ job: null, previewing: false });
     const meta = await generateMetadata({
       params: Promise.resolve({ slug: "acme", jobSlug: "nope" }),
+      searchParams: Promise.resolve({}),
+    });
+    expect(meta).toEqual({ title: "Role no longer open - ACME Ganek" });
+  });
+
+  it("leaves the metadata to the not-found page for an unknown company", async () => {
+    companyPage.mockResolvedValue(null);
+    const meta = await generateMetadata({
+      params: Promise.resolve({ slug: "nope", jobSlug: "nope" }),
       searchParams: Promise.resolve({}),
     });
     expect(meta).toEqual({});
