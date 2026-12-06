@@ -201,5 +201,8 @@ async def test_member_reads_the_company_summary_but_not_the_admin_view(
         # (members create jobs; the editor prefills from this)
         "screening_questions": [],
         "scorecard_template": [],
+        # the decision window rides along too: the applicant panel shows
+        # the date the candidate sees
+        "decision_window_days": 14,
     }
     assert admin["email"]  # fixture used

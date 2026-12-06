@@ -20,6 +20,7 @@ import {
 import {
   api,
   applications,
+  companyApi,
   emailTemplates,
   type ApplicationOut,
   type ApplicationStage,
@@ -1063,6 +1064,8 @@ function DetailPanel({
   onUpdateEmail,
   onSetDecisionDate,
   onSendMessage,
+  actionError,
+  decisionWindowDays,
   now,
   trailTick,
   onTimelineChanged,
@@ -1085,6 +1088,10 @@ function DetailPanel({
   onSetDecisionDate: (date: string | null) => Promise<string | null>;
   /** A one-off message (PR 4): resolves to an error to show, or null. */
   onSendMessage: (fields: MessageInput) => Promise<string | null>;
+  /** Why the last action on this applicant failed; shown beside the actions. */
+  actionError: string | null;
+  /** The company's decision window in days; null while it is not known. */
+  decisionWindowDays: number | null;
   now: Date;
   trailTick: number;
   /** The timeline cancelled a scheduled mail: refresh the delivery trail. */
@@ -1114,10 +1121,14 @@ function DetailPanel({
   // exists. null = not loaded (or failed): no button, never a flicker.
   // Refetches whenever trailTick bumps (any panel action that writes a
   // timeline row, and the timeline Cancel), so that is the reload hook.
+  // Also loaded while the assessment is pending: an invite that never went
+  // out is said in the quiz block, not only at the bottom of the timeline.
   const [deliveries, setDeliveries] = useState<EmailDelivery[] | null>(null);
   const isRejected = app.stage === "rejected";
+  const quizPending = app.quiz_attempt?.status === "pending";
+  const needsDeliveries = isRejected || quizPending;
   useEffect(() => {
-    if (!isRejected) return;
+    if (!needsDeliveries) return;
     let cancelled = false;
     applications
       .emails(app.id)
@@ -1130,7 +1141,25 @@ function DetailPanel({
     return () => {
       cancelled = true;
     };
-  }, [app.id, isRejected, trailTick]);
+  }, [app.id, needsDeliveries, trailTick]);
+  // The newest assessment mail (invite or reminder) decides: a reminder that
+  // went out after a failed invite means the candidate has the link.
+  const inviteFailure = useMemo(() => {
+    if (!quizPending || deliveries === null) return null;
+    const newest = deliveries
+      .filter((row) => row.kind === "quiz_invite" || row.kind === "quiz_reminder")
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+    if (!newest) return null;
+    if (newest.status === "bounced" || newest.status === "complained") return "address";
+    if (newest.status !== "failed") return null;
+    return newest.last_error === "Email not configured" ? "unconfigured" : "failed";
+  }, [quizPending, deliveries]);
+  const canRemind = quizPending && app.stage !== "rejected" && app.stage !== "withdrawn";
+  // a failed action is said beside the actions and brought into view
+  const actionAlert = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (actionError !== null) actionAlert.current?.scrollIntoView?.({ block: "nearest" });
+  }, [actionError]);
   const canMailAgain =
     isRejected &&
     deliveries !== null &&
@@ -1424,6 +1453,16 @@ function DetailPanel({
         </div>
       </div>
 
+      {actionError !== null ? (
+        <p
+          ref={actionAlert}
+          role="alert"
+          className="mt-3 scroll-mt-4 rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-[12.5px] font-medium text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300"
+        >
+          {actionError}
+        </p>
+      ) : null}
+
       {confirmingErase ? (
         <div
           role="alertdialog"
@@ -1592,6 +1631,43 @@ function DetailPanel({
           <p className="mt-5 text-sm text-g500">
             Quiz {app.quiz_attempt.status.replace("_", " ")}.
           </p>
+          {inviteFailure !== null ? (
+            <div
+              role="group"
+              aria-label="Assessment invite not delivered"
+              className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-[12.5px] text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300"
+            >
+              <p className="flex items-start gap-1.5 font-medium">
+                <AlertTriangle aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {inviteFailure === "address"
+                    ? "The assessment invite did not reach the candidate: the provider reported a bounce or a spam complaint, so that address is now skipped. Correct the email under More actions, or reach the candidate another way."
+                    : inviteFailure === "unconfigured"
+                      ? "The assessment invite was not sent: email is not configured on this instance, so the candidate has no link to the quiz."
+                      : "The assessment invite was not delivered after retries, so the candidate has no link to the quiz."}
+                </span>
+              </p>
+              {inviteFailure !== "address" ? (
+                <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 pl-5">
+                  {canRemind && !reminded ? (
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        focusReturn.remember(event.currentTarget);
+                        setDialog({ stage: "reminder" });
+                      }}
+                      className="font-semibold underline hover:no-underline"
+                    >
+                      Send the link again
+                    </button>
+                  ) : null}
+                  <Link href="/admin/privacy" className="underline hover:no-underline">
+                    Check email settings
+                  </Link>
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           {app.quiz_attempt.integrity.extra_time_requested &&
           app.quiz_attempt.status === "pending" &&
           (app.quiz_attempt.time_multiplier ?? 1) <= 1 ? (
@@ -1660,6 +1736,7 @@ function DetailPanel({
           key={`decision-${app.id}`}
           value={app.decision_expected_on ?? null}
           appliedAt={app.created_at}
+          windowDays={decisionWindowDays}
           onSave={onSetDecisionDate}
         />
       ) : null}
@@ -1726,6 +1803,26 @@ function ApplicantsContent() {
   // bumps after panel actions that write a timeline row, so the trail refetches
   const [trailTick, setTrailTick] = useState(0);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  // A failed action on the open applicant is said in the panel, beside the
+  // controls; the page-level error above the list is for the list itself.
+  const [panelError, setPanelError] = useState<{ id: string; text: string } | null>(null);
+  // The decision window every role may read: the panel shows the date the
+  // candidate sees. null = not known, the panel then names the default only.
+  const [decisionWindowDays, setDecisionWindowDays] = useState<number | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    companyApi
+      .summary()
+      .then((summary) => {
+        if (!cancelled) setDecisionWindowDays(summary.decision_window_days ?? null);
+      })
+      .catch(() => {
+        // stays null
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [notice, setNotice] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
 
@@ -1949,7 +2046,7 @@ function ApplicantsContent() {
     notify: boolean,
     fields?: StageFields,
   ) {
-    setError(null);
+    setPanelError(null);
     const before = items?.find((row) => row.id === id) ?? null;
     try {
       // the reason only exists on a rejection; immediate moves send none
@@ -1959,7 +2056,7 @@ function ApplicantsContent() {
       setTrailTick((tick) => tick + 1);
       reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Stage change failed");
+      setPanelError({ id: id, text: err instanceof Error ? err.message : "Stage change failed" });
       // a 409 means a rejection mail exists after all: refresh the trail
       setTrailTick((tick) => tick + 1);
       return;
@@ -2023,7 +2120,10 @@ function ApplicantsContent() {
               text: `Moved ${name} back to ${STAGE_LABELS[previous]}.${note}`,
             });
           } catch (err) {
-            setError(err instanceof Error ? err.message : "Undo failed");
+            setToast({
+              id: Date.now(),
+              text: err instanceof Error ? err.message : "Undo failed",
+            });
           }
         },
       },
@@ -2031,13 +2131,13 @@ function ApplicantsContent() {
   }
 
   async function remindCandidate(id: string, fields: StageFields): Promise<boolean> {
-    setError(null);
+    setPanelError(null);
     try {
       await applications.remind(id, fields);
       setTrailTick((tick) => tick + 1);
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Reminder failed");
+      setPanelError({ id: id, text: err instanceof Error ? err.message : "Reminder failed" });
       return false;
     }
   }
@@ -2054,17 +2154,17 @@ function ApplicantsContent() {
   }
 
   async function downloadCv(id: string) {
-    setError(null);
+    setPanelError(null);
     try {
       const { download_url } = await applications.cvUrl(id);
       window.open(download_url, "_blank", "noopener");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "CV download failed");
+      setPanelError({ id: id, text: err instanceof Error ? err.message : "CV download failed" });
     }
   }
 
   async function downloadDsar(app: ApplicationOut) {
-    setError(null);
+    setPanelError(null);
     try {
       const bundle = await applications.dsarExport(app.id);
       const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
@@ -2075,12 +2175,12 @@ function ApplicantsContent() {
       anchor.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Export failed");
+      setPanelError({ id: app.id, text: err instanceof Error ? err.message : "Export failed" });
     }
   }
 
   async function eraseCandidate(id: string): Promise<boolean> {
-    setError(null);
+    setPanelError(null);
     try {
       const result = await applications.eraseCandidate(id);
       setNotice(
@@ -2094,7 +2194,7 @@ function ApplicantsContent() {
       reload();
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erase failed");
+      setPanelError({ id: id, text: err instanceof Error ? err.message : "Erase failed" });
       return false;
     }
   }
@@ -2428,6 +2528,8 @@ function ApplicantsContent() {
             onUpdateEmail={(email) => updateCandidateEmail(selected.id, email)}
             onSetDecisionDate={(date) => setDecisionDate(selected.id, date)}
             onSendMessage={(fields) => sendMessage(selected.id, fields)}
+            actionError={panelError?.id === selected.id ? panelError.text : null}
+            decisionWindowDays={decisionWindowDays}
             now={now}
             trailTick={trailTick}
             onTimelineChanged={() => setTrailTick((n) => n + 1)}
