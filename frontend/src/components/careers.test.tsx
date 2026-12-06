@@ -1,6 +1,6 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { PublicCompany, PublicJobDetail, PublicJobSummary } from "@/lib/public-api";
 
@@ -317,6 +317,155 @@ describe("job list", () => {
     render(<JobList jobs={[job]} hrefPrefix="/jobs" />);
     expect(screen.queryByRole("search")).not.toBeInTheDocument();
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+  });
+});
+
+describe("job list filters and browser history", () => {
+  // six jobs: enough for the search box to show
+  const jobs: PublicJobSummary[] = [
+    job,
+    designJob,
+    ...["Data Analyst", "QA Engineer", "Support Lead", "Office Manager"].map((title) => ({
+      ...designJob,
+      slug: title.toLowerCase().replace(/ /g, "-"),
+      title,
+      location: "Berlin",
+      remote_policy: "onsite" as const,
+      tags: [],
+    })),
+  ];
+  const listed = (name: RegExp) => screen.queryByRole("link", { name });
+  const back = async (search: string) => {
+    window.history.back();
+    await waitFor(() => expect(window.location.search).toBe(search));
+  };
+
+  beforeEach(() => {
+    // a fresh entry to start from, so each test owns the steps after it
+    window.history.pushState(null, "", "/c/acme");
+  });
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("walks back through the filter steps one at a time", async () => {
+    const user = userEvent.setup();
+    render(<JobList jobs={jobs} hrefPrefix="/jobs" />);
+    const model = screen.getByRole("combobox", { name: "Work model" });
+    const location = screen.getByRole("combobox", { name: "Location" });
+
+    await user.selectOptions(model, "remote");
+    await user.selectOptions(location, "London");
+    expect(window.location.search).toBe("?location=London&remote=remote");
+    expect(listed(/Senior Python Developer/)).toBeNull();
+
+    // Back: the previous filter state, still on the careers page
+    await back("?remote=remote");
+    await waitFor(() => expect(location).toHaveValue(""));
+    expect(model).toHaveValue("remote");
+    expect(window.location.pathname).toBe("/c/acme");
+    expect(screen.getByText("1 of 6 positions")).toBeInTheDocument();
+
+    // Back again: the first state, nothing filtered
+    await back("");
+    await waitFor(() => expect(model).toHaveValue(""));
+    expect(window.location.pathname).toBe("/c/acme");
+    expect(listed(/Senior Python Developer/)).toBeInTheDocument();
+    expect(screen.queryByText(/of 6 positions/)).toBeNull();
+
+    // and Forward replays the step
+    window.history.forward();
+    await waitFor(() => expect(model).toHaveValue("remote"));
+    expect(window.location.search).toBe("?remote=remote");
+  });
+
+  it("gives pills and Clear filters their own history entries", async () => {
+    const user = userEvent.setup();
+    render(<JobList jobs={jobs} hrefPrefix="/jobs" />);
+    const pills = screen.getByRole("navigation", { name: "Filter by skill" });
+
+    await user.click(within(pills).getByRole("link", { name: "design (1)" }));
+    await user.click(screen.getByRole("link", { name: "Clear filters" }));
+    expect(window.location.search).toBe("");
+    expect(listed(/Senior Python Developer/)).toBeInTheDocument();
+
+    await back("?tag=design");
+    await waitFor(() => expect(listed(/Senior Python Developer/)).toBeNull());
+    expect(within(pills).getByRole("link", { name: "design (1)" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+  });
+
+  it("adds no history entry when the state does not change", async () => {
+    const user = userEvent.setup();
+    render(<JobList jobs={jobs} hrefPrefix="/jobs" />);
+    const before = window.history.length;
+    const pills = screen.getByRole("navigation", { name: "Filter by skill" });
+    await user.click(within(pills).getByRole("link", { name: "All" }));
+    expect(window.history.length).toBe(before);
+  });
+
+  it("keeps a typed search to one entry, closed by Enter", async () => {
+    const user = userEvent.setup();
+    render(<JobList jobs={jobs} hrefPrefix="/jobs" />);
+    const search = screen.getByRole("searchbox", { name: "Search jobs" });
+    const before = window.history.length;
+
+    await user.type(search, "design");
+    expect(window.location.search).toBe("?q=design");
+    expect(window.history.length).toBe(before + 1);
+
+    // Enter closes the burst: what is typed next is a step of its own
+    await user.type(search, "{Enter}");
+    expect(window.history.length).toBe(before + 1);
+    await user.type(search, "er");
+    expect(window.location.search).toBe("?q=designer");
+    expect(window.history.length).toBe(before + 2);
+
+    await back("?q=design");
+    await waitFor(() => expect(search).toHaveValue("design"));
+    await back("");
+    await waitFor(() => expect(search).toHaveValue(""));
+    expect(window.location.pathname).toBe("/c/acme");
+    expect(listed(/Senior Python Developer/)).toBeInTheDocument();
+  });
+
+  it("starts a new entry for typing after the search box lost focus", async () => {
+    const user = userEvent.setup();
+    render(<JobList jobs={jobs} hrefPrefix="/jobs" />);
+    const search = screen.getByRole("searchbox", { name: "Search jobs" });
+    const before = window.history.length;
+
+    await user.type(search, "qa");
+    await user.tab(); // blur
+    await user.type(search, " engineer");
+    expect(window.location.search).toBe("?q=qa+engineer");
+    expect(window.history.length).toBe(before + 2);
+
+    await back("?q=qa");
+    await waitFor(() => expect(search).toHaveValue("qa"));
+  });
+
+  it("keeps unrelated query params and the hash through filter changes", async () => {
+    window.history.replaceState(null, "", "/c/acme?utm_source=newsletter&ref=x#jobs");
+    const user = userEvent.setup();
+    render(<JobList jobs={jobs} hrefPrefix="/jobs" hrefSuffix="?src=newsletter" />);
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Work model" }), "remote");
+    expect(window.location.search).toBe(
+      "?utm_source=newsletter&ref=x&src=newsletter&remote=remote",
+    );
+    expect(window.location.hash).toBe("#jobs");
+
+    await user.click(screen.getByRole("link", { name: "Clear filters" }));
+    expect(window.location.search).toBe("?utm_source=newsletter&ref=x&src=newsletter");
+    expect(window.location.hash).toBe("#jobs");
+
+    await back("?utm_source=newsletter&ref=x&src=newsletter&remote=remote");
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Work model" })).toHaveValue("remote"),
+    );
   });
 });
 

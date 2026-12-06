@@ -4,10 +4,13 @@ import {
   EMPTY_CAREERS_FILTERS,
   applyCareersFilters,
   careersFilterOptions,
+  careersFiltersSearch,
   careersFiltersQuery,
   careersRelaxations,
   groupByDepartment,
   hasActiveFilters,
+  parseCareersFiltersSearch,
+  sameCareersFilters,
   parseCareersFilters,
 } from "@/lib/careers-filters";
 import type { PublicJobSummary } from "@/lib/public-api";
@@ -89,6 +92,57 @@ describe("careersFiltersQuery", () => {
     ).toBe("src=linkedin&q=a+b&dept=R%26D");
     expect(hasActiveFilters(EMPTY_CAREERS_FILTERS)).toBe(false);
     expect(hasActiveFilters({ ...EMPTY_CAREERS_FILTERS, tag: "python" })).toBe(true);
+  });
+});
+
+describe("careersFiltersSearch", () => {
+  it("rewrites only the filter params of the current query", () => {
+    const next = { ...EMPTY_CAREERS_FILTERS, dept: "R&D" };
+    expect(careersFiltersSearch("?utm_source=x&tag=python&ref=y", next)).toBe(
+      "utm_source=x&ref=y&dept=R%26D",
+    );
+    // clearing leaves the unrelated params alone
+    expect(careersFiltersSearch("utm_source=x&dept=Design", EMPTY_CAREERS_FILTERS)).toBe(
+      "utm_source=x",
+    );
+    expect(careersFiltersSearch("", EMPTY_CAREERS_FILTERS)).toBe("");
+  });
+
+  it("keeps the source bucket: in place when present, added when missing", () => {
+    const next = { ...EMPTY_CAREERS_FILTERS, q: "a b" };
+    expect(
+      careersFiltersSearch("?src=linkedin&utm_medium=social", next, {
+        src: "linkedin",
+      }),
+    ).toBe("src=linkedin&utm_medium=social&q=a+b");
+    expect(careersFiltersSearch("?utm_medium=social", next, { src: "linkedin" })).toBe(
+      "utm_medium=social&src=linkedin&q=a+b",
+    );
+  });
+});
+
+describe("parseCareersFiltersSearch", () => {
+  it("reads location.search like the page reads its params", () => {
+    expect(parseCareersFiltersSearch("?q=a+b&remote=hybrid&type=bogus&utm_source=x")).toEqual({
+      ...EMPTY_CAREERS_FILTERS,
+      q: "a b",
+      remote: "hybrid",
+    });
+    // a repeated param counts once, first value first
+    expect(parseCareersFiltersSearch("tag=python&tag=design").tag).toBe("python");
+    expect(parseCareersFiltersSearch("")).toEqual(EMPTY_CAREERS_FILTERS);
+  });
+
+  it("round-trips a filter state through the URL", () => {
+    const filters = {
+      ...EMPTY_CAREERS_FILTERS,
+      q: "krakow dev",
+      dept: "R&D",
+      tag: "c++",
+    };
+    const parsed = parseCareersFiltersSearch(careersFiltersSearch("?ref=1", filters));
+    expect(sameCareersFilters(parsed, filters)).toBe(true);
+    expect(sameCareersFilters(parsed, EMPTY_CAREERS_FILTERS)).toBe(false);
   });
 });
 
