@@ -306,7 +306,10 @@ const en = {
   "branding.saveFailed": "Failed to save branding",
   "branding.logo": "Logo",
   "branding.logoAlt": "Company logo",
-  "branding.logoHint": "PNG, JPG, or SVG · max 2 MB · shown on all candidate pages",
+  "branding.logoHint":
+    "PNG, JPG, or SVG · max 2 MB · shown on all candidate pages · on the careers page a wide logo keeps its shape, up to 160px wide",
+  "branding.headlineHint":
+    "Your company description is the headline of the careers page. It is {count} characters long and candidates see only the first three lines, about {limit} characters.",
   "branding.logoTooLarge": "Logo must be 2 MB or smaller",
   "branding.logoUpdated": "Logo updated",
   "branding.logoUploadFailed": "Failed to upload logo",
@@ -657,7 +660,10 @@ const de: Messages = {
   "branding.saveFailed": "Branding konnte nicht gespeichert werden",
   "branding.logo": "Logo",
   "branding.logoAlt": "Firmenlogo",
-  "branding.logoHint": "PNG, JPG oder SVG · max. 2 MB · auf allen Seiten für Bewerberinnen und Bewerber sichtbar",
+  "branding.logoHint":
+    "PNG, JPG oder SVG · max. 2 MB · auf allen Seiten für Bewerberinnen und Bewerber sichtbar · auf der Karriereseite behält ein breites Logo seine Form, bis 160 px Breite",
+  "branding.headlineHint":
+    "Die Unternehmensbeschreibung ist die Überschrift der Karriereseite. Sie ist {count} Zeichen lang, und Bewerberinnen und Bewerber sehen nur die ersten drei Zeilen, etwa {limit} Zeichen.",
   "branding.logoTooLarge": "Das Logo darf höchstens 2 MB groß sein",
   "branding.logoUpdated": "Logo aktualisiert",
   "branding.logoUploadFailed": "Logo konnte nicht hochgeladen werden",

@@ -6,6 +6,7 @@ import { Check } from "lucide-react";
 
 import { CopyButton } from "@/components/CopyButton";
 import { CustomDomainCard } from "@/components/CustomDomainCard";
+import { HERO_STATEMENT_CHAR_LIMIT } from "@/components/careers";
 import { SettingsTabs } from "@/components/SettingsTabs";
 import { companyApi, type CompanyAdmin } from "@/lib/api";
 import { careersDisplay, careersUrl } from "@/lib/careers";
@@ -204,6 +205,15 @@ export default function BrandingPage() {
               />
             </label>
           </div>
+
+          {company.description.trim().length > HERO_STATEMENT_CHAR_LIMIT ? (
+            <p role="note" className={`card p-4 ${hintCls}`}>
+              {t("branding.headlineHint", {
+                count: company.description.trim().length,
+                limit: HERO_STATEMENT_CHAR_LIMIT,
+              })}
+            </p>
+          ) : null}
 
           <div className="card space-y-3 p-4">
             <div>

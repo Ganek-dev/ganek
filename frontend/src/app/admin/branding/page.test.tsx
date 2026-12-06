@@ -238,6 +238,29 @@ describe("BrandingPage in German", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Branding gespeichert");
   });
 
+  it("says the careers headline is cut when the description is long", async () => {
+    const description = "We build the robots that move the boxes. ".repeat(4).trim();
+    mocked.get.mockResolvedValue(makeCompany({ description }));
+    render(<BrandingPage />);
+    const note = await screen.findByRole("note");
+    expect(note).toHaveTextContent("headline of the careers page");
+    expect(note).toHaveTextContent(`${description.length} characters long`);
+    expect(note).toHaveTextContent("first three lines, about 70 characters");
+    expect(note.textContent).not.toMatch(/[\u2013\u2014]/);
+  });
+
+  it("shows no headline note for a short or empty description", async () => {
+    mocked.get.mockResolvedValue(makeCompany({ description: "We make anvils." }));
+    render(<BrandingPage />);
+    await screen.findByText("Work at ACME Ganek");
+    expect(screen.queryByRole("note")).toBeNull();
+  });
+
+  it("tells the admin how a wide logo is shown", async () => {
+    render(<BrandingPage />);
+    expect(await screen.findByText(/a wide logo keeps its shape, up to 160px wide/)).toBeInTheDocument();
+  });
+
   it("rejects an oversized logo in German", async () => {
     renderGerman();
     const input = (await screen.findByText("Hochladen")).querySelector("input")!;
