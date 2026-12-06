@@ -14,7 +14,9 @@
 #               pytest runs in a uv container on a private docker network
 #               next to them, so no DB connection crosses the Docker
 #               Desktop port proxy; GANEK_CI_PYTEST=host runs it on the
-#               host against the published ports instead (old behaviour)
+#               host against the published ports instead (old behaviour).
+#               pytest runs on xdist workers, one database each, like CI;
+#               GANEK_CI_PYTEST_WORKERS=N sets the count (default auto, 0 = serial)
 #   e2e - compose smoke + Playwright golden paths on a scratch
 #               `-p ganek-e2e` stack with the mandatory volume override;
 #               stops a running dev stack first and restores it after
@@ -38,13 +40,15 @@ MINIO_PORT=9100
 CI_NET=ganek-ci-net
 # where pytest runs: "container" (default) or "host"
 PYTEST_MODE="${GANEK_CI_PYTEST:-container}"
+# xdist workers for pytest, like CI's `-n auto`; 0 runs serially
+PYTEST_WORKERS="${GANEK_CI_PYTEST_WORKERS:-auto}"
 E2E_COMPOSE="docker compose --env-file .env.example -p ganek-e2e -f docker-compose.yml -f docker-compose.e2e.yml"
 
 STAGES=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --python) PYTHONS="$2"; shift 2 ;;
-    -h|--help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     questions|audit|frontend|docs|backend|e2e) STAGES="$STAGES $1"; shift ;;
     *) echo "unknown argument: $1 (see --help)"; exit 2 ;;
   esac
@@ -148,7 +152,7 @@ run_pytest_in_network() {
     -e GANEK_S3_ENDPOINT_URL="http://minio:9000" \
     -e GANEK_S3_BUCKET=ganek-cvs-test \
     "$image" \
-    sh -c 'uv sync --frozen -q && uv run --frozen pytest -p no:cacheprovider'
+    sh -c "uv sync --frozen -q && uv run --frozen pytest -p no:cacheprovider -n $PYTEST_WORKERS"
 }
 
 # --- stages ----------------------------------------------------------------
@@ -226,7 +230,7 @@ stage_backend() {
         && uv run --frozen ruff format --check . \
         && uv run --frozen mypy app \
         && if [ "$PYTEST_MODE" = host ]; then
-          uv run --frozen pytest
+          uv run --frozen pytest -n "$PYTEST_WORKERS"
         else
           run_pytest_in_network "$py"
         fi

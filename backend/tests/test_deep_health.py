@@ -177,6 +177,7 @@ def test_heartbeat_is_scheduled_every_minute() -> None:
 
 
 @pytest.mark.skipif(not database_reachable(), reason="database not reachable")
+@pytest.mark.usefixtures("migrated_db")
 async def test_purge_records_last_purge_at() -> None:
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
     from sqlalchemy.pool import NullPool

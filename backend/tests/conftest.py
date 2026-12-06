@@ -50,8 +50,10 @@ def bucket() -> None:
 @pytest.fixture(scope="session", autouse=True)
 def worker_database() -> None:
     """Under pytest-xdist, recreate this worker's own database (named by the
-    rootdir conftest.py) so it starts empty, like CI's fresh container.
-    Serial runs, and runs without a reachable postgres, skip this."""
+    rootdir conftest.py) and migrate it, like CI's fresh container. Migrating
+    here, not only in migrated_db, keeps a test that forgets that fixture
+    from landing first on an empty schema. Serial runs, and runs without a
+    reachable postgres, skip this."""
     import asyncio
     import os
 
@@ -77,13 +79,18 @@ def worker_database() -> None:
         await engine.dispose()
 
     asyncio.run(_run())
+    _upgrade_head()
+
+
+def _upgrade_head() -> None:
+    cfg = AlembicConfig(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    command.upgrade(cfg, "head")
 
 
 @pytest.fixture(scope="session")
 def migrated_db(worker_database: None) -> None:
-    cfg = AlembicConfig(str(BACKEND_DIR / "alembic.ini"))
-    cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
-    command.upgrade(cfg, "head")
+    _upgrade_head()
 
 
 @pytest.fixture(scope="session")
