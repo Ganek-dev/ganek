@@ -87,6 +87,23 @@ describe("ApplyForm", () => {
     );
   });
 
+  it("takes the hidden file input out of the tab order once a CV is picked", async () => {
+    render(<ApplyForm apiBasePath="/api/v1/public/company/jobs/dev" jobTitle="Developer" />);
+    const input = screen.getByLabelText("CV (PDF)");
+    // empty: the visible native input is a normal tab stop
+    expect(input).not.toHaveAttribute("tabindex");
+
+    await fillAndUpload(new File(["%PDF-1.4"], "cv.pdf", { type: "application/pdf" }));
+    expect(await screen.findByText(/uploaded · /)).toBeInTheDocument();
+    // now sr-only: no invisible focus stop, Replace is the way back in
+    expect(input).toHaveClass("sr-only");
+    expect(input).toHaveAttribute("tabindex", "-1");
+    const replace = screen.getByRole("button", { name: "Replace" });
+    replace.focus();
+    await userEvent.tab({ shift: true });
+    expect(input).not.toHaveFocus();
+  });
+
   it("sends the resolved source with the application, null when none was given", async () => {
     const file = new File(["%PDF-1.4"], "cv.pdf", { type: "application/pdf" });
     const { unmount } = render(

@@ -25,7 +25,7 @@ type CvState =
   | { status: "ready"; file: File; objectKey: string };
 
 const inputCls =
-  "h-[42px] w-full rounded-md border-[1.5px] border-edge bg-transparent px-3.5 text-[15px] text-foreground focus:border-brand focus:outline-none";
+  "h-[42px] w-full rounded-md border-[1.5px] border-edge bg-transparent px-3.5 text-[15px] text-foreground";
 const labelCls = "text-sm font-medium";
 
 function capitalize(text: string): string {
@@ -361,7 +361,7 @@ export function ApplyForm({
                 aria-label="Assessment link"
                 value={quizUrl}
                 onFocus={(event) => event.currentTarget.select()}
-                className="mt-1.5 h-9 w-full rounded-sm border border-edge bg-transparent px-2.5 text-center font-mono text-[11.5px] text-g600 focus:outline-none"
+                className="mt-1.5 h-9 w-full rounded-sm border border-edge bg-transparent px-2.5 text-center font-mono text-[11.5px] text-g600"
               />
             </div>
             <p className="mt-6 font-mono text-[11px] text-g400">
@@ -444,6 +444,9 @@ export function ApplyForm({
             type="file"
             accept="application/pdf,.pdf"
             onChange={handleFileChange}
+            // once a file is picked the input is visually hidden: keep it out
+            // of the tab order, the Replace button opens it
+            tabIndex={cv.status === "empty" ? undefined : -1}
             className={cv.status === "empty" ? inputCls + " py-2" : "sr-only"}
           />
           {cv.status !== "empty" ? (
@@ -515,7 +518,7 @@ export function ApplyForm({
             name="message"
             rows={4}
             maxLength={5000}
-            className="w-full rounded-md border-[1.5px] border-edge bg-transparent px-3.5 py-2.5 text-[15px] text-foreground focus:border-brand focus:outline-none"
+            className="w-full rounded-md border-[1.5px] border-edge bg-transparent px-3.5 py-2.5 text-[15px] text-foreground"
           />
           {/* Art. 9 minimization nudge - special-category data is not sought */}
           <span className="block text-[12.5px] leading-[18px] text-g500">

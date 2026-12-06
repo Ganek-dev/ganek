@@ -218,6 +218,22 @@ h4 {
   color: var(--gray-600);
 }
 
+/* candidate pages (careers, job, apply): one keyboard focus ring for inputs,
+   selects, pills, cards, links and buttons. --brand-primary-text is the brand
+   lifted to 4.5:1 on the surface per theme, so the ring clears the 3:1
+   focus-indicator minimum where the raw brand fill did not. The 2px offset
+   keeps it on the surface around brand-filled buttons. */
+.candidate-focus :focus-visible {
+  outline: 2px solid var(--brand-primary-text);
+  outline-offset: 2px;
+}
+
+/* inside a brand-filled band (hero, demo/preview strip) the ring sits on the
+   brand itself: use its computed foreground there */
+.candidate-focus .bg-brand :focus-visible {
+  outline-color: var(--brand-primary-foreground);
+}
+
 /* admin card (screen 06+): surface + 12px radius + hairline ring */
 .card {
   background: var(--surface);
