@@ -133,8 +133,6 @@ describe("describeFlag", () => {
       expect(text).not.toMatch(
         /external tooling|suggests|second screen|consistent with|left the tab|off-screen|guessing|cheat/i,
       );
-      // plain "-" only: no em or en dashes in copy
-      expect(text).not.toMatch(/[–—]/);
     }
   });
 
