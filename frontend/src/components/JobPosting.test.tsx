@@ -41,6 +41,8 @@ describe("JobHero", () => {
       "href",
       "/c/acme",
     );
+    // thumb-sized hit area; the negative margin keeps the header row's height
+    expect(screen.getByRole("link", { name: /All positions/ })).toHaveClass("min-h-11", "-my-2.5");
     for (const chip of ["Warsaw", "Hybrid", "Full-time", "15,000-25,000 PLN/yr"]) {
       expect(screen.getByText(chip)).toBeInTheDocument();
     }

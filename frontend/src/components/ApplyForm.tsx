@@ -28,8 +28,32 @@ type CvState =
   | { status: "ready"; file: File; objectKey: string };
 
 const inputCls =
-  "h-[42px] w-full rounded-md border-[1.5px] border-edge bg-transparent px-3.5 text-[15px] text-foreground aria-[invalid=true]:border-[var(--danger)]";
+  "h-11 w-full rounded-md border-[1.5px] border-edge bg-transparent px-3.5 text-[15px] text-foreground aria-[invalid=true]:border-[var(--danger)]";
 const labelCls = "text-sm font-medium";
+// Thumb-sized (44px) hit areas for the small text links. An inline link grows
+// by vertical padding, which never moves the lines around it.
+const inlineLinkTapCls = "py-[15px]";
+
+/** Fields whose keyboard Enter key reads "next" (enterKeyHint). The label has
+ * to be true: Enter moves to the following field instead of submitting a
+ * half-filled form. The message box and the submit button keep their own Enter. */
+function advanceOnEnter(event: React.KeyboardEvent<HTMLFormElement>) {
+  if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+  const target = event.target;
+  if (!(target instanceof HTMLInputElement) || target.getAttribute("enterkeyhint") !== "next") return;
+  const controls = Array.from(event.currentTarget.elements).filter(
+    (el): el is HTMLElement =>
+      el instanceof HTMLElement &&
+      !(el instanceof HTMLFieldSetElement) &&
+      !(el as HTMLInputElement).disabled &&
+      (el as HTMLInputElement).type !== "hidden" &&
+      (el.tabIndex >= 0 || el === target),
+  );
+  const next = controls[controls.indexOf(target) + 1];
+  if (!next) return;
+  event.preventDefault();
+  next.focus();
+}
 
 function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -237,7 +261,7 @@ function ScreeningField({
   if (question.type === "acknowledgment") {
     return (
       <div>
-        <label className="flex items-start gap-2.5 text-[14.5px] leading-[22px]">
+        <label className="flex min-h-11 cursor-pointer items-start gap-2.5 py-[11px] text-[14.5px] leading-[22px]">
           <input
             type="checkbox"
             name={name}
@@ -264,6 +288,7 @@ function ScreeningField({
             name={name}
             maxLength={500}
             required={question.required}
+            enterKeyHint="next"
             {...invalid}
             className={inputCls}
           />
@@ -315,9 +340,14 @@ function ScreeningField({
         {question.prompt}
         {question.required ? null : <OptionalMark />}
       </legend>
-      <div className="flex flex-wrap gap-x-5 gap-y-2">
+      {/* every option is a 44px row, tappable edge to edge; yes/no sits side
+          by side as two segments */}
+      <div className={question.type === "yes_no" ? "grid grid-cols-2 gap-2" : "flex flex-col gap-2"}>
         {choices.map((choice) => (
-          <label key={choice.value} className="flex items-center gap-2 text-[14.5px]">
+          <label
+            key={choice.value}
+            className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-md border-[1.5px] border-edge px-3.5 py-2.5 text-[14.5px] leading-[21px] has-[:checked]:border-brand-text"
+          >
             <input
               type="radio"
               name={name}
@@ -325,7 +355,7 @@ function ScreeningField({
               required={question.required}
               // the group's message is read when focus lands on a radio
               aria-describedby={errors[name] ? errorId(name) : undefined}
-              className={radioCls}
+              className={`shrink-0 ${radioCls}`}
             />
             {choice.label}
           </label>
@@ -602,12 +632,12 @@ export function ApplyForm({
                   aria-label="Assessment link"
                   value={quizUrl}
                   onFocus={(event) => event.currentTarget.select()}
-                  className="h-9 min-w-0 flex-1 rounded-sm border border-edge bg-transparent px-2.5 font-mono text-[11.5px] text-g600"
+                  className="h-11 min-w-0 flex-1 rounded-sm border border-edge bg-transparent px-2.5 font-mono text-[11.5px] text-g600"
                 />
                 <CopyButton
                   text={quizUrl}
                   label="Copy assessment link"
-                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-sm border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill"
+                  className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-sm border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill"
                 />
               </div>
             </div>
@@ -623,7 +653,7 @@ export function ApplyForm({
           <p className="mt-4 text-[13px] text-g500">
             <Link
               href={`/application/${done.statusToken}`}
-              className="text-brand-text hover:underline"
+              className={`${inlineLinkTapCls} text-brand-text hover:underline`}
             >
               Track your application
             </Link>{" "}
@@ -645,6 +675,7 @@ export function ApplyForm({
       noValidate
       onSubmit={handleSubmit}
       onChange={handleFieldChange}
+      onKeyDown={advanceOnEnter}
       className="mx-auto max-w-[560px]"
     >
       <h2 className="font-heading text-[26px] leading-[1.2] font-semibold tracking-[-0.01em]">
@@ -676,6 +707,8 @@ export function ApplyForm({
               name="name"
               required
               maxLength={200}
+              autoComplete="name"
+              enterKeyHint="next"
               {...invalidProps(errors, "name")}
               className={inputCls}
             />
@@ -689,6 +722,9 @@ export function ApplyForm({
               name="email"
               type="email"
               required
+              autoComplete="email"
+              autoCapitalize="none"
+              enterKeyHint="next"
               {...invalidProps(errors, "email")}
               className={inputCls}
             />
@@ -743,7 +779,7 @@ export function ApplyForm({
                   <button
                     type="button"
                     onClick={() => fileRef.current?.click()}
-                    className="shrink-0 text-[13px] text-g500 underline hover:text-foreground"
+                    className="-my-3 -mr-2 inline-flex min-h-11 shrink-0 items-center px-2 text-[13px] text-g500 underline hover:text-foreground"
                   >
                     Replace
                   </button>
@@ -797,6 +833,8 @@ export function ApplyForm({
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
+                  autoComplete="url"
+                  enterKeyHint="next"
                   placeholder={placeholder}
                   {...invalidProps(errors, name)}
                   className={inputCls}
@@ -850,7 +888,12 @@ export function ApplyForm({
           By applying, {companyName ?? "the company"} processes your details to consider
           you for this role. How it&apos;s handled, how long it&apos;s kept, and your
           rights:{" "}
-          <a href={privacyHref} target="_blank" rel="noreferrer" className="underline">
+          <a
+            href={privacyHref}
+            target="_blank"
+            rel="noreferrer"
+            className={`${inlineLinkTapCls} underline`}
+          >
             privacy notice
           </a>
           .
