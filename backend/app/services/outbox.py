@@ -61,6 +61,7 @@ SENDER_NAMES: dict[str, str] = {
     "scorecard_request": "send_scorecard_request",
     "scorecard_reminder": "send_scorecard_reminder",
     "cv_reupload": "send_cv_reupload_request",
+    "private_links": "send_private_links",
 }
 
 

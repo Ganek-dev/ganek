@@ -303,3 +303,53 @@ def test_cv_reupload_request_links_the_status_page(
     assert 'href="https://jobs.acme.example/application/tok"' in message.html
     assert "Jane &lt;Applicant&gt;" in message.html
     assert "virus" in message.text and "FOUND" not in message.text
+
+
+def test_private_links_mail_carries_both_links_while_the_assessment_is_open(
+    sent: list[providers.OutboundMessage],
+) -> None:
+    email_service.send_private_links(
+        to="jane@example.com",
+        ref="app-1",
+        candidate_name="Jane <Applicant>",
+        job_title="Backend Engineer",
+        company_name="Acme",
+        status_url="https://jobs.acme.example/application/tok",
+        quiz_url="https://jobs.acme.example/quiz/qtok",
+        quiz_expires_at=datetime(2026, 11, 16, 10, 0, tzinfo=UTC),
+        privacy_url="https://jobs.acme.example/privacy",
+    )
+    assert len(sent) == 1
+    message = sent[0]
+    assert message.to == "jane@example.com"
+    assert message.subject == "Your application links - Backend Engineer at Acme"
+    assert "Your application status: https://jobs.acme.example/application/tok" in message.text
+    assert (
+        "Your assessment (open until Mon, Nov 16): https://jobs.acme.example/quiz/qtok"
+        in message.text
+    )
+    assert "nothing was added or changed" in message.text
+    assert "If that was not you" in message.text
+    assert message.html is not None
+    assert "Jane &lt;Applicant&gt;" in message.html
+    assert 'href="https://jobs.acme.example/quiz/qtok"' in message.html
+    assert 'href="https://jobs.acme.example/application/tok"' in message.html
+    # owner rule: plain "-" only, in every copy
+    assert "\u2014" not in message.text + message.html
+    assert "\u2013" not in message.text + message.html
+
+
+def test_private_links_mail_without_an_open_assessment_has_the_status_link_only(
+    sent: list[providers.OutboundMessage],
+) -> None:
+    email_service.send_private_links(
+        to="jane@example.com",
+        candidate_name="Jane Applicant",
+        job_title="Backend Engineer",
+        company_name="Acme",
+        status_url="https://jobs.acme.example/application/tok",
+    )
+    message = sent[0]
+    assert "https://jobs.acme.example/application/tok" in message.text
+    assert "assessment" not in message.text.lower()
+    assert message.html is not None and "/quiz/" not in message.html

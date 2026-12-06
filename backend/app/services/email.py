@@ -1285,3 +1285,97 @@ def send_cv_reupload_request(
         privacy_url=privacy_url,
     )
     send_email(to=to, subject=subject, body=body, html=html, ref=ref)
+
+
+def send_private_links(
+    *,
+    to: str,
+    ref: str | None = None,
+    candidate_name: str,
+    job_title: str,
+    company_name: str,
+    status_url: str,
+    quiz_url: str | None = None,
+    quiz_expires_at: datetime | None = None,
+    brand_primary: str | None = None,
+    controller_name: str | None = None,
+    privacy_url: str | None = None,
+) -> None:
+    """Someone applied again with an address that already has an application
+    (card "Duplicate application: recover instead of dead end"): send the
+    private links back to that address. The status link always; the
+    assessment link only while it can still be taken. Says plainly that
+    nothing changed, since the second submit may not have been the candidate."""
+    brand = brand_primary or DEFAULT_BRAND_PRIMARY
+    brand_fg = _brand_foreground(brand)
+    safe_candidate = escape(candidate_name)
+    safe_job = escape(job_title)
+    safe_company = escape(company_name)
+    subject = f"Your application links - {job_title} at {company_name}"
+    open_until = (
+        f" (open until {quiz_expires_at:%a}, {quiz_expires_at:%b} {quiz_expires_at.day})"
+        if quiz_expires_at is not None
+        else ""
+    )
+    quiz_text = f"Your assessment{open_until}: {quiz_url}\n" if quiz_url else ""
+    body = (
+        f"Hi {candidate_name},\n"
+        f"\n"
+        f"We received a second application for the {job_title} position at\n"
+        f"{company_name} from this email address. Your first application is\n"
+        f"already in, so nothing was added or changed. Here are your private\n"
+        f"links again.\n"
+        f"\n"
+        f"Your application status: {status_url}\n"
+        f"{quiz_text}"
+        f"\n"
+        f"If that was not you, you can ignore this email. Only this inbox\n"
+        f"received the links.\n"
+        f"\n"
+        f"- {company_name} (via Ganek)\n" + _privacy_text(privacy_url)
+    )
+
+    def button(url: str, label: str, *, primary: bool) -> str:
+        colors = (
+            f"background: {brand}; color: {brand_fg};"
+            if primary
+            else "background: #ffffff; color: #18181b; border: 1px solid #d4d4d8;"
+        )
+        return (
+            f'<a href="{escape(url)}" style="margin-top: 14px; display: block; '
+            f"text-align: center; height: 46px; line-height: 46px; {colors} "
+            f"border-radius: 10px; font-size: 15px; font-weight: 600; "
+            f'text-decoration: none;">{label}</a>'
+        )
+
+    content = (
+        '<h1 style="margin: 22px 0 0; font-size: 22px; line-height: 1.25; font-weight: 600;">'
+        "Your application links</h1>"
+        + _paragraph(
+            f"Hi {safe_candidate} - we received a second application for the "
+            f'<b style="font-weight: 600;">{safe_job}</b> position at {safe_company} '
+            "from this email address. Your first application is already in, so nothing "
+            "was added or changed. Here are your private links again."
+        )
+        + '<div style="margin-top: 8px;">'
+        + (
+            button(quiz_url, f"Open your assessment{escape(open_until)}", primary=True)
+            if quiz_url
+            else ""
+        )
+        + button(status_url, "See your application status", primary=not quiz_url)
+        + "</div>"
+        + _paragraph(
+            "If that was not you, you can ignore this email. Only this inbox received the links."
+        )
+    )
+    html = _card_html(
+        bar_color=brand,
+        brand=brand,
+        brand_fg=brand_fg,
+        safe_company=safe_company,
+        content=content,
+        safe_controller=escape(controller_name) if controller_name else None,
+        privacy_url=privacy_url,
+    )
+    send_email(to=to, subject=subject, body=body, html=html, ref=ref)
