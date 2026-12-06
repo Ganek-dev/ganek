@@ -47,8 +47,40 @@ def bucket() -> None:
     raise RuntimeError(f"minio never became ready: {last}")
 
 
+@pytest.fixture(scope="session", autouse=True)
+def worker_database() -> None:
+    """Under pytest-xdist, recreate this worker's own database (named by the
+    rootdir conftest.py) so it starts empty, like CI's fresh container.
+    Serial runs, and runs without a reachable postgres, skip this."""
+    import asyncio
+    import os
+
+    from sqlalchemy import text
+    from sqlalchemy.engine import make_url
+
+    from tests.db import database_reachable
+
+    if not os.environ.get("PYTEST_XDIST_WORKER") or not database_reachable():
+        return
+    url = make_url(settings.database_url)
+    name = url.database
+    assert name and name.replace("_", "").isalnum(), name
+
+    async def _run() -> None:
+        # CREATE/DROP DATABASE cannot run in a transaction: AUTOCOMMIT
+        engine = create_async_engine(
+            url.set(database="postgres"), poolclass=NullPool, isolation_level="AUTOCOMMIT"
+        )
+        async with engine.connect() as conn:
+            await conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+            await conn.execute(text(f'CREATE DATABASE "{name}"'))
+        await engine.dispose()
+
+    asyncio.run(_run())
+
+
 @pytest.fixture(scope="session")
-def migrated_db() -> None:
+def migrated_db(worker_database: None) -> None:
     cfg = AlembicConfig(str(BACKEND_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
     command.upgrade(cfg, "head")
