@@ -494,7 +494,12 @@ def _question_positions(question_ids: list[str], answers: list[AttemptAnswer]) -
 def _integrity_flags(
     integrity: dict[str, Any], answers: list[AttemptAnswer]
 ) -> list[dict[str, Any]]:
-    """Structured flags: what was detected, why it was flagged, and where.
+    """Structured flags: what was recorded and where. Observation only.
+
+    The admin UI renders each flag from ``code`` and the attempt's counters
+    (frontend ``lib/integrity-flags.ts``); ``summary`` and ``detail`` are the
+    plain-text record kept on the attempt for exports, webhooks and audit,
+    so they state what the browser reported and never a conclusion.
 
     ``answers`` must be in serve order (see ``resolved_answers``).
     """
@@ -509,13 +514,12 @@ def _integrity_flags(
         flags.append(
             {
                 "code": "tab_hidden",
-                "summary": f"left the tab {blur_count}x (~{seconds}s)",
+                "summary": f"focus lost {blur_count}x (~{seconds}s)",
                 "detail": (
-                    f"The quiz tab was hidden {blur_count} "
+                    f"The quiz window lost focus {blur_count} "
                     f"{'time' if blur_count == 1 else 'times'} for about {seconds}s "
-                    "total while a question was open - consistent with switching to "
-                    "another window (search, notes, chat). Can also be a notification "
-                    "or an accidental switch; check which questions were affected."
+                    "total while a question was open. The browser reports that focus "
+                    "left the quiz window, not where it went."
                     + (f" Occurred during {where}." if where else "")
                 ),
                 "question_ids": question_ids,
@@ -530,11 +534,12 @@ def _integrity_flags(
         flags.append(
             {
                 "code": "paste",
-                "summary": f"paste detected x{paste_count}",
+                "summary": f"paste recorded x{paste_count}",
                 "detail": (
-                    "Paste events fired inside the quiz. There is nothing to type in a "
-                    "multiple-choice quiz, so pasting usually means external tooling "
-                    "was in play." + (f" Occurred during {where}." if where else "")
+                    f"A paste was recorded inside the quiz {paste_count} "
+                    f"{'time' if paste_count == 1 else 'times'}. The browser reports "
+                    "that a paste happened, not what was pasted or where it came from."
+                    + (f" Occurred during {where}." if where else "")
                 ),
                 "question_ids": question_ids,
             }
@@ -556,10 +561,8 @@ def _integrity_flags(
                     "code": "very_fast",
                     "summary": f"answered very fast (avg {avg:.1f}s)",
                     "detail": (
-                        f"Every question was answered, averaging {avg:.1f}s - near the "
-                        "floor of reading time. Plausible for strong recall on easy "
-                        "questions, but combined with a low score it suggests guessing; "
-                        "combined with tab-switching it suggests a second screen."
+                        f"Every question was answered, averaging {avg:.1f}s - close "
+                        "to the minimum time needed to read one."
                         + (f" Fastest answers: {where}." if where else "")
                     ),
                     "question_ids": fast_ids,

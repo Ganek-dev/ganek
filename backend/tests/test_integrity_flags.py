@@ -46,9 +46,9 @@ def test_tab_hidden_names_the_questions_by_serve_order() -> None:
 
     flag = _flag(_integrity_flags(integrity, answers), "tab_hidden")
 
-    assert flag["summary"] == "left the tab 2x (~20s)"
+    assert flag["summary"] == "focus lost 2x (~20s)"
     assert str(flag["detail"]).endswith("Occurred during Q1, Q6.")
-    assert "hidden 2 times for about 20s" in str(flag["detail"])
+    assert "lost focus 2 times for about 20s" in str(flag["detail"])
     assert flag["question_ids"] == ["py-1", "py-6"]
 
 
@@ -104,5 +104,35 @@ def test_tab_hidden_detail_uses_the_singular_for_one_blur() -> None:
 
     detail = str(_flag(_integrity_flags(integrity, answers), "tab_hidden")["detail"])
 
-    assert "hidden 1 time for about 4s" in detail
+    assert "lost focus 1 time for about 4s" in detail
     assert "time(s)" not in detail
+
+
+def test_stored_text_states_observations_never_a_conclusion() -> None:
+    # every flag at once: blur + paste on a fast, fully answered attempt
+    answers = _answers(["qa", "qb"], seconds=1.0)
+    integrity = {
+        "blur_count": 1,
+        "blur_total_ms": 3_000,
+        "paste_count": 2,
+        "events": [
+            {"type": "blur", "question_id": "qa", "duration_ms": 3_000},
+            {"type": "paste", "question_id": "qb", "duration_ms": None},
+        ],
+    }
+
+    flags = _integrity_flags(integrity, answers)
+
+    assert {str(flag["code"]) for flag in flags} == {"tab_hidden", "paste", "very_fast"}
+    assert _flag(flags, "paste")["summary"] == "paste recorded x2"
+    assert "recorded inside the quiz 2 times" in str(_flag(flags, "paste")["detail"])
+    text = " ".join(f"{flag['summary']} {flag['detail']}" for flag in flags).lower()
+    for verdict in (
+        "external tooling",
+        "suggests",
+        "second screen",
+        "consistent with",
+        "left the tab",
+        "guessing",
+    ):
+        assert verdict not in text
