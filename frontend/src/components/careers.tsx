@@ -87,6 +87,44 @@ export function jobMetaLine(job: PublicJobSummary, now: Date = new Date()): stri
     .join(" · ");
 }
 
+/** The same facts as two scannable card rows: what and where the job is,
+ * then the pay (set in the foreground color) and how fresh the posting is. */
+export function jobMetaRows(
+  job: PublicJobSummary,
+  now: Date = new Date(),
+): { facts: string[]; salary: string | null; posted: string | null } {
+  return {
+    facts: [
+      ...jobFieldChips(job),
+      job.location || null,
+      REMOTE_LABELS[job.remote_policy],
+      EMPLOYMENT_LABELS[job.employment_type],
+    ].filter(Boolean) as string[],
+    salary: formatSalary(job),
+    posted: formatPostedAgo(job.published_at, now),
+  };
+}
+
+/** How many skill tags a job card shows before "+N". */
+export const CARD_TAG_LIMIT = 3;
+
+/** The skills a job card shows: the first few of the job's tags, with the
+ * one being filtered by moved to the front so a match explains itself. */
+export function jobCardTags(
+  job: PublicJobSummary,
+  activeTag = "",
+): { shown: string[]; more: number } {
+  const tags = [...new Set(job.tags.filter(Boolean))];
+  const ordered =
+    activeTag && tags.includes(activeTag)
+      ? [activeTag, ...tags.filter((tag) => tag !== activeTag)]
+      : tags;
+  return {
+    shown: ordered.slice(0, CARD_TAG_LIMIT),
+    more: Math.max(0, ordered.length - CARD_TAG_LIMIT),
+  };
+}
+
 export function websiteLabel(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, "");
