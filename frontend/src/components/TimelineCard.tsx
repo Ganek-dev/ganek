@@ -37,6 +37,7 @@ const EMAIL_LABELS: Record<string, string> = {
   scorecard_request: "Scorecard request",
   scorecard_reminder: "Scorecard reminder",
   cv_reupload: "CV re-upload request",
+  private_links: "Private links re-sent",
 };
 
 type Tone = "stage" | "quiz" | "note" | "sent" | "waiting" | "failed" | "neutral";

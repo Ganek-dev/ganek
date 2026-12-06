@@ -358,6 +358,9 @@ export function ApplyForm({
   screeningQuestions?: PublicScreeningQuestion[];
 }) {
   const [error, setError] = useState<string | null>(null);
+  // a duplicate application is not a mistake to fix: the server has mailed
+  // the candidate's private links again, so it reads as a notice, not an error
+  const [duplicateNotice, setDuplicateNotice] = useState<string | null>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
   // true when the CV message came from picking a file, not from a submit:
   // nothing takes focus then, so the message announces itself
@@ -473,6 +476,7 @@ export function ApplyForm({
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setDuplicateNotice(null);
 
     const data = new FormData(event.currentTarget);
     const invalid = validateForm(data, { demo, cv, screeningQuestions });
@@ -519,6 +523,11 @@ export function ApplyForm({
       setBusy(false);
       if (sorted && "fields" in sorted) {
         showFieldErrors(sorted.fields);
+        return;
+      }
+      if (err instanceof ApiError && err.status === 409) {
+        setCaptchaError(null);
+        setDuplicateNotice(err.message);
         return;
       }
       const message =
@@ -819,6 +828,19 @@ export function ApplyForm({
         <p role="alert" className="mt-4 text-sm" style={{ color: "var(--danger)" }}>
           {error}
         </p>
+      ) : null}
+
+      {duplicateNotice ? (
+        <div
+          role="alert"
+          className="mt-4 rounded-md border-[1.5px] border-edge px-3.5 py-3 text-sm leading-[21px] text-foreground"
+        >
+          <p className="font-semibold">{duplicateNotice}</p>
+          <p className="mt-1 text-g500">
+            Check the inbox of the address you applied with, and its spam folder. The links
+            open your application status and, while it is open, your assessment.
+          </p>
+        </div>
       ) : null}
 
       {privacyHref ? (

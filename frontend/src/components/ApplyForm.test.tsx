@@ -266,12 +266,32 @@ describe("ApplyForm", () => {
   });
 
   it("keeps an error it cannot place as one message by the submit button", async () => {
-    mocked.submit.mockRejectedValue(new ApiError(409, "You have already applied for this job."));
+    mocked.submit.mockRejectedValue(new ApiError(503, "The service is busy - try again."));
     render(<ApplyForm apiBasePath="/api/v1/public/company/jobs/dev" />);
     await fillAndUpload(new File(["%PDF-1.4"], "cv.pdf", { type: "application/pdf" }));
     await screen.findByText(/uploaded · /);
     await userEvent.click(screen.getByRole("button", { name: "Submit application" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("already applied");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The service is busy");
+  });
+
+  it("tells a duplicate applicant their private links were sent again, as a notice", async () => {
+    const detail = "You already applied with this email. We've sent your private links again.";
+    mocked.submit.mockRejectedValue(new ApiError(409, detail));
+    render(<ApplyForm apiBasePath="/api/v1/public/company/jobs/dev" />);
+    await fillAndUpload(new File(["%PDF-1.4"], "cv.pdf", { type: "application/pdf" }));
+    await screen.findByText(/uploaded · /);
+    await userEvent.click(screen.getByRole("button", { name: "Submit application" }));
+
+    const notice = await screen.findByRole("alert");
+    expect(notice).toHaveTextContent(detail);
+    expect(notice).toHaveTextContent("Check the inbox of the address you applied with");
+    // a recovery, not a failure: no danger colour, and no link or detail of
+    // the existing application on the page
+    expect(notice).not.toHaveStyle({ color: "var(--danger)" });
+    expect(notice.querySelector("a")).toBeNull();
+    expect(screen.queryByText("Application received")).not.toBeInTheDocument();
+    // the form stays usable (another email address is a legitimate retry)
+    expect(screen.getByRole("button", { name: "Submit application" })).toBeEnabled();
   });
 
   it("shows the assessment invite with quiz link and 24h copy", async () => {

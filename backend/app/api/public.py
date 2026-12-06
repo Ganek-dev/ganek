@@ -74,6 +74,7 @@ from app.services import (
     decision_dates,
     demo_mode,
     ics,
+    private_links,
     quotas,
     rejection_reasons,
     scheduled_emails,
@@ -404,6 +405,9 @@ def _upload_ticket(company: Company) -> CvUploadTicket:
     )
 
 
+ALREADY_APPLIED_DETAIL = "You already applied with this email. We've sent your private links again."
+
+
 async def _apply(
     db: DbSession,
     company: Company,
@@ -429,6 +433,7 @@ async def _apply(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=exc.errors
         ) from None
+    company_id, job_id = company.id, job.id  # a duplicate's rollback expires both rows
     try:
         application = await applications_service.submit_application(
             db, company, job, payload, screening_answers=screening_answers
@@ -438,9 +443,13 @@ async def _apply(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=exc.reason
         ) from None
     except applications_service.AlreadyAppliedError:
+        # recover instead of a dead end: the links go to the address on file,
+        # never onto the page, and the answer is the same whether or not a
+        # mail was queued this time (throttled per application)
+        await private_links.resend(db, company_id, job_id, payload.email)
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="You already applied for this position",
+            detail=ALREADY_APPLIED_DETAIL,
         ) from None
     attempt = await quiz_service.create_attempt(db, company, application, job)
     quiz_token = create_quiz_token(attempt.id) if attempt is not None else None
