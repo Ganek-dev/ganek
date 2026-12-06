@@ -291,7 +291,15 @@ function EarlierRounds({ rounds }: { rounds: InterviewAdmin[] }) {
   );
 }
 
-export function InterviewCard({ applicationId }: { applicationId: string }) {
+export function InterviewCard({
+  applicationId,
+  canSchedule = true,
+}: {
+  applicationId: string;
+  /** false once the applicant is hired: existing and earlier rounds stay
+   * visible, but no new round is offered. */
+  canSchedule?: boolean;
+}) {
   const [interview, setInterview] = useState<InterviewAdmin | null>(null);
   // finished rounds (booked and over), oldest first
   const [past, setPast] = useState<InterviewAdmin[]>([]);
@@ -335,6 +343,8 @@ export function InterviewCard({ applicationId }: { applicationId: string }) {
   if (!loaded) {
     return <div aria-busy="true" className="h-16 animate-pulse rounded-md bg-muted-fill" />;
   }
+  // nothing to schedule and nothing to show: no empty card
+  if (!canSchedule && interview === null && past.length === 0) return null;
 
   return (
     <section className="rounded-md border border-edge p-3.5">
@@ -343,7 +353,7 @@ export function InterviewCard({ applicationId }: { applicationId: string }) {
           <CalendarPlus aria-hidden className="h-4 w-4 text-g500" />
           {multiRound ? `Interview · round ${round}` : "Interview"}
         </p>
-        {interview === null ? (
+        {interview === null && canSchedule ? (
           <Dialog open={scheduling} onOpenChange={setScheduling}>
             <DialogTrigger asChild>
               <button

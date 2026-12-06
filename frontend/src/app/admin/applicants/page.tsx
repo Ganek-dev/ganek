@@ -1125,10 +1125,15 @@ function DetailPanel({
                 onClick={() => requestStage(nextStage)}
                 className="inline-flex h-8 items-center rounded-md bg-accent px-3.5 text-[13.5px] font-semibold text-white hover:brightness-[0.94]"
               >
-                Advance
+                Move to {STAGE_LABELS[nextStage]}
               </button>
             ) : null}
-            {app.stage !== "rejected" && app.stage !== "withdrawn" ? (
+            {/* past the offer a red Reject is no longer the main action: it
+                stays reachable from the stage menu */}
+            {app.stage !== "rejected" &&
+            app.stage !== "withdrawn" &&
+            app.stage !== "offer" &&
+            app.stage !== "hired" ? (
               <button
                 type="button"
                 onClick={() => requestStage("rejected")}
@@ -1146,27 +1151,27 @@ function DetailPanel({
                 Send rejection email
               </button>
             ) : null}
-            <label className="sr-only" htmlFor={`stage-${app.id}`}>
-              {`Stage for ${app.candidate.name}`}
-            </label>
-            <div className="relative">
-              <select
-                id={`stage-${app.id}`}
-                value={app.stage}
-                onChange={(event) => requestStage(event.target.value as ApplicationStage)}
-                className="inline-flex h-8 appearance-none items-center rounded-md border border-edge bg-surface pr-7 pl-3 text-[13px] font-medium text-g700 outline-none focus:border-g400"
-              >
-                {STAGE_ORDER.concat("rejected").map((stage) => (
-                  <option key={stage} value={stage}>
-                    Stage: {stage}
-                  </option>
+            {/* a menu, not a <select>: arrowing through a closed select fires
+                change per key press on Windows/Linux, and every change moved
+                the applicant. Only picking an item commits. */}
+            <Menu>
+              <MenuTrigger className="inline-flex h-8 items-center gap-1.5 rounded-md border border-edge bg-surface pr-2 pl-3 text-[13px] font-medium text-g700 outline-none hover:bg-muted-fill focus-visible:border-g400 data-[state=open]:bg-muted-fill">
+                Stage: {STAGE_LABELS[app.stage]}
+                <ChevronDown aria-hidden className="h-3.5 w-3.5 text-g500" />
+              </MenuTrigger>
+              <MenuContent className="w-48">
+                {STAGE_ORDER.filter((stage) => stage !== app.stage).map((stage) => (
+                  <MenuItem key={stage} onSelect={() => requestStage(stage)}>
+                    Move to {STAGE_LABELS[stage]}
+                  </MenuItem>
                 ))}
-              </select>
-              <ChevronDown
-                aria-hidden
-                className="pointer-events-none absolute top-1/2 right-2 h-3.5 w-3.5 -translate-y-1/2 text-g500"
-              />
-            </div>
+                {app.stage !== "rejected" ? (
+                  <MenuItem onSelect={() => requestStage("rejected")} className="text-danger">
+                    Reject…
+                  </MenuItem>
+                ) : null}
+              </MenuContent>
+            </Menu>
             <Menu>
               <MenuDotsTrigger
                 label="More actions"
@@ -1347,7 +1352,11 @@ function DetailPanel({
 
       {app.stage !== "rejected" && app.stage !== "withdrawn" ? (
         <div className="mt-4">
-          <InterviewCard key={app.id} applicationId={app.id} />
+          <InterviewCard
+            key={app.id}
+            applicationId={app.id}
+            canSchedule={app.stage !== "hired"}
+          />
         </div>
       ) : null}
 

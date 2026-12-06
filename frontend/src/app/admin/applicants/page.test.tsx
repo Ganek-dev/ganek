@@ -480,7 +480,7 @@ describe("ApplicantsPage", () => {
     render(<ApplicantsPage />);
     await screen.findByRole("heading", { name: "Jane Applicant" });
     await waitFor(() => expect(mockedApps.timeline).toHaveBeenCalledTimes(1));
-    await userEvent.click(screen.getByRole("button", { name: "Advance" }));
+    await userEvent.click(screen.getByRole("button", { name: "Move to Screening" }));
     await waitFor(() => expect(mockedApps.timeline).toHaveBeenCalledTimes(2));
   });
 
@@ -540,11 +540,73 @@ describe("ApplicantsPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("keyboard navigation through the stage menu moves nobody until an item is picked", async () => {
+    render(<ApplicantsPage />);
+    await screen.findByRole("heading", { name: "Jane Applicant" });
+    const trigger = screen.getByRole("button", { name: "Stage: New" });
+    trigger.focus();
+    // open with the keyboard and arrow through every option
+    await userEvent.keyboard("{ArrowDown}");
+    const menu = await screen.findByRole("menu");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Move to Screening", "Move to Interview", "Move to Offer", "Move to Hired", "Reject…"]);
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowUp}{End}{Home}");
+    expect(mockedApps.setStage).not.toHaveBeenCalled();
+    // Escape backs out without a move
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    expect(mockedApps.setStage).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    // only an explicit pick commits
+    await userEvent.keyboard("{Enter}");
+    await screen.findByRole("menu");
+    await userEvent.keyboard("{Home}{ArrowDown}{Enter}");
+    await waitFor(() =>
+      expect(mockedApps.setStage).toHaveBeenCalledWith("app-1", "interview", false),
+    );
+    expect(mockedApps.setStage).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["new", "Move to Screening"],
+    ["screening", "Move to Interview"],
+    ["interview", "Move to Offer"],
+    ["offer", "Move to Hired"],
+  ] as const)("the primary action on a %s applicant reads %s", async (stage, label) => {
+    mockedApps.list.mockResolvedValue(pageOf([makeApp({ stage })]));
+    render(<ApplicantsPage />);
+    await screen.findByRole("heading", { name: "Jane Applicant" });
+    expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Advance" })).not.toBeInTheDocument();
+  });
+
+  it.each(["offer", "hired"] as const)(
+    "a %s applicant has no Reject in the header, it stays in the stage menu",
+    async (stage) => {
+      mockedApps.list.mockResolvedValue(pageOf([makeApp({ stage })]));
+      render(<ApplicantsPage />);
+      await screen.findByRole("heading", { name: "Jane Applicant" });
+      expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
+      if (stage === "hired") {
+        expect(screen.queryByRole("button", { name: /^Move to/ })).not.toBeInTheDocument();
+      }
+      await userEvent.click(screen.getByRole("button", { name: /^Stage: / }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Reject…" }));
+      // the reject dialog still asks before anything happens
+      expect(await screen.findByRole("dialog")).toBeInTheDocument();
+      expect(mockedApps.setStage).not.toHaveBeenCalled();
+    },
+  );
+
   it("Advance advances to the next stage", async () => {
     render(<ApplicantsPage />);
     await screen.findByRole("heading", { name: "Jane Applicant" });
 
-    await userEvent.click(screen.getByRole("button", { name: "Advance" }));
+    await userEvent.click(screen.getByRole("button", { name: "Move to Screening" }));
     await waitFor(() =>
       expect(mockedApps.setStage).toHaveBeenCalledWith("app-1", "screening", false),
     );
@@ -553,7 +615,7 @@ describe("ApplicantsPage", () => {
   it("confirms a stage move with a toast whose Undo moves the row back quietly", async () => {
     render(<ApplicantsPage />);
     await screen.findByRole("heading", { name: "Jane Applicant" });
-    await userEvent.click(screen.getByRole("button", { name: "Advance" }));
+    await userEvent.click(screen.getByRole("button", { name: "Move to Screening" }));
     const status = await screen.findByRole("status");
     await waitFor(() => expect(status).toHaveTextContent("Moved Jane Applicant to Screening."));
     expect(status).not.toHaveTextContent("Email sent");
@@ -570,7 +632,7 @@ describe("ApplicantsPage", () => {
     render(<ApplicantsPage />);
     await screen.findByRole("heading", { name: "Jane Applicant" });
     await userEvent.click(screen.getByRole("checkbox", { name: /email the candidate/i }));
-    await userEvent.click(screen.getByRole("button", { name: "Advance" }));
+    await userEvent.click(screen.getByRole("button", { name: "Move to Screening" }));
     const status = await screen.findByRole("status");
     await waitFor(() => expect(status).toHaveTextContent("Moved Jane Applicant to Screening."));
     expect(status).not.toHaveTextContent("Email sent");
@@ -725,7 +787,7 @@ describe("ApplicantsPage", () => {
     render(<ApplicantsPage />);
     await screen.findByRole("heading", { name: "Jane Applicant" });
     await userEvent.click(screen.getByRole("checkbox", { name: /email the candidate/i }));
-    await userEvent.click(screen.getByRole("button", { name: "Advance" }));
+    await userEvent.click(screen.getByRole("button", { name: "Move to Screening" }));
     await waitFor(() =>
       expect(mockedApps.setStage).toHaveBeenCalledWith("app-1", "screening", true),
     );
@@ -976,7 +1038,8 @@ describe("ApplicantsPage", () => {
     mockedApps.emails.mockResolvedValue([makeDelivery({ status: "cancelled", cancelled_at: RECENT })]);
     render(<ApplicantsPage />);
     await screen.findByRole("heading", { name: "Jane Applicant" });
-    await userEvent.selectOptions(screen.getByLabelText("Stage for Jane Applicant"), "screening");
+    await userEvent.click(screen.getByRole("button", { name: "Stage: Rejected" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Move to Screening" }));
     const status = await screen.findByRole("status");
     await userEvent.click(await within(status).findByRole("button", { name: "Undo" }));
     await waitFor(() =>
@@ -991,7 +1054,8 @@ describe("ApplicantsPage", () => {
     mockedApps.emails.mockRejectedValue(new Error("boom"));
     render(<ApplicantsPage />);
     await screen.findByRole("heading", { name: "Jane Applicant" });
-    await userEvent.selectOptions(screen.getByLabelText("Stage for Jane Applicant"), "screening");
+    await userEvent.click(screen.getByRole("button", { name: "Stage: Rejected" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Move to Screening" }));
     const status = await screen.findByRole("status");
     await userEvent.click(await within(status).findByRole("button", { name: "Undo" }));
     await waitFor(() => expect(status).toHaveTextContent("Moved Jane Applicant back to Rejected."));
@@ -1015,11 +1079,13 @@ describe("ApplicantsPage", () => {
     render(<ApplicantsPage />);
     await screen.findByRole("heading", { name: "Jane Applicant" });
     expect(screen.getByRole("button", { name: /^Withdrawn · 1/ })).toBeInTheDocument();
-    // the recruiter stage select never offers withdrawn (candidate-only)
-    expect(screen.queryByRole("option", { name: /withdrawn/i })).not.toBeInTheDocument();
-    // and a withdrawn application offers no Advance/Reject actions
-    expect(screen.queryByRole("button", { name: "Advance" })).not.toBeInTheDocument();
+    // a withdrawn application offers no move/Reject actions in the header
+    expect(screen.queryByRole("button", { name: /^Move to/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
+    // and the recruiter stage menu never offers withdrawn (candidate-only)
+    await userEvent.click(screen.getByRole("button", { name: "Stage: Withdrawn" }));
+    await screen.findByRole("menu");
+    expect(screen.queryByRole("menuitem", { name: /withdrawn/i })).not.toBeInTheDocument();
   });
 
   it("stage-pill filter narrows the list and shows the empty state", async () => {
@@ -2052,7 +2118,7 @@ describe("ApplicantsPage on a narrow screen", () => {
     const heading = await screen.findByRole("heading", { level: 2, name: "Jane Applicant" });
     const header = heading.parentElement!.parentElement!.parentElement!;
     expect(header).toHaveClass("flex-col", "sm:flex-row");
-    expect(screen.getByRole("button", { name: "Advance" }).parentElement).toHaveClass("flex-wrap");
+    expect(screen.getByRole("button", { name: "Move to Screening" }).parentElement).toHaveClass("flex-wrap");
     expect(screen.getByRole("button", { name: "Send a message" }).parentElement).toHaveClass(
       "flex-wrap",
     );
