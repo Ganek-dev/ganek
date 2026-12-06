@@ -62,6 +62,27 @@ describe("UsageCard", () => {
     );
   });
 
+  it("holds last visit's height while loading, then remembers what it rendered", async () => {
+    window.localStorage.setItem("ganek.reserve.usage-card.l", "148");
+    try {
+      render(<UsageCard />);
+      expect(screen.getByTestId("usage-card-reserved")).toHaveStyle({ height: "148px" });
+      expect(await screen.findByTestId("usage-card")).toBeInTheDocument();
+      expect(screen.queryByTestId("usage-card-reserved")).not.toBeInTheDocument();
+      // jsdom lays nothing out, so the remembered height is rewritten as 0
+      await waitFor(() =>
+        expect(window.localStorage.getItem("ganek.reserve.usage-card.l")).toBe("0"),
+      );
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+
+  it("reserves nothing when the card was not shown last time", () => {
+    render(<UsageCard />);
+    expect(screen.queryByTestId("usage-card-reserved")).not.toBeInTheDocument();
+  });
+
   it("says no limit for a guard that is off", async () => {
     mocked.usage.mockResolvedValue({ ...usage, emails_per_day_limit: 0 });
     render(<UsageCard />);

@@ -8,13 +8,17 @@ import { ArrowUpRight, Check } from "lucide-react";
 import { api, companyApi, team, type CompanyAdmin } from "@/lib/api";
 import { CopyButton } from "@/components/CopyButton";
 import { careersDisplay, careersUrl } from "@/lib/careers";
+import { useReservedHeight } from "@/lib/reservedHeight";
 
 /** First-run checklist, handoff screen 14: lives on the dashboard until all
  * steps are done (five, six in multi mode), then disappears for good. Completion is derived from
  * live data (no stored flags): branding theme, first job, first assessment,
  * team size/invites. Admin-only - the data it needs is admin-scoped, and
  * onboarding is the workspace owner's job. Any load error renders nothing:
- * onboarding must never break the dashboard. */
+ * onboarding must never break the dashboard. While the data is in flight the
+ * card holds the height it had on this browser's last visit (nothing if it was
+ * not shown), so it does not push the dashboard down when it lands.
+ * `onSettled` fires once the card knows whether it shows. */
 
 interface Step {
   title: string;
@@ -23,9 +27,18 @@ interface Step {
   cta?: { label: string; href: string };
 }
 
-export function OnboardingChecklist() {
+/** Also read by the dashboard to tell a browser's first visit. */
+export const CHECKLIST_RESERVE_KEY = "onboarding-checklist";
+
+export function OnboardingChecklist({ onSettled }: { onSettled?: () => void } = {}) {
   const [company, setCompany] = useState<CompanyAdmin | null>(null);
   const [steps, setSteps] = useState<Step[] | null>(null);
+  const [settled, setSettled] = useState(false);
+  const { ref: card, reserved } = useReservedHeight<HTMLDivElement>(
+    CHECKLIST_RESERVE_KEY,
+    settled,
+    steps,
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -92,19 +105,34 @@ export function OnboardingChecklist() {
         ]);
       } catch {
         // leave steps null - the dashboard renders fine without the checklist
+      } finally {
+        if (!cancelled) {
+          setSettled(true);
+          onSettled?.();
+        }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [onSettled]);
 
+  if (!settled) {
+    return reserved > 0 ? (
+      <div
+        aria-hidden
+        data-testid="onboarding-checklist-reserved"
+        className="animate-pulse rounded-lg bg-muted-fill"
+        style={{ height: reserved }}
+      />
+    ) : null;
+  }
   if (company === null || steps === null) return null;
   const doneCount = steps.filter((step) => step.done).length;
   if (doneCount === steps.length) return null;
 
   return (
-    <div className="card p-4" data-testid="onboarding-checklist">
+    <div ref={card} className="card p-4" data-testid="onboarding-checklist">
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1">
           <p className="font-heading text-[15.5px] font-semibold tracking-[-0.01em]">

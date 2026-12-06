@@ -1,16 +1,22 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { stats, type BoardOut, type StatsOverview } from "@/lib/api";
+import { api, stats, type BoardOut, type StatsOverview } from "@/lib/api";
 
 import AdminDashboard from "./page";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/api")>();
-  return { ...original, stats: { overview: vi.fn(), board: vi.fn() } };
+  return {
+    ...original,
+    api: { ...original.api, me: vi.fn() },
+    stats: { overview: vi.fn(), board: vi.fn() },
+  };
 });
 
 const mocked = vi.mocked(stats);
+const mockedMe = vi.mocked(api.me);
 
 const overview: StatsOverview = {
   jobs: { draft: 1, published: 3, closed: 2 },
@@ -93,6 +99,12 @@ describe("AdminDashboard", () => {
     vi.clearAllMocks();
     mocked.overview.mockResolvedValue(overview);
     mocked.board.mockResolvedValue(board);
+    // the optional cards (checklist, usage) stay out of these tests
+    mockedMe.mockRejectedValue(new Error("no session"));
+    // a browser that has been here before: both optional cards are known
+    window.localStorage.clear();
+    window.localStorage.setItem("ganek.reserve.onboarding-checklist.l", "0");
+    window.localStorage.setItem("ganek.reserve.usage-card.l", "0");
   });
 
   it("renders the five signal tiles from the board", async () => {
@@ -141,27 +153,94 @@ describe("AdminDashboard", () => {
     expect(screen.queryByText("Positions")).toBeNull();
   });
 
-  it("shows the error state", async () => {
-    mocked.board.mockRejectedValue(new Error("nope"));
+  it("renders the header at once, with a skeleton per section", () => {
+    mocked.overview.mockReturnValue(new Promise(() => {}));
+    mocked.board.mockReturnValue(new Promise(() => {}));
     render(<AdminDashboard />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("nope");
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Create job" })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Loading signals" })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Loading open roles" })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Loading recent applicants" })).toBeInTheDocument();
+  });
+
+  it("holds the body on a browser's first visit until the optional cards have settled", async () => {
+    window.localStorage.clear();
+    let failMe: (reason: Error) => void = () => {};
+    mockedMe.mockReturnValue(new Promise((_, reject) => (failMe = reject)));
+    render(<AdminDashboard />);
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Loading dashboard" })).toBeInTheDocument();
+    await act(async () => {});
+    // loaded underneath, but nothing is shown that a late card could push down
+    expect(screen.queryByRole("group", { name: "Signals" })).toBeNull();
+    await act(async () => failMe(new Error("no session")));
+    expect(await screen.findByRole("group", { name: "Signals" })).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Loading dashboard" })).toBeNull();
+  });
+
+  it("stops holding a first visit after a few seconds", async () => {
+    window.localStorage.clear();
+    mockedMe.mockReturnValue(new Promise(() => {}));
+    vi.useFakeTimers();
+    try {
+      render(<AdminDashboard />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2_900);
+      });
+      expect(screen.getByRole("status", { name: "Loading dashboard" })).toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(200);
+      });
+      expect(screen.queryByRole("status", { name: "Loading dashboard" })).toBeNull();
+      expect(screen.getByRole("group", { name: "Signals" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows tiles and board while the overview is still loading", async () => {
+    mocked.overview.mockReturnValue(new Promise(() => {}));
+    render(<AdminDashboard />);
+    expect(await screen.findByRole("group", { name: "Signals" })).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Open roles" })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Loading recent applicants" })).toBeInTheDocument();
+  });
+
+  it("says the board could not load in plain words, never the API's message", async () => {
+    mocked.board.mockRejectedValue(new Error("Internal Server Error"));
+    render(<AdminDashboard />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load the hiring signals.");
+    expect(screen.getByText("Couldn't load open roles.")).toBeInTheDocument();
+    expect(screen.queryByText(/Internal Server Error/)).toBeNull();
+  });
+
+  it("retries a failed board from the page", async () => {
+    mocked.board.mockRejectedValueOnce(new Error("board down"));
+    render(<AdminDashboard />);
+    const alert = await screen.findByRole("alert");
+    await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("group", { name: "Signals" })).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Open roles" })).toBeInTheDocument();
+    expect(mocked.board).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the rest of the page when the board fails", async () => {
     mocked.board.mockRejectedValue(new Error("board down"));
     render(<AdminDashboard />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("board down");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load the hiring signals.");
     expect(screen.queryByRole("group", { name: "Signals" })).toBeNull();
     expect(screen.queryByRole("table", { name: "Open roles" })).toBeNull();
     expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
-    expect(screen.getByText("Ada Lovelace")).toBeInTheDocument();
+    expect(await screen.findByText("Ada Lovelace")).toBeInTheDocument();
   });
 
   it("keeps tiles and board when the overview fails", async () => {
     mocked.overview.mockRejectedValue(new Error("overview down"));
     render(<AdminDashboard />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("overview down");
-    expect(screen.getByRole("group", { name: "Signals" })).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load recent applicants.");
+    expect(screen.queryByText(/overview down/)).toBeNull();
+    expect(await screen.findByRole("group", { name: "Signals" })).toBeInTheDocument();
     expect(screen.getByRole("table", { name: "Open roles" })).toBeInTheDocument();
     expect(screen.queryByText("Ada Lovelace")).toBeNull();
   });
