@@ -208,6 +208,8 @@ class ApplicationReceived(BaseModel):
     # invite prints, so the candidate reads one duration everywhere
     question_count: int | None = None
     seconds_per_question: int | None = None
+    # the day the status page promises, so the panel can say it right away
+    decision_expected_by: date | None = None
 
 
 class StatusQuizOut(BaseModel):

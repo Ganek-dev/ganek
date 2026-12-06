@@ -485,6 +485,7 @@ async def _apply(
         seconds_per_question=(
             quiz_service.seconds_per_question(attempt) if attempt is not None else None
         ),
+        decision_expected_by=decision_dates.decision_expected_on(application, company),
     )
 
 
