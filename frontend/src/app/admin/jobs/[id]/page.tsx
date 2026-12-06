@@ -410,7 +410,7 @@ export default function JobOverviewPage() {
                       <StagePill stage={app.stage} />
                     </td>
                     <td className="px-3 py-2.5 align-middle whitespace-nowrap">
-                      <ScoreChip result={app.quiz_attempt} />
+                      <ScoreChip result={app.quiz_attempt} scoreLine={job.score_line ?? null} />
                     </td>
                     <td className="px-3 py-2.5 align-middle font-mono text-xs whitespace-nowrap text-g500">
                       {relativeTime(app.created_at)}

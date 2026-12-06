@@ -5,11 +5,13 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     Enum,
     ForeignKey,
     Index,
     Integer,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -74,6 +76,10 @@ class Job(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("company_id", "slug"),
         Index("ix_jobs_tags", "tags", postgresql_using="gin"),
+        CheckConstraint(
+            "score_line IS NULL OR (score_line >= 0 AND score_line <= 100)",
+            name="score_line_range",
+        ),
     )
 
     company_id: Mapped[uuid.UUID] = mapped_column(
@@ -116,6 +122,10 @@ class Job(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # set by close_job, cleared by publish_job: "days open" for closed jobs
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     quiz_config: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    # the recruiter's own line for this job, 0-100 percent (0058); NULL = no
+    # line. Visualisation only: drawn as a labelled marker next to a quiz
+    # score. Nothing filters, sorts or moves a stage on it.
+    score_line: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     # per-job screening questions (0039); shape in services.screening
     screening_questions: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
     # per-job scorecard criteria (0042)

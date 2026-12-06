@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { QuizResult, ScreeningAnswer } from "@/lib/api";
 
-import { FlagChip, ScoreChip, ScreeningChip, scoreFill } from "./ApplicantChips";
+import { FlagChip, ScoreChip, ScreeningChip, scoreFill, scoreLineLabel } from "./ApplicantChips";
 
 function quiz(score: number | null, status = "completed"): QuizResult {
   return { status, score } as unknown as QuizResult;
@@ -81,6 +81,55 @@ describe("ScoreChip", () => {
     expect(screen.getByRole("img", { name: "Quiz not finished" })).toHaveTextContent("-");
     render(<ScoreChip result={quiz(null, "in_progress")} />);
     expect(screen.getAllByRole("img", { name: "Quiz not finished" })).toHaveLength(2);
+  });
+});
+
+describe("ScoreChip with the job's score line", () => {
+  it("draws no marker when the job has no line", () => {
+    render(
+      <>
+        <ScoreChip result={quiz(0.38)} />
+        <ScoreChip result={quiz(0.38)} scoreLine={null} />
+      </>,
+    );
+    expect(screen.queryByTestId("score-line-marker")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("img", { name: "Quiz score 38%" })).toHaveLength(2);
+  });
+
+  it("labels the marker with the line and where the score sits", () => {
+    render(<ScoreChip result={quiz(0.38)} scoreLine={70} />);
+    const chip = screen.getByRole("img", { name: "Quiz score 38%, below your 70% line" });
+    expect(chip).toHaveTextContent("38%");
+    expect(screen.getByTestId("score-line-marker")).toHaveTextContent("line 70");
+  });
+
+  it("says at and above in the same words", () => {
+    expect(scoreLineLabel(69, 70)).toBe("below your 70% line");
+    expect(scoreLineLabel(70, 70)).toBe("at your 70% line");
+    expect(scoreLineLabel(71, 70)).toBe("above your 70% line");
+    expect(scoreLineLabel(0, 0)).toBe("at your 0% line");
+  });
+
+  it("keeps the same neutral look on either side of the line", () => {
+    const { container } = render(
+      <>
+        <ScoreChip result={quiz(0.2)} scoreLine={70} />
+        <ScoreChip result={quiz(0.9)} scoreLine={70} />
+      </>,
+    );
+    const chips = Array.from(container.querySelectorAll('[role="img"]'));
+    const markers = screen.getAllByTestId("score-line-marker");
+    expect(chips[0].className).toBe(chips[1].className);
+    expect(markers[0].className).toBe(markers[1].className);
+    for (const node of [...chips, ...markers]) {
+      expect(node.className).not.toMatch(/red|amber|emerald|green/);
+    }
+  });
+
+  it("draws no marker while there is no score", () => {
+    render(<ScoreChip result={null} scoreLine={70} />);
+    expect(screen.getByRole("img", { name: "Quiz not finished" })).toBeInTheDocument();
+    expect(screen.queryByTestId("score-line-marker")).not.toBeInTheDocument();
   });
 });
 

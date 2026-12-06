@@ -31,6 +31,8 @@ ClosesAt = Annotated[datetime | None, AfterValidator(_as_utc)]
 Language = Annotated[str | None, Field(pattern=r"^[a-z]{2}(-[A-Z]{2})?$")]
 Department = Annotated[str, Field(max_length=100)]
 InternalNote = Annotated[str, Field(max_length=5_000)]
+# the recruiter's own line for a job, in percent; shown as a marker, never acted on
+ScoreLine = Annotated[int | None, Field(ge=0, le=100)]
 
 
 def _screening_list(value: object) -> object:
@@ -118,6 +120,8 @@ class JobCreate(BaseModel):
     internal_note: InternalNote = ""
     tags: list[str] = Field(default_factory=list, max_length=20)
     quiz_config: QuizConfigSchema = Field(default_factory=QuizConfigSchema)
+    # None = no line; visual only (a labelled marker next to the quiz score)
+    score_line: ScoreLine = None
     # None = copy the company default set (services.jobs.create_job)
     screening_questions: list[ScreeningQuestion] | None = None
     # None = copy the company default criteria (services.jobs.create_job)
@@ -163,6 +167,8 @@ class JobUpdate(BaseModel):
     internal_note: InternalNote | None = None
     tags: list[str] | None = Field(default=None, max_length=20)
     quiz_config: QuizConfigSchema | None = None
+    # left out = untouched; an explicit null removes the line
+    score_line: ScoreLine = None
     # None = untouched; a list replaces the job's questions
     screening_questions: list[ScreeningQuestion] | None = None
     # None = untouched; a list replaces the job's criteria
@@ -203,6 +209,7 @@ class JobOut(BaseModel):
     tags: list[str]
     status: JobStatus
     quiz_config: QuizConfigSchema
+    score_line: int | None = None
     screening_questions: list[ScreeningQuestion] = []
     scorecard_template: list[ScorecardCriterion] = []
     published_at: datetime | None

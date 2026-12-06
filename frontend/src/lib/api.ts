@@ -146,6 +146,9 @@ export interface JobOut {
   tags: string[];
   status: JobStatus;
   quiz_config: QuizConfig;
+  /** The team's own line for this job, 0-100 percent; null = none. Drawn as
+   * a marker next to a quiz score and nothing else. */
+  score_line?: number | null;
   screening_questions: ScreeningQuestion[];
   scorecard_template?: ScorecardCriterion[];
   published_at: string | null;
@@ -175,6 +178,8 @@ export interface JobInput {
   internal_note?: string;
   tags: string[];
   quiz_config: QuizConfig;
+  /** null removes the line; left out leaves it as it is. */
+  score_line?: number | null;
   screening_questions: ScreeningQuestion[];
 }
 
