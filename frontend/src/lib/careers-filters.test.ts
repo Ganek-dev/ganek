@@ -5,6 +5,7 @@ import {
   applyCareersFilters,
   careersFilterOptions,
   careersFiltersQuery,
+  careersRelaxations,
   groupByDepartment,
   hasActiveFilters,
   parseCareersFilters,
@@ -232,6 +233,63 @@ describe("careersFilterOptions with a selection", () => {
     }
     expect(seen.size).toBeGreaterThan(50);
     expect(clicks).toBeGreaterThan(200);
+  });
+});
+
+describe("careersRelaxations", () => {
+  it("offers each single removal that brings jobs back", () => {
+    // Berlin + Design: no job is both
+    const filters = {
+      ...EMPTY_CAREERS_FILTERS,
+      location: "Berlin",
+      dept: "Design",
+    };
+    expect(applyCareersFilters(jobs, filters)).toHaveLength(0);
+    expect(careersRelaxations(jobs, filters)).toEqual([
+      {
+        key: "location",
+        label: "Berlin",
+        filters: { ...filters, location: "" },
+        count: 1,
+      },
+      {
+        key: "dept",
+        label: "Design",
+        filters: { ...filters, dept: "" },
+        count: 1,
+      },
+    ]);
+  });
+
+  it("skips a removal that still lists nothing and labels values readably", () => {
+    const filters = {
+      ...EMPTY_CAREERS_FILTERS,
+      q: "nobody",
+      remote: "remote",
+      type: "contract",
+    };
+    // dropping remote or type still leaves the dead search
+    expect(careersRelaxations(jobs, { ...filters, type: "" })).toEqual([
+      {
+        key: "q",
+        label: 'search "nobody"',
+        filters: { ...EMPTY_CAREERS_FILTERS, remote: "remote" },
+        count: 1,
+      },
+    ]);
+    // two dead ends at once (search, and remote + contract): no single step helps
+    expect(careersRelaxations(jobs, filters)).toEqual([]);
+    expect(
+      careersRelaxations(jobs, {
+        ...EMPTY_CAREERS_FILTERS,
+        remote: "remote",
+        type: "contract",
+      }).map((r) => r.label),
+    ).toEqual(["Remote", "Contract"]);
+  });
+
+  it("offers nothing for a single filter: clearing is the only step", () => {
+    expect(careersRelaxations(jobs, { ...EMPTY_CAREERS_FILTERS, q: "nobody" })).toEqual([]);
   });
 });
 
