@@ -1783,6 +1783,163 @@ describe("ApplicantsPage", () => {
     ).toBeInTheDocument();
   });
 
+  describe("focus returns to the opener", () => {
+    async function openPanel() {
+      render(<ApplicantsPage />);
+      await screen.findByRole("heading", { name: "Jane Applicant" });
+    }
+    async function closed() {
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    }
+
+    it("Reject: Cancel and Escape both hand focus back to the Reject button", async () => {
+      await openPanel();
+      const opener = screen.getByRole("button", { name: "Reject" });
+      await userEvent.click(opener);
+      const dialog = await screen.findByRole("dialog", { name: "Reject Jane Applicant" });
+      await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await closed();
+      await waitFor(() => expect(document.activeElement).toBe(opener));
+
+      await userEvent.click(opener);
+      await screen.findByRole("dialog", { name: "Reject Jane Applicant" });
+      await userEvent.keyboard("{Escape}");
+      await closed();
+      await waitFor(() => expect(document.activeElement).toBe(opener));
+    });
+
+    it("Reject from the stage menu hands focus back to the menu trigger", async () => {
+      await openPanel();
+      const trigger = screen.getByRole("button", { name: /^Stage: / });
+      await userEvent.click(trigger);
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Reject…" }));
+      await screen.findByRole("dialog", { name: "Reject Jane Applicant" });
+      await userEvent.keyboard("{Escape}");
+      await closed();
+      await waitFor(() => expect(document.activeElement).toBe(trigger));
+    });
+
+    it("a confirmed rejection removes the Reject button: focus goes to the heading", async () => {
+      await openPanel();
+      await userEvent.click(screen.getByRole("button", { name: "Reject" }));
+      const dialog = await screen.findByRole("dialog", { name: "Reject Jane Applicant" });
+      await userEvent.click(within(dialog).getByRole("switch", { name: "Email the candidate" }));
+      // the reload after the move shows her rejected: no Reject button any more
+      mockedApps.list.mockResolvedValue(pageOf([makeApp({ id: "app-1", stage: "rejected" })]));
+      await userEvent.click(within(dialog).getByRole("button", { name: "Reject" }));
+      await closed();
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument(),
+      );
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          screen.getByRole("heading", { name: "Jane Applicant" }),
+        ),
+      );
+    });
+
+    it("Send a message hands focus back to its link button", async () => {
+      await openPanel();
+      const opener = screen.getByRole("button", { name: "Send a message" });
+      await userEvent.click(opener);
+      const dialog = await screen.findByRole("dialog", { name: "Message to Jane Applicant" });
+      await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await closed();
+      await waitFor(() => expect(document.activeElement).toBe(opener));
+    });
+
+    it("Edit candidate email has a Cancel that hands focus back to More actions", async () => {
+      await openPanel();
+      const trigger = screen.getByRole("button", { name: "More actions" });
+      await userEvent.click(trigger);
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Edit candidate email…" }));
+      const dialog = await screen.findByRole("dialog", { name: "Edit candidate email" });
+      await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await closed();
+      expect(mockedApps.updateCandidateEmail).not.toHaveBeenCalled();
+      await waitFor(() => expect(document.activeElement).toBe(trigger));
+    });
+
+    it("erase confirm is an alertdialog: focus on Keep, the count, Escape keeps", async () => {
+      // the candidate's rows with this company: two of the three hits
+      mockedApps.list.mockImplementation(async (filters) =>
+        filters?.q === "jane@example.com"
+          ? pageOf([
+              makeApp({ id: "app-1" }),
+              makeApp({ id: "app-9", job_id: "job-2" }),
+              makeApp({
+                id: "app-8",
+                candidate: { id: "cand-8", name: "Jane Other", email: "jane@example.com.pl", links: {} },
+              }),
+            ])
+          : pageOf([makeApp({ id: "app-1" })]),
+      );
+      await openPanel();
+      const trigger = screen.getByRole("button", { name: "More actions" });
+      await userEvent.click(trigger);
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Erase candidate…" }));
+
+      const confirm = await screen.findByRole("alertdialog", { name: "Erase candidate" });
+      const keep = within(confirm).getByRole("button", { name: "Keep" });
+      await waitFor(() => expect(document.activeElement).toBe(keep));
+      await waitFor(() =>
+        expect(confirm).toHaveAccessibleDescription(
+          /permanently removes all 2 of their applications with your company/,
+        ),
+      );
+      // the closing menu must not pull focus back off the confirm
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(document.activeElement).toBe(keep);
+
+      await userEvent.keyboard("{Escape}");
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+      expect(mockedApps.eraseCandidate).not.toHaveBeenCalled();
+      await waitFor(() => expect(document.activeElement).toBe(trigger));
+    });
+
+    it("erase confirm names a single application and survives a failed count", async () => {
+      await openPanel();
+      await userEvent.click(screen.getByRole("button", { name: "More actions" }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Erase candidate…" }));
+      const confirm = await screen.findByRole("alertdialog", { name: "Erase candidate" });
+      await waitFor(() =>
+        expect(confirm).toHaveAccessibleDescription(/permanently removes their 1 application with/),
+      );
+      await userEvent.click(within(confirm).getByRole("button", { name: "Keep" }));
+
+      mockedApps.list.mockRejectedValueOnce(new Error("offline"));
+      await userEvent.click(screen.getByRole("button", { name: "More actions" }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Erase candidate…" }));
+      const again = await screen.findByRole("alertdialog", { name: "Erase candidate" });
+      await settled(mockedApps.list);
+      expect(again).toHaveAccessibleDescription(/permanently removes all their applications with/);
+    });
+
+    it("bulk reject confirm: focus moves in, Escape is Keep them, focus returns", async () => {
+      await openPanel();
+      await userEvent.click(screen.getByRole("checkbox", { name: /select jane applicant/i }));
+      await userEvent.click(screen.getByRole("button", { name: "Reject…" }));
+      await screen.findByText("Reject 1 applicant?");
+      const reason = screen.getByLabelText("Reason (internal, optional)");
+      expect(document.activeElement).toBe(reason);
+      await userEvent.type(screen.getByLabelText("Internal note"), "Not a fit");
+
+      await userEvent.keyboard("{Escape}");
+      expect(screen.queryByText("Reject 1 applicant?")).not.toBeInTheDocument();
+      expect(mockedApps.bulkReject).not.toHaveBeenCalled();
+      const opener = screen.getByRole("button", { name: "Reject…" });
+      expect(document.activeElement).toBe(opener);
+
+      // Escape discarded the note, exactly like the Keep them button
+      await userEvent.click(opener);
+      expect(screen.getByLabelText("Internal note")).toHaveValue("");
+      await userEvent.click(screen.getByRole("button", { name: "Keep them" }));
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Reject…" }));
+    });
+  });
+
 describe("filters, sort and URL state", () => {
   it("sends every URL filter to the API", async () => {
     search = new URLSearchParams(

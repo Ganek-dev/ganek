@@ -29,6 +29,7 @@ export function MessageDialog({
   candidateName,
   onSend,
   onCancel,
+  onCloseAutoFocus,
 }: {
   open: boolean;
   applicationId: string;
@@ -36,6 +37,8 @@ export function MessageDialog({
   /** Resolves to an error message to show, or null when the message went out. */
   onSend: (fields: MessageInput) => Promise<string | null>;
   onCancel: () => void;
+  /** Where focus goes once the dialog is closed (the parent's opener). */
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
@@ -89,7 +92,7 @@ export function MessageDialog({
         if (!next) onCancel();
       }}
     >
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-lg" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogTitle>{`Message to ${candidateName}`}</DialogTitle>
         <DialogDescription>Replies go to your own inbox.</DialogDescription>
         <div className="mt-3 space-y-2">

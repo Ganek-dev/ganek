@@ -18,7 +18,7 @@ function MenuDotsTrigger({
   label,
   className = "",
   ...props
-}: { label: string } & React.ComponentPropsWithoutRef<typeof MenuPrimitive.Trigger>) {
+}: { label: string } & React.ComponentProps<typeof MenuPrimitive.Trigger>) {
   return (
     <MenuPrimitive.Trigger
       aria-label={label}

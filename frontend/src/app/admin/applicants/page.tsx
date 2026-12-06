@@ -47,6 +47,7 @@ import {
 import { relativeTime } from "@/lib/time";
 import { SCORE_TONE, ScoreChip, ScreeningChip, StagePill, toneFor } from "@/components/ApplicantChips";
 import { MessageDialog } from "@/components/MessageDialog";
+import { useFocusReturn } from "@/lib/focus-return";
 import { SendAfterRadios } from "@/components/SendAfterRadios";
 import { BUILTIN_TEMPLATE, REASON_HELPER, StageEmailDialog } from "@/components/StageEmailDialog";
 import { formatSendAfter, presetSendAfter, type SendAfterPreset } from "@/lib/send-after";
@@ -416,6 +417,22 @@ function BulkActionBar({
   const [interviewTemplate, setInterviewTemplate] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // keyboard focus follows the confirm step: into its first control when it
+  // opens, back to "Reject..." when it is dismissed
+  const firstConfirmControl = useRef<HTMLSelectElement>(null);
+  const rejectButton = useRef<HTMLButtonElement>(null);
+  const wasConfirming = useRef(false);
+  useEffect(() => {
+    if (confirming) firstConfirmControl.current?.focus();
+    else if (wasConfirming.current) rejectButton.current?.focus();
+    wasConfirming.current = confirming;
+  }, [confirming]);
+  // Cancel discards: a note about this set must not arm the next
+  function keepThem() {
+    setConfirming(false);
+    setBulkReason("");
+    setBulkNote("");
+  }
 
   // an emptied selection disarms the bar: the email opt-in, a picked target
   // and an open confirm step never carry over to the next set of rows
@@ -579,7 +596,17 @@ function BulkActionBar({
   return (
     <div className="sticky bottom-0 z-10 space-y-2 border-t border-edge bg-surface p-2.5 shadow-[0_-6px_12px_-8px_rgba(0,0,0,0.25)]">
       {confirming ? (
-          <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="Confirm rejection"
+            // Escape is "Keep them", like every other confirm on the page
+            onKeyDown={(event) => {
+              if (event.key !== "Escape" || busy) return;
+              event.preventDefault();
+              keepThem();
+            }}
+            className="flex flex-wrap items-center gap-2"
+          >
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="text-[12.5px] text-g600">
                 Reject {rejectable.length} applicant{rejectable.length === 1 ? "" : "s"}?
@@ -608,6 +635,7 @@ function BulkActionBar({
               <label className="text-[12px] font-medium text-g700">
                 Reason (internal, optional)
                 <select
+                  ref={firstConfirmControl}
                   value={bulkReason}
                   onChange={(event) => setBulkReason(event.target.value as RejectionReason | "")}
                   className="mt-1 block h-7 w-full rounded-sm border border-edge bg-surface px-1.5 text-[12.5px] font-normal text-foreground"
@@ -653,12 +681,7 @@ function BulkActionBar({
             <button
               type="button"
               disabled={busy}
-              onClick={() => {
-                // Cancel discards: a note about this set must not arm the next
-                setConfirming(false);
-                setBulkReason("");
-                setBulkNote("");
-              }}
+              onClick={keepThem}
               className="inline-flex h-7 items-center rounded-sm border border-edge bg-surface px-2.5 text-[12.5px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50"
             >
               Keep them
@@ -713,6 +736,7 @@ function BulkActionBar({
                 </>
               ) : null}
               <button
+                ref={rejectButton}
                 type="button"
                 disabled={busy || tooMany || rejectable.length === 0}
                 title={
@@ -1084,8 +1108,32 @@ function DetailPanel({
       (row) =>
         row.kind === "rejection" && ["scheduled", "queued", "sent"].includes(row.status),
     );
-  function requestStage(stage: ApplicationStage) {
+  // Every dialog and the erase confirm hand focus back to what opened them;
+  // an opener that is gone by then (Reject after a rejection) falls back to
+  // the panel heading. Menu items unmount with their menu, so their opener
+  // is the menu's trigger.
+  const focusReturn = useFocusReturn(heading);
+  const stageTrigger = useRef<HTMLButtonElement>(null);
+  const moreTrigger = useRef<HTMLButtonElement>(null);
+  // A confirmed move can take its opener away a moment after the dialog
+  // closed (Reject is gone once the applicant is rejected): the browser then
+  // drops focus to <body>. Pick it up at the heading, same applicant only.
+  const lastStage = useRef({ id: app.id, stage: app.stage });
+  useEffect(() => {
+    const last = lastStage.current;
+    lastStage.current = { id: app.id, stage: app.stage };
+    if (last.id !== app.id || last.stage === app.stage) return;
+    if (document.activeElement === null || document.activeElement === document.body) {
+      heading.current?.focus();
+    }
+  }, [app.id, app.stage]);
+  function returnFocus(event: Event) {
+    event.preventDefault();
+    focusReturn.restore();
+  }
+  function requestStage(stage: ApplicationStage, opener: HTMLElement | null) {
     if (stage === "rejected" || stage === "interview") {
+      focusReturn.remember(opener);
       setDialog({ stage });
       return;
     }
@@ -1094,6 +1142,37 @@ function DetailPanel({
   const [reminded, setReminded] = useState(false);
   const [confirmingErase, setConfirmingErase] = useState(false);
   const [eraseBusy, setEraseBusy] = useState(false);
+  // How many applications the erase removes: the candidate's rows with this
+  // company, counted when the confirm opens. null = not known (loading or
+  // the lookup failed): the confirm then says "all their applications".
+  const [eraseCount, setEraseCount] = useState<number | null>(null);
+  const eraseKeep = useRef<HTMLButtonElement>(null);
+  const eraseOpening = useRef(false);
+  const eraseTextId = useId();
+  const candidateId = app.candidate.id;
+  const candidateEmail = app.candidate.email;
+  useEffect(() => {
+    if (!confirmingErase) return;
+    let cancelled = false;
+    applications
+      .list({ q: candidateEmail, limit: 200 })
+      .then((page) => {
+        if (cancelled) return;
+        const count = page.items.filter((row) => row.candidate.id === candidateId).length;
+        setEraseCount(count > 0 ? count : null);
+      })
+      .catch(() => {
+        if (!cancelled) setEraseCount(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [confirmingErase, candidateId, candidateEmail]);
+  function keepCandidate() {
+    setConfirmingErase(false);
+    setEraseCount(null);
+    focusReturn.restore();
+  }
   const [emailOpen, setEmailOpen] = useState(false);
   // "Send a message" (PR 4): the counter re-keys the dialog per opening
   const [messageOpen, setMessageOpen] = useState(false);
@@ -1114,6 +1193,7 @@ function DetailPanel({
     } finally {
       setEraseBusy(false);
       setConfirmingErase(false);
+      setEraseCount(null);
     }
   }
 
@@ -1176,7 +1256,7 @@ function DetailPanel({
             {nextStage && app.stage !== "rejected" && app.stage !== "withdrawn" ? (
               <button
                 type="button"
-                onClick={() => requestStage(nextStage)}
+                onClick={(event) => requestStage(nextStage, event.currentTarget)}
                 className="inline-flex h-8 items-center rounded-md bg-accent px-3.5 text-[13.5px] font-semibold text-white hover:brightness-[0.94]"
               >
                 Move to {STAGE_LABELS[nextStage]}
@@ -1190,7 +1270,7 @@ function DetailPanel({
             app.stage !== "hired" ? (
               <button
                 type="button"
-                onClick={() => requestStage("rejected")}
+                onClick={(event) => requestStage("rejected", event.currentTarget)}
                 className={`inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13.5px] font-medium hover:bg-muted-fill ${SCORE_TONE.red.text}`}
               >
                 Reject
@@ -1199,7 +1279,10 @@ function DetailPanel({
             {canMailAgain ? (
               <button
                 type="button"
-                onClick={() => setDialog({ stage: "rejected", mailOnly: true })}
+                onClick={(event) => {
+                  focusReturn.remember(event.currentTarget);
+                  setDialog({ stage: "rejected", mailOnly: true });
+                }}
                 className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13.5px] font-medium text-g700 hover:bg-muted-fill"
               >
                 Send rejection email
@@ -1209,18 +1292,24 @@ function DetailPanel({
                 change per key press on Windows/Linux, and every change moved
                 the applicant. Only picking an item commits. */}
             <Menu>
-              <MenuTrigger className="inline-flex h-8 items-center gap-1.5 rounded-md border border-edge bg-surface pr-2 pl-3 text-[13px] font-medium text-g700 outline-none hover:bg-muted-fill focus-visible:border-g400 data-[state=open]:bg-muted-fill">
+              <MenuTrigger
+                ref={stageTrigger}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-edge bg-surface pr-2 pl-3 text-[13px] font-medium text-g700 outline-none hover:bg-muted-fill focus-visible:border-g400 data-[state=open]:bg-muted-fill"
+              >
                 Stage: {STAGE_LABELS[app.stage]}
                 <ChevronDown aria-hidden className="h-3.5 w-3.5 text-g500" />
               </MenuTrigger>
               <MenuContent className="w-48">
                 {STAGE_ORDER.filter((stage) => stage !== app.stage).map((stage) => (
-                  <MenuItem key={stage} onSelect={() => requestStage(stage)}>
+                  <MenuItem key={stage} onSelect={() => requestStage(stage, stageTrigger.current)}>
                     Move to {STAGE_LABELS[stage]}
                   </MenuItem>
                 ))}
                 {app.stage !== "rejected" ? (
-                  <MenuItem onSelect={() => requestStage("rejected")} className="text-danger">
+                  <MenuItem
+                    onSelect={() => requestStage("rejected", stageTrigger.current)}
+                    className="text-danger"
+                  >
                     Reject…
                   </MenuItem>
                 ) : null}
@@ -1228,13 +1317,27 @@ function DetailPanel({
             </Menu>
             <Menu>
               <MenuDotsTrigger
+                ref={moreTrigger}
                 label="More actions"
                 className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-edge bg-surface text-g500 hover:bg-muted-fill data-[state=open]:bg-muted-fill"
               />
-              <MenuContent className="w-52">
+              <MenuContent
+                className="w-52"
+                // "Erase candidate..." opens the inline confirm: once the menu
+                // has closed, focus goes to Keep, the least destructive choice
+                // (which also makes a screen reader announce the alertdialog),
+                // not back to the trigger. The menu traps focus until then.
+                onCloseAutoFocus={(event) => {
+                  if (!eraseOpening.current) return;
+                  eraseOpening.current = false;
+                  event.preventDefault();
+                  eraseKeep.current?.focus();
+                }}
+              >
                 <MenuItem onSelect={onExport}>Export data (JSON)</MenuItem>
                 <MenuItem
                   onSelect={() => {
+                    focusReturn.remember(moreTrigger.current);
                     setEmailDraft(app.candidate.email);
                     setEmailError(null);
                     setEmailOpen(true);
@@ -1242,7 +1345,14 @@ function DetailPanel({
                 >
                   Edit candidate email…
                 </MenuItem>
-                <MenuItem onSelect={() => setConfirmingErase(true)} className="text-danger">
+                <MenuItem
+                  onSelect={() => {
+                    focusReturn.remember(moreTrigger.current);
+                    eraseOpening.current = true;
+                    setConfirmingErase(true);
+                  }}
+                  className="text-danger"
+                >
                   Erase candidate…
                 </MenuItem>
               </MenuContent>
@@ -1251,7 +1361,8 @@ function DetailPanel({
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <button
               type="button"
-              onClick={() => {
+              onClick={(event) => {
+                focusReturn.remember(event.currentTarget);
                 setMessageOpening((n) => n + 1);
                 setMessageOpen(true);
               }}
@@ -1268,7 +1379,10 @@ function DetailPanel({
               ) : (
                 <button
                   type="button"
-                  onClick={() => setDialog({ stage: "reminder" })}
+                  onClick={(event) => {
+                    focusReturn.remember(event.currentTarget);
+                    setDialog({ stage: "reminder" });
+                  }}
                   className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-accent hover:underline"
                 >
                   <BellRing aria-hidden className="h-3 w-3" />
@@ -1281,9 +1395,25 @@ function DetailPanel({
       </div>
 
       {confirmingErase ? (
-        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-md border border-edge bg-muted-fill p-3">
-          <span className="max-w-prose text-[12.5px] text-g700">
-            {`Erase ${app.candidate.name}'s data? This permanently removes all their applications with your company - CV files, assessment results, notes and calendar events. It cannot be undone.`}
+        <div
+          role="alertdialog"
+          aria-label="Erase candidate"
+          aria-describedby={eraseTextId}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || eraseBusy) return;
+            event.preventDefault();
+            keepCandidate();
+          }}
+          className="mt-4 flex flex-wrap items-center gap-3 rounded-md border border-edge bg-muted-fill p-3"
+        >
+          <span id={eraseTextId} className="max-w-prose text-[12.5px] text-g700">
+            {`Erase ${app.candidate.name}'s data? This permanently removes ${
+              eraseCount === null
+                ? "all their applications"
+                : eraseCount === 1
+                  ? "their 1 application"
+                  : `all ${eraseCount} of their applications`
+            } with your company - CV files, assessment results, notes and calendar events. It cannot be undone.`}
           </span>
           <button
             type="button"
@@ -1295,8 +1425,9 @@ function DetailPanel({
           </button>
           <button
             type="button"
+            ref={eraseKeep}
             disabled={eraseBusy}
-            onClick={() => setConfirmingErase(false)}
+            onClick={keepCandidate}
             className="inline-flex h-7 items-center rounded-sm border border-edge bg-surface px-2.5 text-[12.5px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50"
           >
             Keep
@@ -1305,7 +1436,7 @@ function DetailPanel({
       ) : null}
 
       <Dialog open={emailOpen} onOpenChange={setEmailOpen}>
-        <DialogContent>
+        <DialogContent onCloseAutoFocus={returnFocus}>
           <DialogTitle>Edit candidate email</DialogTitle>
           <DialogDescription>
             Quiz, status and booking emails go to this address. Existing links keep working.
@@ -1333,13 +1464,23 @@ function DetailPanel({
                 {emailError}
               </p>
             ) : null}
-            <button
-              type="submit"
-              disabled={emailBusy}
-              className="inline-flex h-8 items-center rounded-md bg-accent px-3.5 text-[13px] font-semibold text-white hover:brightness-[0.94] disabled:opacity-50"
-            >
-              {emailBusy ? "…" : "Save email"}
-            </button>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={emailBusy}
+                onClick={() => setEmailOpen(false)}
+                className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={emailBusy}
+                className="inline-flex h-8 items-center rounded-md bg-accent px-3.5 text-[13px] font-semibold text-white hover:brightness-[0.94] disabled:opacity-50"
+              >
+                {emailBusy ? "…" : "Save email"}
+              </button>
+            </div>
           </form>
         </DialogContent>
       </Dialog>
@@ -1354,6 +1495,7 @@ function DetailPanel({
           return result;
         }}
         onCancel={() => setMessageOpen(false)}
+        onCloseAutoFocus={returnFocus}
       />
       <StageEmailDialog
         key={dialog ? `${dialog.stage}-${dialog.mailOnly ? "mail" : "move"}` : "closed"}
@@ -1379,6 +1521,7 @@ function DetailPanel({
           onStage(stage, email, fields);
         }}
         onCancel={() => setDialog(null)}
+        onCloseAutoFocus={returnFocus}
       />
 
       {/* Evidence first: what the candidate did in the quiz, then what they
@@ -1941,7 +2084,7 @@ function ApplicantsContent() {
   }
 
   return (
-    <section className="space-y-4">
+    <section className="admin-focus space-y-4">
       {/* below lg: title and one Export menu, then the job select on its own
           full-width row; hidden while an applicant is open on a phone */}
       <div className={`flex-wrap items-center gap-x-2 gap-y-3 lg:flex ${narrowOpen ? "hidden" : "flex"}`}>

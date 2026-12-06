@@ -87,6 +87,7 @@ export function StageEmailDialog({
   mailOnly = false,
   onConfirm,
   onCancel,
+  onCloseAutoFocus,
 }: {
   open: boolean;
   applicationId: string;
@@ -102,6 +103,8 @@ export function StageEmailDialog({
   /** `email`: whether the candidate is emailed, as the switch stood. */
   onConfirm: (fields: StageFields, email: boolean) => void;
   onCancel: () => void;
+  /** Where focus goes once the dialog is closed (the parent's opener). */
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   // mail-only and the reminder are an email by definition: no switch there
   const alwaysEmail = mailOnly || stage === "reminder";
@@ -191,7 +194,10 @@ export function StageEmailDialog({
         if (!next) onCancel();
       }}
     >
-      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+      <DialogContent
+        className="max-h-[90vh] max-w-lg overflow-y-auto"
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <DialogTitle>
           {mailOnly
             ? `Send rejection email to ${candidateName}`
