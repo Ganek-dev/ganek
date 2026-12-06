@@ -1435,6 +1435,7 @@ async def quiz_answers(
                 answer_key=answer.answer_key,
                 is_correct=answer.is_correct,
                 response_ms=response_ms,
+                time_limit_seconds=quiz_service.effective_time_limit(attempt, question),
                 integrity_events=question_events,
             )
         )

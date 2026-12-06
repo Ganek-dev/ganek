@@ -171,6 +171,7 @@ const ANSWERS: QuizAnswerReview[] = [
     answer_key: "a",
     is_correct: true,
     response_ms: 11_000,
+    time_limit_seconds: 25,
     integrity_events: [],
   },
   {
@@ -183,6 +184,7 @@ const ANSWERS: QuizAnswerReview[] = [
     answer_key: "b",
     is_correct: false,
     response_ms: 4_200,
+    time_limit_seconds: 25,
     integrity_events: [{ type: "blur", duration_ms: 12_000 }],
   },
   {
@@ -195,6 +197,7 @@ const ANSWERS: QuizAnswerReview[] = [
     answer_key: "a",
     is_correct: true,
     response_ms: 5_000,
+    time_limit_seconds: 25,
     integrity_events: [],
   },
   {
@@ -207,6 +210,7 @@ const ANSWERS: QuizAnswerReview[] = [
     answer_key: null,
     is_correct: false,
     response_ms: null,
+    time_limit_seconds: 25,
     integrity_events: [],
   },
 ];
@@ -425,6 +429,23 @@ describe("ApplicantsPage", () => {
     const panel = screen.getByRole("group", { name: "What the chips mean" });
     expect(panel).toHaveTextContent("Mismatch");
     expect(panel).toHaveTextContent("there is no pass line");
+  });
+
+  it("marks and scrolls to the answer an integrity review linked to (?answer=)", async () => {
+    search = new URLSearchParams("selected=app-1&answer=2");
+    const original = Element.prototype.scrollIntoView;
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    try {
+      render(<ApplicantsPage />);
+      const section = await screen.findByRole("region", { name: "Answers" });
+      const rows = await within(section).findAllByRole("listitem");
+      expect(rows[1]).toHaveAttribute("aria-current", "true");
+      expect(rows[0]).not.toHaveAttribute("aria-current");
+      expect(scrolled).toHaveBeenCalledWith({ block: "center" });
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
   });
 
   it("preselects the applicant named by ?selected= when it is in the list", async () => {

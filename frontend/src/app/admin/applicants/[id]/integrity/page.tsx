@@ -4,7 +4,17 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ArrowLeft, Check, Clock, RotateCcw } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  ClipboardPaste,
+  Clock,
+  EyeOff,
+  RotateCcw,
+  Scaling,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -16,11 +26,22 @@ import {
   type QuizResult,
   type TeamUser,
 } from "@/lib/api";
-import { describeFlag } from "@/lib/integrity-flags";
+import {
+  MARK_LABELS,
+  describeEvent,
+  timelineMarks,
+  timelineSummary,
+  type TimelineMark,
+} from "@/lib/integrity-events";
+import { describeFlag, flagQuestions } from "@/lib/integrity-flags";
 
-/** Integrity review, handoff screen 24: telemetry stat cards, session
- * timeline, per-question event log, flag callouts, and the two decisions
- * - mark reviewed, invalidate & re-invite - each confirmed in a dialog.
+/** Integrity review, handoff screen 24. The flags lead, one sentence each
+ * with the questions they point at; then a compact row of counters, the
+ * session timeline (answer time against each question's limit, a glyph per
+ * kind of event) and the event log, where every row reads against the
+ * limit and says what happened to the question. Last come the two
+ * decisions - mark reviewed, invalidate & re-invite - each confirmed in a
+ * dialog.
  * Rejecting happens in the applicant panel, where the reason and the
  * candidate email are (owner decision 2026-12-06). Flags inform humans;
  * nothing here auto-rejects. */
@@ -36,11 +57,15 @@ function formatTaken(iso: string | null): string | null {
   return `${date.toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}`;
 }
 
-const EVENT_LABELS: Record<string, string> = {
-  blur: "focus lost",
-  paste: "paste",
-  resize: "window resized",
+const MARK_ICONS: Record<TimelineMark, LucideIcon> = {
+  blur: EyeOff,
+  paste: ClipboardPaste,
+  resize: Scaling,
+  fast: Zap,
 };
+
+/** Bar area of the session timeline, in px. */
+const TIMELINE_HEIGHT = 64;
 
 export default function IntegrityReviewPage() {
   const { id } = useParams<{ id: string }>();
@@ -165,10 +190,39 @@ export default function IntegrityReviewPage() {
     answers === null || answers.length === 0
       ? undefined
       : Object.fromEntries(answers.map((answer, index) => [answer.question_id, index + 1]));
-  const blurredQuestions = new Set(
-    (answers ?? [])
-      .filter((answer) => answer.integrity_events.some((event) => event.type === "blur"))
-      .map((answer) => answer.question_id),
+  // non-zero counters first: an attempt flagged only for speed does not
+  // open on four zeros
+  const stats = [
+    {
+      label: "Focus lost",
+      value: String(integrity.blur_count ?? 0),
+      zero: !integrity.blur_count,
+    },
+    {
+      label: "Time away from quiz window",
+      value: formatMinSec(integrity.blur_total_ms ?? 0),
+      zero: !integrity.blur_total_ms,
+    },
+    {
+      label: "Window resized",
+      value: String(integrity.resize_count ?? 0),
+      zero: !integrity.resize_count,
+    },
+    {
+      label: "Paste events",
+      value: String(integrity.paste_count ?? 0),
+      zero: !integrity.paste_count,
+    },
+  ].sort((a, b) => Number(a.zero) - Number(b.zero));
+  // one scale for every bar: the longest limit or answer in the attempt
+  const timelineScaleMs = Math.max(
+    1000,
+    ...(answers ?? []).map((answer) =>
+      Math.max(answer.time_limit_seconds * 1000, answer.response_ms ?? 0),
+    ),
+  );
+  const marksShown = (["blur", "paste", "resize", "fast"] as const).filter((mark) =>
+    (answers ?? []).some((answer) => timelineMarks(answer).includes(mark)),
   );
 
   return (
@@ -254,97 +308,24 @@ export default function IntegrityReviewPage() {
         </p>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[
-          { label: "Focus lost", value: String(integrity.blur_count ?? 0) },
-          { label: "Window resized", value: String(integrity.resize_count ?? 0) },
-          { label: "Paste events", value: String(integrity.paste_count ?? 0) },
-          { label: "Time away from quiz window", value: formatMinSec(integrity.blur_total_ms ?? 0) },
-        ].map((stat) => (
-          <div key={stat.label} className="card px-4 py-3.5">
-            <p className="text-xs text-g500">{stat.label}</p>
-            <p className="mt-1.5 font-heading text-[24px] leading-none font-semibold">
-              {stat.value}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      {answers !== null && answers.length > 0 ? (
-        <div className="card p-4">
-          <div className="flex items-baseline justify-between">
-            <p className="text-[13.5px] font-semibold">Session timeline</p>
-            <p className="font-mono text-[11px] text-g500">
-              {answers.length} questions
-              {integrity.avg_answer_ms
-                ? ` · ~${Math.round(integrity.avg_answer_ms / 1000)}s avg`
-                : ""}
-            </p>
-          </div>
-          <div className="mt-3 flex items-end gap-1.5">
-            {answers.map((answer, index) => {
-              const blurred = blurredQuestions.has(answer.question_id);
-              const height = Math.max(
-                12,
-                Math.min(56, ((answer.response_ms ?? 0) / 1000) * 2.8),
-              );
-              return (
-                <div key={answer.question_id} className="flex flex-1 flex-col items-center gap-1">
-                  <div
-                    title={`${answer.response_ms === null ? "no answer" : `${Math.round(answer.response_ms / 1000)}s`}${blurred ? " · focus lost" : ""}`}
-                    style={{ height }}
-                    className={`w-full rounded-sm ${
-                      blurred
-                        ? "bg-amber-400/80 dark:bg-amber-500/70"
-                        : "bg-g300/70 dark:bg-g600/70"
-                    }`}
-                  />
-                  <span className="font-mono text-[11px] text-g500">Q{index + 1}</span>
-                </div>
-              );
-            })}
-          </div>
-          <p className="mt-2 font-mono text-[11px] text-g500">
-            bar height = answer time · amber = questions where focus was lost
-          </p>
-        </div>
-      ) : null}
-
-      {answers !== null && answers.some((answer) => answer.integrity_events.length > 0) ? (
-        <div className="card p-4">
-          <p className="text-[13.5px] font-semibold">Event log</p>
-          <ul className="mt-2 space-y-1.5">
-            {answers.flatMap((answer, index) =>
-              answer.integrity_events.map((event, eventIndex) => (
-                <li
-                  key={`${answer.question_id}-${eventIndex}`}
-                  className="flex items-center gap-3 text-[13px]"
-                >
-                  <span className="w-9 shrink-0 font-mono text-[11.5px] text-g500">
-                    Q{index + 1}
-                  </span>
-                  <span className="flex-1">{EVENT_LABELS[event.type] ?? event.type}</span>
-                  {event.duration_ms !== null && event.duration_ms > 0 ? (
-                    <span className="inline-flex h-5 items-center rounded-full bg-muted-fill px-2 font-mono text-[11px] text-g600">
-                      {Math.round(event.duration_ms / 1000)}s away
-                    </span>
-                  ) : null}
-                </li>
-              )),
-            )}
-          </ul>
-        </div>
-      ) : null}
-
       {flags.map((flag) => {
         const copy = describeFlag(flag, { integrity, positions, scorePercent });
+        const affected = flagQuestions(flag, positions);
         return (
           <div
             key={flag.code}
             data-flag={flag.code}
             className="card border-l-[3px] border-l-amber-400 p-4 dark:border-l-amber-500"
           >
-            <p className="text-[13.5px] font-semibold">{copy ? copy.title : flag.summary}</p>
+            <p className="flex flex-wrap items-baseline gap-x-2 text-[13.5px] font-semibold">
+              {copy ? copy.title : flag.summary}
+              {affected ? (
+                <span className="font-mono text-[11.5px] font-normal text-g600">
+                  <span className="sr-only">Affected questions: </span>
+                  {affected}
+                </span>
+              ) : null}
+            </p>
             {copy ? (
               <dl className="mt-1.5 space-y-1.5 text-[13px] leading-[20px] text-g600">
                 <div>
@@ -372,6 +353,141 @@ export default function IntegrityReviewPage() {
           A flag is something the browser recorded, not a finding. When in doubt, re-invite
           rather than reject.
         </p>
+      ) : null}
+
+      <dl
+        aria-label="Recorded in this attempt"
+        className="card flex flex-wrap gap-x-6 gap-y-1.5 px-4 py-3 text-[13px]"
+      >
+        {stats.map((stat) => (
+          <div key={stat.label} className="flex items-baseline gap-1.5">
+            <dt className="text-g500">{stat.label}</dt>
+            <dd className={`font-mono font-semibold ${stat.zero ? "text-g500" : ""}`}>
+              {stat.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+
+      {answers !== null && answers.length > 0 ? (
+        <div className="card p-4">
+          <div className="flex items-baseline justify-between">
+            <p className="text-[13.5px] font-semibold">Session timeline</p>
+            <p className="font-mono text-[11px] text-g500">
+              {answers.length} questions
+              {integrity.avg_answer_ms
+                ? ` · ~${Math.round(integrity.avg_answer_ms / 1000)}s avg`
+                : ""}
+            </p>
+          </div>
+          {/* the picture is for sighted readers; the same facts follow as text */}
+          <div aria-hidden className="mt-3 flex items-end gap-1.5">
+            {answers.map((answer, index) => {
+              const marks = timelineMarks(answer);
+              const height =
+                answer.response_ms === null
+                  ? 0
+                  : Math.max(3, (answer.response_ms / timelineScaleMs) * TIMELINE_HEIGHT);
+              const limitAt =
+                ((answer.time_limit_seconds * 1000) / timelineScaleMs) * TIMELINE_HEIGHT;
+              return (
+                <div
+                  key={answer.question_id}
+                  data-timeline-question={index + 1}
+                  className="flex min-w-0 flex-1 flex-col items-center gap-1"
+                >
+                  <div className="flex min-h-3.5 flex-wrap justify-center gap-0.5 text-g700">
+                    {marks.map((mark) => {
+                      const Icon = MARK_ICONS[mark];
+                      return <Icon key={mark} data-mark={mark} className="h-3.5 w-3.5" />;
+                    })}
+                  </div>
+                  <div className="relative w-full" style={{ height: TIMELINE_HEIGHT }}>
+                    <div
+                      style={{ height }}
+                      className={`absolute inset-x-0 bottom-0 rounded-sm ${
+                        marks.includes("blur") ? "bg-warn" : "bg-g500"
+                      }`}
+                    />
+                    <div
+                      data-limit-line
+                      style={{ bottom: limitAt }}
+                      className="absolute -inset-x-[3px] border-t border-dashed border-g700"
+                    />
+                  </div>
+                  <span className="font-mono text-[11px] text-g600">
+                    {answer.response_ms === null
+                      ? "-"
+                      : `${Math.round(answer.response_ms / 1000)}s`}
+                  </span>
+                  <span className="font-mono text-[11px] text-g500">Q{index + 1}</span>
+                </div>
+              );
+            })}
+          </div>
+          <ul
+            aria-hidden
+            className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-g600"
+          >
+            <li>bar = answer time</li>
+            <li className="inline-flex items-center gap-1.5">
+              <span className="inline-block w-4 border-t border-dashed border-g700" />
+              time limit
+            </li>
+            {marksShown.map((mark) => {
+              const Icon = MARK_ICONS[mark];
+              return (
+                <li key={mark} className="inline-flex items-center gap-1">
+                  <Icon className="h-3.5 w-3.5 text-g700" />
+                  {MARK_LABELS[mark]}
+                </li>
+              );
+            })}
+          </ul>
+          <ol aria-label="Session timeline as text" className="sr-only">
+            {answers.map((answer, index) => (
+              <li key={answer.question_id}>{timelineSummary(answer, index + 1)}</li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
+
+      {answers !== null && answers.some((answer) => answer.integrity_events.length > 0) ? (
+        <div className="card p-4">
+          <p className="text-[13.5px] font-semibold">Event log</p>
+          <ul className="mt-2 divide-y divide-divider">
+            {answers.flatMap((answer, index) =>
+              answer.integrity_events.map((event, eventIndex) => {
+                const copy = describeEvent(answer, event);
+                return (
+                  <li
+                    key={`${answer.question_id}-${eventIndex}`}
+                    data-event-question={index + 1}
+                    className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2 text-[13px] first:pt-0 last:pb-0"
+                  >
+                    <Link
+                      href={`/admin/applicants?selected=${app.id}&answer=${index + 1}`}
+                      aria-label={`Q${index + 1}: open this answer in the applicant panel`}
+                      className="w-9 shrink-0 font-mono text-[11.5px] text-g600 underline underline-offset-2 hover:text-g700"
+                    >
+                      Q{index + 1}
+                    </Link>
+                    <span className="font-medium">{copy.label}</span>
+                    {copy.away ? (
+                      <span className="font-mono text-[12px] text-g700">{copy.away}</span>
+                    ) : null}
+                    <span className="text-g600">{copy.outcome}</span>
+                    {copy.note ? (
+                      <span className="basis-full pl-12 text-[12.5px] text-g500">
+                        {copy.note}
+                      </span>
+                    ) : null}
+                  </li>
+                );
+              }),
+            )}
+          </ul>
+        </div>
       ) : null}
 
       {attempt !== null ? (

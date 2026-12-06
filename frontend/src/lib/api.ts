@@ -1188,6 +1188,8 @@ export interface QuizAnswerReview {
   answer_key: string | null;
   is_correct: boolean;
   response_ms: number | null;
+  /** Seconds this candidate had for the question, extra time included. */
+  time_limit_seconds: number;
   integrity_events: ReviewIntegrityEvent[];
 }
 

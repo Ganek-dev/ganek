@@ -35,7 +35,9 @@ function count(n: number, singular: string, plural = `${singular}s`): string {
   return `${n} ${n === 1 ? singular : plural}`;
 }
 
-function where(flag: IntegrityFlag, positions?: Record<string, number>): string {
+/** The questions a flag points at, in serve order ("Q1, Q3"); "" when the
+ * positions are not known or the flag names none. */
+export function flagQuestions(flag: IntegrityFlag, positions?: Record<string, number>): string {
   if (!positions) return "";
   const found = flag.question_ids
     .map((id) => positions[id])
@@ -47,7 +49,7 @@ function where(flag: IntegrityFlag, positions?: Record<string, number>): string 
 function tabHidden(flag: IntegrityFlag, context: FlagContext): FlagCopy {
   const times = context.integrity.blur_count ?? 0;
   const seconds = Math.round((context.integrity.blur_total_ms ?? 0) / 1000);
-  const during = where(flag, context.positions);
+  const during = flagQuestions(flag, context.positions);
   const away = seconds > 0 ? `, for about ${seconds}s in total` : "";
   return {
     title:
@@ -69,7 +71,7 @@ function tabHidden(flag: IntegrityFlag, context: FlagContext): FlagCopy {
 
 function paste(flag: IntegrityFlag, context: FlagContext): FlagCopy {
   const times = context.integrity.paste_count ?? 0;
-  const during = where(flag, context.positions);
+  const during = flagQuestions(flag, context.positions);
   return {
     title: times > 0 ? `${count(times, "paste")} recorded` : "Paste recorded",
     recorded:
@@ -90,7 +92,7 @@ function paste(flag: IntegrityFlag, context: FlagContext): FlagCopy {
 function veryFast(flag: IntegrityFlag, context: FlagContext): FlagCopy {
   const averageMs = context.integrity.avg_answer_ms;
   const average = averageMs === undefined ? null : (averageMs / 1000).toFixed(1);
-  const fastest = where(flag, context.positions);
+  const fastest = flagQuestions(flag, context.positions);
   const blurs = context.integrity.blur_count ?? 0;
   const score = context.scorePercent;
   const check = [
