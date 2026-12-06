@@ -1,9 +1,9 @@
 /** Per-company brand theming (design handoff §Architecture).
  *
  * Every brand-dependent value on candidate surfaces goes through CSS variables:
- * `--brand-primary` plus a computed `--brand-primary-foreground` (luminance
- * > 0.45 -> dark text, else white). Never hard-code a brand color in
- * candidate components.
+ * `--brand-primary` plus a computed `--brand-primary-foreground` (white or
+ * near-black, whichever has the higher WCAG contrast on the brand). Never
+ * hard-code a brand color in candidate components.
  *
  * Brand colour used AS TEXT (links, markers, icons, the timer arc) goes through
  * `--brand-primary-text` instead: the brand mixed toward black (light theme) or
@@ -45,11 +45,15 @@ export function relativeLuminance(color: string): number | null {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** Text color that stays readable on the given brand color. */
+/** Text color that stays readable on the given brand color: white or
+ * near-black, whichever has the higher WCAG contrast on it (the switch sits
+ * near luminance 0.18, so mid-tone greens, oranges and sky blues get dark
+ * text). A tie keeps white. */
 export function brandForeground(color: string): string {
-  const luminance = relativeLuminance(color);
-  if (luminance === null) return LIGHT_TEXT; // default brand is near-black
-  return luminance > 0.45 ? DARK_TEXT : LIGHT_TEXT;
+  const onLight = contrastRatio(color, LIGHT_TEXT);
+  const onDark = contrastRatio(color, DARK_TEXT);
+  if (onLight === null || onDark === null) return LIGHT_TEXT; // default brand is near-black
+  return onDark > onLight ? DARK_TEXT : LIGHT_TEXT;
 }
 
 /** WCAG contrast ratio (1-21) between two hex colors. Null when malformed. */

@@ -28,18 +28,44 @@ describe("brand", () => {
     expect(relativeLuminance("#ffffff")).toBeCloseTo(1);
   });
 
-  it("picks readable foregrounds (luminance > 0.45 -> dark text)", () => {
+  it("picks the more readable of white and near-black text", () => {
     expect(brandForeground("#ffffff")).toBe("#18181b"); // light brand -> dark text
     expect(brandForeground("#f5d90a")).toBe("#18181b"); // yellow -> dark text
     expect(brandForeground("#18181b")).toBe("#ffffff"); // near-black -> white
-    expect(brandForeground("#E4572E")).toBe("#ffffff"); // demo brand orange -> white
     expect(brandForeground("#6D28D9")).toBe("#ffffff"); // ganek purple -> white
+    // mid-tone brands that used to get white text below AA
+    expect(brandForeground("#E4572E")).toBe("#18181b"); // demo orange: 4.8 vs 3.7
+    expect(brandForeground("#22c55e")).toBe("#18181b"); // green: white was 2.3:1
+    expect(brandForeground("#f97316")).toBe("#18181b"); // orange: white was 2.8:1
+    expect(brandForeground("#0ea5e9")).toBe("#18181b"); // sky: white was 2.8:1
+    expect(brandForeground("#10b981")).toBe("#18181b"); // emerald: white was 2.5:1
+    expect(brandForeground("nope")).toBe("#ffffff");
+  });
+
+  it("brandForeground is always the better of the two and clears AA when either can", () => {
+    const steps = [0x00, 0x22, 0x44, 0x66, 0x88, 0xaa, 0xcc, 0xee, 0xff];
+    const hex = (n: number) => n.toString(16).padStart(2, "0");
+    let checked = 0;
+    for (const r of steps) {
+      for (const g of steps) {
+        for (const b of steps) {
+          const brand = `#${hex(r)}${hex(g)}${hex(b)}`;
+          const onWhite = contrastRatio(brand, "#ffffff")!;
+          const onDark = contrastRatio(brand, "#18181b")!;
+          const picked = contrastRatio(brand, brandForeground(brand))!;
+          expect(picked).toBeCloseTo(Math.max(onWhite, onDark), 10);
+          if (Math.max(onWhite, onDark) >= AA_TEXT) expect(picked).toBeGreaterThanOrEqual(AA_TEXT);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBe(steps.length ** 3);
   });
 
   it("brandStyle sets both CSS variables and falls back on bad input", () => {
     expect(brandStyle("#E4572E")).toEqual({
       "--brand-primary": "#E4572E",
-      "--brand-primary-foreground": "#ffffff",
+      "--brand-primary-foreground": "#18181b",
       "--brand-primary-text": "color-mix(in srgb, #cb4d29, #e4572e var(--theme-dark-mix, 0%))",
     });
     const fallback = brandStyle(undefined);

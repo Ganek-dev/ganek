@@ -19,6 +19,13 @@ describe("DemoBanner", () => {
     expect(strip.className).toContain("bg-brand");
   });
 
+  it("shades only the background of the brand strip, never the text", () => {
+    render(<DemoBanner tone="brand" />);
+    const style = screen.getByRole("status").getAttribute("style") ?? "";
+    expect(style).not.toContain("filter");
+    expect(style).not.toContain("brightness");
+  });
+
   it("invites visitors to the recruiter side without printing any credential", () => {
     render(<DemoBanner tone="brand" />);
     const strip = screen.getByRole("status");
