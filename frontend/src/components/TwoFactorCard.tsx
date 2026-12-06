@@ -135,7 +135,7 @@ export function TwoFactorCard({ user, onUserChange, locked = false }: Props) {
           <p className="rounded-md border border-edge bg-muted-fill/40 px-3 py-2.5 font-mono text-[12.5px] break-all select-all">
             {phase.secret}
           </p>
-          <a href={phase.uri} className="text-[12.5px] text-accent hover:underline">
+          <a href={phase.uri} className="text-[12.5px] text-accent-text hover:underline">
             {t("mfa.openApp")}
           </a>
           <label className="flex max-w-[240px] flex-col gap-1.5">

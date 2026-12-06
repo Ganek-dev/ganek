@@ -152,7 +152,7 @@ export function CustomDomainCard() {
           <p className="text-[13px] text-g700">
             {t("customDomain.teamPlan")}{" "}
             {state.upgrade_url ? (
-              <a href={state.upgrade_url} className="font-medium text-accent underline">
+              <a href={state.upgrade_url} className="font-medium text-accent-text underline">
                 {t("customDomain.upgrade")}
               </a>
             ) : null}
@@ -218,7 +218,7 @@ export function CustomDomainCard() {
               {state.upgrade_url ? (
                 <>
                   {" "}
-                  <a href={state.upgrade_url} className="font-medium text-accent underline">
+                  <a href={state.upgrade_url} className="font-medium text-accent-text underline">
                     {t("customDomain.upgrade")}
                   </a>
                 </>

@@ -6,24 +6,31 @@ import type { ApplicationStage, QuizResult, ScreeningAnswer } from "@/lib/api";
 export const SCORE_TONE = {
   green: {
     chip: "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300",
-    bar: "bg-emerald-200 dark:bg-emerald-900",
     text: "text-emerald-700 dark:text-emerald-300",
   },
   amber: {
     chip: "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300",
-    bar: "bg-amber-200 dark:bg-amber-900",
     text: "text-amber-700 dark:text-amber-300",
   },
   red: {
     chip: "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300",
-    bar: "bg-red-200 dark:bg-red-900",
     text: "text-red-700 dark:text-red-400",
   },
   muted: {
     chip: "border-edge bg-muted-fill text-g500",
-    bar: "bg-muted-fill",
     text: "text-g500",
   },
+} as const;
+
+/** Per-question outcome fills for the score strip and its legend. Each
+ * outcome has its own shape so the strip reads without colour: correct is a
+ * solid fill, wrong is a darker fill with a diagonal hatch (.score-hatch in
+ * globals.css), timed out is a hollow outline. Fills and the outline clear
+ * 3:1 on --surface in both themes, and correct and wrong differ in lightness. */
+export const SCORE_SEGMENT = {
+  correct: "bg-emerald-600 dark:bg-emerald-400",
+  wrong: "score-hatch bg-red-800 dark:bg-red-600",
+  timeout: "border border-g500",
 } as const;
 
 export function toneFor(percent: number): keyof typeof SCORE_TONE {
@@ -75,7 +82,7 @@ export function StagePill({ stage }: { stage: ApplicationStage }) {
       : stage === "hired" || stage === "offer"
         ? SCORE_TONE.green.chip
         : stage === "new"
-          ? "border-accent/30 bg-accent/10 text-accent"
+          ? "border-accent/30 bg-accent/10 text-accent-text"
           : "border-edge bg-muted-fill text-g600";
   return (
     <span

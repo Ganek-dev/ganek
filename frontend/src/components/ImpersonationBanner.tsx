@@ -28,7 +28,7 @@ export function ImpersonationBanner({ email, expiresAt }: { email: string; expir
       data-testid="impersonation-banner"
       className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-accent bg-accent/10 px-4 py-2.5 text-[13px] text-g700"
     >
-      <Eye aria-hidden className="h-[15px] w-[15px] shrink-0 text-accent" />
+      <Eye aria-hidden className="h-[15px] w-[15px] shrink-0 text-accent-text" />
       <span className="min-w-0 flex-1">
         <b className="font-semibold">Viewing as {email}.</b> Instance operator access,
         read-only, ends at {shortTime(expiresAt)}. The workspace&apos;s activity feed shows
@@ -49,7 +49,7 @@ export function ImpersonationBanner({ email, expiresAt }: { email: string; expir
               setFailed(true);
             });
         }}
-        className="inline-flex h-8 items-center rounded-md border-[1.5px] border-edge px-3 text-[12.5px] font-semibold hover:border-accent hover:text-accent disabled:opacity-60"
+        className="inline-flex h-8 items-center rounded-md border-[1.5px] border-edge px-3 text-[12.5px] font-semibold hover:border-accent hover:text-accent-text disabled:opacity-60"
       >
         {ending ? "Ending..." : "End impersonation"}
       </button>

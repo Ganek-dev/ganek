@@ -272,6 +272,17 @@ h4 {
   box-shadow: var(--card-ring);
 }
 
+/* score strip (applicant panel): the diagonal hatch on a wrong-answer
+   segment, so wrong reads without colour next to the solid correct fill.
+   Stripes are the card surface showing through, so it works in both themes. */
+.score-hatch {
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 3px,
+    color-mix(in srgb, var(--surface) 55%, transparent) 3px 5px
+  );
+}
+
 /* quiz stem (screen 05): inline code chips inside the question heading */
 .quiz-stem code {
   background: var(--muted-fill);

@@ -168,7 +168,7 @@ export function OnboardingChecklist() {
           Open
           <ArrowUpRight aria-hidden className="h-3 w-3" />
         </a>
-        <p className="ml-auto text-[12px] text-g400">
+        <p className="ml-auto text-[12px] text-g500">
           You can skip any step - this checklist stays here until it&apos;s done.
         </p>
       </div>

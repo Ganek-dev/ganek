@@ -35,7 +35,7 @@ const rowActionCls =
 function SourcePill({ label }: { label: "open bank" | "company" | "retired" }) {
   const cls =
     label === "company"
-      ? "border-accent/30 bg-accent/10 text-accent"
+      ? "border-accent/30 bg-accent/10 text-accent-text"
       : label === "retired"
         ? "border-edge bg-muted-fill text-g500"
         : "border-edge text-g600";
@@ -135,7 +135,7 @@ function BulkActionBar({
       aria-label="Bulk actions"
       className="flex flex-wrap items-center gap-3 rounded-lg border border-accent/25 bg-accent/[0.06] px-3.5 py-2"
     >
-      <span className="text-sm font-semibold text-accent">{selected.size} selected</span>
+      <span className="text-sm font-semibold text-accent-text">{selected.size} selected</span>
       <label className="flex items-center gap-2">
         <span className="text-[12.5px] text-g700">Add to questionnaire</span>
         <select
@@ -260,14 +260,14 @@ function CalibrationNote({ stats, difficulty }: { stats?: QuestionStats; difficu
         ? " Consider a higher rating in a questions: PR."
         : "");
   return (
-    <span className="mt-1 flex items-center gap-1.5 font-mono text-[10.5px] text-g400">
+    <span className="mt-1 flex items-center gap-1.5 font-mono text-[11px] text-g500">
       <span title={title}>
         {pct}% of {stats.served}
       </span>
       {stats.hint ? (
         <span
           title={title}
-          className="inline-flex h-4 items-center rounded-full border border-amber-200 bg-amber-50 px-1.5 font-sans text-[10.5px] font-medium text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300"
+          className="inline-flex h-4 items-center rounded-full border border-amber-200 bg-amber-50 px-1.5 font-sans text-[11px] font-medium text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300"
         >
           looks {stats.hint}
         </span>
@@ -338,7 +338,7 @@ function BankBrowser() {
         <div className="relative w-[260px]">
           <Search
             aria-hidden
-            className="pointer-events-none absolute top-1/2 left-[11px] h-[15px] w-[15px] -translate-y-1/2 text-g400"
+            className="pointer-events-none absolute top-1/2 left-[11px] h-[15px] w-[15px] -translate-y-1/2 text-g500"
           />
           <input
             aria-label="Search questions"
@@ -404,7 +404,7 @@ function BankBrowser() {
               setSearch("");
               setOffset(0);
             }}
-            className="ml-1 text-[12.5px] font-medium text-accent hover:underline"
+            className="ml-1 text-[12.5px] font-medium text-accent-text hover:underline"
           >
             Clear
           </button>
@@ -458,7 +458,7 @@ function BankBrowser() {
                     </td>
                     <td className="max-w-[520px] px-3 py-3 align-middle">
                       <p className="truncate font-medium">{question.prompt_md}</p>
-                      <p className="mt-1 truncate font-mono text-[10.5px] text-g400">
+                      <p className="mt-1 truncate font-mono text-[11px] text-g500">
                         {[...question.tags, `${question.time_limit_seconds}s`].join(" · ")}
                       </p>
                     </td>
@@ -730,7 +730,7 @@ function CompanyQuestions() {
                   </td>
                   <td className="max-w-[520px] px-3 py-3 align-middle">
                     <p className="truncate font-medium">{question.prompt_md}</p>
-                    <p className="mt-1 truncate font-mono text-[10.5px] text-g400">
+                    <p className="mt-1 truncate font-mono text-[11px] text-g500">
                       {[...question.tags, `${question.time_limit_seconds}s`].join(" · ")}
                     </p>
                   </td>

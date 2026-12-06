@@ -127,7 +127,7 @@ export function QuizPreviewPanel({ jobId }: { jobId: string }) {
                   ) : null}
                   <DifficultyDots level={question.difficulty} />
                   {question.source === "company" ? (
-                    <span className={`${badgeCls} bg-accent/10 text-accent`}>
+                    <span className={`${badgeCls} bg-accent/10 text-accent-text`}>
                       yours
                     </span>
                   ) : null}
@@ -161,7 +161,7 @@ export function QuizPreviewPanel({ jobId }: { jobId: string }) {
                   </li>
                 ))}
               </ul>
-              <p className="mt-1 text-xs text-g400">{question.tags.join(" · ")}</p>
+              <p className="mt-1 text-xs text-g500">{question.tags.join(" · ")}</p>
             </li>
           );
         })}

@@ -153,7 +153,7 @@ export function ShareLinksCard({
             href={EMBED_DOCS_URL}
             target="_blank"
             rel="noreferrer"
-            className="mt-2 inline-flex items-center gap-1 text-[12.5px] font-medium text-accent hover:underline"
+            className="mt-2 inline-flex items-center gap-1 text-[12.5px] font-medium text-accent-text hover:underline"
           >
             How to embed jobs on your site
             <ExternalLink aria-hidden className="h-3 w-3" />

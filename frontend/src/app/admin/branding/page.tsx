@@ -309,7 +309,7 @@ export default function BrandingPage() {
         </div>
 
         <aside aria-label={t("branding.previewLabel")} className="space-y-2">
-          <p className="font-mono text-[11px] text-g400">{t("branding.previewCaption")}</p>
+          <p className="font-mono text-[11px] text-g500">{t("branding.previewCaption")}</p>
           <div
             style={brandStyle(previewColor, radius)}
             className="card space-y-4 p-5"
@@ -351,7 +351,7 @@ export default function BrandingPage() {
                   className="flex items-center justify-between rounded-lg border border-edge px-3.5 py-2.5"
                 >
                   <span className="text-[13.5px] font-medium">{job.title}</span>
-                  <span className="font-mono text-[11px] text-g400">{job.meta}</span>
+                  <span className="font-mono text-[11px] text-g500">{job.meta}</span>
                 </div>
               ))}
             </div>
@@ -374,7 +374,7 @@ export default function BrandingPage() {
               >
                 0:14
               </span>
-              <span className="font-mono text-[11px] text-g400">
+              <span className="font-mono text-[11px] text-g500">
                 {t("branding.previewTimer")}
               </span>
             </div>

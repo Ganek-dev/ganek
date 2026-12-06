@@ -130,7 +130,7 @@ function AccountContent() {
         <div className="flex items-center gap-4">
           <div
             aria-hidden
-            className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full text-lg font-bold text-accent"
+            className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full text-lg font-bold text-accent-text"
             style={{ background: "color-mix(in oklab, var(--accent) 15%, var(--surface))" }}
           >
             {user ? initials(user.email, user.display_name) : "· ·"}
@@ -140,7 +140,7 @@ function AccountContent() {
             <p className="mt-0.5 text-[12.5px] text-g500">{t("account.profileDescription")}</p>
           </div>
           {user ? (
-            <span className="inline-flex h-5 items-center rounded-full border border-accent/25 bg-accent/10 px-2 text-[11px] font-medium text-accent capitalize">
+            <span className="inline-flex h-5 items-center rounded-full border border-accent/25 bg-accent/10 px-2 text-[11px] font-medium text-accent-text capitalize">
               {t(ROLE_KEYS[user.role])}
             </span>
           ) : null}

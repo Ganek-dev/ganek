@@ -166,7 +166,7 @@ export function ApplicantFilterBar({
       <div className="relative w-full lg:w-auto">
         <Search
           aria-hidden
-          className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-g400"
+          className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-g500"
         />
         <input
           type="search"
@@ -175,7 +175,7 @@ export function ApplicantFilterBar({
           value={draft}
           disabled={disabled}
           onChange={(event) => setDraft(event.target.value)}
-          className="h-8 w-full rounded-md border border-edge bg-surface pr-2.5 pl-8 text-[13px] outline-none placeholder:text-g400 focus:border-g400 disabled:opacity-50 lg:w-56"
+          className="h-8 w-full rounded-md border border-edge bg-surface pr-2.5 pl-8 text-[13px] outline-none placeholder:text-g500 focus:border-g400 disabled:opacity-50 lg:w-56"
         />
       </div>
       <button

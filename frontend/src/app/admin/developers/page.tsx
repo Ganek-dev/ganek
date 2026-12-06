@@ -119,7 +119,7 @@ export default function DevelopersPage() {
                 href={feedUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 text-[12px] font-medium text-accent hover:underline"
+                className="inline-flex items-center gap-1 text-[12px] font-medium text-accent-text hover:underline"
               >
                 {t("developers.openFeed")}
                 <ArrowUpRight aria-hidden className="h-3 w-3" />
@@ -186,7 +186,7 @@ export default function DevelopersPage() {
                 {t("developers.showTags")}
               </label>
             </div>
-            <p className="mt-3 text-[12px] leading-[18px] text-g400">
+            <p className="mt-3 text-[12px] leading-[18px] text-g500">
               {t("developers.widgetNote")}
             </p>
           </div>
@@ -196,7 +196,7 @@ export default function DevelopersPage() {
         </div>
 
         <aside aria-label={t("developers.previewLabel")} className="space-y-2">
-          <p className="font-mono text-[11px] text-g400">{t("developers.previewCaption")}</p>
+          <p className="font-mono text-[11px] text-g500">{t("developers.previewCaption")}</p>
           <div className="card overflow-hidden" data-testid="widget-preview">
             <div className="flex items-baseline justify-between border-b border-divider px-4 py-3">
               <span className="text-[14px] font-semibold">{t("developers.previewHeading")}</span>
@@ -241,7 +241,7 @@ export default function DevelopersPage() {
                 </div>
               ))
             )}
-            <p className="border-t border-divider px-4 py-2.5 font-mono text-[10.5px] text-g400">
+            <p className="border-t border-divider px-4 py-2.5 font-mono text-[11px] text-g500">
               Careers powered by Ganek
             </p>
           </div>

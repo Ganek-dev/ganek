@@ -45,7 +45,7 @@ export function CvFileLink({
           type="button"
           disabled
           aria-describedby={reasonId}
-          className="inline-flex cursor-not-allowed items-center gap-1.5 font-medium text-g400 line-through"
+          className="inline-flex cursor-not-allowed items-center gap-1.5 font-medium text-g500 line-through"
         >
           <FileText aria-hidden className="h-[13px] w-[13px]" />
           {label}
@@ -67,7 +67,7 @@ export function CvFileLink({
       <button
         type="button"
         onClick={onDownload}
-        className="inline-flex items-center gap-1.5 font-medium text-accent hover:underline"
+        className="inline-flex items-center gap-1.5 font-medium text-accent-text hover:underline"
       >
         <FileText aria-hidden className="h-[13px] w-[13px]" />
         {label}

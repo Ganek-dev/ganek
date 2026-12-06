@@ -174,7 +174,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => setLoadFailed(false)}
-            className="mt-5 inline-flex h-9 items-center rounded-md border-[1.5px] border-edge px-4 text-[13.5px] font-semibold hover:border-accent hover:text-accent"
+            className="mt-5 inline-flex h-9 items-center rounded-md border-[1.5px] border-edge px-4 text-[13.5px] font-semibold hover:border-accent hover:text-accent-text"
           >
             {t("shell.retry")}
           </button>

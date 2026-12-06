@@ -230,7 +230,7 @@ export default function IntegrityReviewPage() {
         <div className="card p-4">
           <div className="flex items-baseline justify-between">
             <p className="text-[13.5px] font-semibold">Session timeline</p>
-            <p className="font-mono text-[11px] text-g400">
+            <p className="font-mono text-[11px] text-g500">
               {answers.length} questions
               {integrity.avg_answer_ms
                 ? ` · ~${Math.round(integrity.avg_answer_ms / 1000)}s avg`
@@ -255,12 +255,12 @@ export default function IntegrityReviewPage() {
                         : "bg-g300/70 dark:bg-g600/70"
                     }`}
                   />
-                  <span className="font-mono text-[10px] text-g400">Q{index + 1}</span>
+                  <span className="font-mono text-[11px] text-g500">Q{index + 1}</span>
                 </div>
               );
             })}
           </div>
-          <p className="mt-2 font-mono text-[10.5px] text-g400">
+          <p className="mt-2 font-mono text-[11px] text-g500">
             bar height = answer time · amber = questions with off-screen time
           </p>
         </div>
@@ -281,7 +281,7 @@ export default function IntegrityReviewPage() {
                   </span>
                   <span className="flex-1">{EVENT_LABELS[event.type] ?? event.type}</span>
                   {event.duration_ms !== null && event.duration_ms > 0 ? (
-                    <span className="inline-flex h-5 items-center rounded-full bg-muted-fill px-2 font-mono text-[10.5px] text-g600">
+                    <span className="inline-flex h-5 items-center rounded-full bg-muted-fill px-2 font-mono text-[11px] text-g600">
                       {Math.round(event.duration_ms / 1000)}s away
                     </span>
                   ) : null}

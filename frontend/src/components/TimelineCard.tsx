@@ -281,7 +281,7 @@ export function TimelineCard({
                         aria-label="Cancel the scheduled rejection email"
                         disabled={cancelling === event.id}
                         onClick={() => void cancelScheduled(event.id)}
-                        className="text-[12px] text-g600 underline hover:text-accent disabled:opacity-50"
+                        className="text-[12px] text-g600 underline hover:text-accent-text disabled:opacity-50"
                       >
                         Cancel
                       </button>
@@ -299,7 +299,7 @@ export function TimelineCard({
                   ) : null}
                   {body ? (
                     <details className="ml-3.5">
-                      <summary className="cursor-pointer text-[12px] text-g600 underline hover:text-accent">
+                      <summary className="cursor-pointer text-[12px] text-g600 underline hover:text-accent-text">
                         Show text
                       </summary>
                       <pre className="mt-1 rounded-md border border-edge bg-muted-fill p-2 font-mono text-[11.5px] leading-[17px] whitespace-pre-wrap text-g700">
@@ -315,7 +315,7 @@ export function TimelineCard({
             <button
               type="button"
               onClick={() => setExpanded(true)}
-              className="mt-2 text-[12px] text-g600 underline hover:text-accent"
+              className="mt-2 text-[12px] text-g600 underline hover:text-accent-text"
             >
               Show {hidden} more
             </button>

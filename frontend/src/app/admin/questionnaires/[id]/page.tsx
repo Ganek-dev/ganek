@@ -51,7 +51,7 @@ function MixBar({ items }: { items: ResolvedQuestion[] }) {
 
   if (total === 0) {
     return (
-      <p className="font-mono text-[10.5px] text-g500">
+      <p className="font-mono text-[11px] text-g500">
         empty - add questions from the library on the right.
       </p>
     );
@@ -73,7 +73,7 @@ function MixBar({ items }: { items: ResolvedQuestion[] }) {
           style={{ width: `${(hard / total) * 100}%` }}
         />
       </div>
-      <p className="mt-2 font-mono text-[10.5px] text-g500">
+      <p className="mt-2 font-mono text-[11px] text-g500">
         {total} question{total === 1 ? "" : "s"} · {easy} easy · {medium} medium · {hard} hard ·{" "}
         {totalTimeLabel(totalSeconds)} total
       </p>
@@ -96,21 +96,21 @@ function LibraryRow({
         <p className="truncate text-[12.5px] font-medium leading-[18px]">
           {stemFor(question.prompt_md)}
         </p>
-        <p className="mt-0.5 truncate font-mono text-[10px] text-g400">
+        <p className="mt-0.5 truncate font-mono text-[11px] text-g500">
           {[...question.tags, `d${question.difficulty}`, question.source === "seed" ? "bank" : "company"].join(
             " · ",
           )}
         </p>
       </div>
       {added ? (
-        <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[10.5px] text-emerald-700 dark:text-emerald-400">
+        <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] text-emerald-700 dark:text-emerald-400">
           added
         </span>
       ) : (
         <button
           type="button"
           onClick={onAdd}
-          className="inline-flex h-[26px] shrink-0 items-center rounded-md border border-edge bg-surface px-2.5 text-[11.5px] font-semibold text-accent hover:border-accent"
+          className="inline-flex h-[26px] shrink-0 items-center rounded-md border border-edge bg-surface px-2.5 text-[11.5px] font-semibold text-accent-text hover:border-accent"
         >
           + Add
         </button>
@@ -155,15 +155,15 @@ function BuilderRow({
     >
       <GripVertical
         aria-hidden
-        className="h-3.5 w-3.5 shrink-0 cursor-grab text-g400"
+        className="h-3.5 w-3.5 shrink-0 cursor-grab text-g500"
       />
-      <span className="w-6 shrink-0 font-mono text-[11px] text-g400">{index + 1}</span>
+      <span className="w-6 shrink-0 font-mono text-[11px] text-g500">{index + 1}</span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-[13.5px] font-medium">
           {question ? stemFor(question.prompt_md) : `Missing question ${refId}`}
         </p>
         {question ? (
-          <div className="mt-1 flex flex-wrap items-center gap-2.5 font-mono text-[10.5px] text-g500">
+          <div className="mt-1 flex flex-wrap items-center gap-2.5 font-mono text-[11px] text-g500">
             <span>{question.source === "seed" ? "bank" : "company"}</span>
             <DifficultyDots level={question.difficulty} />
             <span>{question.tags.slice(0, 3).join(" · ")}</span>
@@ -172,13 +172,13 @@ function BuilderRow({
             ) : null}
           </div>
         ) : (
-          <p className="mt-1 font-mono text-[10.5px] text-amber-700 dark:text-amber-400">
+          <p className="mt-1 font-mono text-[11px] text-amber-700 dark:text-amber-400">
             not visible to this workspace - remove to clean up
           </p>
         )}
       </div>
       {question ? (
-        <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-muted-fill px-2 font-mono text-[10.5px] text-g600">
+        <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-muted-fill px-2 font-mono text-[11px] text-g600">
           {question.time_limit_seconds}s
         </span>
       ) : null}
@@ -186,7 +186,7 @@ function BuilderRow({
         type="button"
         aria-label="Remove from questionnaire"
         onClick={onRemove}
-        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-g400 hover:bg-muted-fill hover:text-red-600 dark:hover:text-red-400"
+        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-g500 hover:bg-muted-fill hover:text-red-600 dark:hover:text-red-400"
       >
         <X aria-hidden className="h-3.5 w-3.5" />
       </button>
@@ -394,7 +394,7 @@ export default function QuestionnaireBuilderPage() {
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
           <p className="font-mono text-[11.5px] text-g500">
-            <Link href="/admin/questionnaires" className="hover:text-accent">
+            <Link href="/admin/questionnaires" className="hover:text-accent-text">
               Questionnaires
             </Link>{" "}
             / {questionnaire.name}
@@ -457,7 +457,7 @@ export default function QuestionnaireBuilderPage() {
             {refs.length === 0 ? (
               <p className="p-8 text-center text-sm text-g500">
                 No questions yet. Add from the library on the right, or write a new one in the{" "}
-                <Link href="/admin/questions" className="text-accent hover:underline">
+                <Link href="/admin/questions" className="text-accent-text hover:underline">
                   question library
                 </Link>
                 .
@@ -481,7 +481,7 @@ export default function QuestionnaireBuilderPage() {
               </ul>
             )}
             {refs.length > 0 ? (
-              <p className="border-t border-divider py-3 text-center font-mono text-[11px] text-g400">
+              <p className="border-t border-divider py-3 text-center font-mono text-[11px] text-g500">
                 drag to reorder - order is what candidates see unless shuffled
               </p>
             ) : null}
@@ -493,7 +493,7 @@ export default function QuestionnaireBuilderPage() {
           <div className="relative mt-3">
             <Search
               aria-hidden
-              className="pointer-events-none absolute top-1/2 left-[11px] h-[14px] w-[14px] -translate-y-1/2 text-g400"
+              className="pointer-events-none absolute top-1/2 left-[11px] h-[14px] w-[14px] -translate-y-1/2 text-g500"
             />
             <input
               aria-label="Search library"
@@ -533,7 +533,7 @@ export default function QuestionnaireBuilderPage() {
             )}
             <Link
               href="/admin/questions"
-              className="mt-3 inline-flex h-[30px] w-full items-center justify-center rounded-md border border-dashed border-edge text-[12px] font-medium text-g500 hover:border-accent hover:text-accent"
+              className="mt-3 inline-flex h-[30px] w-full items-center justify-center rounded-md border border-dashed border-edge text-[12px] font-medium text-g500 hover:border-accent hover:text-accent-text"
             >
               + Write a new question
             </Link>

@@ -78,7 +78,7 @@ export function GoogleJobsCard({
           href={GOOGLE_JOBS_DOCS_URL}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium text-accent hover:underline"
+          className="inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium text-accent-text hover:underline"
         >
           Docs
           <ExternalLink aria-hidden className="h-3 w-3" />

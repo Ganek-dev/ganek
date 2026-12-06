@@ -43,7 +43,7 @@ function formatWhen(value: string, intlLocale: string): string {
 
 function LastDelivery({ delivery }: { delivery: WebhookEndpoint["last_delivery"] }) {
   const { locale, t } = useLocale();
-  if (delivery === null) return <span className="text-g400">{t("webhooks.noDeliveries")}</span>;
+  if (delivery === null) return <span className="text-g500">{t("webhooks.noDeliveries")}</span>;
   const tone =
     delivery.status === "delivered"
       ? "text-emerald-700 dark:text-emerald-300"

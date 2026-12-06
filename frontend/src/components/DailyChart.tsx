@@ -104,7 +104,7 @@ export function DailyChart({ daily, empty }: { daily: Point[]; empty?: ReactNode
                 }}
               />
             </div>
-            <span className="h-3 font-mono text-[10px] text-g400">
+            <span className="h-3 font-mono text-[11px] text-g500">
               {(last - i) % 7 === 0 ? axisDay(point.day) : ""}
             </span>
           </div>

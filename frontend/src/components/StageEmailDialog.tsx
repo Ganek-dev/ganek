@@ -264,7 +264,7 @@ export function StageEmailDialog({
                 <button
                   type="button"
                   onClick={() => setEdit(null)}
-                  className="shrink-0 text-[12px] text-g600 underline hover:text-accent"
+                  className="shrink-0 text-[12px] text-g600 underline hover:text-accent-text"
                 >
                   Use the template text
                 </button>
@@ -295,7 +295,7 @@ export function StageEmailDialog({
                 onClick={() =>
                   setEdit({ subject: state.preview.subject, body: state.preview.body })
                 }
-                className="mt-2 text-[12px] text-g600 underline hover:text-accent"
+                className="mt-2 text-[12px] text-g600 underline hover:text-accent-text"
               >
                 Edit this email
               </button>
