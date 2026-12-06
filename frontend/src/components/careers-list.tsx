@@ -33,7 +33,7 @@ const PILL_BASE =
 const PILL_ACTIVE = `${PILL_BASE} bg-inverse font-medium text-inverse-foreground`;
 const PILL_IDLE = `${PILL_BASE} border border-edge text-g700 hover:border-brand hover:text-brand-text`;
 const CONTROL =
-  "h-10 w-full rounded-md border-[1.5px] border-edge bg-transparent px-3 text-sm text-foreground focus:border-brand focus:outline-none pointer-coarse:h-11";
+  "h-10 w-full rounded-md border-[1.5px] border-edge bg-transparent px-3 text-sm text-foreground pointer-coarse:h-11";
 
 type SelectKey = "location" | "remote" | "type" | "dept";
 

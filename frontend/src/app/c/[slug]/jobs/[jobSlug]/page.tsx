@@ -77,7 +77,7 @@ export default async function CompanyJobPage({ params, searchParams }: Props) {
   if (!job) {
     // screen 27a: job gone, company still live - themed, with a way back
     return (
-      <main style={themeStyle(page.company)}>
+      <main className="candidate-focus" style={themeStyle(page.company)}>
         <JobGone
           company={page.company}
           jobsHref={`/c/${slug}`}
@@ -89,7 +89,7 @@ export default async function CompanyJobPage({ params, searchParams }: Props) {
 
   return (
     <main
-      className="min-h-screen bg-surface text-foreground"
+      className="candidate-focus min-h-screen bg-surface text-foreground"
       style={themeStyle(page.company)}
     >
       {previewing ? <PreviewBar /> : demo ? <DemoBanner tone="brand" /> : null}
