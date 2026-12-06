@@ -65,3 +65,29 @@ describe("custom classes in globals.css", () => {
     }
   });
 });
+
+// Without color-scheme the dark palette still gets light UA chrome: unchecked
+// radios were bright white discs on the dark apply form, and select popups
+// and the search clear glyph stayed light.
+describe("color-scheme", () => {
+  const css = readFileSync(join(SRC, "app", "globals.css"), "utf8");
+  const darkStart = css.indexOf("@media (prefers-color-scheme: dark)");
+
+  it("is light on :root by default", () => {
+    expect(darkStart).toBeGreaterThan(0);
+    const light = css.slice(0, darkStart);
+    expect(light).toMatch(/:root\s*\{[^}]*\bcolor-scheme:\s*light;/);
+  });
+
+  it("is dark on :root inside the dark media block", () => {
+    const dark = css.slice(darkStart);
+    expect(dark).toMatch(
+      /^@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{[^}]*\bcolor-scheme:\s*dark;/,
+    );
+  });
+
+  it("is announced in the document head before the stylesheet loads", () => {
+    const layout = readFileSync(join(SRC, "app", "layout.tsx"), "utf8");
+    expect(layout).toMatch(/export const viewport[^=]*=\s*\{[^}]*colorScheme:\s*"light dark"/);
+  });
+});
