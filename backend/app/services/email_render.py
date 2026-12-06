@@ -159,7 +159,7 @@ BUILTIN: dict[str, Template] = {
             "We've finished reviewing applications for {{job_title}}, and we won't be moving "
             "forward with yours this time.\n"
             "\n"
-            "This was a competitive round and the decision was close.{{assessment_thanks}}\n"
+            "{{assessment_thanks}}\n"
             "\n"
             "We'd genuinely welcome another application for a future role."
         ),

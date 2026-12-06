@@ -80,10 +80,10 @@ def test_builtin_rejection_matches_the_designed_email() -> None:
     assert r.subject == "Your application to ACME Ganek"
     assert r.text.startswith(
         "Thank you, Marta Vidal\n\nWe've finished reviewing applications for Senior Frontend "
-        "Engineer, and we won't be moving forward with yours this time.\n\nThis was a competitive "
-        "round and the decision was close. We were glad you took the time to complete the "
-        "assessment - a real person reviewed it, not a filter.\n\nWe'd genuinely welcome another "
-        "application for a future role.\n\nSee open positions: https://jobs.example.com/\n\n"
+        "Engineer, and we won't be moving forward with yours this time.\n\nWe were glad you "
+        "took the time to complete the assessment - a real person reviewed it, not a filter."
+        "\n\nWe'd genuinely welcome another application for a future role.\n\n"
+        "See open positions: https://jobs.example.com/\n\n"
         "All the best,\nThe ACME Ganek hiring team\n"
     )
     assert "Thank you, Marta Vidal</h1>" in r.html
@@ -97,7 +97,32 @@ def test_builtin_rejection_matches_the_designed_email() -> None:
 def test_assessment_thanks_is_empty_without_an_attempt() -> None:
     r = render("rejection", BUILTIN["rejection"], {**REJECTION_CTX, "completed_assessment": False})
     assert "a real person reviewed it" not in r.text
-    assert "the decision was close.\n\n" in r.text
+    # the thanks line sits on its own paragraph, so an empty one leaves no gap
+    assert (
+        "moving forward with yours this time.\n\nWe'd genuinely welcome another application"
+        in r.text
+    )
+    assert "\n\n\n" not in r.text
+    # ...and no empty paragraph in the HTML part: the refusal is followed by the invitation
+    assert (
+        r.html.count("<p ")
+        == render(
+            "rejection", BUILTIN["rejection"], {**REJECTION_CTX, "completed_assessment": True}
+        ).html.count("<p ")
+        - 1
+    )
+
+
+def test_builtin_rejection_makes_no_claim_about_the_round() -> None:
+    # sent to every rejected candidate, whatever the score: no invented claims
+    for completed in (True, False):
+        r = render(
+            "rejection", BUILTIN["rejection"], {**REJECTION_CTX, "completed_assessment": completed}
+        )
+        for part in (r.text, r.html, r.body):
+            assert "competitive" not in part
+            assert " close" not in part
+            assert "\u2013" not in part and "\u2014" not in part
 
 
 @pytest.mark.parametrize(
@@ -286,8 +311,6 @@ def test_rendered_body_is_the_paragraphs_before_the_action_block() -> None:
         "\n"
         "We've finished reviewing applications for Senior Frontend Engineer, and we won't be "
         "moving forward with yours this time.\n"
-        "\n"
-        "This was a competitive round and the decision was close.\n"
         "\n"
         "We'd genuinely welcome another application for a future role."
     )
