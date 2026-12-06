@@ -91,7 +91,7 @@ export function screeningErrorMessage(
 }
 
 const RequiredMark = () => (
-  <span aria-hidden className="text-brand">
+  <span aria-hidden className="text-brand-text">
     {" "}
     *
   </span>
@@ -338,7 +338,7 @@ export function ApplyForm({
               <div className="mt-3.5 flex flex-col gap-2 text-sm leading-5 text-g700">
                 {assessmentFacts(done.secondsPerQuestion).map(([marker, fact]) => (
                   <div key={fact} className="flex gap-2.5">
-                    <span className="flex w-[34px] shrink-0 items-start pt-0.5 font-mono text-xs leading-4 font-semibold text-brand">
+                    <span className="flex w-[34px] shrink-0 items-start pt-0.5 font-mono text-xs leading-4 font-semibold text-brand-text">
                       {marker}
                     </span>
                     <span>{fact}</span>
@@ -378,7 +378,7 @@ export function ApplyForm({
           <p className="mt-4 text-[13px] text-g500">
             <Link
               href={`/application/${done.statusToken}`}
-              className="text-brand hover:underline"
+              className="text-brand-text hover:underline"
             >
               Track your application
             </Link>{" "}
@@ -459,7 +459,7 @@ export function ApplyForm({
                   </div>
                 </div>
                 {uploading ? (
-                  <span className="shrink-0 font-mono text-xs text-brand">{pct}%</span>
+                  <span className="shrink-0 font-mono text-xs text-brand-text">{pct}%</span>
                 ) : (
                   <button
                     type="button"

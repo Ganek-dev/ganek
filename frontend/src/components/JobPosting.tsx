@@ -137,7 +137,7 @@ export function HowWeHire({
             key={step}
             className="flex items-center gap-2.5 text-sm leading-[21px] text-g700"
           >
-            <span className="font-mono text-xs font-semibold text-brand">
+            <span className="font-mono text-xs font-semibold text-brand-text">
               {String(index + 1).padStart(2, "0")}
             </span>
             <span>{step}</span>
@@ -174,7 +174,7 @@ export function JobGone({
       </div>
       <div className="flex flex-1 items-center justify-center px-6 py-16">
         <div className="max-w-[380px] text-center">
-          <div className="font-mono text-xs tracking-[0.08em] text-brand">404</div>
+          <div className="font-mono text-xs tracking-[0.08em] text-brand-text">404</div>
           <h1 className="mt-3 font-heading text-[25px] leading-[1.2] font-semibold">
             This role is gone
           </h1>

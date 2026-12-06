@@ -31,7 +31,7 @@ import type { PublicJobSummary } from "@/lib/public-api";
 const PILL_BASE =
   "inline-flex h-8 cursor-pointer items-center rounded-full px-3 text-[13px] pointer-coarse:h-11 pointer-coarse:px-4 sm:h-7";
 const PILL_ACTIVE = `${PILL_BASE} bg-inverse font-medium text-inverse-foreground`;
-const PILL_IDLE = `${PILL_BASE} border border-edge text-g700 hover:border-brand hover:text-brand`;
+const PILL_IDLE = `${PILL_BASE} border border-edge text-g700 hover:border-brand hover:text-brand-text`;
 const CONTROL =
   "h-10 w-full rounded-md border-[1.5px] border-edge bg-transparent px-3 text-sm text-foreground focus:border-brand focus:outline-none pointer-coarse:h-11";
 
@@ -68,7 +68,7 @@ function JobCard({ job, href }: { job: PublicJobSummary; href: string }) {
             {jobMetaLine(job)}
           </span>
         </span>
-        <ArrowRight aria-hidden className="h-[18px] w-[18px] shrink-0 text-brand" />
+        <ArrowRight aria-hidden className="h-[18px] w-[18px] shrink-0 text-brand-text" />
       </Link>
     </li>
   );
@@ -209,7 +209,7 @@ export function JobList({
                 event.preventDefault();
                 update(EMPTY_CAREERS_FILTERS);
               }}
-              className="text-brand underline-offset-2 hover:underline"
+              className="text-brand-text underline-offset-2 hover:underline"
             >
               Clear filters
             </a>
