@@ -42,12 +42,16 @@ export function ScorecardsCard({
   const [error, setError] = useState<string | null>(null);
 
   const formRef = useRef<HTMLDivElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
   const hasForm = loaded && rows.some((r) => r.state === "open" && r.reviewer_user_id === me?.id);
 
   // ?scorecard=1 (the queue link): bring the inline form into view once.
+  // With nothing waiting the link still lands on Scorecards, which says so.
   useEffect(() => {
-    if (autoOpen && hasForm) formRef.current?.scrollIntoView?.({ block: "nearest" });
-  }, [autoOpen, hasForm]);
+    if (!autoOpen || !loaded) return;
+    if (hasForm) formRef.current?.scrollIntoView?.({ block: "nearest" });
+    else sectionRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [autoOpen, hasForm, loaded]);
 
   // The team list backs both the picker and the "Request again" guard (an
   // anonymised teammate keeps their id but is inactive, and would 404).
@@ -135,7 +139,11 @@ export function ScorecardsCard({
   const noneLeft = members !== null && candidates.length === 0;
 
   return (
-    <section aria-label="Scorecards" className="mt-5 scroll-mt-4 border-t border-divider pt-5">
+    <section
+      ref={sectionRef}
+      aria-label="Scorecards"
+      className="mt-5 scroll-mt-4 border-t border-divider pt-5"
+    >
       <div className="flex items-center gap-2">
         <h3 className="text-[13px] font-semibold">Scorecards</h3>
         <span className="inline-flex h-5 items-center rounded-full border border-edge bg-muted-fill px-2 font-mono text-[11px] font-medium text-g600">
@@ -187,6 +195,13 @@ export function ScorecardsCard({
           </MenuContent>
         </Menu>
       </div>
+
+      {autoOpen && !showForm && me !== null ? (
+        <p role="status" className="mt-2 text-[12.5px] text-g600">
+          No scorecard is waiting for you on this application. It may already be submitted,
+          declined or dismissed.
+        </p>
+      ) : null}
 
       {showForm ? (
         <div ref={formRef} className="mt-3 rounded-md border border-edge p-3">

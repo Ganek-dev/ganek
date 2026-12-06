@@ -15,7 +15,7 @@ from app.schemas.company import (
     UsageOut,
 )
 from app.services import company as company_service
-from app.services import custom_domains, quotas, storage
+from app.services import custom_domains, decision_dates, quotas, storage
 from app.services import email as email_service
 
 # branding is admin territory (role legend, screen 12)
@@ -28,9 +28,7 @@ async def get_company(company: StaffCompany, _admin: AdminUser) -> Company:
 
 
 @router.get("/summary", response_model=CompanySummary)
-async def get_company_summary(
-    company: CurrentCompany, user: CurrentUser
-) -> Company | CompanySummary:
+async def get_company_summary(company: CurrentCompany, user: CurrentUser) -> CompanySummary:
     """Slug, name and instance mode for any role: the job overview builds
     the public job URL and the share links from these. The defaults are for
     job editors; preferred screening answers are recruiter criteria, and a
@@ -40,8 +38,11 @@ async def get_company_summary(
             slug=company.slug,
             name=company.name,
             careers_domain=urls.careers_host(company),
+            decision_window_days=decision_dates.window_days(company),
         )
-    return company
+    return CompanySummary.model_validate(company).model_copy(
+        update={"decision_window_days": decision_dates.window_days(company)}
+    )
 
 
 @router.get("/usage", response_model=UsageOut)

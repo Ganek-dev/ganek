@@ -6,6 +6,7 @@ import {
   api,
   ApiError,
   applications,
+  companyApi,
   notes,
   scorecards,
   type ApplicationOut,
@@ -53,6 +54,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       updateCandidateEmail: vi.fn(),
     },
     notes: { list: vi.fn(), add: vi.fn(), remove: vi.fn() },
+    companyApi: { ...original.companyApi, summary: vi.fn() },
     scorecards: { list: vi.fn().mockResolvedValue([]) },
     emailTemplates: { ...original.emailTemplates, list: vi.fn() },
   };
@@ -63,6 +65,7 @@ const mockedJobs = vi.mocked(api.jobs);
 const mockedApi = vi.mocked(api);
 const mockedNotes = vi.mocked(notes);
 const mockedScorecards = vi.mocked(scorecards);
+const mockedCompany = vi.mocked(companyApi);
 const mockedTemplates = vi.mocked(emailTemplates);
 
 function templateKinds(): { kinds: EmailKindInfo[] } {
@@ -246,6 +249,14 @@ describe("ApplicantsPage", () => {
       makeApp({ id, stage: stage as ApplicationStage }),
     );
     mockedApps.cvUrl.mockResolvedValue({ download_url: "http://minio.test/cv" });
+    mockedApps.emails.mockResolvedValue([]);
+    mockedCompany.summary.mockResolvedValue({
+      slug: "acme",
+      name: "ACME",
+      mode: "single",
+      screening_questions: [],
+      decision_window_days: 14,
+    });
     mockedApps.quizAnswers.mockResolvedValue(ANSWERS);
     mockedApps.bulkReject.mockResolvedValue({ rejected: 2, skipped: 0 });
     mockedTemplates.list.mockResolvedValue(templateKinds());
@@ -2692,5 +2703,165 @@ describe("ApplicantsPage screening answers", () => {
     expect(await screen.findByText("Screening answers")).toBeInTheDocument();
     expect(screen.getByText("Can you work in Germany?")).toBeInTheDocument();
     expect(screen.getByText(/Preferred: Yes/)).toBeInTheDocument();
+  });
+});
+
+describe("ApplicantsPage: the panel says what is actually happening", () => {
+  const PENDING: ApplicationOut["quiz_attempt"] = {
+    status: "pending",
+    score: null,
+    per_tag_scores: {},
+    completed_at: null,
+    question_ids: ["q1", "q2"],
+    time_multiplier: 1,
+    integrity: { blur_count: 0, flags: [] },
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    search = new URLSearchParams();
+    mockedApps.list.mockResolvedValue(pageOf([makeApp({ quiz_attempt: PENDING })]));
+    mockedApps.emails.mockResolvedValue([]);
+    mockedApps.quizAnswers.mockResolvedValue(ANSWERS);
+    mockedTemplates.list.mockResolvedValue(templateKinds());
+    mockedApps.emailPreview.mockResolvedValue({
+      kind: "quiz_reminder",
+      subject: "Reminder",
+      text: "Your assessment is waiting",
+      html: "",
+      body: "Your assessment is waiting",
+    });
+    mockedCompany.summary.mockResolvedValue({
+      slug: "acme",
+      name: "ACME",
+      mode: "single",
+      screening_questions: [],
+      decision_window_days: 21,
+    });
+  });
+
+  it("a failed assessment invite is said in the quiz block with resend and a settings link", async () => {
+    mockedApps.emails.mockResolvedValue([
+      makeDelivery({ kind: "quiz_invite", status: "failed", attempts: 5, sent_at: null }),
+    ]);
+    mockedApps.remind.mockResolvedValue({ sent: true });
+    render(<ApplicantsPage />);
+    const warning = await screen.findByRole("group", { name: "Assessment invite not delivered" });
+    expect(warning).toHaveTextContent(
+      "The assessment invite was not delivered after retries, so the candidate has no link to the quiz.",
+    );
+    expect(within(warning).getByRole("link", { name: "Check email settings" })).toHaveAttribute(
+      "href",
+      "/admin/privacy",
+    );
+    await userEvent.click(within(warning).getByRole("button", { name: "Send the link again" }));
+    const dialog = await screen.findByRole("dialog", { name: "Send reminder to Jane Applicant" });
+    await within(dialog).findByText("Reminder");
+    // the resent link is a newer mail: the trail refetch clears the warning
+    mockedApps.emails.mockResolvedValue([
+      makeDelivery({ id: "mail-2", kind: "quiz_reminder", status: "queued", created_at: new Date().toISOString() }),
+      makeDelivery({ kind: "quiz_invite", status: "failed", sent_at: null }),
+    ]);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Send reminder" }));
+    await waitFor(() => expect(mockedApps.remind).toHaveBeenCalledWith("app-1", expect.anything()));
+    await waitFor(() =>
+      expect(screen.queryByRole("group", { name: "Assessment invite not delivered" })).toBeNull(),
+    );
+  });
+
+  it("names the cause: email not configured, or an address the provider now skips", async () => {
+    mockedApps.emails.mockResolvedValue([
+      makeDelivery({ kind: "quiz_invite", status: "failed", last_error: "Email not configured" }),
+    ]);
+    const first = render(<ApplicantsPage />);
+    expect(
+      await screen.findByRole("group", { name: "Assessment invite not delivered" }),
+    ).toHaveTextContent("email is not configured on this instance");
+    first.unmount();
+
+    mockedApps.emails.mockResolvedValue([makeDelivery({ kind: "quiz_invite", status: "bounced" })]);
+    render(<ApplicantsPage />);
+    const warning = await screen.findByRole("group", { name: "Assessment invite not delivered" });
+    expect(warning).toHaveTextContent("that address is now skipped");
+    // resending to a skipped address would go nowhere
+    expect(within(warning).queryByRole("button", { name: "Send the link again" })).toBeNull();
+  });
+
+  it("no warning while the invite went out, or once a later reminder did", async () => {
+    mockedApps.emails.mockResolvedValue([makeDelivery({ kind: "quiz_invite", status: "sent" })]);
+    const first = render(<ApplicantsPage />);
+    await screen.findByText("Quiz pending.");
+    await settled(mockedApps.emails);
+    expect(screen.queryByRole("group", { name: "Assessment invite not delivered" })).toBeNull();
+    first.unmount();
+
+    mockedApps.emails.mockResolvedValue([
+      makeDelivery({ id: "m2", kind: "quiz_reminder", status: "sent", created_at: RECENT }),
+      makeDelivery({ kind: "quiz_invite", status: "failed", created_at: OLDER }),
+    ]);
+    render(<ApplicantsPage />);
+    await screen.findByText("Quiz pending.");
+    await settled(mockedApps.emails);
+    expect(screen.queryByRole("group", { name: "Assessment invite not delivered" })).toBeNull();
+  });
+
+  it("a failed panel action is said inside the panel, beside the actions", async () => {
+    mockedApps.setStage.mockRejectedValue(new ApiError(409, "Stage changed elsewhere."));
+    render(<ApplicantsPage />);
+    const heading = await screen.findByRole("heading", { name: "Jane Applicant" });
+    await userEvent.click(screen.getByRole("button", { name: "Move to Screening" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Stage changed elsewhere.");
+    // inside the panel card, not above the list
+    expect(heading.closest(".card")).toContainElement(alert);
+    expect(screen.getAllByText("Stage changed elsewhere.")).toHaveLength(1);
+  });
+
+  it("a failed reminder is said inside the panel too, and the next action clears it", async () => {
+    mockedApps.remind.mockRejectedValue(new ApiError(409, "The assessment was already started."));
+    mockedApps.setStage.mockImplementation(async (id, stage) =>
+      makeApp({ id, stage: stage as ApplicationStage }),
+    );
+    render(<ApplicantsPage />);
+    const heading = await screen.findByRole("heading", { name: "Jane Applicant" });
+    await userEvent.click(screen.getByRole("button", { name: /send reminder/i }));
+    const dialog = await screen.findByRole("dialog", { name: "Send reminder to Jane Applicant" });
+    await within(dialog).findByText("Reminder");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Send reminder" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The assessment was already started.");
+    expect(heading.closest(".card")).toContainElement(alert);
+    await userEvent.click(screen.getByRole("button", { name: "Move to Screening" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  it("the decision date is the date the candidate sees, with its source", async () => {
+    mockedApps.list.mockResolvedValue(
+      pageOf([makeApp({ quiz_attempt: PENDING, created_at: "2026-10-28T09:30:00Z" })]),
+    );
+    render(<ApplicantsPage />);
+    await screen.findByRole("heading", { name: "Jane Applicant" });
+    // Oct 28 + the company's 21 days
+    expect(await screen.findByText(/Nov 18, 2026/)).toBeInTheDocument();
+    expect(
+      screen.getByText("(Hiring settings default: 21 days after applying)"),
+    ).toBeInTheDocument();
+  });
+
+  it("?scorecard=1 with nothing waiting says so in Scorecards", async () => {
+    search = new URLSearchParams("selected=app-1&scorecard=1");
+    mockedScorecards.list.mockResolvedValue([]);
+    mockedApi.me.mockResolvedValue({
+      id: "u-1",
+      company_id: "c-1",
+      email: "r@example.com",
+      role: "member",
+      has_password: true,
+    });
+    render(<ApplicantsPage />);
+    const section = await screen.findByRole("region", { name: "Scorecards" });
+    expect(await within(section).findByRole("status")).toHaveTextContent(
+      "No scorecard is waiting for you on this application.",
+    );
   });
 });

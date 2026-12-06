@@ -139,8 +139,11 @@ async def test_decision_window_setting_range(client: AsyncClient) -> None:
     resp = await client.patch("/api/v1/company/settings", json={"decision_window_days": 10})
     assert resp.status_code == 200
     assert (await client.get("/api/v1/company")).json()["settings"]["decision_window_days"] == 10
+    # the any-role summary carries the effective window for the applicant panel
+    assert (await client.get("/api/v1/company/summary")).json()["decision_window_days"] == 10
     resp = await client.patch("/api/v1/company/settings", json={"decision_window_days": None})
     assert "decision_window_days" not in (await client.get("/api/v1/company")).json()["settings"]
+    assert (await client.get("/api/v1/company/summary")).json()["decision_window_days"] == 14
 
 
 @db_required

@@ -304,4 +304,25 @@ describe("ScorecardsCard", () => {
     render(<ScorecardsCard applicationId="app1" />);
     expect(await screen.findByRole("alert")).toHaveTextContent("boom");
   });
+
+  it("says so when ?scorecard=1 finds nothing waiting for the user", async () => {
+    mockedCards.list.mockResolvedValue([row({ state: "submitted", reviewer_user_id: "u-jane" })]);
+    render(<ScorecardsCard applicationId="app1" autoOpen />);
+    const section = await screen.findByRole("region", { name: "Scorecards" });
+    expect(within(section).getByRole("status")).toHaveTextContent(
+      "No scorecard is waiting for you on this application.",
+    );
+  });
+
+  it("stays quiet about a waiting scorecard without ?scorecard=1 or when the form is there", async () => {
+    const first = render(<ScorecardsCard applicationId="app1" />);
+    await screen.findByRole("region", { name: "Scorecards" });
+    expect(screen.queryByText(/No scorecard is waiting for you/)).toBeNull();
+    first.unmount();
+
+    mockedCards.list.mockResolvedValue([row({ reviewer_user_id: "u-me", reviewer_label: "Me" })]);
+    render(<ScorecardsCard applicationId="app1" autoOpen />);
+    expect(await screen.findByText("Your scorecard")).toBeInTheDocument();
+    expect(screen.queryByText(/No scorecard is waiting for you/)).toBeNull();
+  });
 });

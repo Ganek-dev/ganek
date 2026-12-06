@@ -2111,6 +2111,8 @@ export interface CompanySummary {
   screening_questions: ScreeningQuestion[];
   /** The default scorecard criteria new jobs start with. */
   scorecard_template?: ScorecardCriterion[];
+  /** Days after applying the status page promises a decision. */
+  decision_window_days?: number;
 }
 
 /** The public careers endpoints the SSR pages render from, reachable from

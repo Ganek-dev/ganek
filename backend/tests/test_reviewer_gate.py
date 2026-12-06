@@ -493,6 +493,8 @@ async def test_company_summary_hides_recruiter_defaults_from_a_reviewer(
         "careers_domain": None,
         "screening_questions": [],
         "scorecard_template": [],
+        # the decision window is what the candidate is told, not a criterion
+        "decision_window_days": 14,
     }
     assert "preferred" not in resp.text
 

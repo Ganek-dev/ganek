@@ -19,15 +19,27 @@ function formatDay(day: string): string {
   });
 }
 
+/** applied (the UTC day, as the server counts it) + the company window. */
+export function defaultDecisionDay(appliedAt: string, windowDays: number): string {
+  const applied = new Date(appliedAt);
+  const day = new Date(
+    Date.UTC(applied.getUTCFullYear(), applied.getUTCMonth(), applied.getUTCDate() + windowDays),
+  );
+  return day.toISOString().slice(0, 10);
+}
+
 export function DecisionDateControl({
   value,
   appliedAt,
+  windowDays = null,
   onSave,
 }: {
   /** The team's own date for this application, or null for the settings window. */
   value: string | null;
   /** The application's created_at: the earliest date allowed. */
   appliedAt: string;
+  /** The company's decision window in days; null while it is not known. */
+  windowDays?: number | null;
   /** Resolves to an error message to show, or null on success. */
   onSave: (date: string | null) => Promise<string | null>;
 }) {
@@ -108,7 +120,22 @@ export function DecisionDateControl({
       ) : (
         <p>
           <span className="font-medium text-g700">Decision date shown to the candidate:</span>{" "}
-          {value !== null ? formatDay(value) : "the Hiring settings default"}
+          {value !== null ? (
+            <>
+              {formatDay(value)}{" "}
+              <span className="text-g500">(set for this candidate)</span>
+            </>
+          ) : windowDays !== null ? (
+            <>
+              {formatDay(defaultDecisionDay(appliedAt, windowDays))}{" "}
+              <span className="text-g500">
+                (Hiring settings default: {windowDays} {windowDays === 1 ? "day" : "days"} after
+                applying)
+              </span>
+            </>
+          ) : (
+            "the Hiring settings default"
+          )}
           {" · "}
           <button
             type="button"

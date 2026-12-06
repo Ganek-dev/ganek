@@ -16,7 +16,7 @@ from app.core import urls
 from app.core.config import settings as app_settings
 from app.models import Company
 from app.schemas.scorecard_template import ScorecardCriterion, validate_criteria
-from app.services import cv_scan, email_providers
+from app.services import cv_scan, decision_dates, email_providers
 from app.services.screening import ScreeningQuestion, validate_questions
 
 
@@ -108,6 +108,9 @@ class CompanySummary(_CareersDomainMixin):
     screening_questions: list[ScreeningQuestion] = []
     # the default scorecard criteria new jobs start with (members edit job templates)
     scorecard_template: list[ScorecardCriterion] = []
+    # days after applying the candidate status page promises a decision: the
+    # applicant panel shows the same date the candidate sees
+    decision_window_days: int = decision_dates.DEFAULT_WINDOW_DAYS
 
 
 class CompanyOut(_CareersDomainMixin):
