@@ -144,8 +144,133 @@ describe("ApplyForm", () => {
     await fillAndUpload();
     await userEvent.click(screen.getByRole("button", { name: "Submit application" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("attach your CV");
+    const cvInput = screen.getByLabelText("CV (PDF)");
+    expect(cvInput).toHaveAccessibleDescription("Please attach your CV as a PDF.");
+    expect(cvInput).toBeInvalid();
+    expect(cvInput).toHaveFocus();
     expect(mocked.submit).not.toHaveBeenCalled();
+  });
+
+  it("puts a CV problem under the CV control and announces it", async () => {
+    render(<ApplyForm apiBasePath="/api/v1/public/company/jobs/dev" />);
+    await userEvent.upload(
+      screen.getByLabelText("CV (PDF)"),
+      new File(["plain"], "cv.docx", { type: "text/plain" }),
+      { applyAccept: false },
+    );
+    const alert = await screen.findByRole("alert");
+    const cvInput = screen.getByLabelText("CV (PDF)");
+    expect(cvInput).toHaveAccessibleDescription("Your CV must be a PDF file.");
+    // right after the control, long before the submit button
+    expect(cvInput.parentElement).toContainElement(alert);
+    const submit = screen.getByRole("button", { name: "Submit application" });
+    expect(alert.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("turns the browser's own validation off: one system for every field", () => {
+    render(<ApplyForm apiBasePath="/x" />);
+    const form = screen.getByRole("button", { name: "Submit application" }).closest("form")!;
+    expect(form.noValidate).toBe(true);
+  });
+
+  it("ties each error to its field and focuses the first invalid one", async () => {
+    render(<ApplyForm apiBasePath="/api/v1/public/company/jobs/dev" />);
+    await userEvent.type(screen.getByLabelText("Email"), "jane@");
+    await userEvent.type(screen.getByLabelText("GitHub"), "not a link");
+    await userEvent.click(screen.getByRole("button", { name: "Submit application" }));
+
+    const name = screen.getByLabelText("Name");
+    expect(name).toBeInvalid();
+    expect(name).toHaveAccessibleDescription("Enter your name.");
+    expect(name).toHaveFocus();
+    expect(screen.getByLabelText("Email")).toHaveAccessibleDescription(
+      "Enter an email address like name@example.com.",
+    );
+    expect(screen.getByLabelText("CV (PDF)")).toHaveAccessibleDescription(
+      "Please attach your CV as a PDF.",
+    );
+    expect(screen.getByLabelText("GitHub")).toHaveAccessibleDescription(
+      "Enter a link like example.com/you.",
+    );
+    // fields with nothing wrong stay unmarked
+    expect(screen.getByLabelText("LinkedIn")).not.toBeInvalid();
+    expect(screen.getByLabelText("LinkedIn")).not.toHaveAccessibleDescription();
+    // focus carries the message: no pile of live regions on submit
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(mocked.submit).not.toHaveBeenCalled();
+  });
+
+  it("skips valid fields when focusing: the first invalid one may be further down", async () => {
+    render(<ApplyForm apiBasePath="/api/v1/public/company/jobs/dev" />);
+    await fillAndUpload(new File(["%PDF-1.4"], "cv.pdf", { type: "application/pdf" }));
+    await screen.findByText(/uploaded · /);
+    await userEvent.type(screen.getByLabelText("Portfolio"), "nope");
+    await userEvent.click(screen.getByRole("button", { name: "Submit application" }));
+
+    expect(screen.getByLabelText("Portfolio")).toHaveFocus();
+    expect(screen.getByLabelText("Name")).not.toBeInvalid();
+    expect(mocked.submit).not.toHaveBeenCalled();
+  });
+
+  it("clears a field's error as soon as the candidate edits it", async () => {
+    render(<ApplyForm apiBasePath="/api/v1/public/company/jobs/dev" />);
+    await userEvent.click(screen.getByRole("button", { name: "Submit application" }));
+    expect(screen.getByLabelText("Name")).toBeInvalid();
+    expect(screen.getByLabelText("Email")).toBeInvalid();
+
+    await userEvent.type(screen.getByLabelText("Name"), "J");
+    expect(screen.getByLabelText("Name")).not.toBeInvalid();
+    expect(screen.getByLabelText("Name")).not.toHaveAccessibleDescription();
+    // the others keep theirs
+    expect(screen.getByLabelText("Email")).toBeInvalid();
+  });
+
+  it("accepts links typed without a scheme and submits them as https://", async () => {
+    render(<ApplyForm apiBasePath="/api/v1/public/company/jobs/dev" />);
+    await fillAndUpload(new File(["%PDF-1.4"], "cv.pdf", { type: "application/pdf" }));
+    await screen.findByText(/uploaded · /);
+    const github = screen.getByLabelText("GitHub");
+    expect(github).toHaveAttribute("type", "text");
+    expect(github).toHaveAttribute("inputmode", "url");
+    await userEvent.type(github, "github.com/me");
+    await userEvent.type(screen.getByLabelText("LinkedIn"), "https://www.linkedin.com/in/jane");
+    await userEvent.click(screen.getByRole("button", { name: "Submit application" }));
+
+    expect(await screen.findByText(/Application received/)).toBeInTheDocument();
+    expect(mocked.submit).toHaveBeenLastCalledWith(
+      "/api/v1/public/company/jobs/dev",
+      expect.objectContaining({
+        github: "https://github.com/me",
+        linkedin: "https://www.linkedin.com/in/jane",
+        portfolio: null,
+      }),
+    );
+  });
+
+  it("puts a server-side field rejection on that field", async () => {
+    mocked.submit.mockRejectedValue(
+      new ApiError(422, "value is not a valid email address", [
+        { loc: ["body", "email"], msg: "value is not a valid email address", type: "value_error" },
+      ]),
+    );
+    render(<ApplyForm apiBasePath="/api/v1/public/company/jobs/dev" />);
+    await fillAndUpload(new File(["%PDF-1.4"], "cv.pdf", { type: "application/pdf" }));
+    await screen.findByText(/uploaded · /);
+    await userEvent.click(screen.getByRole("button", { name: "Submit application" }));
+
+    const email = screen.getByLabelText("Email");
+    await vi.waitFor(() => expect(email).toHaveFocus());
+    expect(email).toHaveAccessibleDescription("Enter an email address like name@example.com.");
+    expect(screen.getByRole("button", { name: "Submit application" })).toBeEnabled();
+  });
+
+  it("keeps an error it cannot place as one message by the submit button", async () => {
+    mocked.submit.mockRejectedValue(new ApiError(409, "You have already applied for this job."));
+    render(<ApplyForm apiBasePath="/api/v1/public/company/jobs/dev" />);
+    await fillAndUpload(new File(["%PDF-1.4"], "cv.pdf", { type: "application/pdf" }));
+    await screen.findByText(/uploaded · /);
+    await userEvent.click(screen.getByRole("button", { name: "Submit application" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("already applied");
   });
 
   it("shows the assessment invite with quiz link and 24h copy", async () => {
@@ -271,7 +396,9 @@ describe("ApplyForm", () => {
       render(<ApplyForm apiBasePath="/api/v1/public/company/jobs/x" />);
       await fillAndUpload();
       await userEvent.click(screen.getByRole("button", { name: "Submit application" }));
-      expect(screen.getByRole("alert")).toHaveTextContent("Please attach your CV as a PDF.");
+      expect(screen.getByLabelText("CV (PDF)")).toHaveAccessibleDescription(
+        "Please attach your CV as a PDF.",
+      );
       expect(mocked.submit).not.toHaveBeenCalled();
     });
   });
@@ -436,10 +563,37 @@ describe("ApplyForm screening questions", () => {
     const file = new File(["%PDF-1.4"], "cv.pdf", { type: "application/pdf" });
     await fillAndUpload(file);
     await userEvent.click(screen.getByRole("radio", { name: "Yes" }));
-    const form = screen.getByRole("button", { name: "Submit application" }).closest("form")!;
-    expect(form.checkValidity()).toBe(false);
     await userEvent.click(screen.getByRole("button", { name: "Submit application" }));
+    const box = screen.getByRole("checkbox", { name: "I confirm the information is accurate" });
+    expect(box).toBeInvalid();
+    expect(box).toHaveAccessibleDescription("Tick this box to continue.");
+    expect(box).toHaveFocus();
     expect(mocked.submit).not.toHaveBeenCalled();
+  });
+
+  it("a required choice left open is named on its group and takes focus", async () => {
+    render(
+      <ApplyForm
+        apiBasePath="/api/v1/public/company/jobs/dev"
+        companyName="ACME"
+        screeningQuestions={QUESTIONS}
+      />,
+    );
+    const file = new File(["%PDF-1.4"], "cv.pdf", { type: "application/pdf" });
+    await fillAndUpload(file);
+    await screen.findByText(/uploaded · /);
+    await userEvent.click(screen.getByRole("button", { name: "Submit application" }));
+    const group = screen.getByRole("group", { name: "Can you work in Germany?" });
+    expect(group).toHaveAccessibleDescription("Choose an option.");
+    expect(screen.getByRole("radio", { name: "Yes" })).toHaveFocus();
+    expect(screen.getByRole("radio", { name: "Yes" })).toHaveAccessibleDescription(
+      "Choose an option.",
+    );
+    // the optional questions stay quiet
+    expect(screen.getByLabelText(/Notice period\?/)).not.toBeInvalid();
+
+    await userEvent.click(screen.getByRole("radio", { name: "No" }));
+    expect(group).not.toHaveAccessibleDescription();
   });
 });
 
@@ -479,17 +633,22 @@ describe("ApplyForm screening answer errors from the server", () => {
     await fillAndUpload(file);
     await userEvent.click(screen.getByRole("radio", { name: "Yes" }));
     await userEvent.click(screen.getByRole("button", { name: "Submit application" }));
-    return screen.findByRole("alert");
   }
 
-  it("names the question when the server rejects its answer", async () => {
-    const alert = await submitWith([{ question_id: "sq_0000aa01", reason: "required" }]);
-    expect(alert).toHaveTextContent(/Can you work in Germany\?/);
-    expect(alert).not.toHaveTextContent("Unprocessable Content");
+  it("marks the question the server rejected and moves focus to it", async () => {
+    await submitWith([{ question_id: "sq_0000aa01", reason: "required" }]);
+    const group = screen.getByRole("group", { name: "Can you work in Germany?" });
+    await vi.waitFor(() =>
+      expect(group).toHaveAccessibleDescription("Please check this answer and submit again."),
+    );
+    expect(screen.getByRole("radio", { name: "Yes" })).toHaveFocus();
+    expect(screen.queryByText("Unprocessable Content")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Submit application" })).toBeEnabled();
   });
 
   it("asks for a reload when the server names a question this page does not know", async () => {
-    const alert = await submitWith([{ question_id: "sq_0000ffff", reason: "required" }]);
+    await submitWith([{ question_id: "sq_0000ffff", reason: "required" }]);
+    const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/questions on this form changed/i);
     expect(alert).toHaveTextContent(/reload/i);
   });
