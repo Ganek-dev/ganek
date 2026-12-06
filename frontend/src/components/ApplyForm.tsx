@@ -558,7 +558,7 @@ export function ApplyForm({
         {busy ? "Submitting…" : "Submit application"}
       </button>
       {uploading ? (
-        <p className="mt-3 text-center font-mono text-[11px] text-g400">
+        <p className="mt-3 text-center font-mono text-xs text-g500">
           Waiting for upload to finish…
         </p>
       ) : null}

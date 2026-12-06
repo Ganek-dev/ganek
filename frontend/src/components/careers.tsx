@@ -171,7 +171,7 @@ export function PoweredBy({ mode }: { mode?: PoweredByMode }) {
         href={GANEK_SITE_URL}
         target="_blank"
         rel="noopener noreferrer"
-        className="inline-flex items-center gap-1.5 rounded-full border border-edge bg-surface px-2.5 py-1 font-mono text-[10.5px] text-g600 hover:border-brand hover:text-foreground sm:text-[11px]"
+        className="inline-flex items-center gap-1.5 rounded-full border border-edge bg-surface px-2.5 py-1 font-mono text-xs text-g600 hover:border-brand hover:text-foreground"
       >
         <span aria-hidden className="size-1.5 rounded-full bg-brand" />
         Powered by Ganek
@@ -179,7 +179,7 @@ export function PoweredBy({ mode }: { mode?: PoweredByMode }) {
     );
   }
   return (
-    <span className="font-mono text-[10.5px] text-g400 sm:text-[11px]">
+    <span className="font-mono text-xs text-g500">
       Careers powered by Ganek
     </span>
   );
@@ -199,13 +199,13 @@ export function CareersFooter({
       {privacyHref ? (
         <>
           {attribution ? (
-            <span aria-hidden className="font-mono text-[10.5px] text-g400 sm:text-[11px]">
+            <span aria-hidden className="font-mono text-xs text-g500">
               ·
             </span>
           ) : null}
           <Link
             href={privacyHref}
-            className="font-mono text-[10.5px] text-g400 underline hover:text-g700 sm:text-[11px]"
+            className="font-mono text-xs text-g500 underline hover:text-foreground pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center pointer-coarse:justify-center"
           >
             Privacy
           </Link>

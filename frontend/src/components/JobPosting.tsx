@@ -25,7 +25,7 @@ export function ApplyNote({ poweredBy }: { poweredBy?: PoweredByMode }) {
   const credit = poweredBy === undefined || poweredBy === "credit";
   return (
     <>
-      <p className="mt-3 text-center font-mono text-[11px] text-g400">
+      <p className="mt-3 text-center font-mono text-xs text-g500">
         {credit ? "No account needed · Careers powered by Ganek" : "No account needed"}
       </p>
       {poweredBy === "badge" ? (

@@ -144,9 +144,13 @@ describe("job list", () => {
     const form = screen.getByRole("search", { name: "Filter jobs" });
     expect(form).toHaveAttribute("method", "get");
     expect(form.querySelector('input[name="src"]')).toHaveValue("linkedin");
-    expect(screen.getByRole("link", { name: "Clear filters" })).toHaveAttribute(
-      "href",
-      "?src=linkedin",
+    const clear = screen.getByRole("link", { name: "Clear filters" });
+    expect(clear).toHaveAttribute("href", "?src=linkedin");
+    // 44px hit area on touch; the filter controls (search box included)
+    // share one class with an AA placeholder colour
+    expect(clear.className).toContain("pointer-coarse:min-h-11");
+    expect(screen.getByRole("combobox", { name: "Location" }).className).toContain(
+      "placeholder:text-g500",
     );
   });
 
@@ -277,6 +281,35 @@ describe("CareersFooter attribution (BM10)", () => {
     render(<CareersFooter poweredBy="credit" />);
     expect(screen.getByText("Careers powered by Ganek")).toBeInTheDocument();
     expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("keeps the fine print readable: 12px, g500, never g400", () => {
+    render(<CareersFooter privacyHref="/privacy" poweredBy="credit" />);
+    for (const el of [
+      screen.getByText("Careers powered by Ganek"),
+      screen.getByText("·"),
+      screen.getByRole("link", { name: "Privacy" }),
+    ]) {
+      expect(el.className).toContain("text-xs");
+      expect(el.className).toContain("text-g500");
+      expect(el.className).not.toContain("text-g400");
+      expect(el.className).not.toMatch(/text-\[1[01]/);
+    }
+  });
+
+  it("gives the Privacy link a 44px touch target and a foreground hover", () => {
+    render(<CareersFooter privacyHref="/privacy" poweredBy="none" />);
+    const privacy = screen.getByRole("link", { name: "Privacy" });
+    expect(privacy.className).toContain("pointer-coarse:min-h-11");
+    expect(privacy.className).toContain("pointer-coarse:min-w-11");
+    expect(privacy.className).toContain("hover:text-foreground");
+  });
+
+  it("sets the Free badge at 12px", () => {
+    render(<CareersFooter poweredBy="badge" />);
+    const badge = screen.getByRole("link", { name: "Powered by Ganek" });
+    expect(badge.className).toContain("text-xs");
+    expect(badge.className).not.toMatch(/text-\[1[01]/);
   });
 
   it("drops every attribution on paid plans", () => {

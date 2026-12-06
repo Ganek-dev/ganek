@@ -33,7 +33,7 @@ const PILL_BASE =
 const PILL_ACTIVE = `${PILL_BASE} bg-inverse font-medium text-inverse-foreground`;
 const PILL_IDLE = `${PILL_BASE} border border-edge text-g700 hover:border-brand hover:text-brand-text`;
 const CONTROL =
-  "h-10 w-full rounded-md border-[1.5px] border-edge bg-transparent px-3 text-sm text-foreground pointer-coarse:h-11";
+  "h-10 w-full rounded-md border-[1.5px] border-edge bg-transparent px-3 text-sm text-foreground placeholder:text-g500 pointer-coarse:h-11";
 
 type SelectKey = "location" | "remote" | "type" | "dept";
 
@@ -209,7 +209,7 @@ export function JobList({
                 event.preventDefault();
                 update(EMPTY_CAREERS_FILTERS);
               }}
-              className="text-brand-text underline-offset-2 hover:underline"
+              className="text-brand-text underline-offset-2 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
             >
               Clear filters
             </a>
@@ -226,8 +226,7 @@ export function JobList({
               aria-label={group.department || "Other roles"}
             >
               <h2 className="mb-2.5 font-mono text-[11px] tracking-wide text-g500 uppercase sm:mb-3">
-                {group.department || "Other roles"}{" "}
-                <span className="text-g400">({group.jobs.length})</span>
+                {group.department || "Other roles"} ({group.jobs.length})
               </h2>
               <ul className="flex flex-col gap-2.5 sm:gap-3">
                 {group.jobs.map((job) => (
