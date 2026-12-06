@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { ArrowUpRight } from "lucide-react";
 
+import { CompanyLogo } from "@/components/CompanyLogo";
 import { brandStyle } from "@/lib/brand";
 import type { PoweredByMode, PublicCompany, PublicJobSummary } from "@/lib/public-api";
 
@@ -133,6 +134,10 @@ export function websiteLabel(url: string): string {
   }
 }
 
+/** Roughly what three lines of the hero headline hold on a phone, the
+ * narrowest layout. A longer company description is cut by the clamp. */
+export const HERO_STATEMENT_CHAR_LIMIT = 70;
+
 /** Brand-color hero band (screen 01 / 26a): logo chip, statement, mono meta. */
 export function CompanyHero({
   company,
@@ -145,19 +150,16 @@ export function CompanyHero({
   return (
     <header className="bg-brand text-brand-foreground">
       <div className="mx-auto max-w-[720px] px-5 pt-5 pb-7 sm:px-6 sm:pt-7 sm:pb-10">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
+        {/* the row wraps before anything is cut: on a narrow phone a wide
+            logo, the name and the website do not always fit on one line */}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+          <div className="flex min-w-0 items-center gap-2.5">
             {company.logo_url ? (
-              // eslint-disable-next-line @next/next/no-img-element -- remote host unknown at build time
-              <img
-                src={company.logo_url}
-                alt=""
-                className="h-7 w-7 rounded-sm bg-white object-contain"
-              />
+              <CompanyLogo src={company.logo_url} />
             ) : (
               <div
                 aria-hidden
-                className="flex h-7 w-7 items-center justify-center rounded-sm font-heading text-[15px] font-bold"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm font-heading text-[15px] font-bold"
                 style={{
                   background:
                     "color-mix(in oklab, var(--brand-primary-foreground) 18%, transparent)",
@@ -166,7 +168,7 @@ export function CompanyHero({
                 {company.name.charAt(0).toUpperCase()}
               </div>
             )}
-            <span className="font-heading text-[16px] font-semibold sm:text-[17px]">
+            <span className="min-w-0 truncate font-heading text-[16px] font-semibold sm:text-[17px]">
               {company.name}
             </span>
           </div>
@@ -174,14 +176,18 @@ export function CompanyHero({
             <a
               href={company.website}
               rel="noopener noreferrer"
-              className="label-overline hidden items-center gap-1 opacity-75 hover:opacity-100 sm:inline-flex"
+              // on phones too; the negative margin keeps the 44px tap
+              // target from making the band taller
+              className="label-overline -my-2 inline-flex min-h-11 items-center gap-1 opacity-75 hover:opacity-100 sm:my-0 sm:min-h-0"
             >
               {websiteLabel(company.website)}
               <ArrowUpRight aria-hidden className="h-3 w-3" strokeWidth={2.5} />
             </a>
           ) : null}
         </div>
-        <h1 className="mt-[22px] max-w-[560px] font-heading text-[26px] leading-[1.15] font-semibold tracking-[-0.01em] [text-wrap:pretty] sm:mt-9 sm:text-[38px] sm:leading-[1.12]">
+        {/* the statement is the company description, free text of any
+            length: three lines keep the jobs on the first screen */}
+        <h1 className="mt-[22px] line-clamp-3 max-w-[560px] font-heading text-[26px] leading-[1.15] font-semibold tracking-[-0.01em] [text-wrap:pretty] sm:mt-9 sm:text-[38px] sm:leading-[1.12]">
           {statement}
         </h1>
         {/* "0 open positions" on the brand band reads as a dead end: the

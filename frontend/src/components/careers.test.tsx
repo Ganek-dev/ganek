@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -19,6 +19,7 @@ import {
   jobMetaLine,
 } from "./careers";
 import { JobList } from "./careers-list";
+import { LOGO_MAX_WIDTH_PX, logoShape } from "./CompanyLogo";
 import { EMPTY_CAREERS_FILTERS } from "@/lib/careers-filters";
 import { jobPostingJsonLd } from "@/lib/job-posting";
 
@@ -84,6 +85,96 @@ describe("careers hero", () => {
     render(<CompanyHero company={company} jobCount={0} />);
     expect(screen.queryByText(/open position/)).toBeNull();
     expect(screen.getByRole("heading", { name: "We make anvils." })).toBeInTheDocument();
+  });
+});
+
+describe("careers hero on phones and with real logos", () => {
+  const withLogo = { ...company, logo_url: "https://cdn.acme.test/logo.png" };
+
+  /** jsdom never decodes an image: give it the size a browser would report. */
+  function loadLogo(container: HTMLElement, width: number, height: number): HTMLImageElement {
+    const img = container.querySelector("img")!;
+    Object.defineProperty(img, "complete", { value: true, configurable: true });
+    Object.defineProperty(img, "naturalWidth", { value: width, configurable: true });
+    Object.defineProperty(img, "naturalHeight", { value: height, configurable: true });
+    fireEvent.load(img);
+    return img;
+  }
+
+  it("shows the website link on phones with a 44px tap target", () => {
+    render(<CompanyHero company={company} jobCount={2} />);
+    const classes = screen.getByRole("link", { name: /acme\.test/ }).className.split(/\s+/);
+    expect(classes).toContain("inline-flex");
+    expect(classes).not.toContain("hidden");
+    expect(classes).toContain("min-h-11");
+    // the larger target is a phone thing: desktop keeps the compact row
+    expect(classes).toContain("sm:min-h-0");
+  });
+
+  it("lets the top row wrap instead of cutting the link off", () => {
+    render(<CompanyHero company={company} jobCount={2} />);
+    const row = screen.getByRole("link", { name: /acme\.test/ }).parentElement!;
+    expect(row.className.split(/\s+/)).toContain("flex-wrap");
+    expect(screen.getByText("Acme").className.split(/\s+/)).toContain("truncate");
+  });
+
+  it("sizes the logo by height with its own width up to 160px", () => {
+    const { container } = render(<CompanyHero company={withLogo} jobCount={2} />);
+    const classes = container.querySelector("img")!.className.split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining(["h-7", "sm:h-8", "w-auto", "object-contain"]));
+    expect(classes).toContain(`max-w-[${LOGO_MAX_WIDTH_PX}px]`);
+    expect(classes).not.toContain("w-7");
+  });
+
+  it("puts no tile behind a logo before its shape is known", () => {
+    const { container } = render(<CompanyHero company={withLogo} jobCount={2} />);
+    const img = container.querySelector("img")!;
+    expect(img.className).not.toContain("bg-white");
+    expect(img).not.toHaveAttribute("data-shape");
+  });
+
+  it("leaves a wide wordmark without a tile", () => {
+    const { container } = render(<CompanyHero company={withLogo} jobCount={2} />);
+    const img = loadLogo(container, 640, 120);
+    expect(img).toHaveAttribute("data-shape", "wide");
+    expect(img.className).not.toContain("bg-white");
+  });
+
+  it("gives a square mark the white tile", () => {
+    const { container } = render(<CompanyHero company={withLogo} jobCount={2} />);
+    const img = loadLogo(container, 256, 256);
+    expect(img).toHaveAttribute("data-shape", "square");
+    expect(img.className.split(/\s+/)).toEqual(expect.arrayContaining(["bg-white", "rounded-sm"]));
+  });
+
+  it("keeps the logo decorative next to the printed company name", () => {
+    const { container } = render(<CompanyHero company={withLogo} jobCount={2} />);
+    expect(container.querySelector("img")).toHaveAttribute("alt", "");
+    expect(screen.getByText("Acme")).toBeInTheDocument();
+  });
+
+  it("classifies logo shapes and treats unknown sizes as no shape", () => {
+    expect(logoShape(100, 100)).toBe("square");
+    expect(logoShape(120, 100)).toBe("square");
+    expect(logoShape(100, 140)).toBe("square"); // a tall mark still fits a tile
+    expect(logoShape(300, 100)).toBe("wide");
+    expect(logoShape(0, 0)).toBeNull();
+    expect(logoShape(Number.NaN, 10)).toBeNull();
+  });
+
+  it("clamps a long statement to three lines and keeps the full text for readers", () => {
+    const long = "We build the robots that move the boxes. ".repeat(8).trim();
+    render(<CompanyHero company={{ ...company, description: long }} jobCount={2} />);
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.className.split(/\s+/)).toContain("line-clamp-3");
+    expect(heading).toHaveTextContent(long);
+  });
+
+  it("server-renders the logo without a tile or a client-only shape", () => {
+    const html = renderToString(<CompanyHero company={withLogo} jobCount={2} />);
+    expect(html).toContain("max-w-[160px]");
+    expect(html).not.toContain("bg-white");
+    expect(html).not.toContain("data-shape");
   });
 });
 
