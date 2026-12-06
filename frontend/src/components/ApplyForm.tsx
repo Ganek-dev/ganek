@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Check, FileText, Timer } from "lucide-react";
 
 import { ApiError, publicApply } from "@/lib/api";
 import { applyEffort } from "@/lib/apply-duration";
 import { assessmentDuration } from "@/lib/assessment-duration";
+import { normalizeLink } from "@/lib/normalize-link";
 import type { PublicScreeningQuestion } from "@/lib/public-api";
 
 
@@ -25,7 +26,7 @@ type CvState =
   | { status: "ready"; file: File; objectKey: string };
 
 const inputCls =
-  "h-[42px] w-full rounded-md border-[1.5px] border-edge bg-transparent px-3.5 text-[15px] text-foreground";
+  "h-[42px] w-full rounded-md border-[1.5px] border-edge bg-transparent px-3.5 text-[15px] text-foreground aria-[invalid=true]:border-[var(--danger)]";
 const labelCls = "text-sm font-medium";
 
 function capitalize(text: string): string {
@@ -55,7 +56,7 @@ function assessmentFacts(secondsPerQuestion: number | null): [React.ReactNode, s
 
 /** The posted answer for one question: null when an optional one was left
  * blank; a ticked acknowledgment is `true`. Required ones never reach here
- * empty: the browser's own validation stops the submit first. */
+ * empty: the form's own validation stops the submit first. */
 function screeningAnswer(
   question: PublicScreeningQuestion,
   data: FormData,
@@ -68,26 +69,122 @@ function screeningAnswer(
   return { question_id: question.id, answer: text === "" ? null : text };
 }
 
-/** The apply route's 422 for screening answers is a list of
- * `{question_id, reason}`. Name the question for ids this page knows; an id
- * it does not know means the recruiter changed the questions after the page
- * loaded, and the honest advice is to reload. */
-export function screeningErrorMessage(
+/** Field name -> message. One system for every problem on the form: the
+ * message renders under its own field and the field points at it with
+ * aria-describedby. */
+type FieldErrors = Record<string, string>;
+
+const LINK_FIELDS = ["github", "linkedin", "portfolio"] as const;
+// deliberately loose: the server has the final word on what an address is
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function missingAnswerMessage(question: PublicScreeningQuestion): string {
+  if (question.type === "acknowledgment") return "Tick this box to continue.";
+  if (question.type === "short_text") return "Answer this question.";
+  return "Choose an option.";
+}
+
+/** Everything the browser used to check with its own bubbles, in the order
+ * the fields appear on the page (the first key is the first invalid field). */
+function validateForm(
+  data: FormData,
+  options: { demo: boolean; cv: CvState; screeningQuestions: PublicScreeningQuestion[] },
+): FieldErrors {
+  const errors: FieldErrors = {};
+  const str = (name: string) => String(data.get(name) ?? "").trim();
+  if (str("name") === "") errors.name = "Enter your name.";
+  if (str("email") === "") errors.email = "Enter your email address.";
+  else if (!EMAIL_SHAPE.test(str("email"))) {
+    errors.email = "Enter an email address like name@example.com.";
+  }
+  if (options.cv.status === "uploading") errors.cv = "Please wait for the CV upload to finish.";
+  else if (!options.demo && options.cv.status !== "ready") {
+    errors.cv = "Please attach your CV as a PDF.";
+  }
+  for (const question of options.screeningQuestions) {
+    if (question.required && screeningAnswer(question, data).answer === null) {
+      errors[`sq_${question.id}`] = missingAnswerMessage(question);
+    }
+  }
+  for (const field of LINK_FIELDS) {
+    if (normalizeLink(str(field)) === "invalid") {
+      errors[field] = "Enter a link like example.com/you.";
+    }
+  }
+  return errors;
+}
+
+const SERVER_FIELD_MESSAGES: Record<string, string> = {
+  name: "Enter your name.",
+  email: "Enter an email address like name@example.com.",
+  github: "Enter a link like example.com/you.",
+  linkedin: "Enter a link like example.com/you.",
+  portfolio: "Enter a link like example.com/you.",
+};
+
+/** A 422 from the apply route, sorted onto the form. Two shapes arrive:
+ * the route's own list of `{question_id, reason}` for screening answers, and
+ * FastAPI's `{loc: ["body", field], msg}` list for the typed fields. Known
+ * fields get their inline message. A question id this page does not know
+ * means the recruiter changed the questions after the page loaded, and the
+ * honest advice is to reload. Returns null when the body is neither shape. */
+export function serverFieldErrors(
   body: unknown,
   questions: PublicScreeningQuestion[],
-): string | null {
+): { fields: FieldErrors } | { form: string } | null {
   if (!Array.isArray(body) || body.length === 0) return null;
-  const items = body.filter(
-    (item): item is { question_id: string; reason?: string } =>
-      typeof item === "object" && item !== null && typeof (item as { question_id?: unknown }).question_id === "string",
-  );
-  if (items.length !== body.length) return null;
-  const known = new Map(questions.map((q) => [q.id, q.prompt]));
-  if (items.some((item) => !known.has(item.question_id))) {
-    return "The questions on this form changed since you opened it - please reload the page and apply again.";
+  const known = new Set(questions.map((q) => q.id));
+  const fields: FieldErrors = {};
+  for (const item of body as unknown[]) {
+    if (typeof item !== "object" || item === null) return null;
+    const { question_id: questionId, loc } = item as { question_id?: unknown; loc?: unknown };
+    if (typeof questionId === "string") {
+      if (!known.has(questionId)) {
+        return {
+          form: "The questions on this form changed since you opened it - please reload the page and apply again.",
+        };
+      }
+      fields[`sq_${questionId}`] = "Please check this answer and submit again.";
+      continue;
+    }
+    const field = Array.isArray(loc) && loc[0] === "body" ? loc[1] : null;
+    if (typeof field !== "string" || !(field in SERVER_FIELD_MESSAGES)) return null;
+    fields[field] = SERVER_FIELD_MESSAGES[field];
   }
-  const prompts = items.map((item) => `"${known.get(item.question_id)}"`);
-  return `Please check your answer to ${prompts.join(" and ")} and submit again.`;
+  return { fields };
+}
+
+function without(errors: FieldErrors, key: string): FieldErrors {
+  return Object.fromEntries(Object.entries(errors).filter(([name]) => name !== key));
+}
+
+function errorId(key: string): string {
+  return `apply-error-${key}`;
+}
+
+/** aria wiring for a control with (or without) a problem */
+function invalidProps(errors: FieldErrors, key: string) {
+  return errors[key]
+    ? { "aria-invalid": true as const, "aria-describedby": errorId(key) }
+    : {};
+}
+
+/** The message under a field. Not a live region by default: on submit the
+ * first invalid field takes focus and reads its description. `live` is for a
+ * problem that appears without a submit (a rejected or failed CV upload). */
+function FieldError({ errors, name, live = false }: { errors: FieldErrors; name: string; live?: boolean }) {
+  const message = errors[name];
+  if (!message) return null;
+  return (
+    <p
+      id={errorId(name)}
+      role={live ? "alert" : undefined}
+      className="mt-1.5 text-[13px] leading-[19px]"
+      style={{ color: "var(--danger)" }}
+    >
+      {message}
+    </p>
+  );
 }
 
 // One convention for the whole form: a field is required unless its label says
@@ -99,26 +196,52 @@ const OptionalMark = () => (
   </>
 );
 
-function ScreeningField({ question }: { question: PublicScreeningQuestion }) {
+function ScreeningField({
+  question,
+  errors,
+}: {
+  question: PublicScreeningQuestion;
+  errors: FieldErrors;
+}) {
   const name = `sq_${question.id}`;
   const radioCls = "h-4 w-4 accent-[var(--brand-primary)]";
+  const invalid = invalidProps(errors, name);
   if (question.type === "acknowledgment") {
     return (
-      <label className="flex items-start gap-2.5 text-[14.5px] leading-[22px]">
-        <input type="checkbox" name={name} value="true" required className={`mt-1 ${radioCls}`} />
-        <span>{question.prompt}</span>
-      </label>
+      <div>
+        <label className="flex items-start gap-2.5 text-[14.5px] leading-[22px]">
+          <input
+            type="checkbox"
+            name={name}
+            value="true"
+            required
+            {...invalid}
+            className={`mt-1 ${radioCls}`}
+          />
+          <span>{question.prompt}</span>
+        </label>
+        <FieldError errors={errors} name={name} />
+      </div>
     );
   }
   if (question.type === "short_text") {
     return (
-      <label className="block space-y-2">
-        <span className={labelCls}>
-          {question.prompt}
-          {question.required ? null : <OptionalMark />}
-        </span>
-        <input name={name} maxLength={500} required={question.required} className={inputCls} />
-      </label>
+      <div>
+        <label className="block space-y-2">
+          <span className={labelCls}>
+            {question.prompt}
+            {question.required ? null : <OptionalMark />}
+          </span>
+          <input
+            name={name}
+            maxLength={500}
+            required={question.required}
+            {...invalid}
+            className={inputCls}
+          />
+        </label>
+        <FieldError errors={errors} name={name} />
+      </div>
     );
   }
   const choices =
@@ -130,24 +253,36 @@ function ScreeningField({ question }: { question: PublicScreeningQuestion }) {
       : (question.options ?? []).map((option) => ({ value: option, label: option }));
   if (question.type === "single_choice" && choices.length > 5) {
     return (
-      <label className="block space-y-2">
-        <span className={labelCls}>
-          {question.prompt}
-          {question.required ? null : <OptionalMark />}
-        </span>
-        <select name={name} required={question.required} defaultValue="" className={inputCls}>
-          <option value="">Choose...</option>
-          {choices.map((choice) => (
-            <option key={choice.value} value={choice.value}>
-              {choice.label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div>
+        <label className="block space-y-2">
+          <span className={labelCls}>
+            {question.prompt}
+            {question.required ? null : <OptionalMark />}
+          </span>
+          <select
+            name={name}
+            required={question.required}
+            defaultValue=""
+            {...invalid}
+            className={inputCls}
+          >
+            <option value="">Choose...</option>
+            {choices.map((choice) => (
+              <option key={choice.value} value={choice.value}>
+                {choice.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <FieldError errors={errors} name={name} />
+      </div>
     );
   }
   return (
-    <fieldset className="space-y-2">
+    <fieldset
+      className="space-y-2"
+      aria-describedby={errors[name] ? errorId(name) : undefined}
+    >
       <legend className={labelCls}>
         {question.prompt}
         {question.required ? null : <OptionalMark />}
@@ -160,12 +295,15 @@ function ScreeningField({ question }: { question: PublicScreeningQuestion }) {
               name={name}
               value={choice.value}
               required={question.required}
+              // the group's message is read when focus lands on a radio
+              aria-describedby={errors[name] ? errorId(name) : undefined}
               className={radioCls}
             />
             {choice.label}
           </label>
         ))}
       </div>
+      <FieldError errors={errors} name={name} />
     </fieldset>
   );
 }
@@ -192,6 +330,10 @@ export function ApplyForm({
   screeningQuestions?: PublicScreeningQuestion[];
 }) {
   const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<FieldErrors>({});
+  // true when the CV message came from picking a file, not from a submit:
+  // nothing takes focus then, so the message announces itself
+  const [cvErrorLive, setCvErrorLive] = useState(false);
   const [altcha, setAltcha] = useState<string | null>(null);
   const [captchaError, setCaptchaError] = useState<ReturnType<typeof isCaptchaError>>(null);
   const [busy, setBusy] = useState(false);
@@ -206,12 +348,52 @@ export function ApplyForm({
   );
   const [cv, setCv] = useState<CvState>({ status: "empty" });
   const fileRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const uploadSeq = useRef(0);
+  // set when a submit was refused: once the messages are on the page, the
+  // first invalid field takes focus and scrolls into view
+  const focusFirstInvalid = useRef(false);
+
+  useEffect(() => {
+    if (!focusFirstInvalid.current) return;
+    focusFirstInvalid.current = false;
+    const first = Object.keys(errors)[0];
+    if (!first) return;
+    const field = formRef.current?.elements.namedItem(first);
+    const control = field instanceof RadioNodeList ? field[0] : field;
+    if (control instanceof HTMLElement) {
+      control.focus();
+      control.scrollIntoView?.({ block: "center" });
+    }
+  }, [errors]);
+
+  function showFieldErrors(next: FieldErrors) {
+    focusFirstInvalid.current = true;
+    setCvErrorLive(false);
+    setErrors(next);
+  }
+
+  function setCvError(message: string | null) {
+    setCvErrorLive(message !== null);
+    setErrors((current) => {
+      const rest = without(current, "cv");
+      return message === null ? rest : { ...rest, cv: message };
+    });
+  }
+
+  /** A field stops being marked as soon as the candidate changes it. The CV
+   * input manages its own message (handleFileChange). */
+  function handleFieldChange(event: React.FormEvent<HTMLFormElement>) {
+    const name = (event.target as { name?: unknown }).name;
+    if (typeof name !== "string" || name === "cv" || !(name in errors)) return;
+    setErrors((current) => without(current, name));
+  }
 
   async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
     const file = input.files?.[0];
     setError(null);
+    setCvError(null);
     if (!file || file.size === 0) {
       setCv({ status: "empty" });
       return;
@@ -219,7 +401,7 @@ export function ApplyForm({
     if (!file.name.toLowerCase().endsWith(".pdf")) {
       input.value = "";
       setCv({ status: "empty" });
-      setError("Your CV must be a PDF file.");
+      setCvError("Your CV must be a PDF file.");
       return;
     }
 
@@ -240,7 +422,7 @@ export function ApplyForm({
       if (uploadSeq.current === seq) {
         input.value = "";
         setCv({ status: "empty" });
-        setError(
+        setCvError(
           err instanceof Error ? err.message : "CV upload failed - please try again",
         );
       }
@@ -251,18 +433,18 @@ export function ApplyForm({
     event.preventDefault();
     setError(null);
 
-    if (cv.status === "uploading") {
-      setError("Please wait for the CV upload to finish.");
-      return;
-    }
-    if (!demo && cv.status !== "ready") {
-      setError("Please attach your CV as a PDF.");
-      return;
-    }
-
     const data = new FormData(event.currentTarget);
+    const invalid = validateForm(data, { demo, cv, screeningQuestions });
+    if (Object.keys(invalid).length > 0) {
+      showFieldErrors(invalid);
+      return;
+    }
+    setErrors({});
+
     const str = (name: string) => String(data.get(name) ?? "").trim();
     const opt = (name: string) => (str(name) === "" ? null : str(name));
+    // validated above, so never "invalid" here
+    const link = (name: string) => normalizeLink(str(name)) as string | null;
 
     setBusy(true);
     try {
@@ -270,9 +452,9 @@ export function ApplyForm({
         name: str("name"),
         email: str("email"),
         message: opt("message"),
-        github: opt("github"),
-        linkedin: opt("linkedin"),
-        portfolio: opt("portfolio"),
+        github: link("github"),
+        linkedin: link("linkedin"),
+        portfolio: link("portfolio"),
         ...(cv.status === "ready" ? { cv_object_key: cv.objectKey, cv_filename: cv.file.name } : {}),
         altcha,
         source,
@@ -288,17 +470,21 @@ export function ApplyForm({
         secondsPerQuestion: received.seconds_per_question ?? null,
       });
     } catch (err) {
-      const screening =
+      const sorted =
         err instanceof ApiError && err.status === 422
-          ? screeningErrorMessage(err.body, screeningQuestions)
+          ? serverFieldErrors(err.body, screeningQuestions)
           : null;
+      setBusy(false);
+      if (sorted && "fields" in sorted) {
+        showFieldErrors(sorted.fields);
+        return;
+      }
       const message =
-        screening ??
+        sorted?.form ??
         (err instanceof Error ? err.message : "Something went wrong - please try again");
       const captcha = isCaptchaError(message);
       setCaptchaError(captcha);
       if (!captcha) setError(message);
-      setBusy(false);
     }
   }
 
@@ -392,7 +578,15 @@ export function ApplyForm({
   const pct = uploading ? Math.round(cv.fraction * 100) : 0;
 
   return (
-    <form onSubmit={handleSubmit} className="mx-auto max-w-[560px]">
+    <form
+      ref={formRef}
+      // one validation system: the browser's own bubbles are off, every
+      // problem renders under its field (validateForm)
+      noValidate
+      onSubmit={handleSubmit}
+      onChange={handleFieldChange}
+      className="mx-auto max-w-[560px]"
+    >
       <h2 className="font-heading text-[26px] leading-[1.2] font-semibold tracking-[-0.01em]">
         Apply{jobTitle ? ` - ${jobTitle}` : " for this position"}
       </h2>
@@ -415,14 +609,32 @@ export function ApplyForm({
       </p>
 
       <div className="mt-4 flex flex-col gap-[18px]">
-        <label className="block space-y-2">
-          <span className={labelCls}>Name</span>
-          <input name="name" required maxLength={200} className={inputCls} />
-        </label>
-        <label className="block space-y-2">
-          <span className={labelCls}>Email</span>
-          <input name="email" type="email" required className={inputCls} />
-        </label>
+        <div>
+          <label className="block space-y-2">
+            <span className={labelCls}>Name</span>
+            <input
+              name="name"
+              required
+              maxLength={200}
+              {...invalidProps(errors, "name")}
+              className={inputCls}
+            />
+          </label>
+          <FieldError errors={errors} name="name" />
+        </div>
+        <div>
+          <label className="block space-y-2">
+            <span className={labelCls}>Email</span>
+            <input
+              name="email"
+              type="email"
+              required
+              {...invalidProps(errors, "email")}
+              className={inputCls}
+            />
+          </label>
+          <FieldError errors={errors} name="email" />
+        </div>
 
         {demo ? (
           <div className="flex items-center gap-3 rounded-lg border-[1.5px] border-dashed border-edge px-4 py-3.5">
@@ -439,7 +651,7 @@ export function ApplyForm({
           <label htmlFor="apply-cv" className={labelCls}>
             CV (PDF)
           </label>
-          {/* no native `required`: jsdom cannot validate file inputs and the JS guard gives a friendlier message */}
+          {/* no native `required`: validateForm owns the "attach your CV" message */}
           <input
             id="apply-cv"
             ref={fileRef}
@@ -447,6 +659,7 @@ export function ApplyForm({
             type="file"
             accept="application/pdf,.pdf"
             onChange={handleFileChange}
+            {...invalidProps(errors, "cv")}
             // once a file is picked the input is visually hidden: keep it out
             // of the tab order, the Replace button opens it
             tabIndex={cv.status === "empty" ? undefined : -1}
@@ -483,6 +696,8 @@ export function ApplyForm({
               ) : null}
             </div>
           ) : null}
+          {/* CV problems sit under the CV control, not next to the submit button */}
+          <FieldError errors={errors} name="cv" live={cvErrorLive} />
         </div>
         )}
       </div>
@@ -494,7 +709,7 @@ export function ApplyForm({
           </span>
           <div className="mt-3 flex flex-col gap-4">
             {screeningQuestions.map((question) => (
-              <ScreeningField key={question.id} question={question} />
+              <ScreeningField key={question.id} question={question} errors={errors} />
             ))}
           </div>
         </div>
@@ -504,18 +719,32 @@ export function ApplyForm({
       <fieldset className="mt-8">
         <legend className="label-overline text-g500">Optional</legend>
         <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <label className="block space-y-2">
-            <span className={labelCls}>GitHub</span>
-            <input name="github" type="url" placeholder="https://" className={inputCls} />
-          </label>
-          <label className="block space-y-2">
-            <span className={labelCls}>LinkedIn</span>
-            <input name="linkedin" type="url" placeholder="https://" className={inputCls} />
-          </label>
-          <label className="block space-y-2">
-            <span className={labelCls}>Portfolio</span>
-            <input name="portfolio" type="url" placeholder="https://" className={inputCls} />
-          </label>
+          {/* text + inputMode url: "github.com/me" is fine, https:// is added on submit */}
+          {(
+            [
+              ["github", "GitHub", "github.com/you"],
+              ["linkedin", "LinkedIn", "linkedin.com/in/you"],
+              ["portfolio", "Portfolio", "example.com"],
+            ] as const
+          ).map(([name, label, placeholder]) => (
+            <div key={name}>
+              <label className="block space-y-2">
+                <span className={labelCls}>{label}</span>
+                <input
+                  name={name}
+                  type="text"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder={placeholder}
+                  {...invalidProps(errors, name)}
+                  className={inputCls}
+                />
+              </label>
+              <FieldError errors={errors} name={name} />
+            </div>
+          ))}
         </div>
         <label className="mt-4 block space-y-2">
           <span className={labelCls}>Message</span>
