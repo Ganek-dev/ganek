@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -392,8 +392,114 @@ describe("ApplicantsPage", () => {
     expect(screen.getByText("time ran out - no answer")).toBeInTheDocument();
     // score strip totals
     expect(screen.getByLabelText(/2 correct, 1 wrong, 1 timed out/)).toBeInTheDocument();
-    // integrity card summary pill
-    expect(screen.getByText("1 flag")).toBeInTheDocument();
+    // integrity section summary pill
+    const integrity = screen.getByRole("region", { name: "Integrity" });
+    expect(within(integrity).getByText("1 flag")).toBeInTheDocument();
+  });
+
+  it("orders the panel evidence first: score, integrity, answers, then the team's blocks", async () => {
+    mockedApps.list.mockResolvedValue(
+      pageOf([
+        makeApp({
+          screening_answers: [
+            {
+              question_id: "sq_0000aa01",
+              type: "yes_no",
+              prompt: "Can you work in Germany?",
+              options: null,
+              preferred: "yes",
+              answer: "no",
+              match: false,
+            },
+          ],
+        }),
+      ]),
+    );
+    render(<ApplicantsPage />);
+    const heading = await screen.findByRole("heading", { name: "Jane Applicant" });
+    const panel = heading.closest(".card") as HTMLElement;
+    await within(panel).findByRole("region", { name: "Notes" });
+    await within(panel).findByRole("region", { name: "Scorecards" });
+    await within(panel).findByRole("region", { name: "Interview" });
+
+    const order = [
+      within(panel).getByLabelText(/Per-question outcomes/),
+      within(panel).getByRole("region", { name: "Integrity" }),
+      within(panel).getByRole("region", { name: "Answers" }),
+      within(panel).getByRole("region", { name: "Screening answers" }),
+      within(panel).getByRole("region", { name: "From the application" }),
+      within(panel).getByRole("region", { name: "Scorecards" }),
+      within(panel).getByRole("region", { name: "Notes" }),
+      within(panel).getByRole("region", { name: "Interview" }),
+      within(panel).getByText(/Decision date shown to the candidate/),
+      within(panel).getByRole("region", { name: "Timeline" }),
+    ];
+    for (let i = 1; i < order.length; i += 1) {
+      expect(
+        order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+    // the panel is the only card: its sections are flat
+    expect(panel.querySelectorAll(".card")).toHaveLength(0);
+  });
+
+  it("the header summary names score, flags and mismatches and jumps to each section", async () => {
+    mockedApps.list.mockResolvedValue(
+      pageOf([
+        makeApp({
+          screening_answers: [
+            {
+              question_id: "sq_0000aa01",
+              type: "yes_no",
+              prompt: "Can you work in Germany?",
+              options: null,
+              preferred: "yes",
+              answer: "no",
+              match: false,
+            },
+          ],
+        }),
+      ]),
+    );
+    render(<ApplicantsPage />);
+    await screen.findByRole("heading", { name: "Jane Applicant" });
+    const summary = screen.getByRole("navigation", { name: "Applicant summary" });
+    const links = within(summary).getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual([
+      "Quiz 75%",
+      "1 flag",
+      "1 screening mismatch",
+    ]);
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "#panel-score",
+      "#panel-integrity",
+      "#panel-screening",
+    ]);
+    for (const link of links) {
+      expect(document.getElementById(link.getAttribute("href")!.slice(1))).not.toBeNull();
+    }
+    const scrolled = vi.fn();
+    document.getElementById("panel-integrity")!.scrollIntoView = scrolled;
+    fireEvent.click(links[1]);
+    expect(scrolled).toHaveBeenCalled();
+  });
+
+  it("folds each answer's explanation away until it is asked for", async () => {
+    mockedApps.quizAnswers.mockResolvedValue([
+      { ...ANSWERS[0], explanation_md: "border-box counts padding in the width." },
+    ]);
+    render(<ApplicantsPage />);
+    const explanation = await screen.findByText("border-box counts padding in the width.");
+    const fold = explanation.closest("details")!;
+    expect(fold).not.toHaveAttribute("open");
+    expect(within(fold).getByText("Explanation")).toBeInTheDocument();
+  });
+
+  it("the summary leaves out what does not exist: no quiz, no screening questions", async () => {
+    mockedApps.list.mockResolvedValue(pageOf([makeApp({ quiz_attempt: null })]));
+    render(<ApplicantsPage />);
+    await screen.findByRole("heading", { name: "Jane Applicant" });
+    expect(screen.queryByRole("navigation", { name: "Applicant summary" })).toBeNull();
   });
 
   it("shows No CV instead of a download link for an application without a CV", async () => {

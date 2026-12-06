@@ -347,12 +347,12 @@ export function InterviewCard({
   if (!canSchedule && interview === null && past.length === 0) return null;
 
   return (
-    <section className="rounded-md border border-edge p-3.5">
+    <section aria-label="Interview" className="scroll-mt-4 border-t border-divider pt-5">
       <div className="flex items-center justify-between gap-3">
-        <p className="flex items-center gap-1.5 text-[13px] font-semibold">
+        <h3 className="flex items-center gap-1.5 text-[13px] font-semibold">
           <CalendarPlus aria-hidden className="h-4 w-4 text-g500" />
           {multiRound ? `Interview · round ${round}` : "Interview"}
-        </p>
+        </h3>
         {interview === null && canSchedule ? (
           <Dialog open={scheduling} onOpenChange={setScheduling}>
             <DialogTrigger asChild>
