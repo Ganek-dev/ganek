@@ -35,7 +35,7 @@ export function LocationLine({ location, className = "" }: { location: string; c
     return (
       <a
         href={location}
-        className={`inline-flex items-center gap-1 font-medium text-accent hover:underline ${className}`}
+        className={`inline-flex items-center gap-1 font-medium text-accent-text hover:underline ${className}`}
       >
         <Link2 aria-hidden className="h-3.5 w-3.5" />
         {location.replace(/^https?:\/\//i, "")}
@@ -195,7 +195,7 @@ function ScheduleDialogBody({
             </button>
           ))}
         </div>
-        <span className="rounded-full border border-edge px-2 py-0.5 font-mono text-[10.5px] text-g500">
+        <span className="rounded-full border border-edge px-2 py-0.5 font-mono text-[11px] text-g500">
           {timezone}
         </span>
       </div>
@@ -284,7 +284,7 @@ function EarlierRounds({ rounds }: { rounds: InterviewAdmin[] }) {
           <span>
             {row.duration_minutes}m · {row.interviewer_email}
           </span>
-          <span className="rounded-full border border-edge px-1.5 py-px text-[10.5px]">Done</span>
+          <span className="rounded-full border border-edge px-1.5 py-px text-[11px]">Done</span>
         </li>
       ))}
     </ol>

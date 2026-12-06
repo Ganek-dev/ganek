@@ -145,15 +145,15 @@ export function ApiKeysCard() {
           {keys.map((key) => (
             <li key={key.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
               <span
-                className={`text-[13px] font-medium ${key.revoked_at ? "text-g400 line-through" : ""}`}
+                className={`text-[13px] font-medium ${key.revoked_at ? "text-g500 line-through" : ""}`}
               >
                 {key.name}
               </span>
               <span className="font-mono text-[11.5px] text-g500">{key.prefix}</span>
-              <span className="rounded-full bg-muted-fill px-2 py-0.5 font-mono text-[10.5px] text-g600">
+              <span className="rounded-full bg-muted-fill px-2 py-0.5 font-mono text-[11px] text-g600">
                 {key.scope}
               </span>
-              <span className="ml-auto font-mono text-[11px] text-g400">
+              <span className="ml-auto font-mono text-[11px] text-g500">
                 {key.revoked_at
                   ? t("apiKeys.revokedOn", { date: formatDate(key.revoked_at) })
                   : t("apiKeys.lastUsed", { date: formatDate(key.last_used_at) })}

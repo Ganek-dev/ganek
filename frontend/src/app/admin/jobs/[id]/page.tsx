@@ -214,7 +214,7 @@ export default function JobOverviewPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="font-mono text-[11.5px] text-g500">
-            <Link href="/admin/jobs" className="hover:text-accent">
+            <Link href="/admin/jobs" className="hover:text-accent-text">
               Jobs
             </Link>{" "}
             / {job.slug}
@@ -399,7 +399,7 @@ export default function JobOverviewPage() {
                       <span className="flex items-center gap-2">
                         <Link
                           href={`/admin/applicants?job=${job.id}&selected=${app.id}`}
-                          className="font-medium hover:text-accent"
+                          className="font-medium hover:text-accent-text"
                         >
                           {app.candidate.name}
                         </Link>
@@ -417,11 +417,11 @@ export default function JobOverviewPage() {
                     </td>
                     <td className="px-3 py-2.5 align-middle whitespace-nowrap">
                       {app.source ? (
-                        <span className="inline-flex h-[19px] items-center rounded-[6px] bg-muted-fill px-2 font-mono text-[10.5px] text-g600">
+                        <span className="inline-flex h-[19px] items-center rounded-[6px] bg-muted-fill px-2 font-mono text-[11px] text-g600">
                           {app.source}
                         </span>
                       ) : (
-                        <span className="font-mono text-xs text-g400">-</span>
+                        <span className="font-mono text-xs text-g500">-</span>
                       )}
                     </td>
                   </tr>
@@ -432,7 +432,7 @@ export default function JobOverviewPage() {
           <div className="border-t border-divider px-4 py-2.5">
             <Link
               href={`/admin/applicants?job=${job.id}`}
-              className="text-[12.5px] font-medium text-accent hover:underline"
+              className="text-[12.5px] font-medium text-accent-text hover:underline"
             >
               All {plural(total, "candidate")}
             </Link>
@@ -455,7 +455,7 @@ export default function JobOverviewPage() {
               <span className="font-heading text-[15px] font-semibold">Assessment</span>
               <Link
                 href={`/admin/jobs/${job.id}/edit`}
-                className="text-[12.5px] font-medium text-accent hover:underline"
+                className="text-[12.5px] font-medium text-accent-text hover:underline"
               >
                 Configure
               </Link>
@@ -465,7 +465,7 @@ export default function JobOverviewPage() {
               {job.quiz_config.questionnaire_id ? (
                 <Link
                   href={`/admin/questionnaires/${job.quiz_config.questionnaire_id}`}
-                  className="font-mono text-[11px] text-g600 hover:text-accent"
+                  className="font-mono text-[11px] text-g600 hover:text-accent-text"
                 >
                   questionnaire
                 </Link>
@@ -489,7 +489,7 @@ export default function JobOverviewPage() {
             ) : (
               <table className="mt-3 w-full text-[12px]">
                 <thead>
-                  <tr className="text-left font-mono text-[10.5px] font-medium text-g500">
+                  <tr className="text-left font-mono text-[11px] font-medium text-g500">
                     <th className="pb-1.5 font-medium">Source</th>
                     <th className="pb-1.5 text-right font-medium" title={VIEWS_TOOLTIP}>
                       Views

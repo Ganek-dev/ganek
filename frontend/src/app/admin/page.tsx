@@ -168,7 +168,7 @@ export default function AdminDashboard() {
               <h2 className="font-heading text-[15px] font-semibold">Recent applicants</h2>
               <Link
                 href="/admin/applicants"
-                className="text-[13px] text-g500 hover:text-accent hover:underline"
+                className="text-[13px] text-g500 hover:text-accent-text hover:underline"
               >
                 View all
               </Link>
@@ -187,7 +187,7 @@ export default function AdminDashboard() {
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
                       {app.quiz_score !== null ? (
-                        <span className="rounded-full bg-muted-fill px-2 py-0.5 font-mono text-[10.5px] font-medium text-g600">
+                        <span className="rounded-full bg-muted-fill px-2 py-0.5 font-mono text-[11px] font-medium text-g600">
                           quiz {Math.round(app.quiz_score * 100)}%
                         </span>
                       ) : null}

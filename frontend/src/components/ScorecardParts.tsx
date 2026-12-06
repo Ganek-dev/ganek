@@ -13,7 +13,7 @@ export function Avatar({ label }: { label: string }) {
   return (
     <span
       aria-hidden
-      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted-fill font-mono text-[10px] font-medium text-g600"
+      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted-fill font-mono text-[11px] font-medium text-g600"
     >
       {initials(label)}
     </span>

@@ -71,7 +71,7 @@ export function Toast({
               type="button"
               onClick={act}
               disabled={busy}
-              className="font-semibold text-accent underline-offset-2 hover:underline disabled:opacity-50"
+              className="font-semibold text-accent-text underline-offset-2 hover:underline disabled:opacity-50"
             >
               {message.action.label}
             </button>

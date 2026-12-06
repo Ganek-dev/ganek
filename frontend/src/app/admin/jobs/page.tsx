@@ -191,7 +191,7 @@ function JobsPageInner() {
         <div className="relative w-[280px]">
           <Search
             aria-hidden
-            className="pointer-events-none absolute top-1/2 left-[11px] h-[15px] w-[15px] -translate-y-1/2 text-g400"
+            className="pointer-events-none absolute top-1/2 left-[11px] h-[15px] w-[15px] -translate-y-1/2 text-g500"
           />
           <input
             type="text"
@@ -247,7 +247,7 @@ function JobsPageInner() {
           ) : (
             <>
               No jobs yet -{" "}
-              <Link href="/admin/jobs/new" className="text-accent underline">
+              <Link href="/admin/jobs/new" className="text-accent-text underline">
                 create your first
               </Link>
               .
@@ -281,7 +281,7 @@ function JobsPageInner() {
                     <td className="px-4 py-3 align-middle">
                       <Link
                         href={`/admin/jobs/${job.id}`}
-                        className="text-sm font-semibold hover:text-accent"
+                        className="text-sm font-semibold hover:text-accent-text"
                       >
                         {job.title}
                       </Link>
@@ -293,13 +293,13 @@ function JobsPageInner() {
                           {job.tags.slice(0, 3).map((tag) => (
                             <span
                               key={tag}
-                              className="inline-flex h-[19px] items-center rounded-[6px] bg-muted-fill px-2 font-mono text-[10.5px] text-g600"
+                              className="inline-flex h-[19px] items-center rounded-[6px] bg-muted-fill px-2 font-mono text-[11px] text-g600"
                             >
                               {tag}
                             </span>
                           ))}
                           {job.tags.length > 3 ? (
-                            <span className="inline-flex h-[19px] items-center font-mono text-[10.5px] text-g400">
+                            <span className="inline-flex h-[19px] items-center font-mono text-[11px] text-g500">
                               +{job.tags.length - 3}
                             </span>
                           ) : null}
@@ -318,7 +318,7 @@ function JobsPageInner() {
                         {applicant === undefined ? "-" : applicant.applications}
                       </span>
                       {applicant !== undefined && applicant.new > 0 ? (
-                        <span className="ml-1.5 font-mono text-[11px] font-semibold text-accent">
+                        <span className="ml-1.5 font-mono text-[11px] font-semibold text-accent-text">
                           +{applicant.new} new
                         </span>
                       ) : null}

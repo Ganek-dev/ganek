@@ -55,11 +55,11 @@ export default function EditJobPage() {
     <section className="space-y-5">
       <div>
         <p className="font-mono text-[11.5px] text-g500">
-          <Link href="/admin/jobs" className="hover:text-accent">
+          <Link href="/admin/jobs" className="hover:text-accent-text">
             Jobs
           </Link>{" "}
           /{" "}
-          <Link href={`/admin/jobs/${job.id}`} className="hover:text-accent">
+          <Link href={`/admin/jobs/${job.id}`} className="hover:text-accent-text">
             {job.slug}
           </Link>{" "}
           / edit

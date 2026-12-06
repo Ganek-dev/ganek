@@ -87,7 +87,7 @@ export default function QuestionnairesIndexPage() {
         </div>
       ) : items.length === 0 ? (
         <div className="card flex flex-col items-center gap-3 p-10 text-center">
-          <ClipboardList aria-hidden className="h-6 w-6 text-g400" />
+          <ClipboardList aria-hidden className="h-6 w-6 text-g500" />
           <p className="text-sm text-g500">
             No questionnaires yet.{" "}
             <br />
@@ -122,7 +122,7 @@ export default function QuestionnairesIndexPage() {
                   <td className="px-4 py-3 align-middle">
                     <Link
                       href={`/admin/questionnaires/${item.id}`}
-                      className="font-semibold hover:text-accent"
+                      className="font-semibold hover:text-accent-text"
                     >
                       {item.name}
                     </Link>

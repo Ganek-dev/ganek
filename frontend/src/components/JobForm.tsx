@@ -591,7 +591,7 @@ export function JobForm({
                   type="button"
                   aria-label={`Remove tag ${tag}`}
                   onClick={() => setTags((current) => current.filter((t) => t !== tag))}
-                  className="text-g400 hover:text-g700"
+                  className="text-g500 hover:text-g700"
                 >
                   <X aria-hidden className="h-[11px] w-[11px]" />
                 </button>
@@ -634,7 +634,7 @@ export function JobForm({
               <ToolbarButton label="Insert link" onClick={() => wrapSelection("[", "](url)", "text")}>
                 <Link2 aria-hidden className="h-3.5 w-3.5" />
               </ToolbarButton>
-              <span className="ml-auto font-mono text-[10.5px] text-g400">markdown</span>
+              <span className="ml-auto font-mono text-[11px] text-g500">markdown</span>
             </div>
             <textarea
               id="description_md"
@@ -707,7 +707,7 @@ export function JobForm({
                     <span className="truncate text-sm font-semibold">
                       {attachedQuestionnaire.name}
                     </span>
-                    <span className="shrink-0 font-mono text-[10.5px] text-g500">
+                    <span className="shrink-0 font-mono text-[11px] text-g500">
                       {attachedMix.seconds > 0
                         ? `~${Math.max(1, Math.round(attachedMix.seconds / 60))} min`
                         : ""}
@@ -729,13 +729,13 @@ export function JobForm({
                           style={{ width: `${(attachedMix.hard / attachedMix.total) * 100}%` }}
                         />
                       </div>
-                      <p className="mt-2 font-mono text-[10.5px] text-g500">
+                      <p className="mt-2 font-mono text-[11px] text-g500">
                         {attachedMix.total} questions · {attachedMix.easy} easy ·{" "}
                         {attachedMix.medium} medium · {attachedMix.hard} hard
                       </p>
                     </>
                   ) : (
-                    <p className="mt-2 font-mono text-[10.5px] text-amber-700 dark:text-amber-400">
+                    <p className="mt-2 font-mono text-[11px] text-amber-700 dark:text-amber-400">
                       empty questionnaire - no quiz will be served until it has questions
                     </p>
                   )}
@@ -793,7 +793,7 @@ export function JobForm({
                   No questionnaires yet.{" "}
                   <Link
                     href="/admin/questionnaires"
-                    className="text-accent hover:underline"
+                    className="text-accent-text hover:underline"
                   >
                     Build one
                   </Link>{" "}
@@ -845,7 +845,7 @@ export function JobForm({
                           }
                           className={`inline-flex h-[30px] flex-1 items-center justify-center rounded-sm font-mono text-xs ${
                             difficulties.includes(level)
-                              ? "border-[1.5px] border-accent font-semibold text-accent"
+                              ? "border-[1.5px] border-accent font-semibold text-accent-text"
                               : "border border-edge text-g500 hover:border-g400"
                           }`}
                         >
@@ -868,7 +868,7 @@ export function JobForm({
                       onClick={() => setTimeLimit(option.value)}
                       className={`inline-flex h-[30px] flex-1 items-center justify-center rounded-sm font-mono text-xs ${
                         timeLimit === option.value
-                          ? "border-[1.5px] border-accent font-semibold text-accent"
+                          ? "border-[1.5px] border-accent font-semibold text-accent-text"
                           : "border border-edge text-g500 hover:border-g400"
                       }`}
                     >

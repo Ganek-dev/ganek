@@ -391,7 +391,19 @@ describe("ApplicantsPage", () => {
     // timed-out row
     expect(screen.getByText("time ran out - no answer")).toBeInTheDocument();
     // score strip totals
-    expect(screen.getByLabelText(/2 correct, 1 wrong, 1 timed out/)).toBeInTheDocument();
+    const strip = screen.getByLabelText(/2 correct, 1 wrong, 1 timed out/);
+    expect(strip).toBeInTheDocument();
+    // each outcome reads without colour: solid, hatched, hollow outline
+    const outcomes = [...strip.children] as HTMLElement[];
+    expect(outcomes.map((el) => el.dataset.outcome)).toEqual([
+      "correct",
+      "wrong",
+      "correct",
+      "timeout",
+    ]);
+    expect(outcomes[1]).toHaveClass("score-hatch");
+    expect(outcomes[0]).not.toHaveClass("score-hatch");
+    expect(outcomes[3]).toHaveClass("border", "border-g500");
     // integrity section summary pill
     const integrity = screen.getByRole("region", { name: "Integrity" });
     expect(within(integrity).getByText("1 flag")).toBeInTheDocument();

@@ -116,7 +116,7 @@ export function DecisionDateControl({
               setDraft(value ?? "");
               setEditing(true);
             }}
-            className="font-medium text-accent hover:underline"
+            className="font-medium text-accent-text hover:underline"
           >
             Change
           </button>

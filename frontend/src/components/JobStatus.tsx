@@ -27,7 +27,7 @@ export function AssessmentChip({ job }: { job: JobOut }) {
     const time =
       config.time_limit_seconds === null ? "per-q" : `${config.time_limit_seconds}s`;
     return (
-      <span className="inline-flex h-[21px] items-center gap-1 rounded-full border border-accent/25 bg-accent/10 px-2 font-mono text-[11px] text-accent">
+      <span className="inline-flex h-[21px] items-center gap-1 rounded-full border border-accent/25 bg-accent/10 px-2 font-mono text-[11px] text-accent-text">
         {config.question_count}q · {time}
       </span>
     );

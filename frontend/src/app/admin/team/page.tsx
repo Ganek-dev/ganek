@@ -339,7 +339,7 @@ export default function TeamPage() {
                       className="pointer-events-none absolute top-1/2 right-2 h-3 w-3 -translate-y-1/2 text-g500"
                     />
                   </div>
-                  <span className="w-[110px] text-right font-mono text-[11px] text-g400">
+                  <span className="w-[110px] text-right font-mono text-[11px] text-g500">
                     {relativeActivity(user.last_login_at, now)}
                   </span>
                   <Menu>
@@ -423,7 +423,7 @@ export default function TeamPage() {
               >
                 <div
                   aria-hidden
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-[1.5px] border-dashed border-edge text-g400"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-[1.5px] border-dashed border-edge text-g500"
                 >
                   <Mail aria-hidden className="h-3.5 w-3.5" />
                 </div>
@@ -434,7 +434,7 @@ export default function TeamPage() {
                       invite pending
                     </span>
                   </div>
-                  <p className="mt-0.5 font-mono text-[11px] text-g400">
+                  <p className="mt-0.5 font-mono text-[11px] text-g500">
                     {inviteMeta(invite, now)}
                   </p>
                 </div>

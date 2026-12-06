@@ -77,7 +77,7 @@ export function TodayPanel() {
                   /^https?:\/\//i.test(event.location) ? (
                     <a
                       href={event.location}
-                      className="inline-flex items-center gap-1 text-[11.5px] text-accent hover:underline"
+                      className="inline-flex items-center gap-1 text-[11.5px] text-accent-text hover:underline"
                     >
                       <Link2 aria-hidden className="h-3 w-3" />
                       {event.location.replace(/^https?:\/\//i, "")}
@@ -198,7 +198,7 @@ export function QueuePanel({ overview }: { overview: StatsOverview | null }) {
       <h2 className={headCls}>
         <ListTodo aria-hidden className="h-3.5 w-3.5" />
         Your queue
-        <span className="ml-auto normal-case tracking-normal text-g400">{openCount} open</span>
+        <span className="ml-auto normal-case tracking-normal text-g500">{openCount} open</span>
       </h2>
       <ul className="mt-3 space-y-2">
         {derived.map((item) => (
@@ -219,7 +219,7 @@ export function QueuePanel({ overview }: { overview: StatsOverview | null }) {
               <p className="truncate text-[11.5px] text-g500">
                 {item.hint}
                 {item.since ? (
-                  <span className="font-mono text-[10.5px] text-g400">
+                  <span className="font-mono text-[11px] text-g500">
                     {" · "}
                     {relativeTime(item.since)}
                   </span>
@@ -230,7 +230,7 @@ export function QueuePanel({ overview }: { overview: StatsOverview | null }) {
               type="button"
               aria-label={`Dismiss: ${item.title}`}
               onClick={() => dismiss(item)}
-              className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-g400 hover:bg-muted-fill/50 hover:text-strong"
+              className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-g500 hover:bg-muted-fill/50 hover:text-strong"
             >
               <X aria-hidden className="h-3.5 w-3.5" />
             </button>
@@ -456,7 +456,7 @@ export function ActivityPanel() {
           {state.items.map((item) => (
             <li key={item.id} className="flex items-baseline justify-between gap-2">
               <p className="min-w-0 truncate text-[12.5px]">{activityCopy(item)}</p>
-              <span className="shrink-0 font-mono text-[10.5px] text-g400">
+              <span className="shrink-0 font-mono text-[11px] text-g500">
                 {relativeTime(item.created_at)}
               </span>
             </li>

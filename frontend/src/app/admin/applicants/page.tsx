@@ -45,7 +45,7 @@ import {
   type SortKey,
 } from "@/lib/applicant-filters";
 import { relativeTime } from "@/lib/time";
-import { SCORE_TONE, ScoreChip, ScreeningChip, StagePill, toneFor } from "@/components/ApplicantChips";
+import { SCORE_SEGMENT, SCORE_TONE, ScoreChip, ScreeningChip, StagePill, toneFor } from "@/components/ApplicantChips";
 import { MessageDialog } from "@/components/MessageDialog";
 import { useFocusReturn } from "@/lib/focus-return";
 import { SendAfterRadios } from "@/components/SendAfterRadios";
@@ -176,7 +176,7 @@ function ScoreStrip({
           {percent ?? "-"}
           {percent === null ? null : <span className="text-lg text-g500">%</span>}
         </div>
-        <div className="mt-1.5 font-mono text-[10.5px] text-g500">
+        <div className="mt-1.5 font-mono text-[11px] text-g500">
           {counts.correct + counts.wrong + counts.timeout > 0
             ? `${counts.correct} of ${total} correct`
             : "no answers recorded"}
@@ -196,27 +196,22 @@ function ScoreStrip({
             : segments.map((kind, i) => (
                 <span
                   key={i}
-                  className={`h-[22px] flex-1 rounded-sm ${
-                    kind === "correct"
-                      ? SCORE_TONE.green.bar
-                      : kind === "wrong"
-                        ? SCORE_TONE.red.bar
-                        : "bg-muted-fill"
-                  }`}
+                  data-outcome={kind}
+                  className={`h-[22px] flex-1 rounded-sm ${SCORE_SEGMENT[kind]}`}
                 />
               ))}
         </div>
-        <div className="mt-2 flex flex-wrap items-center gap-4 font-mono text-[10.5px] text-g500">
+        <div className="mt-2 flex flex-wrap items-center gap-4 font-mono text-[11px] text-g500">
           <span>
-            <span aria-hidden className={`mr-1.5 inline-block h-2 w-2 rounded-sm ${SCORE_TONE.green.bar}`} />
+            <span aria-hidden className={`mr-1.5 inline-block h-2 w-2 rounded-sm ${SCORE_SEGMENT.correct}`} />
             {counts.correct} correct
           </span>
           <span>
-            <span aria-hidden className={`mr-1.5 inline-block h-2 w-2 rounded-sm ${SCORE_TONE.red.bar}`} />
+            <span aria-hidden className={`mr-1.5 inline-block h-2 w-2 rounded-sm ${SCORE_SEGMENT.wrong}`} />
             {counts.wrong} wrong
           </span>
           <span>
-            <span aria-hidden className="mr-1.5 inline-block h-2 w-2 rounded-sm bg-muted-fill" />
+            <span aria-hidden className={`mr-1.5 inline-block h-2 w-2 rounded-sm ${SCORE_SEGMENT.timeout}`} />
             {counts.timeout} timed out
           </span>
           {totalDuration ? (
@@ -356,7 +351,7 @@ function BulkPreview({
             aria-controls={bodyId}
             aria-label={`${open ? "Hide" : "Show"} ${label.toLowerCase()}`}
             onClick={() => setOpen((value) => !value)}
-            className="shrink-0 text-[12px] font-medium text-accent hover:underline"
+            className="shrink-0 text-[12px] font-medium text-accent-text hover:underline"
           >
             {open ? "Hide" : "Show"}
           </button>
@@ -851,19 +846,19 @@ function AnswerRow({ index, review }: { index: number; review: QuizAnswerReview 
   const iconTone = review.is_correct
     ? SCORE_TONE.green.text
     : timedOut
-      ? "text-g400"
+      ? "text-g500"
       : SCORE_TONE.red.text;
 
   return (
     <li className="flex items-start gap-3 border-b border-divider py-[11px] last:border-b-0">
-      <span className="w-6 shrink-0 pt-0.5 font-mono text-[11px] text-g400">Q{index + 1}</span>
+      <span className="w-6 shrink-0 pt-0.5 font-mono text-[11px] text-g500">Q{index + 1}</span>
       <Icon aria-hidden className={`mt-0.5 h-[15px] w-[15px] shrink-0 ${iconTone}`} />
       <div className="min-w-0 flex-1">
         <p className={`text-[13.5px] font-medium ${timedOut ? "text-g500" : ""}`}>
           {review.prompt_md}
         </p>
         {timedOut ? (
-          <p className="mt-1 text-xs text-g400">time ran out - no answer</p>
+          <p className="mt-1 text-xs text-g500">time ran out - no answer</p>
         ) : review.is_correct ? (
           <p className="mt-1 text-[12.5px] text-g600">
             answered: <span className="font-medium">{candidate}</span>
@@ -895,7 +890,7 @@ function AnswerRow({ index, review }: { index: number; review: QuizAnswerReview 
           </details>
         ) : null}
       </div>
-      <span className="shrink-0 font-mono text-[11px] text-g400">{seconds}</span>
+      <span className="shrink-0 font-mono text-[11px] text-g500">{seconds}</span>
     </li>
   );
 }
@@ -921,7 +916,7 @@ function IntegrityCard({ result, applicationId }: { result: QuizResult; applicat
           </span>
           <Link
             href={`/admin/applicants/${applicationId}/integrity`}
-            className="text-[11.5px] font-medium text-accent hover:underline"
+            className="text-[11.5px] font-medium text-accent-text hover:underline"
           >
             Review
             <ArrowRight aria-hidden className="ml-0.5 inline h-3 w-3 align-[-1px]" />
@@ -1001,7 +996,7 @@ function PanelSummary({ app }: { app: ApplicationOut }) {
       {items.map((item, index) => (
         <span key={item.target} className="inline-flex items-center gap-2">
           {index > 0 ? (
-            <span aria-hidden className="text-g400">
+            <span aria-hidden className="text-g500">
               ·
             </span>
           ) : null}
@@ -1243,7 +1238,7 @@ function DetailPanel({
           <div className="mt-1.5 flex flex-wrap items-center gap-3.5 text-[13px] text-g600">
             <span className="font-mono text-xs break-all">{app.candidate.email}</span>
             <CvFileLink app={app} onDownload={onDownloadCv} />
-            <span className="font-mono text-[11.5px] text-g400">
+            <span className="font-mono text-[11.5px] text-g500">
               {jobTitle} · applied {relativeTime(app.created_at, now)}
               {app.source ? ` · via ${app.source}` : ""}
               {app.stage_changed_at !== app.created_at ? ` · ${stageAge(app, now)}` : ""}
@@ -1366,7 +1361,7 @@ function DetailPanel({
                 setMessageOpening((n) => n + 1);
                 setMessageOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-accent hover:underline"
+              className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-accent-text hover:underline"
             >
               <Mail aria-hidden className="h-3 w-3" />
               Send a message
@@ -1383,7 +1378,7 @@ function DetailPanel({
                     focusReturn.remember(event.currentTarget);
                     setDialog({ stage: "reminder" });
                   }}
-                  className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-accent hover:underline"
+                  className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-accent-text hover:underline"
                 >
                   <BellRing aria-hidden className="h-3 w-3" />
                   Send reminder
@@ -1599,7 +1594,7 @@ function DetailPanel({
                   href={url}
                   rel="noopener noreferrer"
                   target="_blank"
-                  className="text-g600 underline hover:text-accent"
+                  className="text-g600 underline hover:text-accent-text"
                 >
                   {kind}
                 </a>
