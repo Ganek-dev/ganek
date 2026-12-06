@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, ChevronDown } from "lucide-react";
 
-import { jobMetaLine, websiteLabel } from "@/components/careers";
+import { jobCardTags, jobMetaRows, websiteLabel } from "@/components/careers";
 import {
   EMPTY_CAREERS_FILTERS,
   type CareersFilters,
@@ -88,18 +88,96 @@ const SELECT_COLS: Record<number, string> = {
   4: "sm:grid-cols-2 md:grid-cols-4",
 };
 
-function JobCard({ job, href }: { job: PublicJobSummary; href: string }) {
+/** One fact of a card's meta rows: it never breaks inside ("15,000-25,000
+ * PLN/yr" stays whole on a phone), the row wraps between facts instead. */
+const META_ITEM = "inline-block max-w-full truncate align-bottom";
+const CARD_TAG = "inline-flex h-[22px] max-w-full items-center rounded-full border px-2 text-xs";
+
+function MetaRow({ items, className }: { items: React.ReactNode[]; className: string }) {
+  return (
+    <span className={`block font-mono text-xs ${className}`}>
+      {items.map((item, index) => (
+        <span key={index}>
+          {index > 0 ? " · " : null}
+          {item}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function JobCard({
+  job,
+  href,
+  activeTag = "",
+}: {
+  job: PublicJobSummary;
+  href: string;
+  /** The skill being filtered by: shown first and highlighted. */
+  activeTag?: string;
+}) {
+  const { facts, salary, posted } = jobMetaRows(job);
+  const { shown, more } = jobCardTags(job, activeTag);
+  const pay = [
+    salary ? (
+      <span key="salary" data-meta="salary" className={`${META_ITEM} text-foreground`}>
+        {salary}
+      </span>
+    ) : null,
+    posted ? (
+      <span key="posted" data-meta="posted" className={META_ITEM}>
+        {posted}
+      </span>
+    ) : null,
+  ].filter(Boolean);
   return (
     <li>
       <Link
         href={href}
         className="flex items-center justify-between gap-3 rounded-lg border border-edge px-4 py-[15px] hover:border-brand hover:shadow-[0_0_0_1px_var(--brand-primary)] sm:gap-4 sm:px-5 sm:py-[18px]"
       >
-        <span className="flex flex-col gap-1">
+        <span className="flex min-w-0 flex-col gap-1">
           <span className="font-heading text-base font-medium sm:text-lg">{job.title}</span>
-          <span className="font-mono text-[10.5px] text-g500 sm:text-[11.5px]">
-            {jobMetaLine(job)}
-          </span>
+          {facts.length > 0 ? (
+            <MetaRow
+              className="text-g500"
+              items={facts.map((fact) => (
+                <span key={fact} data-meta="fact" className={META_ITEM}>
+                  {fact}
+                </span>
+              ))}
+            />
+          ) : null}
+          {pay.length > 0 ? <MetaRow className="text-g500" items={pay} /> : null}
+          {shown.length > 0 ? (
+            <span data-card-tags className="mt-1 flex flex-wrap items-center gap-1.5">
+              <span className="sr-only">Skills: </span>
+              {shown.map((tag) => {
+                const matched = tag === activeTag;
+                return (
+                  <span
+                    key={tag}
+                    data-tag={tag}
+                    data-active={matched ? "true" : undefined}
+                    className={`${CARD_TAG} ${
+                      matched
+                        ? "border-brand font-medium text-brand-text"
+                        : "border-edge text-g600"
+                    }`}
+                  >
+                    <span className="truncate">{tag}</span>
+                    {matched ? <span className="sr-only"> (matches your filter)</span> : null}
+                  </span>
+                );
+              })}
+              {more > 0 ? (
+                <span className="text-xs text-g500">
+                  +{more}
+                  <span className="sr-only"> more</span>
+                </span>
+              ) : null}
+            </span>
+          ) : null}
         </span>
         <ArrowRight aria-hidden className="h-[18px] w-[18px] shrink-0 text-brand-text" />
       </Link>
@@ -299,13 +377,19 @@ export function JobList({
         </form>
       ) : null}
       {controls.tag.length > 0 || tagOptions.length > 0 ? (
-        <nav className="flex flex-wrap gap-1.5 sm:gap-2" aria-label="Filter by skill">
-          {[{ value: "", label: "All", count: visible.length }, ...tagOptions].map((o) => {
+        <nav
+          className="flex flex-wrap items-center gap-1.5 sm:gap-2"
+          aria-label="Filter by skill"
+        >
+          <span className="mr-0.5 font-mono text-[11px] tracking-wide text-g500 uppercase">
+            Skills
+          </span>
+          {[{ value: "", label: "Any skill", count: visible.length }, ...tagOptions].map((o) => {
             const next = { ...filters, tag: o.value };
             const current = filters.tag === o.value;
             return (
               <a
-                key={o.value || "all"}
+                key={o.value || "any"}
                 href={hrefFor(next)}
                 aria-current={current ? "true" : undefined}
                 onClick={(event) => {
@@ -371,7 +455,7 @@ export function JobList({
             </h2>
             <ul className="flex flex-col gap-2.5 sm:gap-3">
               {jobs.map((job) => (
-                <JobCard key={job.slug} job={job} href={jobHref(job)} />
+                <JobCard key={job.slug} job={job} href={jobHref(job)} activeTag={filters.tag} />
               ))}
             </ul>
           </section>
@@ -388,7 +472,7 @@ export function JobList({
               </h2>
               <ul className="flex flex-col gap-2.5 sm:gap-3">
                 {group.jobs.map((job) => (
-                  <JobCard key={job.slug} job={job} href={jobHref(job)} />
+                  <JobCard key={job.slug} job={job} href={jobHref(job)} activeTag={filters.tag} />
                 ))}
               </ul>
             </section>
@@ -397,7 +481,7 @@ export function JobList({
       ) : (
         <ul className="mt-3.5 flex flex-col gap-2.5 sm:mt-5 sm:gap-3">
           {visible.map((job) => (
-            <JobCard key={job.slug} job={job} href={jobHref(job)} />
+            <JobCard key={job.slug} job={job} href={jobHref(job)} activeTag={filters.tag} />
           ))}
         </ul>
       )}

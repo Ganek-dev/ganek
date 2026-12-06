@@ -90,7 +90,84 @@ describe("job list", () => {
     render(<JobList jobs={[job]} hrefPrefix="/jobs" />);
     const link = screen.getByRole("link", { name: /Senior Python Developer/ });
     expect(link).toHaveAttribute("href", "/jobs/senior-python-developer");
-    expect(link).toHaveTextContent(/Warsaw · Hybrid · Full-time · 15,000-25,000 PLN\/yr/);
+    expect(link).toHaveTextContent(/Warsaw · Hybrid · Full-time/);
+    expect(link).toHaveTextContent(/15,000-25,000 PLN\/yr/);
+  });
+
+  it("splits the card meta into facts and a foreground salary that never wrap inside", () => {
+    render(<JobList jobs={[job]} hrefPrefix="/jobs" />);
+    const link = screen.getByRole("link", { name: /Senior Python Developer/ });
+    const facts = [...link.querySelectorAll('[data-meta="fact"]')];
+    expect(facts.map((fact) => fact.textContent)).toEqual(["Warsaw", "Hybrid", "Full-time"]);
+    const salary = link.querySelector('[data-meta="salary"]');
+    expect(salary).toHaveTextContent("15,000-25,000 PLN/yr");
+    expect(salary?.className).toContain("text-foreground");
+    // the salary sits on its own row, after the facts row
+    expect(salary?.closest(".font-mono")).not.toBe(facts[0].closest(".font-mono"));
+    for (const item of [...facts, salary]) {
+      // `truncate` carries white-space: nowrap
+      expect(item?.className).toContain("truncate");
+    }
+    // 12px on phones
+    expect(salary?.closest(".font-mono")?.className).toContain("text-xs");
+  });
+
+  it("drops the salary row when the job has neither salary nor a publish date", () => {
+    render(<JobList jobs={[designJob]} hrefPrefix="/jobs" />);
+    const link = screen.getByRole("link", { name: /Product Designer/ });
+    expect(link.querySelector('[data-meta="salary"]')).toBeNull();
+    expect(link.querySelector('[data-meta="posted"]')).toBeNull();
+    expect(link).toHaveTextContent(/London · Remote · Full-time/);
+  });
+
+  it("shows a visible Skills label and Any skill instead of All", () => {
+    render(<JobList jobs={[job, designJob]} hrefPrefix="/jobs" />);
+    const pills = screen.getByRole("navigation", { name: "Filter by skill" });
+    const label = within(pills).getByText("Skills");
+    expect(label.className).not.toContain("sr-only");
+    expect(within(pills).getByRole("link", { name: "Any skill" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    expect(within(pills).queryByRole("link", { name: "All" })).toBeNull();
+  });
+
+  it("shows up to three skills on a card and counts the rest", () => {
+    const many = { ...job, tags: ["python", "fastapi", "sql", "docker", "aws"] };
+    render(<JobList jobs={[many, designJob]} hrefPrefix="/jobs" />);
+    const link = screen.getByRole("link", { name: /Senior Python Developer/ });
+    const tags = [...link.querySelectorAll("[data-tag]")].map((tag) => tag.textContent);
+    expect(tags).toEqual(["python", "fastapi", "sql"]);
+    expect(link.querySelector("[data-card-tags]")).toHaveTextContent("+2 more");
+    expect(link.querySelector("[data-active]")).toBeNull();
+    // the link still reads as the job, with its skills named
+    expect(link).toHaveAccessibleName(/Skills:\s*python/);
+  });
+
+  it("puts the filtered skill first on the card and highlights it", async () => {
+    const user = userEvent.setup();
+    const many = { ...job, tags: ["python", "fastapi", "sql", "docker"] };
+    render(<JobList jobs={[many, designJob]} hrefPrefix="/jobs" />);
+    const pills = screen.getByRole("navigation", { name: "Filter by skill" });
+    await user.click(within(pills).getByRole("link", { name: "docker (1)" }));
+    const link = screen.getByRole("link", { name: /Senior Python Developer/ });
+    const tags = [...link.querySelectorAll("[data-tag]")];
+    expect(tags.map((tag) => tag.getAttribute("data-tag"))).toEqual([
+      "docker",
+      "python",
+      "fastapi",
+    ]);
+    expect(tags[0]).toHaveAttribute("data-active", "true");
+    expect(tags[0]).toHaveTextContent("docker (matches your filter)");
+    expect(tags[0].className).toContain("text-brand-text");
+    expect(tags[1]).not.toHaveAttribute("data-active");
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("renders no skills row on a card without tags", () => {
+    render(<JobList jobs={[{ ...job, tags: [] }]} hrefPrefix="/jobs" />);
+    const link = screen.getByRole("link", { name: /Senior Python Developer/ });
+    expect(link.querySelector("[data-card-tags]")).toBeNull();
   });
 
   it("carries the source suffix on every job link (careers-list hop)", () => {
@@ -129,7 +206,7 @@ describe("job list", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
 
-  it("filters by tag pill link and resets via All", async () => {
+  it("filters by tag pill link and resets via Any skill", async () => {
     const user = userEvent.setup();
     render(<JobList jobs={[job, designJob]} hrefPrefix="/jobs" />);
 
@@ -147,7 +224,7 @@ describe("job list", () => {
     );
     expect(window.location.search).toBe("?tag=design");
 
-    await user.click(within(pills).getByRole("link", { name: "All" }));
+    await user.click(within(pills).getByRole("link", { name: "Any skill" }));
     expect(screen.getByRole("link", { name: /Senior Python Developer/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Product Designer/ })).toBeInTheDocument();
     expect(window.location.search).toBe("");
@@ -406,7 +483,7 @@ describe("job list filters and browser history", () => {
     render(<JobList jobs={jobs} hrefPrefix="/jobs" />);
     const before = window.history.length;
     const pills = screen.getByRole("navigation", { name: "Filter by skill" });
-    await user.click(within(pills).getByRole("link", { name: "All" }));
+    await user.click(within(pills).getByRole("link", { name: "Any skill" }));
     expect(window.history.length).toBe(before);
   });
 
