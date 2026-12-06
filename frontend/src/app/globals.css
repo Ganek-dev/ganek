@@ -234,6 +234,13 @@ h4 {
   outline-offset: 2px;
 }
 
+/* a visually hidden control (the CV file input) hands the same ring to the
+   styled label that follows it, so the keyboard focus stays visible */
+.candidate-focus .sr-only:focus-visible + label {
+  outline: 2px solid var(--brand-primary-text);
+  outline-offset: 2px;
+}
+
 /* inside a brand-filled band (hero, demo/preview strip) the ring sits on the
    brand itself: use its computed foreground there */
 .candidate-focus .bg-brand :focus-visible {

@@ -72,7 +72,7 @@ export default async function CompanyJobPage({ params, searchParams }: Props) {
   })
     ? viewHeaders(source)
     : undefined;
-  const [{ job, previewing }, { demo }] = await Promise.all([
+  const [{ job, previewing }, { demo, cvMaxSizeMb }] = await Promise.all([
     resolveJobView((token) => publicApi.companyJob(slug, jobSlug, token, view), preview),
     fetchInstanceInfo(),
   ]);
@@ -130,6 +130,7 @@ export default async function CompanyJobPage({ params, searchParams }: Props) {
                 companyName={page.company.name}
                 demo={demo}
                 privacyHref={`/c/${slug}/privacy`}
+                cvMaxSizeMb={cvMaxSizeMb}
                 source={source}
               />
             </section>

@@ -101,18 +101,28 @@ export interface InstanceInfo {
   mode: "single" | "multi";
   /** public demo instance: banner, no CV field, no indexing (GANEK_DEMO_MODE) */
   demo: boolean;
+  /** largest CV the instance accepts, in MB; null when the backend did not
+   * say (older backend, hiccup) - the apply form then prints no number */
+  cvMaxSizeMb: number | null;
 }
 
 /** /auth/providers from the server side; a backend hiccup never takes a
  * public page down, it just renders as a normal instance. */
 export async function fetchInstanceInfo(): Promise<InstanceInfo> {
   try {
-    const info = await get<{ mode?: "single" | "multi"; demo?: boolean }>(
-      "/api/v1/auth/providers",
-    );
-    return { mode: info?.mode ?? "single", demo: info?.demo === true };
+    const info = await get<{
+      mode?: "single" | "multi";
+      demo?: boolean;
+      cv_max_size_mb?: number;
+    }>("/api/v1/auth/providers");
+    const limit = info?.cv_max_size_mb;
+    return {
+      mode: info?.mode ?? "single",
+      demo: info?.demo === true,
+      cvMaxSizeMb: typeof limit === "number" && limit > 0 ? limit : null,
+    };
   } catch {
-    return { mode: "single", demo: false };
+    return { mode: "single", demo: false, cvMaxSizeMb: null };
   }
 }
 
