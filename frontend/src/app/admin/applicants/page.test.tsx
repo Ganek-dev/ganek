@@ -502,7 +502,7 @@ describe("ApplicantsPage", () => {
     ).closest("li")!;
     expect(within(wrongRow).getByText("useMemo")).toBeInTheDocument();
     expect(within(wrongRow).getByText("useState")).toBeInTheDocument();
-    expect(within(wrongRow).getByText("left the tab 12.0s")).toBeInTheDocument();
+    expect(within(wrongRow).getByText("focus lost 12.0s")).toBeInTheDocument();
     // timed-out row
     expect(screen.getByText("time ran out - no answer")).toBeInTheDocument();
     // score strip totals
@@ -522,6 +522,12 @@ describe("ApplicantsPage", () => {
     // integrity section summary pill
     const integrity = screen.getByRole("region", { name: "Integrity" });
     expect(within(integrity).getByText("1 flag")).toBeInTheDocument();
+    // the flag is rendered from its code and counters, not the stored prose
+    expect(within(integrity).getByText("Focus lost 2 times")).toBeInTheDocument();
+    expect(
+      within(integrity).getByText(/The quiz window lost focus 2 times, while a question was open\./),
+    ).toBeInTheDocument();
+    expect(within(integrity).queryByText(/left the tab|was hidden/)).not.toBeInTheDocument();
   });
 
   it("orders the panel evidence first: score, integrity, answers, then the team's blocks", async () => {

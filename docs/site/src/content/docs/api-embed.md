@@ -149,7 +149,7 @@ Admins register HTTPS endpoints under Settings, Developers and pick events: `app
       "status": "completed",
       "score_percent": 83,
       "completed_at": "2026-10-23T18:01:40+00:00",
-      "flags": ["left the tab 2x (~5s)"],
+      "flags": ["focus lost 2x (~5s)"],
       "summary": "Ganek screening: 83% (8 questions), completed 2026-10-23, 1 integrity note"
     },
     "cv": {

@@ -303,13 +303,13 @@ async def test_integrity_events_aggregate_and_flag(client: AsyncClient) -> None:
     assert len(integrity["events"]) == 4
 
     flags = {flag["code"]: flag for flag in integrity["flags"]}
-    assert flags["tab_hidden"]["summary"] == "left the tab 2x (~20s)"
+    assert flags["tab_hidden"]["summary"] == "focus lost 2x (~20s)"
     assert "Q1" in flags["tab_hidden"]["detail"]  # reasoning names the question
     assert flags["tab_hidden"]["question_ids"] == [first_question_id]
     assert flags["paste"]["question_ids"] == [first_question_id]
-    assert "external tooling" in flags["paste"]["detail"]
+    assert "A paste was recorded inside the quiz 1 time." in flags["paste"]["detail"]
     assert flags["very_fast"]["question_ids"]  # all four were fast
-    assert "guessing" in flags["very_fast"]["detail"]
+    assert "Every question was answered" in flags["very_fast"]["detail"]
 
 
 @pytest.mark.usefixtures("migrated_db", "seeded_bank", "bucket", "multi_mode")

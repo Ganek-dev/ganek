@@ -45,6 +45,7 @@ import {
   type ApplicantFilters,
   type SortKey,
 } from "@/lib/applicant-filters";
+import { describeFlag } from "@/lib/integrity-flags";
 import { relativeTime } from "@/lib/time";
 import {
   CHIP_TONE,
@@ -863,7 +864,7 @@ function eventLabel(event: ReviewIntegrityEvent): string {
   if (event.type === "blur") {
     const seconds =
       event.duration_ms !== null ? ` ${(event.duration_ms / 1000).toFixed(1)}s` : "";
-    return `left the tab${seconds}`;
+    return `focus lost${seconds}`;
   }
   if (event.type === "paste") return "paste";
   return event.type;
@@ -988,12 +989,18 @@ function IntegrityCard({ result, applicationId }: { result: QuizResult; applicat
         </p>
       ) : (
         <ul className="mt-2.5 space-y-2 text-[12.5px] leading-[19px] text-g600">
-          {flags.map((flag: IntegrityFlag) => (
-            <li key={flag.code}>
-              <p className="font-medium">{flag.summary}</p>
-              <p className="text-g500">{flag.detail}</p>
-            </li>
-          ))}
+          {flags.map((flag: IntegrityFlag) => {
+            const copy = describeFlag(flag, {
+              integrity: result.integrity,
+              scorePercent: result.score === null ? null : Math.round(result.score * 100),
+            });
+            return (
+              <li key={flag.code}>
+                <p className="font-medium">{copy ? copy.title : flag.summary}</p>
+                <p className="text-g500">{copy ? copy.recorded : flag.detail}</p>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

@@ -16,6 +16,7 @@ import {
   type QuizResult,
   type TeamUser,
 } from "@/lib/api";
+import { describeFlag } from "@/lib/integrity-flags";
 
 /** Integrity review, handoff screen 24: telemetry stat cards, session
  * timeline, per-question event log, flag callouts, and the two decisions
@@ -36,9 +37,9 @@ function formatTaken(iso: string | null): string | null {
 }
 
 const EVENT_LABELS: Record<string, string> = {
-  blur: "window blur",
+  blur: "focus lost",
   paste: "paste",
-  resize: "viewport resized",
+  resize: "window resized",
 };
 
 export default function IntegrityReviewPage() {
@@ -159,6 +160,11 @@ export default function IntegrityReviewPage() {
   const currentMultiplier = String(attempt?.time_multiplier ?? 1);
   const chosenMultiplier = extraTime === "" ? currentMultiplier : extraTime;
   const multiplierChanged = chosenMultiplier !== currentMultiplier;
+  // serve order, the numbering the timeline and the event log use
+  const positions =
+    answers === null || answers.length === 0
+      ? undefined
+      : Object.fromEntries(answers.map((answer, index) => [answer.question_id, index + 1]));
   const blurredQuestions = new Set(
     (answers ?? [])
       .filter((answer) => answer.integrity_events.some((event) => event.type === "blur"))
@@ -250,10 +256,10 @@ export default function IntegrityReviewPage() {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
-          { label: "Window blurs", value: String(integrity.blur_count ?? 0) },
-          { label: "Resizes", value: String(integrity.resize_count ?? 0) },
+          { label: "Focus lost", value: String(integrity.blur_count ?? 0) },
+          { label: "Window resized", value: String(integrity.resize_count ?? 0) },
           { label: "Paste events", value: String(integrity.paste_count ?? 0) },
-          { label: "Time off-screen", value: formatMinSec(integrity.blur_total_ms ?? 0) },
+          { label: "Time away from quiz window", value: formatMinSec(integrity.blur_total_ms ?? 0) },
         ].map((stat) => (
           <div key={stat.label} className="card px-4 py-3.5">
             <p className="text-xs text-g500">{stat.label}</p>
@@ -285,7 +291,7 @@ export default function IntegrityReviewPage() {
               return (
                 <div key={answer.question_id} className="flex flex-1 flex-col items-center gap-1">
                   <div
-                    title={`${answer.response_ms === null ? "no answer" : `${Math.round(answer.response_ms / 1000)}s`}${blurred ? " · off-screen time" : ""}`}
+                    title={`${answer.response_ms === null ? "no answer" : `${Math.round(answer.response_ms / 1000)}s`}${blurred ? " · focus lost" : ""}`}
                     style={{ height }}
                     className={`w-full rounded-sm ${
                       blurred
@@ -299,7 +305,7 @@ export default function IntegrityReviewPage() {
             })}
           </div>
           <p className="mt-2 font-mono text-[11px] text-g500">
-            bar height = answer time · amber = questions with off-screen time
+            bar height = answer time · amber = questions where focus was lost
           </p>
         </div>
       ) : null}
@@ -330,30 +336,43 @@ export default function IntegrityReviewPage() {
         </div>
       ) : null}
 
-      {flags.map((flag) => (
-        <div
-          key={flag.code}
-          className="card border-l-[3px] border-l-amber-400 p-4 dark:border-l-amber-500"
-        >
-          <p className="text-[13.5px] font-semibold">{flag.summary}</p>
-          <p className="mt-1 text-[13px] leading-[20px] text-g600">{flag.detail}</p>
-        </div>
-      ))}
+      {flags.map((flag) => {
+        const copy = describeFlag(flag, { integrity, positions, scorePercent });
+        return (
+          <div
+            key={flag.code}
+            data-flag={flag.code}
+            className="card border-l-[3px] border-l-amber-400 p-4 dark:border-l-amber-500"
+          >
+            <p className="text-[13.5px] font-semibold">{copy ? copy.title : flag.summary}</p>
+            {copy ? (
+              <dl className="mt-1.5 space-y-1.5 text-[13px] leading-[20px] text-g600">
+                <div>
+                  <dt className="inline font-medium text-g700">Recorded: </dt>
+                  <dd className="inline">{copy.recorded}</dd>
+                </div>
+                <div>
+                  <dt className="inline font-medium text-g700">Common innocent causes: </dt>
+                  <dd className="inline">{copy.causes}</dd>
+                </div>
+                <div>
+                  <dt className="inline font-medium text-g700">What to check: </dt>
+                  <dd className="inline">{copy.check}</dd>
+                </div>
+              </dl>
+            ) : (
+              <p className="mt-1 text-[13px] leading-[20px] text-g600">{flag.detail}</p>
+            )}
+          </div>
+        );
+      })}
 
-      <div className="card p-4">
-        <p className="text-[13.5px] font-semibold">How to read this</p>
-        <ul className="mt-2 space-y-1 text-[13px] leading-[20px] text-g600">
-          <li>
-            · A blur can be an alt-tab, a notification, or a second-monitor glance - count alone
-            isn&apos;t proof.
-          </li>
-          <li>· Resizes at question boundaries often mean window snapping (side-by-side reference).</li>
-          <li>
-            · Timing patterns matter more than totals. When in doubt, re-invite rather than
-            reject.
-          </li>
-        </ul>
-      </div>
+      {flags.length > 0 ? (
+        <p className="text-[12.5px] leading-[18px] text-g500">
+          A flag is something the browser recorded, not a finding. When in doubt, re-invite
+          rather than reject.
+        </p>
+      ) : null}
 
       {attempt !== null ? (
         <div className="card flex flex-wrap items-center gap-2.5 p-4">

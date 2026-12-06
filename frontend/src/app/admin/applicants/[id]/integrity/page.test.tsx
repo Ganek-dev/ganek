@@ -156,14 +156,50 @@ describe("IntegrityReviewPage", () => {
     expect(screen.getByText("needs review")).toBeInTheDocument();
     expect(await screen.findByText(/Backend Engineer \(Python\) quiz/)).toBeInTheDocument();
     expect(screen.getByText("74")).toBeInTheDocument();
-    expect(screen.getByText("Window blurs")).toBeInTheDocument();
+    expect(screen.getByText("Focus lost")).toBeInTheDocument();
+    expect(screen.getByText("Window resized")).toBeInTheDocument();
+    expect(screen.getByText("Time away from quiz window")).toBeInTheDocument();
     expect(screen.getByText("6")).toBeInTheDocument();
     expect(screen.getByText("0:41")).toBeInTheDocument();
     expect(await screen.findByText("Session timeline")).toBeInTheDocument();
     expect(screen.getByText("Event log")).toBeInTheDocument();
-    expect(screen.getByText("window blur")).toBeInTheDocument();
+    expect(screen.getByText("focus lost")).toBeInTheDocument();
     expect(screen.getByText("8s away")).toBeInTheDocument();
-    expect(screen.getByText("Left the tab 6 times (~41s total)")).toBeInTheDocument();
+    // the flag card is rendered from the code and the counters, in serve order
+    expect(screen.getByText("Focus lost 6 times (about 41s away)")).toBeInTheDocument();
+    expect(
+      screen.getByText(/The quiz window lost focus 6 times, for about 41s in total.*\(Q1\)/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/A notification or system dialog/)).toBeInTheDocument();
+    expect(screen.getByText(/See in the event log how long/)).toBeInTheDocument();
+    // the prose frozen on the attempt stays stored, but is not shown
+    expect(screen.queryByText("Left the tab 6 times (~41s total)")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Most blurs landed right after the stem appeared."),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("How to read this")).not.toBeInTheDocument();
+  });
+
+  it("falls back to the stored text for a flag code it has no renderer for", async () => {
+    mocked.get.mockResolvedValue(
+      makeApp({
+        quiz_attempt: makeAttempt({
+          integrity: {
+            flags: [
+              {
+                code: "future_code",
+                summary: "Stored summary",
+                detail: "Stored detail.",
+                question_ids: [],
+              },
+            ],
+          },
+        }),
+      }),
+    );
+    render(<IntegrityReviewPage />);
+    expect(await screen.findByText("Stored summary")).toBeInTheDocument();
+    expect(screen.getByText("Stored detail.")).toBeInTheDocument();
   });
 
   it("marks reviewed from a dialog, with the optional note", async () => {
