@@ -73,6 +73,12 @@ describe("careers hero", () => {
     expect(screen.getByRole("heading", { name: "Careers at Acme" })).toBeInTheDocument();
     expect(screen.getByText("1 open position")).toBeInTheDocument();
   });
+
+  it("drops the count when nothing is open", () => {
+    render(<CompanyHero company={company} jobCount={0} />);
+    expect(screen.queryByText(/open position/)).toBeNull();
+    expect(screen.getByRole("heading", { name: "We make anvils." })).toBeInTheDocument();
+  });
 });
 
 describe("job list", () => {
@@ -93,6 +99,30 @@ describe("job list", () => {
     render(<JobList jobs={[]} hrefPrefix="/jobs" />);
     expect(screen.getByText(/No open positions right now/)).toBeInTheDocument();
     expect(screen.queryByRole("search")).not.toBeInTheDocument();
+    // no company passed: no link to nowhere
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("gives a way forward when the company has no open jobs", () => {
+    render(<JobList jobs={[]} hrefPrefix="/jobs" company={company} />);
+    expect(
+      screen.getByRole("heading", {
+        name: "Acme has no open positions right now.",
+      }),
+    ).toBeInTheDocument();
+    const website = screen.getByRole("link", { name: /Visit acme\.test/ });
+    expect(website).toHaveAttribute("href", "https://www.acme.test");
+    expect(website.className).toContain("min-h-11");
+  });
+
+  it("names the company without a link when it has no website", () => {
+    render(<JobList jobs={[]} hrefPrefix="/jobs" company={{ ...company, website: null }} />);
+    expect(
+      screen.getByRole("heading", {
+        name: "Acme has no open positions right now.",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link")).toBeNull();
   });
 
   it("filters by tag pill link and resets via All", async () => {
@@ -198,7 +228,74 @@ describe("job list", () => {
         initialFilters={{ ...EMPTY_CAREERS_FILTERS, q: "kubernetes" }}
       />,
     );
-    expect(screen.getByText("No positions match these filters.")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        name: "No positions match these filters.",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers a 44px clear button and the full list when nothing matches", async () => {
+    const user = userEvent.setup();
+    render(
+      <JobList
+        jobs={[job, designJob]}
+        hrefPrefix="/jobs"
+        hrefSuffix="?src=linkedin"
+        initialFilters={{ ...EMPTY_CAREERS_FILTERS, q: "kubernetes" }}
+      />,
+    );
+    // one clear control, in the empty state, sized for touch on every pointer
+    const clear = screen.getByRole("link", { name: "Clear filters" });
+    expect(clear.className).toContain("min-h-11");
+    expect(clear).toHaveAttribute("href", "?src=linkedin");
+    // a single active filter has no smaller step than clearing it
+    expect(screen.queryByRole("link", { name: /^Remove / })).toBeNull();
+    // the candidate still sees every open job, with attributed links
+    const all = screen.getByRole("region", { name: "All open positions (2)" });
+    expect(within(all).getByRole("link", { name: /Senior Python Developer/ })).toHaveAttribute(
+      "href",
+      "/jobs/senior-python-developer?src=linkedin",
+    );
+    expect(within(all).getByRole("link", { name: /Product Designer/ })).toBeInTheDocument();
+
+    await user.click(clear);
+    expect(screen.queryByRole("heading", { name: /No positions match/ })).toBeNull();
+    expect(screen.queryByRole("region", { name: /All open positions/ })).toBeNull();
+    expect(screen.getAllByRole("link", { name: /Developer|Designer/ })).toHaveLength(2);
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("offers one-step relaxations that bring results back", async () => {
+    const user = userEvent.setup();
+    // Warsaw + remote: no job is both, either filter alone lists one
+    render(
+      <JobList
+        jobs={[job, designJob]}
+        hrefPrefix="/jobs"
+        initialFilters={{
+          ...EMPTY_CAREERS_FILTERS,
+          location: "Warsaw",
+          remote: "remote",
+        }}
+      />,
+    );
+    const dropLocation = screen.getByRole("link", {
+      name: "Remove Warsaw (1)",
+    });
+    expect(dropLocation).toHaveAttribute("href", "?remote=remote");
+    expect(dropLocation.className).toContain("min-h-11");
+    expect(screen.getByRole("link", { name: "Remove Remote (1)" })).toHaveAttribute(
+      "href",
+      "?location=Warsaw",
+    );
+
+    await user.click(dropLocation);
+    expect(screen.queryByRole("heading", { name: /No positions match/ })).toBeNull();
+    expect(screen.getByRole("link", { name: /Product Designer/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Senior Python Developer/ })).toBeNull();
+    expect(screen.getByRole("combobox", { name: "Work model" })).toHaveValue("remote");
+    window.history.replaceState(null, "", "/");
   });
 
   it("groups jobs by department once there are two", () => {

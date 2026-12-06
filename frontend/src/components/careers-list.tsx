@@ -3,9 +3,9 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
 
-import { jobMetaLine } from "@/components/careers";
+import { jobMetaLine, websiteLabel } from "@/components/careers";
 import {
   EMPTY_CAREERS_FILTERS,
   type CareersFilters,
@@ -13,10 +13,11 @@ import {
   applyCareersFilters,
   careersFilterOptions,
   careersFiltersQuery,
+  careersRelaxations,
   groupByDepartment,
   hasActiveFilters,
 } from "@/lib/careers-filters";
-import type { PublicJobSummary } from "@/lib/public-api";
+import type { PublicCompany, PublicJobSummary } from "@/lib/public-api";
 
 /** "Remote (3)": every option says how many jobs it leads to. */
 function countedLabel(option: FilterOption): string {
@@ -56,6 +57,12 @@ function withCurrent(options: FilterOption[], current: string): FilterOption[] {
   return [...options, { value: current, label: current, count: 0 }];
 }
 
+/** 44px actions of the two empty states (no match, no open jobs). */
+const EMPTY_ACTION =
+  "inline-flex min-h-11 items-center gap-1.5 rounded-md px-4 text-sm font-medium";
+const EMPTY_PRIMARY = `${EMPTY_ACTION} bg-inverse text-inverse-foreground hover:opacity-90`;
+const EMPTY_SECONDARY = `${EMPTY_ACTION} border border-edge text-g700 hover:border-brand hover:text-brand-text`;
+
 const noSubscribe = () => () => {};
 const isClient = () => true;
 const isServer = () => false;
@@ -84,6 +91,7 @@ export function JobList({
   hrefPrefix,
   hrefSuffix = "",
   initialFilters = EMPTY_CAREERS_FILTERS,
+  company,
 }: {
   jobs: PublicJobSummary[];
   hrefPrefix: string;
@@ -91,6 +99,8 @@ export function JobList({
   hrefSuffix?: string;
   /** Filters parsed from the page's query params (SSR, works without JS). */
   initialFilters?: CareersFilters;
+  /** Named in the no-open-jobs state, with its website as the way forward. */
+  company?: Pick<PublicCompany, "name" | "website">;
 }) {
   const [filters, setFilters] = useState<CareersFilters>(initialFilters);
   // the submit button is only needed without JS: the controls apply live
@@ -106,7 +116,22 @@ export function JobList({
   const extra = useMemo((): Record<string, string> => (src ? { src } : {}), [src]);
 
   if (jobs.length === 0) {
-    return <p className="py-8 text-g500">No open positions right now - check back soon.</p>;
+    return (
+      <div className="py-8">
+        <h2 className="font-heading text-lg font-medium">
+          {company
+            ? `${company.name} has no open positions right now.`
+            : "No open positions right now."}
+        </h2>
+        <p className="mt-1.5 text-sm text-g600">New roles are listed on this page as they open.</p>
+        {company?.website ? (
+          <a href={company.website} rel="noopener noreferrer" className={`mt-4 ${EMPTY_PRIMARY}`}>
+            Visit {websiteLabel(company.website)}
+            <ArrowUpRight aria-hidden className="h-4 w-4" />
+          </a>
+        ) : null}
+      </div>
+    );
   }
 
   const update = (next: CareersFilters) => {
@@ -122,6 +147,16 @@ export function JobList({
   const visible = applyCareersFilters(jobs, filters);
   const groups = groupByDepartment(visible);
   const active = hasActiveFilters(filters);
+  const noMatch = visible.length === 0;
+  const relaxations = noMatch ? careersRelaxations(jobs, filters) : [];
+  // a link that also works without JS: same state, applied in place with it
+  const filterLink = (next: CareersFilters) => ({
+    href: hrefFor(next),
+    onClick: (event: React.MouseEvent) => {
+      event.preventDefault();
+      update(next);
+    },
+  });
   const selects = SELECTS.filter(({ key }) => controls[key].length > 0 || filters[key]);
   const showSearch = controls.search || filters.q !== "";
   const showForm = showSearch || selects.length > 0;
@@ -213,21 +248,56 @@ export function JobList({
             <span>
               {visible.length} of {jobs.length} {jobs.length === 1 ? "position" : "positions"}
             </span>
-            <a
-              href={hrefFor(EMPTY_CAREERS_FILTERS)}
-              onClick={(event) => {
-                event.preventDefault();
-                update(EMPTY_CAREERS_FILTERS);
-              }}
-              className="text-brand-text underline-offset-2 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
-            >
-              Clear filters
-            </a>
+            {/* with no match the empty state below carries the clear button */}
+            {noMatch ? null : (
+              <a
+                {...filterLink(EMPTY_CAREERS_FILTERS)}
+                className="text-brand-text underline-offset-2 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+              >
+                Clear filters
+              </a>
+            )}
           </>
         ) : null}
       </p>
-      {visible.length === 0 ? (
-        <p className="py-8 text-sm text-g500">No positions match these filters.</p>
+      {noMatch ? (
+        <>
+          <div className="mt-3 rounded-lg border border-edge px-4 py-5 sm:px-5">
+            <h2 className="font-heading text-base font-medium">
+              No positions match these filters.
+            </h2>
+            {relaxations.length > 0 ? (
+              <p className="mt-1.5 text-sm text-g600">Removing one filter brings results back:</p>
+            ) : null}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {relaxations.map((relaxation) => (
+                <a
+                  key={relaxation.key}
+                  {...filterLink(relaxation.filters)}
+                  className={EMPTY_SECONDARY}
+                >
+                  Remove {relaxation.label} ({relaxation.count})
+                </a>
+              ))}
+              <a {...filterLink(EMPTY_CAREERS_FILTERS)} className={EMPTY_PRIMARY}>
+                Clear filters
+              </a>
+            </div>
+          </div>
+          <section aria-labelledby="all-open-positions" className="mt-6 sm:mt-8">
+            <h2
+              id="all-open-positions"
+              className="mb-2.5 font-mono text-[11px] tracking-wide text-g500 uppercase sm:mb-3"
+            >
+              All open positions ({jobs.length})
+            </h2>
+            <ul className="flex flex-col gap-2.5 sm:gap-3">
+              {jobs.map((job) => (
+                <JobCard key={job.slug} job={job} href={jobHref(job)} />
+              ))}
+            </ul>
+          </section>
+        </>
       ) : groups ? (
         <div className="mt-3.5 flex flex-col gap-6 sm:mt-5 sm:gap-8">
           {groups.map((group) => (

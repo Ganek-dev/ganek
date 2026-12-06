@@ -193,6 +193,51 @@ export function careersFilterOptions(
   };
 }
 
+export interface FilterRelaxation {
+  key: (typeof FILTER_KEYS)[number];
+  /** The active value being dropped, as the candidate sees it. */
+  label: string;
+  /** The filter state once this one filter is removed. */
+  filters: CareersFilters;
+  /** Jobs listed after removing it (always at least one). */
+  count: number;
+}
+
+const RELAXATION_LABEL: Record<(typeof FILTER_KEYS)[number], (value: string) => string> = {
+  q: (value) => `search "${value}"`,
+  location: DIMENSION_LABEL.location,
+  remote: DIMENSION_LABEL.remote,
+  type: DIMENSION_LABEL.type,
+  dept: DIMENSION_LABEL.dept,
+  tag: (value) => value,
+};
+
+/** One-step ways out of an empty result: for each active filter, the state
+ * without it - offered only when that alone brings jobs back. With a single
+ * active filter the only step is clearing it, which "Clear filters" already
+ * does, so nothing is offered. */
+export function careersRelaxations(
+  jobs: PublicJobSummary[],
+  filters: CareersFilters,
+): FilterRelaxation[] {
+  const active = FILTER_KEYS.filter((key) => filters[key] !== "");
+  if (active.length < 2) return [];
+  const out: FilterRelaxation[] = [];
+  for (const key of active) {
+    const relaxed = { ...filters, [key]: "" };
+    const count = applyCareersFilters(jobs, relaxed).length;
+    if (count > 0) {
+      out.push({
+        key,
+        label: RELAXATION_LABEL[key](filters[key]),
+        filters: relaxed,
+        count,
+      });
+    }
+  }
+  return out;
+}
+
 export interface DepartmentGroup {
   /** "" collects the jobs without a department, listed last. */
   department: string;

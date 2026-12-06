@@ -52,6 +52,7 @@ export default async function CompanyCareersPage({ params, searchParams }: Props
           hrefPrefix={`/c/${slug}/jobs`}
           hrefSuffix={sourceSuffix(source)}
           initialFilters={parseCareersFilters(query)}
+          company={page.company}
         />
         <CareersFooter privacyHref={`/c/${slug}/privacy`} poweredBy={page.company.powered_by} />
       </section>

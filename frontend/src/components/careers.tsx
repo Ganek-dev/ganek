@@ -87,7 +87,7 @@ export function jobMetaLine(job: PublicJobSummary, now: Date = new Date()): stri
     .join(" · ");
 }
 
-function websiteLabel(url: string): string {
+export function websiteLabel(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, "");
   } catch {
@@ -146,9 +146,13 @@ export function CompanyHero({
         <h1 className="mt-[22px] max-w-[560px] font-heading text-[26px] leading-[1.15] font-semibold tracking-[-0.01em] [text-wrap:pretty] sm:mt-9 sm:text-[38px] sm:leading-[1.12]">
           {statement}
         </h1>
-        <p className="mt-2.5 font-mono text-[11px] opacity-85 sm:mt-4 sm:text-xs">
-          {jobCount} open position{jobCount === 1 ? "" : "s"}
-        </p>
+        {/* "0 open positions" on the brand band reads as a dead end: the
+            list below explains the empty page instead */}
+        {jobCount > 0 ? (
+          <p className="mt-2.5 font-mono text-[11px] opacity-85 sm:mt-4 sm:text-xs">
+            {jobCount} open position{jobCount === 1 ? "" : "s"}
+          </p>
+        ) : null}
       </div>
     </header>
   );
