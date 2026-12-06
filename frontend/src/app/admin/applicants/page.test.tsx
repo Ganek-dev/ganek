@@ -564,9 +564,9 @@ describe("ApplicantsPage", () => {
     // only an explicit pick commits
     await userEvent.keyboard("{Enter}");
     await screen.findByRole("menu");
-    await userEvent.keyboard("{Home}{ArrowDown}{Enter}");
+    await userEvent.keyboard("{Home}{Enter}");
     await waitFor(() =>
-      expect(mockedApps.setStage).toHaveBeenCalledWith("app-1", "interview", false),
+      expect(mockedApps.setStage).toHaveBeenCalledWith("app-1", "screening", false),
     );
     expect(mockedApps.setStage).toHaveBeenCalledTimes(1);
   });
@@ -627,11 +627,10 @@ describe("ApplicantsPage", () => {
   });
 
   it("the toast stays quiet about email on a move that sends none", async () => {
-    // the checkbox is on, but only interview and rejection carry a mail:
-    // a move to screening must not claim one went out (QA pass 2026-10-31)
+    // only interview and rejection carry a mail: a move to screening must
+    // not claim one went out (QA pass 2026-10-31)
     render(<ApplicantsPage />);
     await screen.findByRole("heading", { name: "Jane Applicant" });
-    await userEvent.click(screen.getByRole("checkbox", { name: /email the candidate/i }));
     await userEvent.click(screen.getByRole("button", { name: "Move to Screening" }));
     const status = await screen.findByRole("status");
     await waitFor(() => expect(status).toHaveTextContent("Moved Jane Applicant to Screening."));
@@ -745,14 +744,83 @@ describe("ApplicantsPage", () => {
     expect(screen.queryByRole("button", { name: /send reminder/i })).not.toBeInTheDocument();
   });
 
-  it("Email-the-candidate checkbox previews the rejection before sending", async () => {
+  it("the header has no Email the candidate checkbox: the dialog decides", async () => {
+    render(<ApplicantsPage />);
+    await screen.findByRole("heading", { name: "Jane Applicant" });
+    expect(screen.queryByRole("checkbox", { name: /email the candidate/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: /email the candidate/i })).not.toBeInTheDocument();
+    expect(screen.queryByText("interview · rejection")).not.toBeInTheDocument();
+  });
+
+  it("Reject opens the dialog with the email switch on and Tomorrow morning preselected", async () => {
+    render(<ApplicantsPage />);
+    await screen.findByRole("heading", { name: "Jane Applicant" });
+    await userEvent.click(screen.getByRole("button", { name: "Reject" }));
+    const dialog = await screen.findByRole("dialog", { name: "Reject Jane Applicant" });
+    expect(within(dialog).getByRole("switch", { name: "Email the candidate" })).toBeChecked();
+    expect(within(dialog).getByRole("radio", { name: /^Tomorrow morning/ })).toBeChecked();
+    await within(dialog).findByText("Your application to ACME Ganek");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Reject and email tomorrow morning" }),
+    );
+    await waitFor(() =>
+      expect(mockedApps.setStage).toHaveBeenCalledWith(
+        "app-1",
+        "rejected",
+        true,
+        expect.objectContaining({ sendAfter: expect.stringMatching(/T09:00:00/) }),
+      ),
+    );
+  });
+
+  it("Move to Interview opens the dialog; with the switch on it emails, off it moves quietly", async () => {
+    mockedApps.list.mockResolvedValue(pageOf([makeApp({ stage: "screening" })]));
+    render(<ApplicantsPage />);
+    await screen.findByRole("heading", { name: "Jane Applicant" });
+    await userEvent.click(screen.getByRole("button", { name: "Move to Interview" }));
+    let dialog = await screen.findByRole("dialog", { name: "Move Jane Applicant to Interview" });
+    expect(mockedApps.setStage).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole("switch", { name: "Email the candidate" }));
+    expect(within(dialog).getByText("No email will be sent.")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Move to Interview" }));
+    await waitFor(() =>
+      expect(mockedApps.setStage).toHaveBeenCalledWith("app-1", "interview", false, {
+        rejectionReason: null,
+        rejectionNote: null,
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("Moved Jane Applicant to Interview."),
+    );
+    expect(screen.getByRole("status")).not.toHaveTextContent("Email sent");
+
+    mockedApps.setStage.mockClear();
+    await userEvent.click(screen.getByRole("button", { name: "Move to Interview" }));
+    dialog = await screen.findByRole("dialog", { name: "Move Jane Applicant to Interview" });
+    // every opening starts with the email on
+    expect(within(dialog).getByRole("switch", { name: "Email the candidate" })).toBeChecked();
+    await within(dialog).findByText("Your application to ACME Ganek");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Move to Interview and send email" }),
+    );
+    await waitFor(() =>
+      expect(mockedApps.setStage).toHaveBeenCalledWith(
+        "app-1",
+        "interview",
+        true,
+        expect.anything(),
+      ),
+    );
+  });
+
+  it("Reject previews the rejection before sending", async () => {
     render(<ApplicantsPage />);
     await screen.findByRole("heading", { name: "Jane Applicant" });
 
-    await userEvent.click(screen.getByRole("checkbox", { name: /email the candidate/i }));
     await userEvent.click(screen.getByRole("button", { name: "Reject" }));
     expect(await screen.findByText("Your application to ACME Ganek")).toBeInTheDocument();
     expect(mockedApps.setStage).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("radio", { name: "Send now" }));
     await userEvent.click(screen.getByRole("button", { name: "Reject and send email" }));
     await waitFor(() =>
       expect(mockedApps.setStage).toHaveBeenCalledWith("app-1", "rejected", true, {
@@ -762,7 +830,7 @@ describe("ApplicantsPage", () => {
         sendAfter: null,
       }),
     );
-    // a rejection with the checkbox on does send one, and the toast says so
+    // a rejection with the email on does send one, and the toast says so
     await waitFor(() =>
       expect(screen.getByRole("status")).toHaveTextContent(
         "Moved Jane Applicant to Rejected. Email sent.",
@@ -773,7 +841,6 @@ describe("ApplicantsPage", () => {
   it("Cancel in the preview keeps the stage", async () => {
     render(<ApplicantsPage />);
     await screen.findByRole("heading", { name: "Jane Applicant" });
-    await userEvent.click(screen.getByRole("checkbox", { name: /email the candidate/i }));
     await userEvent.click(screen.getByRole("button", { name: "Reject" }));
     await screen.findByText("Your application to ACME Ganek");
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -783,25 +850,25 @@ describe("ApplicantsPage", () => {
     expect(mockedApps.setStage).not.toHaveBeenCalled();
   });
 
-  it("Advance to a stage without an email moves immediately even with the checkbox on", async () => {
+  it("Advance to a stage without an email moves immediately, without a dialog", async () => {
     render(<ApplicantsPage />);
     await screen.findByRole("heading", { name: "Jane Applicant" });
-    await userEvent.click(screen.getByRole("checkbox", { name: /email the candidate/i }));
     await userEvent.click(screen.getByRole("button", { name: "Move to Screening" }));
     await waitFor(() =>
-      expect(mockedApps.setStage).toHaveBeenCalledWith("app-1", "screening", true),
+      expect(mockedApps.setStage).toHaveBeenCalledWith("app-1", "screening", false),
     );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByText("Your application to ACME Ganek")).not.toBeInTheDocument();
     expect(mockedApps.emailPreview).not.toHaveBeenCalled();
   });
 
-  it("Reject always opens the dialog; without the checkbox it rejects without an email", async () => {
+  it("Reject always opens the dialog; with the switch off it rejects without an email", async () => {
     render(<ApplicantsPage />);
     await screen.findByRole("heading", { name: "Jane Applicant" });
     await userEvent.click(screen.getByRole("button", { name: "Reject" }));
     const dialog = await screen.findByRole("dialog", { name: "Reject Jane Applicant" });
+    await userEvent.click(within(dialog).getByRole("switch", { name: "Email the candidate" }));
     expect(within(dialog).getByText("No email will be sent.")).toBeInTheDocument();
-    expect(mockedApps.emailPreview).not.toHaveBeenCalled();
     expect(mockedApps.setStage).not.toHaveBeenCalled();
     await userEvent.selectOptions(
       within(dialog).getByRole("combobox", { name: "Reason (internal, optional)" }),
@@ -832,14 +899,14 @@ describe("ApplicantsPage", () => {
   it("an edited rejection email reaches setStage as subject and body", async () => {
     render(<ApplicantsPage />);
     await screen.findByRole("heading", { name: "Jane Applicant" });
-    await userEvent.click(screen.getByRole("checkbox", { name: /email the candidate/i }));
     await userEvent.click(screen.getByRole("button", { name: "Reject" }));
-    const dialog = await screen.findByRole("dialog", { name: "Email to Jane Applicant" });
+    const dialog = await screen.findByRole("dialog", { name: "Reject Jane Applicant" });
     await within(dialog).findByText("Your application to ACME Ganek");
     await userEvent.click(within(dialog).getByRole("button", { name: "Edit this email" }));
     const subject = within(dialog).getByRole("textbox", { name: "Subject" });
     await userEvent.clear(subject);
     await userEvent.type(subject, "About your application");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Send now" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Reject and send email" }));
     await waitFor(() =>
       expect(mockedApps.setStage).toHaveBeenCalledWith(
@@ -881,17 +948,17 @@ describe("ApplicantsPage", () => {
     );
   });
 
-  it("Reject with the checkbox sends the reason with the email", async () => {
+  it("Reject with the email on sends the reason with the email", async () => {
     render(<ApplicantsPage />);
     await screen.findByRole("heading", { name: "Jane Applicant" });
-    await userEvent.click(screen.getByRole("checkbox", { name: /email the candidate/i }));
     await userEvent.click(screen.getByRole("button", { name: "Reject" }));
-    const dialog = await screen.findByRole("dialog", { name: "Email to Jane Applicant" });
+    const dialog = await screen.findByRole("dialog", { name: "Reject Jane Applicant" });
     await within(dialog).findByText("Your application to ACME Ganek");
     await userEvent.selectOptions(
       within(dialog).getByRole("combobox", { name: "Reason (internal, optional)" }),
       "Skills below the bar",
     );
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Send now" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Reject and send email" }));
     await waitFor(() =>
       expect(mockedApps.setStage).toHaveBeenCalledWith("app-1", "rejected", true, {
@@ -985,9 +1052,8 @@ describe("ApplicantsPage", () => {
   it("the toast names the scheduled time after a delayed reject, and undo says it was cancelled", async () => {
     render(<ApplicantsPage />);
     await screen.findByRole("heading", { name: "Jane Applicant" });
-    await userEvent.click(screen.getByRole("checkbox", { name: /email the candidate/i }));
     await userEvent.click(screen.getByRole("button", { name: "Reject" }));
-    const dialog = await screen.findByRole("dialog", { name: /Email to Jane Applicant/ });
+    const dialog = await screen.findByRole("dialog", { name: "Reject Jane Applicant" });
     await within(dialog).findByText("Your application to ACME Ganek");
     await userEvent.click(within(dialog).getByRole("radio", { name: /Tomorrow morning/ }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Reject and email tomorrow morning" }));

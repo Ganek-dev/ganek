@@ -988,14 +988,13 @@ function DetailPanel({
   useEffect(() => {
     if (focusHeading) heading.current?.focus();
   }, [focusHeading]);
-  const [notify, setNotify] = useState(false);
-  // Reject always goes through the dialog (the internal reason, PR 2, plus
-  // the email preview when the checkbox is on); interview shows the email
-  // it sends when the checkbox is on; other stages have no mail
+  // The candidate-facing moves (interview, reject) always go through the
+  // dialog: it holds the "Email the candidate" switch, the preview of the
+  // exact mail and, for a rejection, the internal reason. Other stages have
+  // no mail and move at once.
   // "reminder" (no move) opens the same dialog for the assessment reminder
   const [dialog, setDialog] = useState<{
     stage: "interview" | "rejected" | "reminder";
-    email: boolean;
     mailOnly?: boolean;
   } | null>(null);
   // The delivery trail, loaded only for a rejected application so the
@@ -1028,15 +1027,11 @@ function DetailPanel({
         row.kind === "rejection" && ["scheduled", "queued", "sent"].includes(row.status),
     );
   function requestStage(stage: ApplicationStage) {
-    if (stage === "rejected") {
-      setDialog({ stage, email: notify });
+    if (stage === "rejected" || stage === "interview") {
+      setDialog({ stage });
       return;
     }
-    if (notify && stage === "interview") {
-      setDialog({ stage, email: true });
-      return;
-    }
-    onStage(stage, notify);
+    onStage(stage, false);
   }
   const [reminded, setReminded] = useState(false);
   const [confirmingErase, setConfirmingErase] = useState(false);
@@ -1145,7 +1140,7 @@ function DetailPanel({
             {canMailAgain ? (
               <button
                 type="button"
-                onClick={() => setDialog({ stage: "rejected", email: true, mailOnly: true })}
+                onClick={() => setDialog({ stage: "rejected", mailOnly: true })}
                 className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13.5px] font-medium text-g700 hover:bg-muted-fill"
               >
                 Send rejection email
@@ -1214,7 +1209,7 @@ function DetailPanel({
               ) : (
                 <button
                   type="button"
-                  onClick={() => setDialog({ stage: "reminder", email: true })}
+                  onClick={() => setDialog({ stage: "reminder" })}
                   className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-accent hover:underline"
                 >
                   <BellRing aria-hidden className="h-3 w-3" />
@@ -1222,16 +1217,6 @@ function DetailPanel({
                 </button>
               )
             ) : null}
-            <label className="flex cursor-pointer items-center gap-1.5 text-[12.5px] text-g600">
-              <input
-                type="checkbox"
-                checked={notify}
-                onChange={(event) => setNotify(event.target.checked)}
-                className="h-3.5 w-3.5 accent-[var(--color-accent)]"
-              />
-              Email the candidate
-              <span className="font-mono text-[10.5px] text-g400">interview · rejection</span>
-            </label>
           </div>
         </div>
       </div>
@@ -1312,16 +1297,18 @@ function DetailPanel({
         onCancel={() => setMessageOpen(false)}
       />
       <StageEmailDialog
-        key={dialog ? `${dialog.stage}-${dialog.email}-${dialog.mailOnly ? "mail" : "move"}` : "closed"}
+        key={dialog ? `${dialog.stage}-${dialog.mailOnly ? "mail" : "move"}` : "closed"}
         open={dialog !== null}
         applicationId={app.id}
         candidateName={app.candidate.name}
         stage={dialog?.stage ?? "rejected"}
-        email={dialog?.email ?? false}
         mailOnly={dialog?.mailOnly ?? false}
-        defaultPreset="now"
-        onConfirm={(fields) => {
-          const { stage, email } = dialog ?? { stage: "rejected" as const, email: notify };
+        // a same-minute rejection reads automated: a rejection waits until
+        // tomorrow morning unless the recruiter picks otherwise, like bulk.
+        // A mail for someone already rejected (mail-only) is sent on demand.
+        defaultPreset={dialog?.mailOnly ? "now" : "tomorrow"}
+        onConfirm={(fields, email) => {
+          const stage = dialog?.stage ?? "rejected";
           setDialog(null);
           if (stage === "reminder") {
             const { templateId, subject, body } = fields;
