@@ -1,7 +1,9 @@
 """Candidate-facing schemas.
 
 Deliberately minimal: no ids, no status, no quiz_config, no timestamps
-beyond published_at. What is not serialized cannot leak.
+beyond published_at. What is not serialized cannot leak. The job detail
+carries three derived assessment facts (whether there is one, how many
+questions, seconds per question) and nothing else about the quiz.
 """
 
 from datetime import date, datetime
@@ -52,6 +54,13 @@ class PublicJobDetail(PublicJobSummary):
     # advisory deadline -> JSON-LD validThrough; the posting stays applyable
     closes_at: datetime | None
     screening_questions: list[PublicScreeningQuestion] = []
+    # what the "How we hire" card says about the assessment step, derived
+    # server-side (quiz.public_assessment): never questions, answers, tags
+    # or any other part of quiz_config
+    has_assessment: bool = False
+    assessment_question_count: int | None = None
+    # None with an assessment = each question carries its own limit
+    assessment_seconds_per_question: int | None = None
 
 
 class HostResolution(BaseModel):

@@ -245,3 +245,80 @@ async def test_public_job_detail_carries_screening_questions_without_preferred(
     assert questions[1]["options"] == ["0", "1-2", "3+"]
     assert questions[2]["required"] is True
     assert "preferred" not in json.dumps(detail)
+
+
+async def _public_detail(client: AsyncClient, slug: str, job: dict) -> dict:
+    await client.post("/api/v1/auth/logout")
+    resp = await client.get(f"/api/v1/public/companies/{slug}/jobs/{job['slug']}")
+    assert resp.status_code == 200, resp.text
+    detail: dict = resp.json()
+    return detail
+
+
+@pytest.mark.usefixtures("migrated_db", "seeded_bank", "multi_mode")
+async def test_public_job_detail_states_the_real_assessment(client: AsyncClient) -> None:
+    """The "How we hire" card reads these three facts; the quiz itself
+    (config, questions, answers) stays server-side."""
+    slug = await _register(client)
+    job = await _create_and_publish(
+        client,
+        "Assessed Role",
+        quiz_config={
+            "enabled": True,
+            "tags": ["python", "asyncio"],
+            "question_count": 5,
+            "time_limit_seconds": 25,
+        },
+    )
+    detail = await _public_detail(client, slug, job)
+
+    assert detail["has_assessment"] is True
+    assert detail["assessment_question_count"] == 5
+    assert detail["assessment_seconds_per_question"] == 25
+    assert not FORBIDDEN_PUBLIC_FIELDS & set(detail)
+    body = json.dumps(detail)
+    for leak in ("correct_key", "question_ids", "exclude_ids", "prompt_md"):
+        assert leak not in body
+
+
+@pytest.mark.usefixtures("migrated_db", "seeded_bank", "multi_mode")
+async def test_public_job_detail_without_a_quiz_has_no_assessment(client: AsyncClient) -> None:
+    slug = await _register(client)
+    job = await _create_and_publish(client, "Unassessed Role")
+    detail = await _public_detail(client, slug, job)
+
+    assert detail["has_assessment"] is False
+    assert detail["assessment_question_count"] is None
+    assert detail["assessment_seconds_per_question"] is None
+
+
+@pytest.mark.usefixtures("migrated_db", "seeded_bank", "multi_mode")
+async def test_public_assessment_follows_what_an_applicant_would_get(client: AsyncClient) -> None:
+    """An enabled quiz with an empty pool creates no attempt on apply, so
+    the page must not promise one; per-question limits report no seconds."""
+    slug = await _register(client)
+    empty = await _create_and_publish(
+        client,
+        "Empty Pool Role",
+        quiz_config={"enabled": True, "tags": ["no-such-tag-anywhere"], "question_count": 5},
+    )
+    own_limits = await _create_and_publish(
+        client,
+        "Own Limits Role",
+        quiz_config={
+            "enabled": True,
+            "tags": ["python"],
+            "question_count": 3,
+            "time_limit_seconds": None,
+        },
+    )
+    await client.post("/api/v1/auth/logout")
+
+    detail = (await client.get(f"/api/v1/public/companies/{slug}/jobs/{empty['slug']}")).json()
+    assert detail["has_assessment"] is False
+    assert detail["assessment_question_count"] is None
+
+    detail = (await client.get(f"/api/v1/public/companies/{slug}/jobs/{own_limits['slug']}")).json()
+    assert detail["has_assessment"] is True
+    assert detail["assessment_question_count"] == 3
+    assert detail["assessment_seconds_per_question"] is None

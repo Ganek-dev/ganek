@@ -133,6 +133,18 @@ async def _published_job_or_404(
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
 
 
+async def _job_detail(db: DbSession, company: Company, job: Job) -> PublicJobDetail:
+    """The public job payload plus the assessment facts for the "How we
+    hire" card - counts only, never the quiz_config itself."""
+    detail = PublicJobDetail.model_validate(job)
+    assessment = await quiz_service.public_assessment(db, company, job)
+    if assessment is not None:
+        detail.has_assessment = True
+        detail.assessment_question_count = assessment.question_count
+        detail.assessment_seconds_per_question = assessment.seconds_per_question
+    return detail
+
+
 def _count_view(
     request: Request, background: BackgroundTasks, db: DbSession, job: Job, preview: str | None
 ) -> None:
@@ -171,10 +183,10 @@ async def company_job(
     request: Request,
     background: BackgroundTasks,
     preview: str | None = None,
-) -> Job:
+) -> PublicJobDetail:
     job = await _published_job_or_404(db, company, job_slug, preview)
     _count_view(request, background, db, job, preview)
-    return job
+    return await _job_detail(db, company, job)
 
 
 # Custom careers domains (board card "Custom domains + subdomain routing",
@@ -253,10 +265,10 @@ async def single_company_job(
     request: Request,
     background: BackgroundTasks,
     preview: str | None = None,
-) -> Job:
+) -> PublicJobDetail:
     job = await _published_job_or_404(db, company, job_slug, preview)
     _count_view(request, background, db, job, preview)
-    return job
+    return await _job_detail(db, company, job)
 
 
 # Candidate privacy notice (M5.6 G1): per-company variables for the

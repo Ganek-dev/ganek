@@ -61,13 +61,58 @@ describe("JobHero", () => {
 });
 
 describe("HowWeHire", () => {
-  it("renders the three numbered steps", () => {
-    render(<HowWeHire />);
+  const assessed = {
+    has_assessment: true,
+    assessment_question_count: 5,
+    assessment_seconds_per_question: 25,
+  };
+
+  it("states the job's real assessment in step 02", () => {
+    render(<HowWeHire assessment={assessed} />);
     expect(screen.getByText("How we hire")).toBeInTheDocument();
-    expect(screen.getAllByRole("listitem")).toHaveLength(3);
-    expect(screen.getByText("01")).toBeInTheDocument();
+    const steps = screen.getAllByRole("listitem");
+    expect(steps).toHaveLength(3);
     expect(screen.getByText(/three fields/)).toBeInTheDocument();
-    expect(screen.getByText(/timed, one shot/)).toBeInTheDocument();
+    expect(steps[1]).toHaveTextContent(
+      "02A skills assessment - 5 questions, 25 seconds each, one attempt",
+    );
+    expect(steps[2]).toHaveTextContent("03Interviews with the team");
+  });
+
+  it("leaves the assessment step out when the job has none", () => {
+    render(
+      <HowWeHire
+        assessment={{
+          has_assessment: false,
+          assessment_question_count: null,
+          assessment_seconds_per_question: null,
+        }}
+      />,
+    );
+    const steps = screen.getAllByRole("listitem");
+    expect(steps).toHaveLength(2);
+    expect(steps[1]).toHaveTextContent("02Interviews with the team");
+    expect(screen.queryByText(/assessment/i)).toBeNull();
+  });
+
+  it("promises no assessment when the API does not say there is one", () => {
+    render(<HowWeHire />);
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.queryByText(/assessment/i)).toBeNull();
+  });
+
+  it("says timed when each question has its own limit, and counts one question", () => {
+    const { unmount } = render(
+      <HowWeHire assessment={{ ...assessed, assessment_seconds_per_question: null }} />,
+    );
+    expect(
+      screen.getByText("A skills assessment - 5 questions, timed, one attempt"),
+    ).toBeInTheDocument();
+    unmount();
+    render(<HowWeHire assessment={{ ...assessed, assessment_question_count: 1 }} />);
+    expect(
+      screen.getByText("A skills assessment - 1 question, 25 seconds, one attempt"),
+    ).toBeInTheDocument();
   });
 
   it("derives the apply step from the same form config as the apply form", () => {

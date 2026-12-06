@@ -714,6 +714,34 @@ async def build_quiz_preview(
     return config, pool, eligible_ids, sample
 
 
+@dataclass(frozen=True)
+class PublicAssessment:
+    """The assessment facts a candidate may read before applying."""
+
+    question_count: int
+    # None = each question's own limit applies (no per-job limit set)
+    seconds_per_question: int | None
+
+
+async def public_assessment(
+    db: AsyncSession, company: Company, job: Job
+) -> PublicAssessment | None:
+    """What an applicant to this job would get right now, or None when
+    applying creates no attempt (quiz off, no tags, empty pool, questionnaire
+    gone). Drawn exactly like ``create_attempt`` so the public page cannot
+    promise a quiz, or a question count, that the candidate will not see."""
+    config = parse_quiz_config(job)
+    if not config.enabled:
+        return None
+    # only the size of the draw is used; which questions it picked is dropped
+    _, _, _, sample = await build_quiz_preview(db, company, job)
+    if not sample:
+        return None
+    return PublicAssessment(
+        question_count=len(sample), seconds_per_question=config.time_limit_seconds
+    )
+
+
 async def current_or_next_question(
     db: AsyncSession, attempt: QuizAttempt, *, rng: random.Random | None = None
 ) -> tuple[AttemptAnswer, Question] | None:
