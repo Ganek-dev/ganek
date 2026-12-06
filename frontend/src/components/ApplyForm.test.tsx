@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, publicApply } from "@/lib/api";
 
 import { APPLIED_EVENT } from "./ApplyCta";
-import { ApplyForm } from "./ApplyForm";
+import { ApplyForm, formatFileSize } from "./ApplyForm";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/api")>();
@@ -91,7 +91,7 @@ describe("ApplyForm", () => {
   it("takes the hidden file input out of the tab order once a CV is picked", async () => {
     render(<ApplyForm apiBasePath="/api/v1/public/company/jobs/dev" jobTitle="Developer" />);
     const input = screen.getByLabelText("CV (PDF)");
-    // empty: the visible native input is a normal tab stop
+    // empty: the input (hidden behind the styled "Choose PDF" label) is a normal tab stop
     expect(input).not.toHaveAttribute("tabindex");
 
     await fillAndUpload(new File(["%PDF-1.4"], "cv.pdf", { type: "application/pdf" }));
@@ -131,6 +131,63 @@ describe("ApplyForm", () => {
     );
   });
 
+  it("formats a CV size in KB under 1 MB and in MB from there", () => {
+    expect(formatFileSize(8)).toBe("1 KB");
+    expect(formatFileSize(40 * 1024)).toBe("40 KB");
+    expect(formatFileSize(1024 * 1024 - 1)).toBe("1023 KB");
+    expect(formatFileSize(1024 * 1024)).toBe("1.0 MB");
+    expect(formatFileSize(2.5 * 1024 * 1024)).toBe("2.5 MB");
+  });
+
+  it("offers a styled Choose PDF control that states the format and size limit", () => {
+    const { unmount } = render(<ApplyForm apiBasePath="/x" cvMaxSizeMb={10} />);
+    const input = screen.getByLabelText("CV (PDF)");
+    // the visible control is a label of the same input, so a click opens the picker
+    expect(screen.getByLabelText("Choose PDF")).toBe(input);
+    expect(input).toHaveClass("sr-only");
+    expect(input).toHaveAccessibleDescription("PDF, up to 10 MB");
+    unmount();
+
+    // no limit known (older backend): the hint names the format, never a guessed number
+    render(<ApplyForm apiBasePath="/x" />);
+    expect(screen.getByLabelText("CV (PDF)")).toHaveAccessibleDescription("PDF only");
+  });
+
+  it("shows a small CV in KB with a success check", async () => {
+    render(<ApplyForm apiBasePath="/api/v1/public/company/jobs/dev" />);
+    await fillAndUpload(new File(["%PDF-1.4"], "cv.pdf", { type: "application/pdf" }));
+    expect(await screen.findByText("uploaded · 1 KB")).toBeInTheDocument();
+    expect(screen.getByTestId("cv-uploaded-check")).toHaveClass("text-ok");
+    // the picker is gone while a file is attached
+    expect(screen.queryByText("Choose PDF")).not.toBeInTheDocument();
+  });
+
+  it("Remove clears the CV and lets the candidate pick again", async () => {
+    render(<ApplyForm apiBasePath="/api/v1/public/company/jobs/dev" cvMaxSizeMb={10} />);
+    await fillAndUpload(new File(["%PDF-1.4"], "cv.pdf", { type: "application/pdf" }));
+    await screen.findByText(/uploaded · /);
+
+    await userEvent.click(screen.getByRole("button", { name: "Remove cv.pdf" }));
+    const input = screen.getByLabelText<HTMLInputElement>("CV (PDF)");
+    expect(screen.queryByText(/uploaded · /)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Replace" })).not.toBeInTheDocument();
+    expect(input.files).toHaveLength(0);
+    // the picker is back, focused and in the tab order
+    expect(screen.getByText("Choose PDF")).toBeInTheDocument();
+    expect(input).not.toHaveAttribute("tabindex");
+    expect(input).toHaveFocus();
+
+    // submitting now asks for a CV again instead of sending the removed one
+    await userEvent.click(screen.getByRole("button", { name: "Submit application" }));
+    expect(input).toHaveAccessibleDescription("Please attach your CV as a PDF.");
+    expect(mocked.submit).not.toHaveBeenCalled();
+
+    // and a new file uploads as usual
+    await userEvent.upload(input, new File(["%PDF-1.4 again"], "cv-v2.pdf", { type: "application/pdf" }));
+    expect(await screen.findByText("cv-v2.pdf")).toBeInTheDocument();
+    expect(mocked.uploadTicket).toHaveBeenCalledTimes(2);
+  });
+
   it("rejects non-PDF files client-side without requesting a ticket", async () => {
     render(<ApplyForm apiBasePath="/api/v1/public/company/jobs/dev" />);
     const file = new File(["plain"], "cv.docx", { type: "text/plain" });
@@ -163,7 +220,8 @@ describe("ApplyForm", () => {
     const cvInput = screen.getByLabelText("CV (PDF)");
     expect(cvInput).toHaveAccessibleDescription("Your CV must be a PDF file.");
     // right after the control, long before the submit button
-    expect(cvInput.parentElement).toContainElement(alert);
+    // the input sits in the picker row; the message is in the same field group
+    expect(cvInput.parentElement?.parentElement).toContainElement(alert);
     const submit = screen.getByRole("button", { name: "Submit application" });
     expect(alert.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -807,9 +865,11 @@ describe("ApplyForm phone ergonomics", () => {
 
   it("text inputs, selects and the CV picker are 44px tall", () => {
     render(<ApplyForm apiBasePath="/x" screeningQuestions={questions} />);
-    for (const label of ["Name", "Email", "CV (PDF)", "GitHub", /Notice period/]) {
+    for (const label of ["Name", "Email", "GitHub", /Notice period/]) {
       expect(screen.getByLabelText(label)).toHaveClass("h-11");
     }
+    // the CV input is visually hidden; its styled label is the hit area
+    expect(screen.getByText("Choose PDF")).toHaveClass("h-11");
   });
 
   it("every radio and checkbox option is a 44px row; yes/no is two segments", () => {

@@ -58,6 +58,8 @@ export interface Providers {
   oidc_name?: string;
   mode: "single" | "multi";
   limits?: InstanceLimits;
+  /** largest CV the instance accepts, in MB (GANEK_CV_MAX_SIZE_MB) */
+  cv_max_size_mb?: number;
   /** public demo instance (GANEK_DEMO_MODE): banner, locked account actions */
   demo?: boolean;
   /** the shared demo admin login, present only while demo is true */

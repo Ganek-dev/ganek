@@ -261,17 +261,20 @@ async def sign_out_everywhere(response: Response, db: DbSession, user: CurrentUs
 
 
 @router.get("/providers")
-async def providers() -> dict[str, bool | str | dict[str, int] | dict[str, str]]:
+async def providers() -> dict[str, bool | int | str | dict[str, int] | dict[str, str]]:
     """Which optional sign-in methods this instance has configured, its
     deployment mode (single = careers at the instance root) and the
     per-tenant limits the signup page lists under "what you get" (card B3;
     0 = that guard is off). Public on purpose: the same numbers already
-    leak through the 429/409 responses on apply and publish."""
-    out: dict[str, bool | str | dict[str, int] | dict[str, str]] = {
+    leak through the 429/409 responses on apply and publish. The CV size
+    limit rides along so the apply form can state it before a file is picked
+    (the upload ticket repeats it and the bucket enforces it)."""
+    out: dict[str, bool | int | str | dict[str, int] | dict[str, str]] = {
         "google": bool(settings.google_client_id and settings.google_client_secret),
         "oidc": oauth_oidc.configured(),
         "mode": settings.mode,
         "demo": settings.demo_mode,
+        "cv_max_size_mb": settings.cv_max_size_mb,
         "limits": {
             "active_jobs": settings.quota_active_jobs,
             "applications_per_hour": settings.quota_applications_per_hour,

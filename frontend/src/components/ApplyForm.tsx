@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-import { Check, Clock, FileText, Info, Timer } from "lucide-react";
+import { Check, Clock, FileText, Info, Timer, Upload } from "lucide-react";
 
 import { ApiError, publicApply } from "@/lib/api";
 import { applyEffort } from "@/lib/apply-duration";
@@ -59,8 +59,15 @@ function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-function formatMB(bytes: number): string {
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+/** A CV's size as a candidate reads it: whole KB under 1 MB (a 40 KB file
+ * never prints "0.0 MB"), one decimal of MB from there. */
+export function formatFileSize(bytes: number): string {
+  const MB = 1024 * 1024;
+  if (bytes < MB) {
+    // rounding up to "1024 KB" would read as a typo for 1 MB
+    return `${Math.min(1023, Math.max(1, Math.round(bytes / 1024)))} KB`;
+  }
+  return `${(bytes / MB).toFixed(1)} MB`;
 }
 
 /** "2026-12-20" -> "December 20". A promise is a day: built from its parts
@@ -374,6 +381,7 @@ export function ApplyForm({
   demo = false,
   source = null,
   screeningQuestions = [],
+  cvMaxSizeMb = null,
 }: {
   apiBasePath: string;
   jobTitle?: string;
@@ -386,6 +394,9 @@ export function ApplyForm({
   /** the job's screening questions (never carry the preferred answer); rendered
    * between the links and the message, answers posted as screening_answers */
   screeningQuestions?: PublicScreeningQuestion[];
+  /** the instance's CV size limit (public instance info), printed under the
+   * picker; null prints the format alone. The upload ticket stays the check. */
+  cvMaxSizeMb?: number | null;
 }) {
   const [error, setError] = useState<string | null>(null);
   // a duplicate application is not a mistake to fix: the server has mailed
@@ -501,6 +512,19 @@ export function ApplyForm({
         );
       }
     }
+  }
+
+  /** Back to the empty picker. Bumping the sequence drops a late answer from
+   * an upload that is still in flight; focus moves to the picker because the
+   * button that had it is gone. */
+  function removeCv() {
+    uploadSeq.current += 1;
+    const input = fileRef.current;
+    if (input) input.value = "";
+    setError(null);
+    setCvError(null);
+    setCv({ status: "empty" });
+    input?.focus();
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -748,41 +772,83 @@ export function ApplyForm({
             CV (PDF)
           </label>
           {/* no native `required`: validateForm owns the "attach your CV" message */}
-          <input
-            id="apply-cv"
-            ref={fileRef}
-            name="cv"
-            type="file"
-            accept="application/pdf,.pdf"
-            onChange={handleFileChange}
-            {...invalidProps(errors, "cv")}
-            // once a file is picked the input is visually hidden: keep it out
-            // of the tab order, the Replace button opens it
-            tabIndex={cv.status === "empty" ? undefined : -1}
-            className={cv.status === "empty" ? inputCls + " py-2" : "sr-only"}
-          />
+          {/* the native input is always visually hidden and stays the real
+              control (label, validation focus, tab stop while empty); the
+              styled label below is what a candidate sees and clicks */}
+          <div className="relative flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <input
+              id="apply-cv"
+              ref={fileRef}
+              name="cv"
+              type="file"
+              accept="application/pdf,.pdf"
+              onChange={handleFileChange}
+              aria-invalid={errors.cv ? true : undefined}
+              // a problem replaces the format hint as the description
+              aria-describedby={
+                errors.cv ? errorId("cv") : cv.status === "empty" ? "apply-cv-hint" : undefined
+              }
+              // once a file is picked, Replace and Remove are the way back in
+              tabIndex={cv.status === "empty" ? undefined : -1}
+              className="peer sr-only"
+            />
+            {cv.status === "empty" ? (
+              <>
+                {/* the invalid border follows the hidden input; so does the focus
+                    ring, drawn by the .candidate-focus rule in globals.css */}
+                <label
+                  htmlFor="apply-cv"
+                  className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-md border-[1.5px] border-edge px-3.5 text-[15px] font-medium hover:bg-divider peer-aria-[invalid=true]:border-[var(--danger)]"
+                >
+                  <Upload aria-hidden className="h-4 w-4 shrink-0 text-g500" />
+                  Choose PDF
+                </label>
+                <span id="apply-cv-hint" className="text-[13px] text-g500">
+                  {cvMaxSizeMb ? `PDF, up to ${cvMaxSizeMb} MB` : "PDF only"}
+                </span>
+              </>
+            ) : null}
+          </div>
           {cv.status !== "empty" ? (
             <div className="rounded-lg border-[1.5px] border-edge px-4 py-3.5">
               <div className="flex items-center gap-3">
-                <FileText aria-hidden className="h-[18px] w-[18px] shrink-0 text-g500" />
+                {uploading ? (
+                  <FileText aria-hidden className="h-[18px] w-[18px] shrink-0 text-g500" />
+                ) : (
+                  <Check
+                    aria-hidden
+                    data-testid="cv-uploaded-check"
+                    className="h-[18px] w-[18px] shrink-0 text-ok"
+                  />
+                )}
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium">{cv.file.name}</div>
                   <div className="mt-0.5 font-mono text-[11px] text-g500">
                     {uploading
-                      ? `uploading - ${pct}% of ${formatMB(cv.file.size)}`
-                      : `uploaded · ${formatMB(cv.file.size)}`}
+                      ? `uploading - ${pct}% of ${formatFileSize(cv.file.size)}`
+                      : `uploaded · ${formatFileSize(cv.file.size)}`}
                   </div>
                 </div>
                 {uploading ? (
                   <span className="shrink-0 font-mono text-xs text-brand-text">{pct}%</span>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => fileRef.current?.click()}
-                    className="-my-3 -mr-2 inline-flex min-h-11 shrink-0 items-center px-2 text-[13px] text-g500 underline hover:text-foreground"
-                  >
-                    Replace
-                  </button>
+                  <div className="-my-3 -mr-2 flex shrink-0 items-center">
+                    <button
+                      type="button"
+                      onClick={() => fileRef.current?.click()}
+                      className="inline-flex min-h-11 items-center px-2 text-[13px] text-g500 underline hover:text-foreground"
+                    >
+                      Replace
+                    </button>
+                    <button
+                      type="button"
+                      onClick={removeCv}
+                      aria-label={`Remove ${cv.file.name}`}
+                      className="inline-flex min-h-11 items-center px-2 text-[13px] text-g500 underline hover:text-foreground"
+                    >
+                      Remove
+                    </button>
+                  </div>
                 )}
               </div>
               {uploading ? (

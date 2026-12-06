@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // the module is server-only; the guard package throws under jsdom
 vi.mock("server-only", () => ({}));
 
-import { publicApi, resolveJobView, type PublicJobDetail } from "./public-api";
+import { fetchInstanceInfo, publicApi, resolveJobView, type PublicJobDetail } from "./public-api";
 
 const job = { slug: "draft-role", title: "Draft Role" } as PublicJobDetail;
 
@@ -60,5 +60,41 @@ describe("publicApi job fetch headers", () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toMatch(/\/api\/v1\/public\/companies\/acme\/jobs\/draft-role\?preview=tok$/);
     expect(init.headers ?? {}).not.toHaveProperty("X-Ganek-View");
+  });
+});
+
+describe("fetchInstanceInfo", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const respond = (body: unknown) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve(body) }),
+    );
+
+  it("carries the CV size limit the apply form prints", async () => {
+    respond({ mode: "multi", demo: false, cv_max_size_mb: 10 });
+    await expect(fetchInstanceInfo()).resolves.toEqual({
+      mode: "multi",
+      demo: false,
+      cvMaxSizeMb: 10,
+    });
+  });
+
+  it("reports no limit when the backend names none or cannot be reached", async () => {
+    respond({ mode: "single" });
+    await expect(fetchInstanceInfo()).resolves.toEqual({
+      mode: "single",
+      demo: false,
+      cvMaxSizeMb: null,
+    });
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("down")));
+    await expect(fetchInstanceInfo()).resolves.toEqual({
+      mode: "single",
+      demo: false,
+      cvMaxSizeMb: null,
+    });
   });
 });

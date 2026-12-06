@@ -41,6 +41,11 @@ describe("candidate pages: one focus ring", () => {
     expect(rule).not.toBeNull();
     expect(rule![1]).toContain("outline: 2px solid var(--brand-primary-text)");
     expect(rule![1]).toContain("outline-offset: 2px");
+    // a hidden control (CV file input) passes the same ring to its styled label
+    const proxied = css.match(/\.candidate-focus \.sr-only:focus-visible \+ label\s*\{([^}]*)\}/);
+    expect(proxied).not.toBeNull();
+    expect(proxied![1]).toContain("outline: 2px solid var(--brand-primary-text)");
+    expect(proxied![1]).toContain("outline-offset: 2px");
     // on a brand-filled band the ring switches to the brand's foreground
     const onBrand = css.match(/\.candidate-focus \.bg-brand :focus-visible\s*\{([^}]*)\}/);
     expect(onBrand).not.toBeNull();

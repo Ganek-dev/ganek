@@ -21,3 +21,13 @@ async def test_providers_lists_instance_limits(
         "applications_per_hour": 0,
         "emails_per_day": 300,
     }
+
+
+async def test_providers_states_the_cv_size_limit(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The apply form prints "PDF, up to N MB" from this before any upload."""
+    monkeypatch.setattr(settings, "cv_max_size_mb", 4)
+    resp = await client.get("/api/v1/auth/providers")
+    assert resp.status_code == 200
+    assert resp.json()["cv_max_size_mb"] == 4
