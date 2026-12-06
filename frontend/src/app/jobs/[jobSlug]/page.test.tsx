@@ -54,4 +54,22 @@ describe("single-mode job page metadata", () => {
     expect(meta.title).toBe("Site Reliability Engineer - ACME Ganek");
     expect(meta.description).toBe("Keep the fleet up. Berlin or remote (EU) · Remote · Full-time");
   });
+
+  it("names the company in the tab when the job is gone", async () => {
+    resolveJobView.mockResolvedValue({ job: null, previewing: false });
+    const meta = await generateMetadata({
+      params: Promise.resolve({ jobSlug: "sre" }),
+      searchParams: Promise.resolve({}),
+    });
+    expect(meta).toEqual({ title: "Role no longer open - ACME Ganek" });
+  });
+
+  it("leaves the metadata to the not-found page when there is no company", async () => {
+    singleCompanyPage.mockResolvedValue(null);
+    const meta = await generateMetadata({
+      params: Promise.resolve({ jobSlug: "sre" }),
+      searchParams: Promise.resolve({}),
+    });
+    expect(meta).toEqual({});
+  });
 });

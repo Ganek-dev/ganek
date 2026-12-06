@@ -33,7 +33,9 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     resolveJobView((token) => publicApi.companyJob(slug, jobSlug, token), preview),
     fetchInstanceInfo(),
   ]);
-  if (!page || !job) return {};
+  if (!page) return {};
+  // job gone, company still live: the tab names the company, not the platform
+  if (!job) return { title: `Role no longer open - ${page.company.name}` };
   return {
     title: `${job.title} - ${page.company.name}`,
     // share cards and search snippets describe the role, not the platform
