@@ -2929,3 +2929,232 @@ describe("ApplicantsPage: the panel says what is actually happening", () => {
     );
   });
 });
+
+describe("keyboard triage", () => {
+  // hidden: true so a row is still found behind an open dialog
+  function row(name: RegExp) {
+    return screen.getByRole("button", { name, hidden: true });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    search = new URLSearchParams();
+    mockedApps.list.mockResolvedValue(
+      pageOf([
+        makeApp({ id: "app-1", stage: "new" }),
+        makeApp({
+          id: "app-2",
+          stage: "screening",
+          candidate: { id: "cand-2", name: "Kenji Sato", email: "kenji@example.com", links: {} },
+        }),
+      ]),
+    );
+    mockedApps.emails.mockResolvedValue([]);
+    mockedApps.quizAnswers.mockResolvedValue(ANSWERS);
+    mockedApps.timeline.mockResolvedValue([]);
+    mockedApps.accessLog.mockResolvedValue([]);
+    mockedTemplates.list.mockResolvedValue(templateKinds());
+    mockedApps.emailPreview.mockResolvedValue({
+      kind: "rejection",
+      subject: "Your application",
+      text: "Thank you",
+      html: "",
+      body: "Thank you",
+    });
+    mockedCompany.summary.mockResolvedValue({
+      slug: "acme",
+      name: "ACME",
+      mode: "single",
+      screening_questions: [],
+      decision_window_days: 14,
+    });
+    mockedJobs.list.mockResolvedValue([{ id: "job-1", title: "Backend Engineer" } as never]);
+    mockedApi.me.mockResolvedValue({
+      id: "u-1",
+      company_id: "co-1",
+      email: "recruiter@acme.dev",
+      role: "admin",
+      has_password: true,
+    });
+    mockedNotes.list.mockResolvedValue([]);
+    mockedScorecards.list.mockResolvedValue([]);
+  });
+
+  it("the list is one tab stop and the arrow keys move between rows", async () => {
+    render(<ApplicantsPage />);
+    const jane = await screen.findByRole("button", { name: /Jane Applicant/ });
+    const kenji = row(/Kenji Sato/);
+    // the open applicant is the tab stop; row checkboxes are not
+    expect(jane).toHaveAttribute("tabindex", "0");
+    expect(kenji).toHaveAttribute("tabindex", "-1");
+    expect(screen.getByLabelText("Select Jane Applicant")).toHaveAttribute("tabindex", "-1");
+
+    jane.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(kenji).toHaveFocus();
+    expect(kenji).toHaveAttribute("tabindex", "0");
+    expect(jane).toHaveAttribute("tabindex", "-1");
+    // moving focus does not open anyone
+    expect(jane).toHaveAttribute("aria-current", "true");
+    await userEvent.keyboard("{ArrowDown}");
+    expect(kenji).toHaveFocus();
+    await userEvent.keyboard("{ArrowUp}");
+    expect(jane).toHaveFocus();
+    await userEvent.keyboard("{End}");
+    expect(kenji).toHaveFocus();
+    await userEvent.keyboard("{Home}");
+    expect(jane).toHaveFocus();
+  });
+
+  it("Space checks the focused row without opening it, Enter opens it", async () => {
+    render(<ApplicantsPage />);
+    await screen.findByRole("button", { name: /Jane Applicant/ });
+    const kenji = row(/Kenji Sato/);
+    kenji.focus();
+    await userEvent.keyboard(" ");
+    expect(screen.getByLabelText("Select Kenji Sato")).toBeChecked();
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    expect(kenji).not.toHaveAttribute("aria-current");
+    await userEvent.keyboard(" ");
+    expect(screen.getByLabelText("Select Kenji Sato")).not.toBeChecked();
+
+    await userEvent.keyboard("{Enter}");
+    expect(kenji).toHaveAttribute("aria-current", "true");
+    expect(await screen.findByRole("heading", { name: "Kenji Sato" })).toHaveFocus();
+  });
+
+  it("j and k open the next and previous applicant and write ?selected=", async () => {
+    render(<ApplicantsPage />);
+    await screen.findByRole("heading", { name: "Jane Applicant" });
+    replace.mockClear();
+    await userEvent.keyboard("j");
+    expect(await screen.findByRole("heading", { name: "Kenji Sato" })).toBeInTheDocument();
+    expect(replace).toHaveBeenLastCalledWith("/admin/applicants?selected=app-2", {
+      scroll: false,
+    });
+    // the last row: j stays put
+    replace.mockClear();
+    await userEvent.keyboard("j");
+    expect(replace).not.toHaveBeenCalled();
+    await userEvent.keyboard("k");
+    expect(await screen.findByRole("heading", { name: "Jane Applicant" })).toBeInTheDocument();
+    expect(replace).toHaveBeenLastCalledWith("/admin/applicants?selected=app-1", {
+      scroll: false,
+    });
+  });
+
+  it("j keeps focus in the list when it was there", async () => {
+    render(<ApplicantsPage />);
+    const jane = await screen.findByRole("button", { name: /Jane Applicant/ });
+    jane.focus();
+    await userEvent.keyboard("j");
+    expect(row(/Kenji Sato/)).toHaveFocus();
+    expect(row(/Kenji Sato/)).toHaveAttribute("aria-current", "true");
+  });
+
+  it("shortcuts do nothing while typing in an input", async () => {
+    render(<ApplicantsPage />);
+    await screen.findByRole("heading", { name: "Jane Applicant" });
+    replace.mockClear();
+    const box = screen.getByLabelText("Search applicants");
+    await userEvent.type(box, "jkn/");
+    expect(box).toHaveValue("jkn/");
+    expect(box).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Jane Applicant" })).toBeInTheDocument();
+    expect(row(/Jane Applicant/)).toHaveAttribute("aria-current", "true");
+    for (const call of replace.mock.calls) expect(String(call[0])).not.toContain("selected=");
+  });
+
+  it("shortcuts leave modified keys and open dialogs alone", async () => {
+    render(<ApplicantsPage />);
+    await screen.findByRole("heading", { name: "Jane Applicant" });
+    replace.mockClear();
+    await userEvent.keyboard("{Control>}j{/Control}");
+    expect(replace).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Reject" }));
+    await screen.findByRole("dialog");
+    fireEvent.keyDown(document.body, { key: "j" });
+    expect(replace).not.toHaveBeenCalled();
+    expect(row(/Jane Applicant/)).toHaveAttribute("aria-current", "true");
+  });
+
+  it("/ focuses the search and n the note input", async () => {
+    render(<ApplicantsPage />);
+    await screen.findByRole("heading", { name: "Jane Applicant" });
+    const note = await screen.findByPlaceholderText("Add a note for the team…");
+    await userEvent.keyboard("n");
+    expect(note).toHaveFocus();
+    expect(note).toHaveValue("");
+    (document.activeElement as HTMLElement).blur();
+    await userEvent.keyboard("/");
+    const box = screen.getByLabelText("Search applicants");
+    expect(box).toHaveFocus();
+    expect(box).toHaveValue("");
+  });
+
+  it("shows the shortcut hint and a skip link to the list", async () => {
+    render(<ApplicantsPage />);
+    const jane = await screen.findByRole("button", { name: /Jane Applicant/ });
+    const hint = screen.getByTestId("shortcut-hint");
+    expect(hint).toHaveTextContent("/ search");
+    expect(hint).toHaveTextContent("j k next, previous");
+    expect(hint).toHaveTextContent("n note");
+    await userEvent.click(screen.getByRole("link", { name: "Skip to applicants" }));
+    expect(jane).toHaveFocus();
+  });
+
+  it("after select-all offers 'Select all N matching' and loads and checks the rest", async () => {
+    const first = makeApp({ id: "app-1" });
+    const rest = [2, 3].map((n) =>
+      makeApp({
+        id: `app-${n}`,
+        candidate: { id: `cand-${n}`, name: `Person ${n}`, email: `p${n}@example.com`, links: {} },
+      }),
+    );
+    mockedApps.list.mockResolvedValue({ ...pageOf([first]), total: 3 });
+    render(<ApplicantsPage />);
+    await screen.findByRole("button", { name: /Jane Applicant/ });
+    expect(screen.queryByRole("button", { name: /matching/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText("Select all on this page"));
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+
+    mockedApps.list.mockResolvedValue({ ...pageOf([first, ...rest]), total: 3 });
+    await userEvent.click(screen.getByRole("button", { name: "Select all 3 matching" }));
+    expect(await screen.findByText("3 selected")).toBeInTheDocument();
+    expect(mockedApps.list).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 100 }));
+    // the fetched rows are in the list, not hidden picks
+    expect(screen.getByLabelText("Select Person 3")).toBeChecked();
+    expect(screen.queryByText(/not in this view/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /matching/ })).not.toBeInTheDocument();
+  });
+
+  it("caps 'select all matching' at the bulk limit and says why", async () => {
+    const many = Array.from({ length: 100 }, (_, i) =>
+      makeApp({
+        id: `app-${i + 1}`,
+        candidate: {
+          id: `cand-${i + 1}`,
+          name: `Person ${i + 1}`,
+          email: `p${i + 1}@example.com`,
+          links: {},
+        },
+      }),
+    );
+    mockedApps.list.mockResolvedValue({ ...pageOf(many.slice(0, 2)), total: 250 });
+    render(<ApplicantsPage />);
+    await screen.findByRole("button", { name: /Person 1\b/ });
+    await userEvent.click(screen.getByLabelText("Select all on this page"));
+    const offer = screen.getByRole("button", { name: "Select the first 100 of 250 matching" });
+    expect(screen.getByText("Bulk actions take up to 100 at a time.")).toBeInTheDocument();
+
+    mockedApps.list.mockResolvedValue({ ...pageOf(many), total: 250 });
+    await userEvent.click(offer);
+    expect(await screen.findByText("100 selected")).toBeInTheDocument();
+    expect(
+      screen.getByText("100 of 250 matching selected. Bulk actions take up to 100 at a time."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /matching$/ })).not.toBeInTheDocument();
+    // still within the cap: the bulk actions stay enabled
+    expect(screen.getByLabelText("Move selected to stage")).toBeEnabled();
+  });
+});
