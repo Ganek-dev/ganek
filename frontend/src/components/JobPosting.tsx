@@ -119,21 +119,39 @@ export function JobHero({
   );
 }
 
+export type JobAssessment = Pick<
+  PublicJobDetail,
+  "has_assessment" | "assessment_question_count" | "assessment_seconds_per_question"
+>;
+
+/** The assessment step in this job's own numbers ("5 questions, 25 seconds
+ * each, one attempt"), or null when applying leads to no assessment. */
+export function assessmentStep(assessment?: JobAssessment | null): string | null {
+  const count = assessment?.assessment_question_count ?? 0;
+  if (!assessment?.has_assessment || count < 1) return null;
+  const seconds = assessment.assessment_seconds_per_question;
+  const timing = seconds ? `${seconds} seconds${count === 1 ? "" : " each"}` : "timed";
+  return `A skills assessment - ${count} ${count === 1 ? "question" : "questions"}, ${timing}, one attempt`;
+}
+
 /** Numbered hiring-steps card (screen 02). The apply step reads the same
- * form config as the apply form itself; quiz settings are per-job and not
- * exposed on the public API, so that step stays generic. */
+ * form config as the apply form itself; the assessment step states this
+ * job's real question count and timing, and is left out when the job has
+ * no assessment. */
 export function HowWeHire({
   demo = false,
   screeningQuestions = [],
+  assessment,
 }: {
   demo?: boolean;
   screeningQuestions?: PublicScreeningQuestion[];
+  assessment?: JobAssessment | null;
 } = {}) {
   const steps = [
     `Apply - ${applyEffort({ demo, screeningQuestions })}`,
-    "A short skills assessment for most roles - timed, one shot",
+    assessmentStep(assessment),
     "Interviews with the team",
-  ];
+  ].filter((step): step is string => step !== null);
   return (
     <section className="mt-8 rounded-lg border border-edge p-5">
       <h2 className="label-overline text-g500">How we hire</h2>

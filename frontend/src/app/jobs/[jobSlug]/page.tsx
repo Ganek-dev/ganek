@@ -105,7 +105,11 @@ export default async function SingleModeJobPage({ params, searchParams }: Props)
         }`}
       >
         <JobPosting company={page.company} job={job} jsonLd={!demo && !previewing} />
-        <HowWeHire demo={demo} screeningQuestions={job.screening_questions} />
+        <HowWeHire
+          demo={demo}
+          screeningQuestions={job.screening_questions}
+          assessment={job}
+        />
         {previewing ? (
           <p className="mt-6 flex h-[46px] w-full items-center justify-center rounded-md border border-edge font-mono text-[12.5px] text-g500">
             Applications open when the job is published.
