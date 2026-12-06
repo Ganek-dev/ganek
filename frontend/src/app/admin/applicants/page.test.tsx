@@ -19,10 +19,10 @@ import {
 import ApplicantsPage from "./page";
 
 let search = new URLSearchParams();
-const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
+const { push, replace } = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/applicants",
-  useRouter: () => ({ push: vi.fn(), replace }),
+  useRouter: () => ({ push, replace }),
   useSearchParams: () => search,
 }));
 
@@ -2089,7 +2089,7 @@ describe("filters, sort and URL state", () => {
     render(<ApplicantsPage />);
     await screen.findByRole("button", { name: /Jane Applicant/ });
     await userEvent.selectOptions(screen.getByLabelText("Sort applicants"), "Longest in stage");
-    await waitFor(() => expect(replace).toHaveBeenLastCalledWith(
+    await waitFor(() => expect(push).toHaveBeenLastCalledWith(
       "/admin/applicants?sort=stage_age_desc",
       { scroll: false },
     ));
@@ -2104,7 +2104,7 @@ describe("filters, sort and URL state", () => {
     render(<ApplicantsPage />);
     await screen.findByRole("button", { name: /Jane Applicant/ });
     await userEvent.selectOptions(screen.getByLabelText("Sort applicants"), "name_asc");
-    expect(replace).toHaveBeenLastCalledWith("/admin/applicants?sort=name_asc", { scroll: false });
+    expect(push).toHaveBeenLastCalledWith("/admin/applicants?sort=name_asc", { scroll: false });
     await waitFor(() =>
       expect(mockedApps.list).toHaveBeenLastCalledWith(
         expect.objectContaining({ sort: "name_asc" }),
@@ -2118,7 +2118,7 @@ describe("filters, sort and URL state", () => {
     expect(screen.getByText("2 applicants")).toBeInTheDocument();
     mockedApps.list.mockResolvedValue(pageOf([makeApp({ id: "app-1", stage: "new" })]));
     await userEvent.selectOptions(screen.getByLabelText("Quiz"), "completed");
-    expect(replace).toHaveBeenLastCalledWith("/admin/applicants?quiz=completed", {
+    expect(push).toHaveBeenLastCalledWith("/admin/applicants?quiz=completed", {
       scroll: false,
     });
     await waitFor(() =>
@@ -2133,7 +2133,7 @@ describe("filters, sort and URL state", () => {
     render(<ApplicantsPage />);
     await screen.findByRole("button", { name: /Jane Applicant/ });
     await userEvent.click(screen.getByRole("button", { name: "Waiting on you" }));
-    expect(replace).toHaveBeenLastCalledWith("/admin/applicants?waiting=team", {
+    expect(push).toHaveBeenLastCalledWith("/admin/applicants?waiting=team", {
       scroll: false,
     });
     await waitFor(() =>
@@ -2157,7 +2157,7 @@ describe("filters, sort and URL state", () => {
     );
     const clear = screen.getAllByRole("button", { name: "Clear filters" });
     await userEvent.click(clear[clear.length - 1]);
-    expect(replace).toHaveBeenLastCalledWith("/admin/applicants", { scroll: false });
+    expect(push).toHaveBeenLastCalledWith("/admin/applicants", { scroll: false });
   });
 
   it("offers the sources the server knows in the Source filter", async () => {
@@ -2179,7 +2179,7 @@ describe("filters, sort and URL state", () => {
     await userEvent.selectOptions(screen.getByLabelText("Filter by job"), "job-1");
     const janeAgain = await screen.findByRole("button", { name: /Jane Applicant/ });
     expect(within(janeAgain).queryByText(/Backend Engineer/)).not.toBeInTheDocument();
-    expect(replace).toHaveBeenLastCalledWith("/admin/applicants?job=job-1", { scroll: false });
+    expect(push).toHaveBeenLastCalledWith("/admin/applicants?job=job-1", { scroll: false });
   });
 
   it("shows a clearable empty state when filters match nothing", async () => {
@@ -2189,7 +2189,7 @@ describe("filters, sort and URL state", () => {
     expect(await screen.findByText("No applicants match these filters.")).toBeInTheDocument();
     const clear = screen.getAllByRole("button", { name: "Clear filters" });
     await userEvent.click(clear[clear.length - 1]);
-    expect(replace).toHaveBeenLastCalledWith("/admin/applicants", { scroll: false });
+    expect(push).toHaveBeenLastCalledWith("/admin/applicants", { scroll: false });
     await waitFor(() =>
       expect(mockedApps.list).toHaveBeenLastCalledWith({ limit: 50 }),
     );
@@ -2249,6 +2249,106 @@ describe("filters, sort and URL state", () => {
     } finally {
       Element.prototype.scrollIntoView = original;
     }
+  });
+
+  it("a stage pill, a filter and the sort each add a history entry", async () => {
+    render(<ApplicantsPage />);
+    await screen.findByRole("button", { name: /Jane Applicant/ });
+    await userEvent.click(screen.getByRole("button", { name: /^New · 1/ }));
+    expect(push).toHaveBeenLastCalledWith("/admin/applicants?stage=new", { scroll: false });
+    await userEvent.selectOptions(screen.getByLabelText("Flags"), "true");
+    expect(push).toHaveBeenLastCalledWith("/admin/applicants?stage=new&flagged=true", {
+      scroll: false,
+    });
+    await userEvent.selectOptions(screen.getByLabelText("Sort applicants"), "name_asc");
+    expect(push).toHaveBeenCalledTimes(3);
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("typing in the search rewrites the current entry instead of adding one", async () => {
+    render(<ApplicantsPage />);
+    await screen.findByRole("button", { name: /Jane Applicant/ });
+    await userEvent.type(screen.getByLabelText("Search applicants"), "kenji");
+    await waitFor(() =>
+      expect(replace).toHaveBeenLastCalledWith("/admin/applicants?q=kenji", { scroll: false }),
+    );
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("picking the pill that is already on adds no history entry", async () => {
+    render(<ApplicantsPage />);
+    await screen.findByRole("button", { name: /Jane Applicant/ });
+    await userEvent.click(screen.getByRole("button", { name: /^All · 2/ }));
+    expect(push).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("shows no stage counts until the first response, never a made-up 0", async () => {
+    let resolveList: (page: ReturnType<typeof pageOf>) => void = () => {};
+    mockedApps.list.mockReturnValue(
+      new Promise((resolve) => {
+        resolveList = resolve;
+      }),
+    );
+    render(<ApplicantsPage />);
+    const all = screen.getByRole("button", { name: "All" });
+    expect(all).not.toHaveTextContent("0");
+    expect(screen.getByRole("button", { name: "Rejected" })).toBeInTheDocument();
+    resolveList(pageOf([makeApp({ id: "app-1", stage: "new" })]));
+    expect(await screen.findByRole("button", { name: /^All · 1/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Rejected · 0/ })).toBeInTheDocument();
+  });
+
+  it("holds the rows back until the job list settles, so no row is laid out twice", async () => {
+    let resolveJobs: (jobs: never[]) => void = () => {};
+    mockedJobs.list.mockReturnValue(
+      new Promise((resolve) => {
+        resolveJobs = resolve;
+      }),
+    );
+    render(<ApplicantsPage />);
+    expect(await screen.findByRole("button", { name: /^All · 2/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Jane Applicant/ })).not.toBeInTheDocument();
+    resolveJobs([{ id: "job-1", title: "Backend Engineer" } as never]);
+    const jane = await screen.findByRole("button", { name: /Jane Applicant/ });
+    expect(within(jane).getByText("Backend Engineer")).toBeInTheDocument();
+  });
+
+  it("still shows the rows when the job list fails", async () => {
+    mockedJobs.list.mockRejectedValue(new Error("down"));
+    render(<ApplicantsPage />);
+    expect(await screen.findByRole("button", { name: /Jane Applicant/ })).toBeInTheDocument();
+  });
+
+  it("holds the place of the answer timing until the answers load", async () => {
+    let resolveAnswers: (rows: typeof ANSWERS) => void = () => {};
+    mockedApps.quizAnswers.mockReturnValue(
+      new Promise((resolve) => {
+        resolveAnswers = resolve;
+      }),
+    );
+    render(<ApplicantsPage />);
+    await screen.findByRole("button", { name: /Jane Applicant/ });
+    const slot = await screen.findByText("total 0:00 · avg 0:00/q");
+    expect(slot).toHaveClass("invisible");
+    expect(slot).toHaveAttribute("aria-hidden", "true");
+    resolveAnswers(ANSWERS);
+    await waitFor(() =>
+      expect(screen.queryByText("total 0:00 · avg 0:00/q")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("Back to an entry that had an applicant open reopens that applicant", async () => {
+    const { rerender } = render(<ApplicantsPage />);
+    await screen.findByRole("button", { name: /Jane Applicant/ });
+    search = new URLSearchParams("selected=app-2");
+    rerender(<ApplicantsPage />);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Kenji Sato/ })).toHaveAttribute(
+        "aria-current",
+        "true",
+      ),
+    );
   });
 
   it("still pins a ?selected= applicant from outside the page when a search is set", async () => {
