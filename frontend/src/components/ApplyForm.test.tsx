@@ -335,8 +335,66 @@ describe("ApplyForm screening questions", () => {
     expect(within(permit).getByRole("radio", { name: "No" })).toBeRequired();
     const days = screen.getByRole("group", { name: /Days on site\?/ });
     expect(within(days).getByRole("radio", { name: "1-2" })).not.toBeRequired();
-    expect(screen.getByLabelText("Notice period?")).toHaveAttribute("maxlength", "500");
+    expect(screen.getByLabelText("Notice period? (optional)")).toHaveAttribute("maxlength", "500");
     expect(screen.getByRole("checkbox", { name: "I confirm the information is accurate" })).toBeRequired();
+  });
+
+  it("puts the company's questions before the Optional group", () => {
+    render(
+      <ApplyForm
+        apiBasePath="/api/v1/public/company/jobs/dev"
+        companyName="ACME"
+        screeningQuestions={QUESTIONS}
+      />,
+    );
+    const optional = screen.getByRole("group", { name: "Optional" });
+    const follows = (a: Element, b: Element) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    // required block -> company questions -> optional block
+    expect(follows(screen.getByLabelText("CV (PDF)"), screen.getByText("A few questions from ACME"))).toBe(true);
+    for (const question of [
+      screen.getByRole("group", { name: /Can you work in Germany\?/ }),
+      screen.getByRole("group", { name: /Days on site\?/ }),
+      screen.getByLabelText(/Notice period\?/),
+      screen.getByRole("checkbox", { name: "I confirm the information is accurate" }),
+    ]) {
+      expect(follows(question, optional)).toBe(true);
+      expect(optional).not.toContainElement(question);
+    }
+  });
+
+  it("uses one convention: required unless the label says optional", () => {
+    render(
+      <ApplyForm
+        apiBasePath="/api/v1/public/company/jobs/dev"
+        companyName="ACME"
+        screeningQuestions={QUESTIONS}
+      />,
+    );
+    expect(screen.getByText("Every field is required unless it is marked optional.")).toBeInTheDocument();
+    // required fields carry no marker and are required by role
+    expect(screen.getByRole("textbox", { name: "Name" })).toBeRequired();
+    expect(screen.getByRole("textbox", { name: "Email" })).toBeRequired();
+    expect(screen.getByRole("group", { name: "Can you work in Germany?" })).toBeInTheDocument();
+    // optional questions say so in their accessible name
+    expect(screen.getByRole("group", { name: "Days on site? (optional)" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Notice period? (optional)" })).not.toBeRequired();
+    // no asterisks anywhere on the form
+    expect(screen.queryByText("*")).not.toBeInTheDocument();
+  });
+
+  it("keeps only optional fields under the Optional heading", () => {
+    render(<ApplyForm apiBasePath="/api/v1/public/company/jobs/dev" companyName="ACME" />);
+    const optional = within(screen.getByRole("group", { name: "Optional" }));
+    const fields = optional.getAllByRole("textbox");
+    expect(fields.map((field) => field.getAttribute("name"))).toEqual([
+      "github",
+      "linkedin",
+      "portfolio",
+      "message",
+    ]);
+    for (const field of fields) expect(field).not.toBeRequired();
+    expect(optional.getByRole("textbox", { name: /^Message/ })).toHaveAttribute("maxlength", "5000");
   });
 
   it("submits the answers, null for a skipped optional question", async () => {

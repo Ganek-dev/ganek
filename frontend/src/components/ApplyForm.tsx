@@ -90,11 +90,13 @@ export function screeningErrorMessage(
   return `Please check your answer to ${prompts.join(" and ")} and submit again.`;
 }
 
-const RequiredMark = () => (
-  <span aria-hidden className="text-brand-text">
+// One convention for the whole form: a field is required unless its label says
+// "(optional)". The marker is real label text, so assistive tech reads it too.
+const OptionalMark = () => (
+  <>
     {" "}
-    *
-  </span>
+    <span className="font-normal text-g500">(optional)</span>
+  </>
 );
 
 function ScreeningField({ question }: { question: PublicScreeningQuestion }) {
@@ -104,10 +106,7 @@ function ScreeningField({ question }: { question: PublicScreeningQuestion }) {
     return (
       <label className="flex items-start gap-2.5 text-[14.5px] leading-[22px]">
         <input type="checkbox" name={name} value="true" required className={`mt-1 ${radioCls}`} />
-        <span>
-          {question.prompt}
-          <RequiredMark />
-        </span>
+        <span>{question.prompt}</span>
       </label>
     );
   }
@@ -116,7 +115,7 @@ function ScreeningField({ question }: { question: PublicScreeningQuestion }) {
       <label className="block space-y-2">
         <span className={labelCls}>
           {question.prompt}
-          {question.required ? <RequiredMark /> : null}
+          {question.required ? null : <OptionalMark />}
         </span>
         <input name={name} maxLength={500} required={question.required} className={inputCls} />
       </label>
@@ -134,7 +133,7 @@ function ScreeningField({ question }: { question: PublicScreeningQuestion }) {
       <label className="block space-y-2">
         <span className={labelCls}>
           {question.prompt}
-          {question.required ? <RequiredMark /> : null}
+          {question.required ? null : <OptionalMark />}
         </span>
         <select name={name} required={question.required} defaultValue="" className={inputCls}>
           <option value="">Choose...</option>
@@ -151,7 +150,7 @@ function ScreeningField({ question }: { question: PublicScreeningQuestion }) {
     <fieldset className="space-y-2">
       <legend className={labelCls}>
         {question.prompt}
-        {question.required ? <RequiredMark /> : null}
+        {question.required ? null : <OptionalMark />}
       </legend>
       <div className="flex flex-wrap gap-x-5 gap-y-2">
         {choices.map((choice) => (
@@ -411,7 +410,11 @@ export function ApplyForm({
         </p>
       ) : null}
 
-      <div className="mt-7 flex flex-col gap-[18px]">
+      <p className="mt-6 text-[13px] leading-[19px] text-g500">
+        Every field is required unless it is marked optional.
+      </p>
+
+      <div className="mt-4 flex flex-col gap-[18px]">
         <label className="block space-y-2">
           <span className={labelCls}>Name</span>
           <input name="name" required maxLength={200} className={inputCls} />
@@ -484,8 +487,22 @@ export function ApplyForm({
         )}
       </div>
 
-      <div className="mt-8">
-        <span className="label-overline text-g500">Optional</span>
+      {screeningQuestions.length > 0 ? (
+        <div className="mt-8">
+          <span className="label-overline text-g500">
+            A few questions from {companyName ?? "the company"}
+          </span>
+          <div className="mt-3 flex flex-col gap-4">
+            {screeningQuestions.map((question) => (
+              <ScreeningField key={question.id} question={question} />
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {/* a real group: the legend makes every field inside read as optional */}
+      <fieldset className="mt-8">
+        <legend className="label-overline text-g500">Optional</legend>
         <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
           <label className="block space-y-2">
             <span className={labelCls}>GitHub</span>
@@ -500,20 +517,8 @@ export function ApplyForm({
             <input name="portfolio" type="url" placeholder="https://" className={inputCls} />
           </label>
         </div>
-        {screeningQuestions.length > 0 ? (
-          <div className="mt-8">
-            <span className="label-overline text-g500">
-              A few questions from {companyName ?? "the company"}
-            </span>
-            <div className="mt-3 flex flex-col gap-4">
-              {screeningQuestions.map((question) => (
-                <ScreeningField key={question.id} question={question} />
-              ))}
-            </div>
-          </div>
-        ) : null}
         <label className="mt-4 block space-y-2">
-          <span className={labelCls}>Message (optional)</span>
+          <span className={labelCls}>Message</span>
           <textarea
             name="message"
             rows={4}
@@ -526,7 +531,7 @@ export function ApplyForm({
             they play no part in the review.
           </span>
         </label>
-      </div>
+      </fieldset>
 
       <Captcha onChange={setAltcha} error={captchaError} />
 
