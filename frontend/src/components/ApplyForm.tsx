@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-import { Check, FileText, Timer } from "lucide-react";
+import { Check, Clock, FileText, Info, Timer } from "lucide-react";
 
 import { ApiError, publicApply } from "@/lib/api";
 import { applyEffort } from "@/lib/apply-duration";
@@ -12,7 +12,9 @@ import { normalizeLink } from "@/lib/normalize-link";
 import type { PublicScreeningQuestion } from "@/lib/public-api";
 
 
+import { APPLIED_EVENT } from "./ApplyCta";
 import { Captcha, isCaptchaError } from "./Captcha";
+import { CopyButton } from "./CopyButton";
 
 /** Apply flow, screens 03 (form + CV upload states) and 04 (assessment
  * invite). The CV uploads as soon as it is picked; submit stays disabled
@@ -37,8 +39,30 @@ function formatMB(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function assessmentFacts(secondsPerQuestion: number | null): [React.ReactNode, string][] {
+/** "2026-12-20" -> "December 20". A promise is a day: built from its parts
+ * so it never shifts with the reader's time zone. */
+function formatDecisionDay(day: string): string {
+  const [year, month, date] = day.slice(0, 10).split("-").map(Number);
+  return new Date(year, month - 1, date).toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+  });
+}
+
+/** Everything the candidate should know before starting, in one list: how
+ * long, the rules, the window, and what the quiz records. */
+function assessmentFacts(
+  questionCount: number | null,
+  secondsPerQuestion: number | null,
+): [React.ReactNode, string][] {
+  const duration = assessmentDuration(questionCount, secondsPerQuestion);
   return [
+    questionCount
+      ? [
+          String(questionCount),
+          `question${questionCount === 1 ? "" : "s"} - set aside ${duration}`,
+        ]
+      : [<Clock key="clock" aria-hidden className="h-3.5 w-3.5" />, `set aside ${duration}`],
     ["1×", "one attempt - no going back between questions"],
     [
       secondsPerQuestion !== null ? (
@@ -51,6 +75,10 @@ function assessmentFacts(secondsPerQuestion: number | null): [React.ReactNode, s
         : "each question locks itself when its time is up",
     ],
     ["24h", "start any time in the next 24 hours"],
+    [
+      <Info key="info" aria-hidden className="h-3.5 w-3.5" />,
+      "tab switches, pastes & resizes are recorded",
+    ],
   ];
 }
 
@@ -343,6 +371,7 @@ export function ApplyForm({
     statusToken: string | null;
     questionCount: number | null;
     secondsPerQuestion: number | null;
+    decisionBy: string | null;
   } | null>(
     null,
   );
@@ -353,6 +382,18 @@ export function ApplyForm({
   // set when a submit was refused: once the messages are on the page, the
   // first invalid field takes focus and scrolls into view
   const focusFirstInvalid = useRef(false);
+  const donePanel = useRef<HTMLDivElement>(null);
+  const doneHeading = useRef<HTMLHeadingElement>(null);
+
+  // the panel replaces the form: move focus to its heading so a screen
+  // reader announces it and the keyboard continues from there, bring it
+  // into view, and tell the page (its apply button has nothing left to do)
+  useEffect(() => {
+    if (!done) return;
+    doneHeading.current?.focus({ preventScroll: true });
+    donePanel.current?.scrollIntoView?.({ block: "start" });
+    document.dispatchEvent(new CustomEvent(APPLIED_EVENT));
+  }, [done]);
 
   useEffect(() => {
     if (!focusFirstInvalid.current) return;
@@ -468,6 +509,7 @@ export function ApplyForm({
         statusToken: received.status_token,
         questionCount: received.question_count ?? null,
         secondsPerQuestion: received.seconds_per_question ?? null,
+        decisionBy: received.decision_expected_by ?? null,
       });
     } catch (err) {
       const sorted =
@@ -495,7 +537,7 @@ export function ApplyForm({
         ? new URL(quizPath, window.location.origin).toString()
         : (quizPath ?? "");
     return (
-      <div className="mx-auto max-w-[560px] text-center">
+      <div ref={donePanel} className="mx-auto max-w-[560px] scroll-mt-6 text-center">
         <div
           className="mx-auto flex h-11 w-11 items-center justify-center rounded-full"
           style={{ background: "var(--ok-soft)" }}
@@ -507,7 +549,11 @@ export function ApplyForm({
             style={{ color: "var(--ok)" }}
           />
         </div>
-        <h2 className="mt-5 font-heading text-[27px] leading-[1.2] font-semibold tracking-[-0.01em]">
+        <h2
+          ref={doneHeading}
+          tabIndex={-1}
+          className="mt-5 font-heading text-[27px] leading-[1.2] font-semibold tracking-[-0.01em] outline-none"
+        >
           Application received{done.firstName ? `, ${done.firstName}` : ""}
         </h2>
         {quizPath ? (
@@ -521,7 +567,7 @@ export function ApplyForm({
                 Skills assessment
               </span>
               <div className="mt-3.5 flex flex-col gap-2 text-sm leading-5 text-g700">
-                {assessmentFacts(done.secondsPerQuestion).map(([marker, fact]) => (
+                {assessmentFacts(done.questionCount, done.secondsPerQuestion).map(([marker, fact]) => (
                   <div key={fact} className="flex gap-2.5">
                     <span className="flex w-[34px] shrink-0 items-start pt-0.5 font-mono text-xs leading-4 font-semibold text-brand-text">
                       {marker}
@@ -539,24 +585,29 @@ export function ApplyForm({
               <p className="mt-2.5 text-center text-[13px] text-g500">
                 {demo
                   ? "On the demo your link appears here instead of in an inbox:"
-                  : "or later - save your personal link:"}
+                  : "Or start later. We've emailed this link to you too:"}
               </p>
-              <input
-                readOnly
-                aria-label="Assessment link"
-                value={quizUrl}
-                onFocus={(event) => event.currentTarget.select()}
-                className="mt-1.5 h-9 w-full rounded-sm border border-edge bg-transparent px-2.5 text-center font-mono text-[11.5px] text-g600"
-              />
+              <div className="mt-1.5 flex items-center gap-2">
+                <input
+                  readOnly
+                  aria-label="Assessment link"
+                  value={quizUrl}
+                  onFocus={(event) => event.currentTarget.select()}
+                  className="h-9 min-w-0 flex-1 rounded-sm border border-edge bg-transparent px-2.5 font-mono text-[11.5px] text-g600"
+                />
+                <CopyButton
+                  text={quizUrl}
+                  label="Copy assessment link"
+                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-sm border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill"
+                />
+              </div>
             </div>
-            <p className="mt-6 font-mono text-[11px] text-g400">
-              Set aside {assessmentDuration(done.questionCount, done.secondsPerQuestion)} - tab
-              switches, pastes &amp; resizes are recorded
-            </p>
           </>
         ) : (
-          <p className="mx-auto mt-3 max-w-[420px] text-[15px] leading-[23px] text-g600">
-            Thanks for applying - the team will be in touch.
+          <p className="mx-auto mt-3 max-w-[420px] text-[15px] leading-[23px] text-g600 [text-wrap:pretty]">
+            {done.decisionBy
+              ? `Thanks for applying. You'll hear from ${companyName ?? "the team"} by ${formatDecisionDay(done.decisionBy)}.`
+              : "Thanks for applying - the team will be in touch."}
           </p>
         )}
         {done.statusToken ? (

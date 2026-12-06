@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, publicApply } from "@/lib/api";
 
+import { APPLIED_EVENT } from "./ApplyCta";
 import { ApplyForm } from "./ApplyForm";
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -291,13 +292,86 @@ describe("ApplyForm", () => {
     expect(screen.getByText(/next 24 hours/)).toBeInTheDocument();
     const linkBox = screen.getByLabelText("Assessment link") as HTMLInputElement;
     expect(linkBox.value).toContain("/quiz/tok123");
-    expect(screen.getByText(/tab switches, pastes & resizes are recorded/)).toBeInTheDocument();
+    // what the quiz records is one of the facts in the card, not fine print under it
+    const card = screen.getByText("Skills assessment").parentElement as HTMLElement;
+    expect(
+      within(card).getByText("tab switches, pastes & resizes are recorded"),
+    ).toBeInTheDocument();
+    expect(within(card).getByText("8")).toBeInTheDocument();
+    expect(within(card).getByText("questions - set aside about 3 minutes")).toBeInTheDocument();
+    expect(screen.getByText(/We've emailed this link to you too/)).toBeInTheDocument();
     // the real duration, 8 x 20s, never a fixed figure or a static 0:00
     expect(screen.getByText("20s")).toBeInTheDocument();
     expect(screen.getByText(/per question - each locks itself/)).toBeInTheDocument();
-    expect(screen.getByText(/Set aside about 3 minutes/)).toBeInTheDocument();
     expect(screen.queryByText("0:00")).not.toBeInTheDocument();
     expect(screen.queryByText(/10 minutes/)).not.toBeInTheDocument();
+  });
+
+  it("moves focus to the heading once the application is in", async () => {
+    mocked.submit.mockResolvedValue({ status: "received", quiz_token: null, status_token: null });
+    const applied = vi.fn();
+    document.addEventListener(APPLIED_EVENT, applied);
+    render(<ApplyForm apiBasePath="/api/v1/public/company/jobs/dev" />);
+    await fillAndUpload(new File(["%PDF-1.4"], "cv.pdf", { type: "application/pdf" }));
+    await userEvent.click(screen.getByRole("button", { name: "Submit application" }));
+
+    const heading = await screen.findByRole("heading", { name: "Application received, Jane" });
+    await vi.waitFor(() => expect(heading).toHaveFocus());
+    // the job page hides its apply button on this
+    expect(applied).toHaveBeenCalledTimes(1);
+    document.removeEventListener(APPLIED_EVENT, applied);
+  });
+
+  it("copies the assessment link from a labelled button", async () => {
+    mocked.submit.mockResolvedValue({
+      status: "received",
+      quiz_token: "tok123",
+      status_token: "st-tok",
+      question_count: 1,
+      seconds_per_question: 30,
+    });
+    const user = userEvent.setup({ applyAccept: false });
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    render(<ApplyForm apiBasePath="/api/v1/public/company/jobs/dev" />);
+    await user.type(screen.getByLabelText("Name"), "Jane Doe");
+    await user.type(screen.getByLabelText("Email"), "jane@example.com");
+    await user.upload(
+      screen.getByLabelText("CV (PDF)"),
+      new File(["%PDF-1.4"], "cv.pdf", { type: "application/pdf" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+
+    await user.click(await screen.findByRole("button", { name: "Copy assessment link" }));
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining("/quiz/tok123"));
+    expect(await screen.findByText("Copied")).toBeInTheDocument();
+    expect(screen.getByText("question - set aside about 1 minute")).toBeInTheDocument();
+  });
+
+  it("says when the candidate will hear back when there is no assessment", async () => {
+    mocked.submit.mockResolvedValue({
+      status: "received",
+      quiz_token: null,
+      status_token: "st-tok",
+      decision_expected_by: "2026-12-20",
+    });
+    render(<ApplyForm apiBasePath="/api/v1/public/company/jobs/dev" companyName="Acme Labs" />);
+    await fillAndUpload(new File(["%PDF-1.4"], "cv.pdf", { type: "application/pdf" }));
+    await userEvent.click(screen.getByRole("button", { name: "Submit application" }));
+
+    expect(
+      await screen.findByText("Thanks for applying. You'll hear from Acme Labs by December 20."),
+    ).toBeInTheDocument();
+  });
+
+  it("promises no date it was not given", async () => {
+    mocked.submit.mockResolvedValue({ status: "received", quiz_token: null, status_token: null });
+    render(<ApplyForm apiBasePath="/api/v1/public/company/jobs/dev" companyName="Acme Labs" />);
+    await fillAndUpload(new File(["%PDF-1.4"], "cv.pdf", { type: "application/pdf" }));
+    await userEvent.click(screen.getByRole("button", { name: "Submit application" }));
+
+    expect(
+      await screen.findByText("Thanks for applying - the team will be in touch."),
+    ).toBeInTheDocument();
   });
 
   it("promises no number when questions keep their own limits", async () => {
@@ -313,7 +387,7 @@ describe("ApplyForm", () => {
     await fillAndUpload(file);
     await userEvent.click(screen.getByRole("button", { name: "Submit application" }));
 
-    expect(await screen.findByText(/Set aside a few minutes/)).toBeInTheDocument();
+    expect(await screen.findByText("questions - set aside a few minutes")).toBeInTheDocument();
     expect(screen.getByText("each question locks itself when its time is up")).toBeInTheDocument();
     expect(screen.queryByText("0:00")).not.toBeInTheDocument();
   });

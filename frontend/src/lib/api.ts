@@ -513,6 +513,8 @@ export const publicApply = {
       /** Assessment length for the success panel; absent without a quiz. */
       question_count?: number | null;
       seconds_per_question?: number | null;
+      /** The day the status page promises a decision by ("2026-12-20"). */
+      decision_expected_by?: string | null;
     }>(
       `${basePath}/apply`,
       {

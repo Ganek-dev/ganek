@@ -96,6 +96,8 @@ async def test_status_page_follows_the_setting_and_the_per_application_date(
     applied_day = datetime.fromisoformat(first["applied_at"]).astimezone(UTC).date()
     assert first["decision_expected_by"] == (applied_day + timedelta(days=14)).isoformat()
     assert first["decision_overdue"] is False
+    # the apply response carries the same day, for the success panel
+    assert applied["decision_expected_by"] == first["decision_expected_by"]
 
     application = await _login_and_get_application(client, creds)
     assert application["decision_expected_on"] is None

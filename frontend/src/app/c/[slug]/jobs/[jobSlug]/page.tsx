@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 
+import { ApplyCta } from "@/components/ApplyCta";
 import { ApplyForm } from "@/components/ApplyForm";
 import { ApplyNote, HowWeHire, JobGone, JobHero, JobPosting } from "@/components/JobPosting";
 import { themeStyle } from "@/components/careers";
@@ -103,12 +104,7 @@ export default async function CompanyJobPage({ params, searchParams }: Props) {
           </p>
         ) : (
           <>
-            <a
-              href="#apply"
-              className="mt-6 flex h-[46px] w-full items-center justify-center rounded-md bg-brand text-[15px] font-semibold text-brand-foreground hover:brightness-[0.94]"
-            >
-              Apply for this position
-            </a>
+            <ApplyCta />
             <ApplyNote poweredBy={page.company.powered_by} />
             <section id="apply" className="mt-12 scroll-mt-8">
               <ApplyForm
