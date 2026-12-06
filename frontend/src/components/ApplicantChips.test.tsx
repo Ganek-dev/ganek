@@ -1,9 +1,13 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import type { ScreeningAnswer } from "@/lib/api";
+import type { QuizResult, ScreeningAnswer } from "@/lib/api";
 
-import { ScreeningChip } from "./ApplicantChips";
+import { FlagChip, ScoreChip, ScreeningChip, scoreFill } from "./ApplicantChips";
+
+function quiz(score: number | null, status = "completed"): QuizResult {
+  return { status, score } as unknown as QuizResult;
+}
 
 function answer(match: boolean | null): ScreeningAnswer {
   return {
@@ -33,5 +37,63 @@ describe("ScreeningChip", () => {
     expect(container).toBeEmptyDOMElement();
     const empty = render(<ScreeningChip answers={[]} />);
     expect(empty.container).toBeEmptyDOMElement();
+  });
+});
+
+describe("ScoreChip", () => {
+  it("shows the score as a percentage with an accessible name", () => {
+    render(<ScoreChip result={quiz(0.38)} />);
+    const chip = screen.getByRole("img", { name: "Quiz score 38%" });
+    expect(chip).toHaveTextContent("38%");
+  });
+
+  it("paints every score from the same neutral ramp, with no band colours", () => {
+    const { container } = render(
+      <>
+        <ScoreChip result={quiz(0.1)} />
+        <ScoreChip result={quiz(0.5)} />
+        <ScoreChip result={quiz(0.95)} />
+      </>,
+    );
+    const chips = Array.from(container.querySelectorAll("span"));
+    expect(chips).toHaveLength(3);
+    for (const chip of chips) {
+      expect(chip.className).not.toMatch(/red|amber|emerald|green/);
+      expect(chip.className).toContain("text-foreground");
+    }
+    // one class list for all of them: only the fill density differs
+    expect(new Set(chips.map((chip) => chip.className)).size).toBe(1);
+  });
+
+  it("deepens the one hue as the score rises, without steps at 40 or 60", () => {
+    const mix = (percent: number) => Number(/(\d+)%/.exec(scoreFill(percent))?.[1]);
+    expect(scoreFill(50)).toContain("var(--gray-500)");
+    expect(mix(0)).toBeLessThan(mix(39));
+    expect(mix(39)).toBeLessThan(mix(61));
+    expect(mix(61)).toBeLessThan(mix(100));
+    expect(mix(40) - mix(39)).toBeLessThanOrEqual(1);
+    expect(mix(60) - mix(59)).toBeLessThanOrEqual(1);
+    expect(scoreFill(140)).toBe(scoreFill(100));
+  });
+
+  it("names the dash when there is no score yet", () => {
+    render(<ScoreChip result={null} />);
+    expect(screen.getByRole("img", { name: "Quiz not finished" })).toHaveTextContent("-");
+    render(<ScoreChip result={quiz(null, "in_progress")} />);
+    expect(screen.getAllByRole("img", { name: "Quiz not finished" })).toHaveLength(2);
+  });
+});
+
+describe("FlagChip", () => {
+  it("has visible text and pluralises", () => {
+    render(<FlagChip count={1} />);
+    expect(screen.getByText("1 flag")).toBeVisible();
+    render(<FlagChip count={3} />);
+    expect(screen.getByText("3 flags")).toBeVisible();
+  });
+
+  it("renders nothing without flags", () => {
+    const { container } = render(<FlagChip count={0} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

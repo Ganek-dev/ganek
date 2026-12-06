@@ -48,6 +48,7 @@ def test_tab_hidden_names_the_questions_by_serve_order() -> None:
 
     assert flag["summary"] == "left the tab 2x (~20s)"
     assert str(flag["detail"]).endswith("Occurred during Q1, Q6.")
+    assert "hidden 2 times for about 20s" in str(flag["detail"])
     assert flag["question_ids"] == ["py-1", "py-6"]
 
 
@@ -91,3 +92,17 @@ def test_an_event_without_a_question_adds_no_position() -> None:
 
     assert "Occurred during" not in str(flag["detail"])
     assert flag["question_ids"] == []
+
+
+def test_tab_hidden_detail_uses_the_singular_for_one_blur() -> None:
+    answers = _answers(["py-1", "py-2"])
+    integrity = {
+        "blur_count": 1,
+        "blur_total_ms": 4_000,
+        "events": [{"type": "blur", "question_id": "py-1", "duration_ms": 4_000}],
+    }
+
+    detail = str(_flag(_integrity_flags(integrity, answers), "tab_hidden")["detail"])
+
+    assert "hidden 1 time for about 4s" in detail
+    assert "time(s)" not in detail

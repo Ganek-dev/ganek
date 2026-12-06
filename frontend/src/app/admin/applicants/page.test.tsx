@@ -146,7 +146,7 @@ function makeApp(overrides: Partial<ApplicationOut>): ApplicationOut {
           {
             code: "tab_hidden",
             summary: "left the tab 2x (~20s)",
-            detail: "The quiz tab was hidden 2 time(s) for about 20s total.",
+            detail: "The quiz tab was hidden 2 times for about 20s total.",
             question_ids: ["py-gil-1"],
           },
         ],
@@ -284,15 +284,15 @@ describe("ApplicantsPage", () => {
     mockedNotes.remove.mockResolvedValue(undefined);
   });
 
-  it("renders the list with score chips, flag dot and stage-pill counts", async () => {
+  it("renders the list with score chips, flag chip and stage-pill counts", async () => {
     render(<ApplicantsPage />);
     const janeButton = (await screen.findByRole("button", { name: /Jane Applicant/ }))!;
-    expect(within(janeButton).getByText("75")).toBeInTheDocument();
-    expect(within(janeButton).getByLabelText("integrity flag")).toBeInTheDocument();
+    expect(within(janeButton).getByRole("img", { name: "Quiz score 75%" })).toHaveTextContent("75%");
+    expect(within(janeButton).getByText("1 flag")).toBeVisible();
     expect(within(janeButton).getByText(/applied .* · new/)).toBeInTheDocument();
 
     const kenjiButton = screen.getByRole("button", { name: /Kenji Sato/ });
-    expect(within(kenjiButton).getByText("35")).toBeInTheDocument();
+    expect(within(kenjiButton).getByText("35%")).toBeInTheDocument();
 
     expect(screen.getByRole("button", { name: /^All · 2/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^New · 1/ })).toBeInTheDocument();
@@ -310,6 +310,46 @@ describe("ApplicantsPage", () => {
       expect(mockedApps.list).toHaveBeenCalledWith(expect.objectContaining({ job_id: "job-2" })),
     );
     await waitFor(() => expect(screen.getByLabelText("Filter by job")).toHaveValue("job-2"));
+  });
+
+  it("shows the score as neutral evidence: no band colours on the row or in the panel", async () => {
+    render(<ApplicantsPage />);
+    await screen.findByRole("heading", { name: "Jane Applicant" });
+    // 75 and 35 sat on either side of the old 40/60 bands: same classes now
+    const high = screen.getAllByRole("img", { name: "Quiz score 75%" });
+    const low = screen.getAllByRole("img", { name: "Quiz score 35%" });
+    expect(low[0].className).toBe(
+      high.find((node) => node.closest("[data-row]"))!.className,
+    );
+    for (const node of [...high, ...low]) {
+      expect(node.className).not.toMatch(/red|amber|emerald|green/);
+    }
+    // the panel's big figure carries the same accessible name
+    const panelScore = within(document.getElementById("panel-score")!).getByRole("img", {
+      name: "Quiz score 75%",
+    });
+    expect(panelScore).toHaveClass("text-foreground");
+  });
+
+  it("says 'No flags' rather than rating the risk when nothing was flagged", async () => {
+    search = new URLSearchParams("selected=app-2");
+    render(<ApplicantsPage />);
+    await screen.findByRole("heading", { name: "Kenji Sato" });
+    const integrity = screen.getByRole("region", { name: "Integrity" });
+    expect(within(integrity).getByText("No flags")).toBeInTheDocument();
+    expect(within(integrity).queryByText(/risk/i)).not.toBeInTheDocument();
+    const kenjiButton = screen.getByRole("button", { name: /Kenji Sato/ });
+    expect(within(kenjiButton).queryByText(/flag/)).not.toBeInTheDocument();
+  });
+
+  it("offers a legend for the chips beside the applicant count", async () => {
+    render(<ApplicantsPage />);
+    await screen.findByRole("button", { name: /Jane Applicant/ });
+    const legend = screen.getByRole("button", { name: "What the chips mean" });
+    await userEvent.click(legend);
+    const panel = screen.getByRole("group", { name: "What the chips mean" });
+    expect(panel).toHaveTextContent("Mismatch");
+    expect(panel).toHaveTextContent("there is no pass line");
   });
 
   it("preselects the applicant named by ?selected= when it is in the list", async () => {
