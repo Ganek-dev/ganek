@@ -45,9 +45,12 @@ const en = {
   "shell.backendDownBody":
     "The admin app couldn't load your session. The API may be restarting - check the backend container if this persists.",
   "shell.retry": "Retry",
+  "shell.smtpMissingLead": "Candidates are not getting emails.",
   "shell.smtpMissing":
-    "Email is not configured on this instance - candidates are {not} receiving assessment invites or updates. Set the {vars} variables, then verify with the test send on the {link}.",
-  "shell.smtpMissingNot": "not",
+    "Assessment invites and updates are not sent. Ask whoever runs this Ganek instance to set up email.",
+  "shell.forOperator": "For the operator",
+  "shell.smtpOperator":
+    "Set the {vars} variables, then verify with the test send on the {link}.",
   "shell.smtpMissingLink": "Privacy page under Settings",
   "shell.overLimit":
     "{live} jobs are live and your plan allows {max}. Nothing was closed, but publishing and reopening jobs wait until fewer than {max} are live.",
@@ -58,7 +61,13 @@ const en = {
   "shell.trialDaysLeft": "{days} days left",
   "shell.choosePlan": "Choose a plan",
   "shell.usageWarning":
-    'Close to a usage limit: {warnings}. Past a limit, candidates see a "try again later" message on apply. Limits are set with the {vars} variables.',
+    'Close to a usage limit: {warnings}. Past a limit, candidates see a "try again later" message on apply. Whoever runs this Ganek instance can raise the limits.',
+  "shell.usageOperator": "Limits are set with the {vars} variables.",
+  "shell.moreNotice": "{count} more notice",
+  "shell.moreNotices": "{count} more notices",
+  "shell.fewerNotices": "Show fewer",
+  "shell.dismissNotice": "Dismiss this notice",
+  "shell.operatorView": "Operator view, read-only",
   "shell.notTranslated": "This page is not translated yet.",
   "impersonation.viewingAs": "Viewing as {email}.",
   "impersonation.body":
@@ -428,9 +437,12 @@ const de: Messages = {
   "shell.backendDownBody":
     "Die Admin-App konnte Ihre Sitzung nicht laden. Die API startet eventuell neu. Prüfen Sie den Backend-Container, falls das anhält.",
   "shell.retry": "Erneut versuchen",
+  "shell.smtpMissingLead": "Bewerberinnen und Bewerber erhalten keine E-Mails.",
   "shell.smtpMissing":
-    "E-Mail ist auf dieser Instanz nicht eingerichtet - Bewerberinnen und Bewerber erhalten {not} Einladungen zum Assessment und keine Updates. Setzen Sie die {vars}-Variablen und prüfen Sie den Versand danach mit dem Testversand auf der {link}.",
-  "shell.smtpMissingNot": "keine",
+    "Einladungen zum Assessment und Updates werden nicht versendet. Bitten Sie die Person, die diese Ganek-Instanz betreibt, den E-Mail-Versand einzurichten.",
+  "shell.forOperator": "Für den Betreiber",
+  "shell.smtpOperator":
+    "Setzen Sie die {vars}-Variablen und prüfen Sie den Versand danach mit dem Testversand auf der {link}.",
   "shell.smtpMissingLink": "Datenschutzseite in den Einstellungen",
   "shell.overLimit":
     "{live} Stellen sind online und Ihr Tarif erlaubt {max}. Es wurde nichts geschlossen, aber Veröffentlichen und Wiedereröffnen warten, bis weniger als {max} online sind.",
@@ -441,7 +453,13 @@ const de: Messages = {
   "shell.trialDaysLeft": "noch {days} Tage",
   "shell.choosePlan": "Tarif wählen",
   "shell.usageWarning":
-    'Nahe an einem Nutzungslimit: {warnings}. Über dem Limit sehen Bewerberinnen und Bewerber beim Bewerben den Hinweis "später erneut versuchen". Die Limits werden mit den {vars}-Variablen festgelegt.',
+    'Nahe an einem Nutzungslimit: {warnings}. Über dem Limit sehen Bewerberinnen und Bewerber beim Bewerben den Hinweis "später erneut versuchen". Wer diese Ganek-Instanz betreibt, kann die Limits anheben.',
+  "shell.usageOperator": "Die Limits werden mit den {vars}-Variablen festgelegt.",
+  "shell.moreNotice": "{count} weiterer Hinweis",
+  "shell.moreNotices": "{count} weitere Hinweise",
+  "shell.fewerNotices": "Weniger anzeigen",
+  "shell.dismissNotice": "Hinweis ausblenden",
+  "shell.operatorView": "Betreiberansicht, nur lesend",
   "shell.notTranslated": "Diese Seite ist noch nicht übersetzt.",
   "impersonation.viewingAs": "Ansicht als {email}.",
   "impersonation.body":

@@ -5,6 +5,7 @@ import {
   Briefcase,
   ClipboardList,
   ExternalLink,
+  Eye,
   Inbox,
   LayoutGrid,
   ListChecks,
@@ -21,6 +22,7 @@ import { CompanyChip, CompanySwitcher } from "@/components/CompanySwitcher";
 import { DemoBanner } from "@/components/DemoBanner";
 import { SETTINGS_ROUTES } from "@/components/SettingsTabs";
 import { ImpersonationBanner } from "@/components/ImpersonationBanner";
+import { NoticeSlot, type ShellNotice } from "@/components/NoticeSlot";
 import { UserMenu } from "@/components/UserMenu";
 import { careersUrl } from "@/lib/careers";
 import { isTranslatedAdminPage, LocaleProvider, richText, useLocale } from "@/lib/i18n/locale";
@@ -124,6 +126,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
   const [usageWarnings, setUsageWarnings] = useState<string[]>([]);
   const [overPlan, setOverPlan] = useState<PlanOut | null>(null);
   const [trialPlan, setTrialPlan] = useState<PlanOut | null>(null);
+  const [selfHosted, setSelfHosted] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [demo, setDemo] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
@@ -175,10 +178,12 @@ function AdminShell({ children }: { children: React.ReactNode }) {
       .then((plan) => {
         setOverPlan(plan.over_limit ? plan : null);
         setTrialPlan(plan.trial_ends_at ? plan : null);
+        setSelfHosted(plan.plan === "self_hosted");
       })
       .catch(() => {
         setOverPlan(null); // soft banners only
         setTrialPlan(null);
+        setSelfHosted(false); // unknown: keep the operator's env vars out of sight
       });
   }, [user]);
   useEffect(() => {
@@ -325,6 +330,116 @@ function AdminShell({ children }: { children: React.ReactNode }) {
   const pageTranslated = isTranslatedAdminPage(pathname);
   const trialDays = trialPlan?.trial_ends_at ? trialDaysLeft(trialPlan.trial_ends_at) : 0;
 
+  // One slot, highest priority first: who is looking, then what reaches
+  // candidates, then the plan, then the rest. Tenant admins read what happens
+  // and who can fix it; env var names stay behind "For the operator" and only
+  // on a self-hosted instance, where the reader may well be that operator.
+  const operatorDetail = (body: React.ReactNode) =>
+    selfHosted ? (
+      <details className="mt-1">
+        <summary className="cursor-pointer font-medium underline-offset-2 hover:underline">
+          {t("shell.forOperator")}
+        </summary>
+        <p className="mt-1">{body}</p>
+      </details>
+    ) : null;
+  const notices: ShellNotice[] = [];
+  if (user.impersonation_expires_at) {
+    notices.push({
+      id: "impersonation",
+      tone: "own",
+      body: <ImpersonationBanner email={user.email} expiresAt={user.impersonation_expires_at} />,
+    });
+  }
+  if (smtpMissing && !demo) {
+    notices.push({
+      id: "smtp",
+      tone: "strong",
+      testId: "notice-smtp",
+      body: (
+        <>
+          <b className="font-semibold">{t("shell.smtpMissingLead")}</b> {t("shell.smtpMissing")}
+          {operatorDetail(
+            richText(t("shell.smtpOperator"), {
+              vars: <code className="font-mono">GANEK_SMTP_*</code>,
+              link: (
+                <Link href="/admin/privacy" className="font-medium underline">
+                  {t("shell.smtpMissingLink")}
+                </Link>
+              ),
+            }),
+          )}
+        </>
+      ),
+    });
+  }
+  if (overPlan && overPlan.limits.max_live_jobs !== null) {
+    notices.push({
+      id: "over-plan",
+      tone: "quiet",
+      dismissible: true,
+      testId: "plan-over-limit",
+      body: (
+        <>
+          {t("shell.overLimit", { live: overPlan.live_jobs, max: overPlan.limits.max_live_jobs })}
+          {overPlan.upgrade_url ? (
+            <>
+              {" "}
+              <a href={overPlan.upgrade_url} className="font-medium underline">
+                {t("shell.upgradePlan")}
+              </a>
+            </>
+          ) : null}
+        </>
+      ),
+    });
+  }
+  if (usageWarnings.length > 0) {
+    notices.push({
+      id: "usage",
+      tone: "quiet",
+      dismissible: true,
+      testId: "notice-usage",
+      body: (
+        <>
+          {t("shell.usageWarning", { warnings: usageWarnings.join(", ") })}
+          {operatorDetail(
+            richText(t("shell.usageOperator"), {
+              vars: <code className="font-mono">GANEK_QUOTA_*</code>,
+            }),
+          )}
+        </>
+      ),
+    });
+  }
+  if (trialPlan?.trial_ends_at && trialDays > 0) {
+    notices.push({
+      id: "trial",
+      tone: "quiet",
+      dismissible: true,
+      testId: "plan-trial",
+      body: (
+        <>
+          {t("shell.trial", {
+            left: t(trialDays === 1 ? "shell.trialDayLeft" : "shell.trialDaysLeft", {
+              days: trialDays,
+            }),
+            date: new Date(trialPlan.trial_ends_at).toLocaleDateString(INTL_LOCALES[locale]),
+          })}
+          {role === "admin" && trialPlan.billing_enabled ? (
+            <>
+              {" "}
+              <Link href="/admin/billing" className="font-medium underline">
+                {t("shell.choosePlan")}
+              </Link>
+            </>
+          ) : null}
+        </>
+      ),
+    });
+  }
+  if (demo) notices.push({ id: "demo", tone: "own", body: <DemoBanner /> });
+
   return (
     <div className="min-h-screen bg-background md:flex">
       <a
@@ -362,6 +477,17 @@ function AdminShell({ children }: { children: React.ReactNode }) {
             className="min-w-0 truncate border-l border-white/15 pl-3 text-[13.5px] font-medium text-zinc-200"
           >
             {sectionName}
+          </span>
+        ) : null}
+        {user.impersonation_expires_at ? (
+          <span
+            role="img"
+            aria-label={t("shell.operatorView")}
+            title={t("shell.operatorView")}
+            data-testid="top-bar-impersonation"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white/10 text-accent-soft"
+          >
+            <Eye size={15} aria-hidden />
           </span>
         ) : null}
         <UserMenu user={user} variant="avatar" onSignOut={signOut} />
@@ -423,6 +549,15 @@ function AdminShell({ children }: { children: React.ReactNode }) {
             ) : null
           }
         />
+        {user.impersonation_expires_at ? (
+          <p
+            data-testid="sidebar-impersonation"
+            className="mx-3 mb-3 flex items-center gap-2 rounded-md bg-white/10 px-2.5 py-1.5 text-[12px] font-medium text-accent-soft"
+          >
+            <Eye size={14} aria-hidden className="shrink-0" />
+            {t("shell.operatorView")}
+          </p>
+        ) : null}
         <nav className="flex-1 space-y-0.5 px-3">
           {visibleNav.map((item) => {
             const { href, label, icon: Icon } = item;
@@ -480,78 +615,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
         className="min-w-0 flex-1 p-4 outline-none md:ml-56 md:p-7"
       >
         <div lang={locale} data-testid="shell-notices">
-          {user.impersonation_expires_at ? (
-            <ImpersonationBanner email={user.email} expiresAt={user.impersonation_expires_at} />
-          ) : null}
-          {demo ? <DemoBanner /> : null}
-          {smtpMissing && !demo ? (
-            <div
-              role="alert"
-              className="mb-5 rounded-md border border-amber-300 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
-            >
-              {richText(t("shell.smtpMissing"), {
-                not: <b>{t("shell.smtpMissingNot")}</b>,
-                vars: <code className="font-mono">GANEK_SMTP_*</code>,
-                link: (
-                  <Link href="/admin/privacy" className="font-medium underline">
-                    {t("shell.smtpMissingLink")}
-                  </Link>
-                ),
-              })}
-            </div>
-          ) : null}
-          {overPlan && overPlan.limits.max_live_jobs !== null ? (
-            <div
-              role="status"
-              data-testid="plan-over-limit"
-              className="mb-5 rounded-md border border-amber-300 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
-            >
-              {t("shell.overLimit", {
-                live: overPlan.live_jobs,
-                max: overPlan.limits.max_live_jobs,
-              })}
-              {overPlan.upgrade_url ? (
-                <>
-                  {" "}
-                  <a href={overPlan.upgrade_url} className="font-medium underline">
-                    {t("shell.upgradePlan")}
-                  </a>
-                </>
-              ) : null}
-            </div>
-          ) : null}
-          {trialPlan?.trial_ends_at && trialDays > 0 ? (
-            <div
-              role="status"
-              data-testid="plan-trial"
-              className="mb-5 rounded-md border border-edge bg-surface px-4 py-2.5 text-[13px] text-g700"
-            >
-              {t("shell.trial", {
-                left: t(trialDays === 1 ? "shell.trialDayLeft" : "shell.trialDaysLeft", {
-                  days: trialDays,
-                }),
-                date: new Date(trialPlan.trial_ends_at).toLocaleDateString(INTL_LOCALES[locale]),
-              })}
-              {role === "admin" && trialPlan.billing_enabled ? (
-                <>
-                  {" "}
-                  <Link href="/admin/billing" className="font-medium underline">
-                    {t("shell.choosePlan")}
-                  </Link>
-                </>
-              ) : null}
-            </div>
-          ) : null}
-          {usageWarnings.length > 0 ? (
-            <div
-              role="status"
-              className="mb-5 rounded-md border border-amber-300 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
-            >
-              {richText(t("shell.usageWarning", { warnings: usageWarnings.join(", ") }), {
-                vars: <code className="font-mono">GANEK_QUOTA_*</code>,
-              })}
-            </div>
-          ) : null}
+          <NoticeSlot notices={notices} />
           {locale !== DEFAULT_LOCALE && !pageTranslated ? (
             <p data-testid="not-translated" className="mb-4 text-[12.5px] leading-[18px] text-g500">
               {t("shell.notTranslated")}
