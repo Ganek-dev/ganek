@@ -1685,7 +1685,11 @@ export interface ActivityItem {
   type: string;
   payload: Record<string, unknown>;
   actor_email: string | null;
+  /** Display name of the actor; what the feed shows instead of the email. */
+  actor_name?: string | null;
   application_id: string | null;
+  /** The candidate the event is about, when it is tied to one application. */
+  candidate_name?: string | null;
   created_at: string;
 }
 

@@ -11,7 +11,10 @@ class ActivityOut(BaseModel):
     type: str
     payload: dict[str, object]
     actor_email: str | None
+    actor_name: str | None = None
     application_id: uuid.UUID | None
+    # the candidate the event is about, for rows tied to one application
+    candidate_name: str | None = None
     created_at: datetime
 
 

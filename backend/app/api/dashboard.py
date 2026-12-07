@@ -16,9 +16,13 @@ router = APIRouter(tags=["dashboard"])
 
 @router.get("/activity", response_model=list[ActivityOut])
 async def list_activity(db: DbSession, company: StaffCompany, limit: int = 15) -> list[ActivityOut]:
+    rows = await activity_service.list_recent(db, company, limit=max(1, min(limit, 50)))
+    names = await activity_service.candidate_names(db, company, rows)
     return [
-        ActivityOut.model_validate(row)
-        for row in await activity_service.list_recent(db, company, limit=max(1, min(limit, 50)))
+        ActivityOut.model_validate(row).model_copy(
+            update={"candidate_name": names.get(row.application_id) if row.application_id else None}
+        )
+        for row in rows
     ]
 
 

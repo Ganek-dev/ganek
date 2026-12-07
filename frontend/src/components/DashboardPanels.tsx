@@ -25,7 +25,9 @@ import {
   type TaskItem,
   type TodayPanelData,
 } from "@/lib/api";
-import { relativeTime, shortTime } from "@/lib/time";
+import { activityCopy } from "@/lib/activity-copy";
+import { formatAge, useLocale } from "@/lib/i18n/locale";
+import { relativeTime } from "@/lib/time";
 import { useLoad } from "@/lib/useLoad";
 
 /** Dashboard panels: Your queue (derived + manual tasks, the main column),
@@ -360,114 +362,12 @@ export function QueuePanel() {
   );
 }
 
-function candidates(count: unknown): string {
-  const n = Number(count) || 0;
-  return `${n} candidate${n === 1 ? "" : "s"}`;
-}
-
-function activityCopy(item: ActivityItem): string {
-  const p = item.payload;
-  switch (item.type) {
-    case "application.received":
-      return `${String(p.candidate ?? "Someone")} applied - ${String(p.job ?? "a job")}`;
-    case "stage.changed":
-      return `${item.actor_email ?? "Someone"} moved a candidate from ${String(p.from)} to ${String(p.to)}`;
-    case "applications.bulk_moved":
-      return `${item.actor_email ?? "Someone"} moved ${candidates(p.count)} to ${String(p.to)}`;
-    case "applications.imported": {
-      const skipped = (Number(p.duplicates) || 0) + (Number(p.invalid) || 0);
-      const into = String(p.job ?? "a job");
-      return (
-        `${item.actor_email ?? "Someone"} imported ${candidates(p.count)} into ${into}` +
-        (skipped > 0 ? ` (${skipped} skipped)` : "")
-      );
-    }
-    case "job.auto_closed":
-      return `${String(p.job ?? "A job")} closed automatically after its closes-on day`;
-    case "tenant.suspended":
-      return `Workspace suspended by the instance operator: ${String(p.reason ?? "")}`.replace(
-        /: $/,
-        "",
-      );
-    case "tenant.unsuspended":
-      return "Workspace restored by the instance operator";
-    case "tenant.exported":
-      return "Workspace data exported by the instance operator";
-    case "tenant.plan_overridden": {
-      const parts: string[] = [];
-      if (p.plan !== p.previous) {
-        parts.push(p.plan ? `Plan set to ${String(p.plan)}` : "Plan override removed");
-      }
-      if (p.trial_ended) parts.push(parts.length ? "trial ended" : "Trial ended");
-      return `${parts.join(", ") || "Plan updated"} by the instance operator`;
-    }
-    case "tenant.impersonation_started": {
-      const until = shortTime(p.expires_at);
-      return (
-        `The instance operator viewed the workspace as ${String(p.user ?? "a user")}` +
-        ` (read-only${until ? `, until ${until}` : ""})`
-      );
-    }
-    case "tenant.impersonation_ended":
-      return `The instance operator stopped viewing the workspace as ${String(p.user ?? "a user")}`;
-    case "applications.bulk_rejected":
-      return `${item.actor_email ?? "Someone"} rejected ${candidates(p.count)}`;
-    case "quiz.finished": {
-      const score = typeof p.score === "number" ? ` - ${Math.round(p.score * 100)}%` : "";
-      return `Assessment completed${score}`;
-    }
-    case "quiz.reissued":
-      return `${item.actor_email ?? "Someone"} re-issued an assessment`;
-    case "quiz.extra_time":
-      return Number(p.time_multiplier) > 1
-        ? `${item.actor_email ?? "Someone"} granted ${String(p.time_multiplier)}x quiz time`
-        : `${item.actor_email ?? "Someone"} removed a quiz extra-time grant`;
-    case "interview.requested":
-      return `Interview invite sent (${String(p.interviewer ?? "")})`.replace(" ()", "");
-    case "interview.booked":
-      return "Interview booked by the candidate";
-    case "interview.cancelled":
-      return "Interview cancelled";
-    case "quota.exceeded":
-      return `Usage limit reached: ${String(p.scope ?? "")} (limit ${String(p.limit ?? "")})`;
-    case "candidate.erased":
-      return `Candidate data erased (${Number(p.applications) || 0} application(s))`;
-    case "candidate.email_updated":
-      return `${item.actor_email ?? "Someone"} corrected a candidate's email`;
-    case "candidate.data_requested":
-      return "A candidate asked for a copy of their data";
-    case "cv.replaced":
-      return "A candidate replaced a CV the virus scanner flagged";
-    case "candidate.deletion_requested":
-      return "A candidate asked for their data to be deleted";
-    case "user.anonymized":
-      return `${item.actor_email ?? "Someone"} removed a teammate's account`;
-    case "user.removed":
-      return `${item.actor_email ?? "Someone"} removed a teammate from the company`;
-    case "user.left":
-      return `${item.actor_email ?? "Someone"} left the company`;
-    case "api_key.created":
-      return `${item.actor_email ?? "Someone"} created API key ${String(p.name ?? "")} (${String(p.scope ?? "")})`;
-    case "api_key.revoked":
-      return `${item.actor_email ?? "Someone"} revoked API key ${String(p.name ?? "")}`;
-    case "webhook.created":
-      return `${item.actor_email ?? "Someone"} added webhook ${String(p.name ?? "")}`;
-    case "webhook.deleted":
-      return `${item.actor_email ?? "Someone"} removed webhook ${String(p.name ?? "")}`;
-    case "applications.exported":
-      return `${item.actor_email ?? "Someone"} exported ${Number(p.rows) || 0} applicant(s) as ${String(p.format ?? "").toUpperCase()}`;
-    case "access_log.exported":
-      return `${item.actor_email ?? "Someone"} exported the access log (${Number(p.rows) || 0} row(s))`;
-    case "retention.purged":
-      return `Retention purge removed ${Number(p.applications) || 0} application(s)`;
-    default:
-      return item.type;
-  }
-}
-
 /** How long the Activity card waits before it gives up on the feed and offers
  * a retry instead of a skeleton that never resolves. */
 export const ACTIVITY_TIMEOUT_MS = 10_000;
+
+/** How many feed rows show before "View all". */
+export const ACTIVITY_PREVIEW = 8;
 
 type ActivityState =
   | { status: "loading" }
@@ -476,8 +376,13 @@ type ActivityState =
 
 /** Below `lg` the feed starts collapsed behind its heading (the queue and the
  * open roles come first on a phone); from `lg` up it is always open and the
- * toggle is not rendered. */
+ * toggle is not rendered. The newest few rows show; "View all" opens the rest
+ * of what was fetched in place. A long row wraps to two lines, it is never
+ * cut mid-word on one. */
 export function ActivityPanel() {
+  const { t } = useLocale();
+  const [showAll, setShowAll] = useState(false);
+  const listId = useId();
   const [state, setState] = useState<ActivityState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState(false);
@@ -557,16 +462,31 @@ export function ActivityPanel() {
             No activity yet. New applications, assessments and stage changes show up here.
           </p>
         ) : (
-          <ul className="mt-3 space-y-2">
-            {state.items.map((item) => (
-              <li key={item.id} className="flex items-baseline justify-between gap-2">
-                <p className="min-w-0 truncate text-[12.5px]">{activityCopy(item)}</p>
-                <span className="shrink-0 font-mono text-[11px] text-g500">
-                  {relativeTime(item.created_at)}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul id={listId} className="mt-3 space-y-2">
+              {(showAll ? state.items : state.items.slice(0, ACTIVITY_PREVIEW)).map((item) => (
+                <li key={item.id} className="flex items-baseline justify-between gap-2">
+                  <p className="line-clamp-2 min-w-0 text-[12.5px] leading-[1.35] break-words">
+                    {activityCopy(item)}
+                  </p>
+                  <span className="shrink-0 font-mono text-[11px] text-g500">
+                    {formatAge(t, item.created_at)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {state.items.length > ACTIVITY_PREVIEW ? (
+              <button
+                type="button"
+                aria-expanded={showAll}
+                aria-controls={listId}
+                onClick={() => setShowAll((current) => !current)}
+                className="mt-2 inline-flex h-8 items-center rounded-md border border-edge px-2.5 text-[12px] hover:bg-muted-fill/50"
+              >
+                {showAll ? `Show latest ${ACTIVITY_PREVIEW}` : "View all"}
+              </button>
+            ) : null}
+          </>
         )}
       </div>
     </section>

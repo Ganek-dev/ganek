@@ -20,6 +20,12 @@ export function relativeAge(iso: string, now: Date = new Date()): RelativeAge {
   return { unit: "w", n: Math.round(days / 7) };
 }
 
+/** "6 Dec": day and short month, no year, in `intlLocale` (day-first English
+ * unless told otherwise). Local time of the viewer. */
+export function shortDay(value: string | Date, intlLocale = "en-GB"): string {
+  return new Date(value).toLocaleDateString(intlLocale, { day: "numeric", month: "short" });
+}
+
 /** "31 Oct 2026". Local time of the viewer. */
 export function formatDay(iso: string): string {
   return new Date(iso).toLocaleDateString("en-GB", {

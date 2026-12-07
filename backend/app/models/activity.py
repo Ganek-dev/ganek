@@ -41,3 +41,9 @@ class ActivityLog(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     @property
     def actor_email(self) -> str | None:
         return self.actor.email if self.actor is not None else None
+
+    @property
+    def actor_name(self) -> str | None:
+        """The name the feed shows for the actor: display name, else the
+        readable email local part. Never the email itself."""
+        return self.actor.display_label if self.actor is not None else None

@@ -85,8 +85,15 @@ async def test_activity_records_apply_and_stage_change(client: AsyncClient) -> N
     stage_row = feed[0]
     assert stage_row["actor_email"] == admin_email
     assert stage_row["payload"] == {"from": "new", "to": "screening"}
+    # the feed names people: a readable actor name (never the email) and the
+    # candidate the row is about
+    assert stage_row["actor_name"]
+    assert "@" not in stage_row["actor_name"]
+    assert stage_row["candidate_name"] == "Marta Vidal"
     received = next(row for row in feed if row["type"] == "application.received")
     assert received["actor_email"] is None  # candidate action
+    assert received["actor_name"] is None
+    assert received["candidate_name"] == "Marta Vidal"
     assert received["payload"]["candidate"] == "Marta Vidal"
 
 
