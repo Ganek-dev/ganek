@@ -18,14 +18,38 @@ describe("ShareLinksCard", () => {
       ["Newsletter", "newsletter"],
     ]) {
       const row = screen.getByText(label, { exact: true }).closest("li")!;
-      // the base may truncate in the 320px rail; the part that differs never does
-      expect(within(row).getByText("jobs.acme.com/jobs/senior-frontend-engineer")).toBeInTheDocument();
+      // a row carries only the part that differs; the base is on the card once
+      expect(row.textContent).not.toContain("jobs.acme.com");
       expect(within(row).getByText(`?src=${name}`)).toBeInTheDocument();
       expect(within(row).getByTitle(`${JOB_URL}?src=${name}`)).toBeInTheDocument();
       expect(within(row).getByRole("button", { name: `Copy ${label} link` })).toBeInTheDocument();
     }
     await user.click(screen.getByRole("button", { name: "Copy LinkedIn link" }));
     expect(await window.navigator.clipboard.readText()).toBe(`${JOB_URL}?src=linkedin`);
+  });
+
+  it("writes the public URL out once, with Copy and Open", async () => {
+    const user = userEvent.setup();
+    render(<ShareLinksCard jobUrl={JOB_URL} live />);
+    expect(screen.getAllByText(/jobs\.acme\.com/)).toHaveLength(1);
+    expect(screen.getByTestId("share-base-url")).toHaveTextContent(
+      "jobs.acme.com/jobs/senior-frontend-engineer",
+    );
+    // wraps instead of cutting the URL at a random point
+    expect(screen.getByTestId("share-base-url")).toHaveClass("break-all");
+    expect(screen.getByRole("link", { name: "Open" })).toHaveAttribute("href", JOB_URL);
+    await user.click(screen.getByRole("button", { name: "Copy job URL" }));
+    expect(await window.navigator.clipboard.readText()).toBe(JOB_URL);
+    // a typed custom name adds a row, not a second copy of the URL
+    await user.type(screen.getByLabelText("Custom link name"), "q4-push");
+    expect(screen.getAllByText(/jobs\.acme\.com/)).toHaveLength(1);
+  });
+
+  it("heads the card with an h2 in the shared card title style", () => {
+    render(<ShareLinksCard jobUrl={JOB_URL} live />);
+    expect(screen.getByRole("heading", { level: 2, name: "Share this job" })).toHaveClass(
+      "card-title",
+    );
   });
 
   it("builds a custom link from a typed name and says how it will appear", async () => {

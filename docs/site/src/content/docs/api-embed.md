@@ -227,4 +227,4 @@ Every published job page carries a `JobPosting` script (schema.org JSON-LD) buil
 | `jobLocation` | the location; a remote job sets `jobLocationType: TELECOMMUTE` instead |
 | `baseSalary` | the salary range, currency and period, when set |
 
-The job page in the admin shows the exact JSON and checks the properties Google requires: title, description, datePosted, hiringOrganization and a location or TELECOMMUTE. Paste the public job URL into Google's Rich Results Test to confirm what Google sees. Draft and closed jobs emit nothing, preview links emit nothing, and a demo instance switches the markup off because its vacancies are fictional.
+The job page in the admin shows the exact JSON (under "Show markup") and checks the properties Google requires: title, description, datePosted, hiringOrganization and a location or TELECOMMUTE. Paste the public job URL into Google's Rich Results Test to confirm what Google sees. Draft and closed jobs emit nothing, preview links emit nothing, and a demo instance switches the markup off because its vacancies are fictional.

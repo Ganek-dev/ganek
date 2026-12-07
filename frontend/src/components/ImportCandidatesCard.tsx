@@ -1,6 +1,6 @@
 "use client";
 
-import { type ElementType, useState } from "react";
+import { type ElementType, useId, useRef, useState } from "react";
 
 import { api, type CandidateImportOut, type JobOut } from "@/lib/api";
 import {
@@ -65,10 +65,22 @@ export function ImportCandidatesCard({
   const [done, setDone] = useState<CandidateImportOut | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const originHintId = useId();
+  const blockedId = useId();
 
   function reset() {
     setCheck(null);
     setError(null);
+  }
+
+  /** Back to the empty picker: the wrong file is one click to undo. */
+  function removeFile() {
+    reset();
+    setTable(null);
+    setMapping(null);
+    setFileName(null);
+    if (fileInput.current) fileInput.current.value = "";
   }
 
   async function handleFile(file: File | undefined) {
@@ -133,6 +145,13 @@ export function ImportCandidatesCard({
 
   const ready = table !== null && mapping !== null && mappingComplete(mapping);
   const preview = ready ? buildRows(table, mapping).slice(0, PREVIEW_ROWS) : [];
+  const originMissing = origin.trim().length < 2;
+  // why "Check file" is disabled, said next to it
+  const blocked = !ready
+    ? "Match the email and name columns above to check the file."
+    : originMissing
+      ? "Say where these people came from to check the file."
+      : null;
 
   return (
     <div className={framed ? "card px-5 py-[18px]" : undefined}>
@@ -152,6 +171,7 @@ export function ImportCandidatesCard({
           <label className="mt-3 block">
             <span className="sr-only">CSV file</span>
             <input
+              ref={fileInput}
               type="file"
               accept=".csv,text/csv"
               aria-label="CSV file"
@@ -161,10 +181,32 @@ export function ImportCandidatesCard({
             />
           </label>
 
+          {fileName !== null && !(table && mapping) ? (
+            <p className="mt-2">
+              <button
+                type="button"
+                onClick={removeFile}
+                className="text-[12.5px] font-medium text-accent-text hover:underline"
+              >
+                Remove file
+              </button>
+            </p>
+          ) : null}
+
           {table && mapping ? (
             <div className="mt-3 space-y-3">
-              <p className="font-mono text-[11.5px] text-g500">
-                {fileName} · {plural(table.rows.length, "row")}
+              <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <span className="font-mono text-[11.5px] text-g500">
+                  {fileName} · {plural(table.rows.length, "row")}
+                </span>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={removeFile}
+                  className="text-[12.5px] font-medium text-accent-text hover:underline disabled:opacity-50"
+                >
+                  Remove file
+                </button>
               </p>
               <div className="grid grid-cols-2 gap-2">
                 {FIELDS.map(({ key, label }) => (
@@ -195,11 +237,13 @@ export function ImportCandidatesCard({
 
               <label className="flex flex-col gap-1">
                 <span className="text-[12px] text-g500">
-                  Where did these people come from?
+                  Where did these people come from? (required)
                 </span>
                 <input
                   value={origin}
                   maxLength={200}
+                  required
+                  aria-describedby={originHintId}
                   disabled={busy}
                   placeholder="our Personio account"
                   onChange={(event) => {
@@ -208,7 +252,7 @@ export function ImportCandidatesCard({
                   }}
                   className={inputCls}
                 />
-                <span className="text-[11.5px] text-g500">
+                <span id={originHintId} className="text-[11.5px] text-g500">
                   Named in their first email: they never applied here
                   themselves, so the law asks you to say where their details
                   came from.
@@ -268,7 +312,7 @@ export function ImportCandidatesCard({
                 </div>
               ) : null}
 
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 {check ? (
                   <button
                     type="button"
@@ -282,13 +326,19 @@ export function ImportCandidatesCard({
                 ) : (
                   <button
                     type="button"
-                    disabled={busy || !ready || origin.trim().length < 2}
+                    disabled={busy || blocked !== null}
+                    aria-describedby={blocked !== null ? blockedId : undefined}
                     onClick={() => void submit(true)}
                     className={buttonCls}
                   >
                     Check file
                   </button>
                 )}
+                {!check && blocked !== null ? (
+                  <span id={blockedId} className="text-[12.5px] text-g500">
+                    {blocked}
+                  </span>
+                ) : null}
               </div>
             </div>
           ) : null}

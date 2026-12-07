@@ -9,10 +9,11 @@ import { api, publicPages, type CompanySummary, type JobOut } from "@/lib/api";
 import type { JobPostingCheck, JobPostingJsonLd } from "@/lib/job-posting";
 import { EMBED_DOCS_URL } from "@/lib/share-links";
 
-/** "Google Jobs markup" rail card on the job overview: the JobPosting
- * JSON-LD the public job page emits, built from the same public payloads
- * the page renders from, with Google's required-field check, a copy button
- * and the docs link. A demo instance switches the markup off (fictional
+/** "Google Jobs markup" card on the job overview: one status line from
+ * Google's required and recommended field check, what is missing, a copy
+ * button and the docs link. The JobPosting JSON-LD itself (what the public
+ * job page emits, built from the same public payloads the page renders from)
+ * sits behind "Show markup". A demo instance switches the markup off (fictional
  * vacancies, search engines asked to stay away), and the card says so.
  *
  * The JSON-LD builder pulls in the markdown pipeline (unified/remark, about
@@ -71,9 +72,7 @@ export function GoogleJobsCard({
   return (
     <div className="card px-5 py-[18px]">
       <div className="flex items-center justify-between gap-3">
-        <span className="font-heading text-[15px] font-semibold whitespace-nowrap">
-          Google Jobs markup
-        </span>
+        <h2 className="card-title whitespace-nowrap">Google Jobs markup</h2>
         <a
           href={GOOGLE_JOBS_DOCS_URL}
           target="_blank"
@@ -141,6 +140,7 @@ function Markup({ jsonLd, checks }: { jsonLd: JobPostingJsonLd; checks: JobPosti
   const complete = requiredOk === required.length;
   const missing = checks.filter((check) => !check.ok);
   const compact = JSON.stringify(jsonLd);
+  const [shown, setShown] = useState(false);
 
   return (
     <div className="space-y-3">
@@ -150,14 +150,10 @@ function Markup({ jsonLd, checks }: { jsonLd: JobPostingJsonLd; checks: JobPosti
         ) : (
           <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
         )}
-        <div>
-          <p className="text-[13.5px] font-medium">
-            {requiredOk} of {required.length} required fields present
-          </p>
-          <p className="font-mono text-[11px] text-g500">
-            {recommendedOk} of {recommended.length} recommended
-          </p>
-        </div>
+        <p className="text-[13.5px] font-medium">
+          {requiredOk} of {required.length} required, {recommendedOk} of {recommended.length}{" "}
+          recommended
+        </p>
       </div>
       {missing.length > 0 ? (
         <ul className="space-y-1">
@@ -169,12 +165,6 @@ function Markup({ jsonLd, checks }: { jsonLd: JobPostingJsonLd; checks: JobPosti
           ))}
         </ul>
       ) : null}
-      <pre
-        data-testid="google-jobs-json"
-        className="max-h-56 overflow-auto rounded-md border border-edge bg-muted-fill p-3 font-mono text-[11px] leading-[16px] text-g700"
-      >
-        {JSON.stringify(jsonLd, null, 2)}
-      </pre>
       <CopyButton
         text={compact}
         label="Copy JSON-LD"
@@ -182,6 +172,21 @@ function Markup({ jsonLd, checks }: { jsonLd: JobPostingJsonLd; checks: JobPosti
       >
         Copy JSON-LD
       </CopyButton>
+      {/* the markup carries the whole job description: folded, and not even
+          in the page until someone asks for it */}
+      <details onToggle={(event) => setShown(event.currentTarget.open)}>
+        <summary className="cursor-pointer text-[12.5px] font-medium text-accent-text">
+          Show markup
+        </summary>
+        {shown ? (
+          <pre
+            data-testid="google-jobs-json"
+            className="mt-2 max-h-56 overflow-auto rounded-md border border-edge bg-muted-fill p-3 font-mono text-[11px] leading-[16px] text-g700"
+          >
+            {JSON.stringify(jsonLd, null, 2)}
+          </pre>
+        ) : null}
+      </details>
     </div>
   );
 }

@@ -97,8 +97,11 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
   await test.step("a tracked share link lands in the sources table under its name", async () => {
     const shareCard = page.locator("div.card", { hasText: "Share this job" }).first();
     const linkedinRow = shareCard.getByRole("listitem").filter({ hasText: "LinkedIn" });
-    const shown = (await linkedinRow.locator("span").nth(1).textContent())!.trim();
-    expect(shown).toMatch(/\?src=linkedin$/);
+    // the card writes the public URL once; a row shows only its ?src= part
+    const base = (await shareCard.getByTestId("share-base-url").textContent())!.trim();
+    const suffix = (await linkedinRow.locator("span").nth(1).textContent())!.trim();
+    expect(suffix).toBe("?src=linkedin");
+    const shown = `${base}${suffix}`;
     const sourcesRow = () =>
       page
         .locator("div.card", { hasText: "Sources" })

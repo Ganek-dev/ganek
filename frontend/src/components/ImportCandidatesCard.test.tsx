@@ -68,10 +68,19 @@ describe("ImportCandidatesCard", () => {
     expect(screen.getByText("Ada Lovelace")).toBeInTheDocument();
 
     const checkButton = screen.getByRole("button", { name: "Check file" });
-    expect(checkButton).toBeDisabled(); // the origin is required
+    expect(checkButton).toBeDisabled(); // the origin is required, and the button says so
+    expect(checkButton).toHaveAccessibleDescription(
+      "Say where these people came from to check the file.",
+    );
+    const originInput = screen.getByPlaceholderText("our Personio account");
+    expect(originInput).toBeRequired();
+    expect(screen.getByText("Where did these people come from? (required)")).toBeInTheDocument();
+    expect(originInput).toHaveAccessibleDescription(/^Named in their first email/);
     fireEvent.change(screen.getByPlaceholderText("our Personio account"), {
       target: { value: "our Personio account" },
     });
+    expect(checkButton).toBeEnabled();
+    expect(screen.queryByText(/to check the file\.$/)).not.toBeInTheDocument();
     fireEvent.click(checkButton);
     expect(
       await screen.findByText(
@@ -126,6 +135,32 @@ describe("ImportCandidatesCard", () => {
       expect(screen.getByRole("button", { name: "Check file" })).toBeDisabled(),
     );
     expect(screen.getByText(/Pick the email column/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Check file" })).toHaveAccessibleDescription(
+      "Match the email and name columns above to check the file.",
+    );
+  });
+
+  it("removes a loaded file and goes back to the empty picker", async () => {
+    render(<ImportCandidatesCard job={job()} onImported={() => {}} />);
+    upload(CSV);
+    await screen.findByText("people.csv · 2 rows");
+    fireEvent.click(screen.getByRole("button", { name: "Remove file" }));
+    expect(screen.queryByText("people.csv · 2 rows")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Check file" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove file" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("CSV file")).toHaveValue("");
+    // the same file can be picked again
+    upload(CSV);
+    expect(await screen.findByText("people.csv · 2 rows")).toBeInTheDocument();
+  });
+
+  it("lets a refused file be removed, error and all", async () => {
+    render(<ImportCandidatesCard job={job()} onImported={() => {}} />);
+    upload("name,email\n");
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Remove file" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove file" })).not.toBeInTheDocument();
   });
 
   it("refuses an empty file", async () => {

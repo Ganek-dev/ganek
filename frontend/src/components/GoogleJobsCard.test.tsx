@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, publicPages, type CompanySummary, type JobOut } from "@/lib/api";
@@ -99,9 +99,17 @@ describe("GoogleJobsCard", () => {
 
   it("renders the markup the public page emits, the checks, a copy button and the docs link", async () => {
     render(<GoogleJobsCard job={makeJob()} company={company} urlFailed={false} />);
-    expect(await screen.findByText("5 of 5 required fields present")).toBeInTheDocument();
-    expect(screen.getByText("3 of 3 recommended")).toBeInTheDocument();
-    const json = screen.getByTestId("google-jobs-json");
+    expect(await screen.findByText("5 of 5 required, 3 of 3 recommended")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Google Jobs markup" })).toHaveClass(
+      "card-title",
+    );
+    // the JSON-LD (it carries the whole description) stays out until asked for
+    expect(screen.queryByTestId("google-jobs-json")).toBeNull();
+    const details = screen.getByText("Show markup").closest("details")!;
+    expect(details.open).toBe(false);
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    const json = await screen.findByTestId("google-jobs-json");
     expect(JSON.parse(json.textContent ?? "")).toMatchObject({
       "@type": "JobPosting",
       title: "Senior Frontend Engineer",
@@ -120,7 +128,7 @@ describe("GoogleJobsCard", () => {
       publicJobOf(makeJob({ location: "", remote_policy: "onsite" })),
     );
     render(<GoogleJobsCard job={makeJob()} company={company} urlFailed={false} />);
-    expect(await screen.findByText("4 of 5 required fields present")).toBeInTheDocument();
+    expect(await screen.findByText("4 of 5 required, 3 of 3 recommended")).toBeInTheDocument();
     expect(screen.getByText(/Add a location/)).toBeInTheDocument();
   });
 

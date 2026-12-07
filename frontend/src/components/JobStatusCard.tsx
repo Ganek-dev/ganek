@@ -10,9 +10,9 @@ import { api, type JobOut } from "@/lib/api";
 import { type PlanLimit, planLimitOf } from "@/lib/plan-limit";
 
 /** Status card (screen 08 rail): current status, Publish / Close, live
- * since, and the candidate view: a plain link on a live job (when the
- * caller knows the public URL), a 7-day preview link otherwise (spec job
- * posts v2 5.3). Shared by the editor and the job overview. */
+ * since, and for a job that is not live the candidate view through a 7-day
+ * preview link (spec job posts v2 5.3). A live job's public link lives in
+ * the Share card alone. Shared by the editor and the job overview. */
 
 const actionCls =
   "inline-flex h-7 items-center gap-1 rounded-sm border border-edge px-2.5 text-[12.5px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50";
@@ -84,15 +84,12 @@ export function JobStatusAction({
 
 export function JobStatusCard({
   job,
-  publicUrl = null,
   applicantCount = null,
   showAction = true,
   onError,
   onChanged,
 }: {
   job: JobOut;
-  /** the live job page; the editor does not know it and passes nothing */
-  publicUrl?: string | null;
   /** applications on the job, named in the Close confirm when known */
   applicantCount?: number | null;
   /** false when the page already offers Publish / Close elsewhere (the job
@@ -124,7 +121,7 @@ export function JobStatusCard({
 
   return (
     <div className="card px-5 py-[18px]">
-      <span className="font-heading text-[15px] font-semibold">Status</span>
+      <h2 className="card-title">Status</h2>
       <div className="mt-3 flex items-center justify-between">
         <StatusPill status={job.status} />
         {showAction ? (
@@ -150,12 +147,6 @@ export function JobStatusCard({
             day: "numeric",
           })}
         </p>
-      ) : null}
-      {live && publicUrl ? (
-        <a href={publicUrl} target="_blank" rel="noreferrer" className={`mt-3 ${actionCls}`}>
-          View as candidate
-          <ExternalLink aria-hidden className="h-3 w-3" />
-        </a>
       ) : null}
       {!live ? (
         <div className="mt-3 flex flex-wrap items-center gap-2">
