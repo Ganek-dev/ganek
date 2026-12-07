@@ -3,11 +3,13 @@
 import { useEffect, useState } from "react";
 
 import { api, ApiError, type CompanySeat } from "@/lib/api";
+import { useLocale } from "@/lib/i18n/locale";
+import type { MessageKey } from "@/lib/i18n/messages";
 
-const ROLE_LABEL: Record<CompanySeat["role"], string> = {
-  admin: "Admin",
-  member: "Member",
-  reviewer: "Reviewer",
+const ROLE_LABEL: Record<CompanySeat["role"], MessageKey> = {
+  admin: "companies.roleAdmin",
+  member: "companies.roleMember",
+  reviewer: "companies.roleReviewer",
 };
 
 /** Where a seat's role lands after a switch: reviewers have their own shell. */
@@ -34,6 +36,7 @@ export function CompanySwitcher({
   /** test seam; a real switch is a hard navigation */
   navigate?: (path: string) => void;
 }) {
+  const { locale, t } = useLocale();
   const [seats, setSeats] = useState<CompanySeat[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,14 +74,14 @@ export function CompanySwitcher({
       setError(
         err instanceof ApiError && err.status !== 500
           ? err.detail
-          : "Could not switch company. Try again.",
+          : t("switcher.failed"),
       );
     }
   }
 
   const dark = tone === "dark";
   return (
-    <div className={dark ? "px-3 pb-3" : "min-w-0"}>
+    <div lang={locale} className={dark ? "px-3 pb-3" : "min-w-0"}>
       <label
         htmlFor="company-switcher"
         className={
@@ -87,7 +90,7 @@ export function CompanySwitcher({
             : "sr-only"
         }
       >
-        Company
+        {t("switcher.label")}
       </label>
       <select
         id="company-switcher"
@@ -102,7 +105,7 @@ export function CompanySwitcher({
       >
         {seats.map((seat) => (
           <option key={seat.company_id} value={seat.company_id}>
-            {seat.name} ({ROLE_LABEL[seat.role]})
+            {seat.name} ({t(ROLE_LABEL[seat.role])})
           </option>
         ))}
       </select>

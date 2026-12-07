@@ -4,6 +4,7 @@ import { Eye } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
+import { useLocale } from "@/lib/i18n/locale";
 import { shortTime } from "@/lib/time";
 
 /** Operator plane: shown on every admin page while the instance operator is
@@ -12,6 +13,7 @@ import { shortTime } from "@/lib/time";
  * after an hour; the page reloads then, so the operator is never left
  * looking at a shell that no longer answers as the tenant. */
 export function ImpersonationBanner({ email, expiresAt }: { email: string; expiresAt: string }) {
+  const { locale, t } = useLocale();
   const [ending, setEnding] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -25,15 +27,15 @@ export function ImpersonationBanner({ email, expiresAt }: { email: string; expir
   return (
     <div
       role="status"
+      lang={locale}
       data-testid="impersonation-banner"
       className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-accent bg-accent/10 px-4 py-2.5 text-[13px] text-g700"
     >
       <Eye aria-hidden className="h-[15px] w-[15px] shrink-0 text-accent-text" />
       <span className="min-w-0 flex-1">
-        <b className="font-semibold">Viewing as {email}.</b> Instance operator access,
-        read-only, ends at {shortTime(expiresAt)}. The workspace&apos;s activity feed shows
-        this session.
-        {failed ? " Couldn't end it, try again." : null}
+        <b className="font-semibold">{t("impersonation.viewingAs", { email })}</b>{" "}
+        {t("impersonation.body", { time: shortTime(expiresAt) })}
+        {failed ? ` ${t("impersonation.endFailed")}` : null}
       </span>
       <button
         type="button"
@@ -51,7 +53,7 @@ export function ImpersonationBanner({ email, expiresAt }: { email: string; expir
         }}
         className="inline-flex h-8 items-center rounded-md border-[1.5px] border-edge px-3 text-[12.5px] font-semibold hover:border-accent hover:text-accent-text disabled:opacity-60"
       >
-        {ending ? "Ending..." : "End impersonation"}
+        {ending ? t("impersonation.ending") : t("impersonation.end")}
       </button>
     </div>
   );

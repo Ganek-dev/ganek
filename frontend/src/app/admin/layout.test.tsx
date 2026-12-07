@@ -539,6 +539,132 @@ describe("AdminLayout in German", () => {
     );
     expect(screen.getByRole("button", { name: "Abmelden" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Navigation öffnen" })).toBeInTheDocument();
-    expect(document.documentElement.lang).toBe("de");
+  });
+
+  it("keeps html lang English on an English page and marks the German shell", async () => {
+    document.documentElement.lang = "en";
+    render(
+      <AdminLayout>
+        <p>page content</p>
+      </AdminLayout>,
+    );
+    const page = await screen.findByText("page content");
+    expect(document.documentElement.lang).toBe("en");
+    expect(screen.getByRole("complementary", { name: "Admin-Navigation" })).toHaveAttribute(
+      "lang",
+      "de",
+    );
+    expect(screen.getByRole("banner")).toHaveAttribute("lang", "de");
+    // the English page body inherits the document language, not the shell's
+    expect(page.closest("[lang]")).toBe(document.documentElement);
+  });
+
+  it("says once, quietly, that an English page is not translated yet", async () => {
+    render(
+      <AdminLayout>
+        <p>page content</p>
+      </AdminLayout>,
+    );
+    await screen.findByText("page content");
+    const lines = screen.getAllByText("Diese Seite ist noch nicht übersetzt.");
+    expect(lines).toHaveLength(1);
+    expect(lines[0].closest("[lang]")).toHaveAttribute("lang", "de");
+    expect(lines[0]).not.toHaveAttribute("role");
+  });
+
+  it("marks a translated page German and drops the not-translated line", async () => {
+    pathname = "/admin/account";
+    render(
+      <AdminLayout>
+        <p>page content</p>
+      </AdminLayout>,
+    );
+    const page = await screen.findByText("page content");
+    expect(page.closest("[lang]")).toHaveAttribute("lang", "de");
+    expect(screen.queryByTestId("not-translated")).not.toBeInTheDocument();
+    expect(document.documentElement.lang).not.toBe("de");
+  });
+
+  it("puts every shell banner and the switcher through the catalog", async () => {
+    mockedApi.me.mockResolvedValue({
+      id: "u1",
+      company_id: "c1",
+      email: "grumpy@acme.dev",
+      has_password: true,
+      role: "admin",
+      impersonation_expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+    });
+    mockedCompany.get.mockResolvedValue({
+      slug: "acme",
+      name: "Acme",
+      mode: "single",
+      smtp_configured: false,
+    } as CompanyAdmin);
+    mockedCompany.usage.mockResolvedValue({
+      emails_today: 420,
+      emails_per_day_limit: 500,
+      applications_this_hour: 3,
+      applications_per_hour_limit: 100,
+      active_jobs: 2,
+      active_jobs_limit: 50,
+      warnings: ["420/500"],
+    });
+    mockedCompany.plan.mockResolvedValue({
+      plan: "free",
+      billing_enabled: true,
+      limits: { max_live_jobs: 1 },
+      live_jobs: 3,
+      over_limit: true,
+      upgrade_url: "https://billing.example/upgrade",
+      trial_ends_at: new Date(Date.now() + 86_400_000 - 60_000).toISOString(),
+    });
+    render(
+      <AdminLayout>
+        <p>page content</p>
+      </AdminLayout>,
+    );
+    await screen.findByText("page content");
+    const notices = screen.getByTestId("shell-notices");
+    expect(notices).toHaveAttribute("lang", "de");
+    await waitFor(() => expect(within(notices).getByTestId("plan-trial")).toBeInTheDocument());
+    expect(within(notices).getByTestId("impersonation-banner")).toHaveTextContent(
+      "Ansicht als grumpy@acme.dev.",
+    );
+    expect(within(notices).getByRole("button", { name: "Ansicht beenden" })).toBeInTheDocument();
+    expect(within(notices).getByRole("alert")).toHaveTextContent(
+      /erhalten keine Einladungen.*GANEK_SMTP_\*-Variablen.*Datenschutzseite in den Einstellungen/,
+    );
+    expect(within(notices).getByTestId("plan-over-limit")).toHaveTextContent(
+      "3 Stellen sind online und Ihr Tarif erlaubt 1.",
+    );
+    expect(within(notices).getByRole("link", { name: "Tarif upgraden" })).toBeInTheDocument();
+    expect(within(notices).getByTestId("plan-trial")).toHaveTextContent(
+      "Team-Testphase: noch 1 Tag (endet am",
+    );
+    expect(within(notices).getByRole("link", { name: "Tarif wählen" })).toBeInTheDocument();
+    expect(notices).toHaveTextContent("Nahe an einem Nutzungslimit: 420/500.");
+    // no English sentence is left in the notice slot
+    expect(notices.textContent).not.toMatch(
+      /Viewing as|read-only|End impersonation|Email is not|candidates|your plan|Upgrade plan|Team trial|days? left|Choose a plan|usage limit|variables|Demo workspace/,
+    );
+  });
+
+  it("translates the demo strip and the company switcher inside the shell", async () => {
+    mockedApi.providers.mockResolvedValue({ google: false, mode: "single", demo: true });
+    mockedApi.companies.mockResolvedValue([
+      { company_id: "c1", name: "Acme", slug: "acme", role: "admin", active: true },
+      { company_id: "c2", name: "Globex", slug: "globex", role: "member", active: false },
+    ]);
+    render(
+      <AdminLayout>
+        <p>page content</p>
+      </AdminLayout>,
+    );
+    await screen.findByText("page content");
+    expect(await screen.findByTestId("demo-banner")).toHaveTextContent(
+      "Demo-Workspace. Fiktive Daten, werden jede Nacht zurückgesetzt.",
+    );
+    expect(await screen.findByRole("combobox", { name: "Unternehmen" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Globex (Mitglied)" })).toBeInTheDocument();
   });
 });

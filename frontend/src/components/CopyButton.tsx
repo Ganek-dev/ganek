@@ -22,7 +22,7 @@ export function CopyButton({
   className?: string;
   onError?: () => void;
 }) {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -50,12 +50,12 @@ export function CopyButton({
       {copied ? (
         <>
           <Check aria-hidden className="h-3 w-3 text-ok" />
-          {t("copy.copied")}
+          <span lang={locale}>{t("copy.copied")}</span>
         </>
       ) : (
         <>
           <Copy aria-hidden className="h-3 w-3" />
-          {children ?? t("copy.copy")}
+          {children ?? <span lang={locale}>{t("copy.copy")}</span>}
         </>
       )}
     </button>

@@ -28,7 +28,7 @@ const BILLING_TAB: { href: string; label: MessageKey } = {
 
 export function SettingsTabs() {
   const pathname = usePathname();
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const [billing, setBilling] = useState(false);
 
   useEffect(() => {
@@ -48,7 +48,7 @@ export function SettingsTabs() {
 
   const tabs = billing || pathname === BILLING_TAB.href ? [...TABS, BILLING_TAB] : TABS;
   return (
-    <nav aria-label={t("settings.label")} className="flex gap-1 border-b border-divider">
+    <nav lang={locale} aria-label={t("settings.label")} className="flex gap-1 border-b border-divider">
       {tabs.map((tab) => {
         const active = pathname === tab.href;
         return (

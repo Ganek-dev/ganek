@@ -20,9 +20,9 @@ import { useEffect, useRef, useState } from "react";
 import { CompanySwitcher } from "@/components/CompanySwitcher";
 import { DemoBanner } from "@/components/DemoBanner";
 import { ImpersonationBanner } from "@/components/ImpersonationBanner";
-import { LocaleProvider, useLocale } from "@/lib/i18n/locale";
-import type { MessageKey } from "@/lib/i18n/messages";
-import { trialDaysLeft, trialDaysText } from "@/lib/trial";
+import { isTranslatedAdminPage, LocaleProvider, richText, useLocale } from "@/lib/i18n/locale";
+import { DEFAULT_LOCALE, INTL_LOCALES, type MessageKey } from "@/lib/i18n/messages";
+import { trialDaysLeft } from "@/lib/trial";
 import { Wordmark } from "@/components/Wordmark";
 import {
   api,
@@ -62,7 +62,11 @@ function counterFor(label: MessageKey, overview: StatsOverview | null): number |
  *  in both color modes; active item = accent tint over the sidebar color.
  *  Below md the sidebar becomes a drawer opened from a 52px top bar in the
  *  sidebar colour (design round 3, screens R3 03 and R3 09). The shell copy
- *  follows the admin language picked on the Account page. */
+ *  follows the admin language picked on the Account page. Pages are English
+ *  until translated, so `<html lang>` stays "en" and every translated part
+ *  of the shell carries `lang={locale}`; the page area carries it only on a
+ *  translated page, and an untranslated one gets a single quiet line saying
+ *  so (owner decision 2026-12-06, honest mix). */
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
     <LocaleProvider>
@@ -167,7 +171,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
 
   if (loadFailed) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-background px-6">
+      <main lang={locale} className="flex min-h-screen items-center justify-center bg-background px-6">
         <div className="max-w-[380px] text-center">
           <h1 className="font-heading text-[20px] font-semibold">{t("shell.backendDownTitle")}</h1>
           <p className="mt-2 text-[14px] leading-[21px] text-g600">{t("shell.backendDownBody")}</p>
@@ -195,11 +199,14 @@ function AdminShell({ children }: { children: React.ReactNode }) {
   const initials = user.email.slice(0, 2).toUpperCase();
   const visibleNav = NAV.filter((n) => !n.adminOnly || user.role === "admin");
 
+  const pageTranslated = isTranslatedAdminPage(pathname);
+  const trialDays = trialPlan?.trial_ends_at ? trialDaysLeft(trialPlan.trial_ends_at) : 0;
+
   const avatarStyle = { background: "color-mix(in oklab, var(--accent) 55%, var(--sidebar))" };
 
   return (
     <div className="min-h-screen bg-background md:flex">
-      <header className="sticky top-0 z-20 flex h-[52px] items-center gap-3 bg-sidebar px-4 text-sidebar-foreground md:hidden">
+      <header lang={locale} className="sticky top-0 z-20 flex h-[52px] items-center gap-3 bg-sidebar px-4 text-sidebar-foreground md:hidden">
         <button
           ref={menuButton}
           type="button"
@@ -231,6 +238,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
       <aside
         id="admin-nav"
         ref={drawer}
+        lang={locale}
         aria-label={t("nav.label")}
         className={`fixed inset-y-0 left-0 z-40 flex w-56 flex-col bg-sidebar text-sidebar-foreground transition-transform md:z-auto md:translate-x-0 ${
           navOpen ? "translate-x-0" : "-translate-x-full max-md:invisible"
@@ -316,73 +324,89 @@ function AdminShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
       </aside>
-      <div className="min-w-0 flex-1 p-4 md:ml-56 md:p-7">
-        {user.impersonation_expires_at ? (
-          <ImpersonationBanner email={user.email} expiresAt={user.impersonation_expires_at} />
-        ) : null}
-        {demo ? <DemoBanner /> : null}
-        {smtpMissing && !demo ? (
-          <div
-            role="alert"
-            className="mb-5 rounded-md border border-amber-300 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
-          >
-            Email is not configured on this instance - candidates are <b>not</b> receiving
-            assessment invites or updates. Set the <code className="font-mono">GANEK_SMTP_*</code>{" "}
-            variables, then verify with the test send on the{" "}
-            <Link href="/admin/privacy" className="font-medium underline">
-              Privacy page under Settings
-            </Link>
-            .
-          </div>
-        ) : null}
-        {overPlan && overPlan.limits.max_live_jobs !== null ? (
-          <div
-            role="status"
-            data-testid="plan-over-limit"
-            className="mb-5 rounded-md border border-amber-300 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
-          >
-            {overPlan.live_jobs} jobs are live and your plan allows{" "}
-            {overPlan.limits.max_live_jobs}. Nothing was closed, but publishing and reopening
-            jobs wait until fewer than {overPlan.limits.max_live_jobs} are live.
-            {overPlan.upgrade_url ? (
-              <>
-                {" "}
-                <a href={overPlan.upgrade_url} className="font-medium underline">
-                  Upgrade plan
-                </a>
-              </>
-            ) : null}
-          </div>
-        ) : null}
-        {trialPlan?.trial_ends_at && trialDaysLeft(trialPlan.trial_ends_at) > 0 ? (
-          <div
-            role="status"
-            data-testid="plan-trial"
-            className="mb-5 rounded-md border border-edge bg-surface px-4 py-2.5 text-[13px] text-g700"
-          >
-            Team trial: {trialDaysText(trialDaysLeft(trialPlan.trial_ends_at))} (ends{" "}
-            {new Date(trialPlan.trial_ends_at).toLocaleDateString(locale)}). After it you are on
-            Free again; no job is closed.
-            {role === "admin" && trialPlan.billing_enabled ? (
-              <>
-                {" "}
-                <Link href="/admin/billing" className="font-medium underline">
-                  Choose a plan
-                </Link>
-              </>
-            ) : null}
-          </div>
-        ) : null}
-        {usageWarnings.length > 0 ? (
-          <div
-            role="status"
-            className="mb-5 rounded-md border border-amber-300 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
-          >
-            Close to a usage limit: {usageWarnings.join(", ")}. Past a limit, candidates see
-            a &quot;try again later&quot; message on apply. Limits are set with the{" "}
-            <code className="font-mono">GANEK_QUOTA_*</code> variables.
-          </div>
-        ) : null}
+      <div
+        lang={pageTranslated ? locale : undefined}
+        className="min-w-0 flex-1 p-4 md:ml-56 md:p-7"
+      >
+        <div lang={locale} data-testid="shell-notices">
+          {user.impersonation_expires_at ? (
+            <ImpersonationBanner email={user.email} expiresAt={user.impersonation_expires_at} />
+          ) : null}
+          {demo ? <DemoBanner /> : null}
+          {smtpMissing && !demo ? (
+            <div
+              role="alert"
+              className="mb-5 rounded-md border border-amber-300 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
+            >
+              {richText(t("shell.smtpMissing"), {
+                not: <b>{t("shell.smtpMissingNot")}</b>,
+                vars: <code className="font-mono">GANEK_SMTP_*</code>,
+                link: (
+                  <Link href="/admin/privacy" className="font-medium underline">
+                    {t("shell.smtpMissingLink")}
+                  </Link>
+                ),
+              })}
+            </div>
+          ) : null}
+          {overPlan && overPlan.limits.max_live_jobs !== null ? (
+            <div
+              role="status"
+              data-testid="plan-over-limit"
+              className="mb-5 rounded-md border border-amber-300 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
+            >
+              {t("shell.overLimit", {
+                live: overPlan.live_jobs,
+                max: overPlan.limits.max_live_jobs,
+              })}
+              {overPlan.upgrade_url ? (
+                <>
+                  {" "}
+                  <a href={overPlan.upgrade_url} className="font-medium underline">
+                    {t("shell.upgradePlan")}
+                  </a>
+                </>
+              ) : null}
+            </div>
+          ) : null}
+          {trialPlan?.trial_ends_at && trialDays > 0 ? (
+            <div
+              role="status"
+              data-testid="plan-trial"
+              className="mb-5 rounded-md border border-edge bg-surface px-4 py-2.5 text-[13px] text-g700"
+            >
+              {t("shell.trial", {
+                left: t(trialDays === 1 ? "shell.trialDayLeft" : "shell.trialDaysLeft", {
+                  days: trialDays,
+                }),
+                date: new Date(trialPlan.trial_ends_at).toLocaleDateString(INTL_LOCALES[locale]),
+              })}
+              {role === "admin" && trialPlan.billing_enabled ? (
+                <>
+                  {" "}
+                  <Link href="/admin/billing" className="font-medium underline">
+                    {t("shell.choosePlan")}
+                  </Link>
+                </>
+              ) : null}
+            </div>
+          ) : null}
+          {usageWarnings.length > 0 ? (
+            <div
+              role="status"
+              className="mb-5 rounded-md border border-amber-300 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
+            >
+              {richText(t("shell.usageWarning", { warnings: usageWarnings.join(", ") }), {
+                vars: <code className="font-mono">GANEK_QUOTA_*</code>,
+              })}
+            </div>
+          ) : null}
+          {locale !== DEFAULT_LOCALE && !pageTranslated ? (
+            <p data-testid="not-translated" className="mb-4 text-[12.5px] leading-[18px] text-g500">
+              {t("shell.notTranslated")}
+            </p>
+          ) : null}
+        </div>
         {children}
       </div>
     </div>
