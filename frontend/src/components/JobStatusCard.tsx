@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { ExternalLink } from "lucide-react";
 
@@ -26,6 +26,8 @@ export function JobStatusAction({
   job,
   applicantCount = null,
   className = actionCls,
+  disabled = false,
+  describedBy,
   onError,
   onChanged,
   onPlanLimit,
@@ -34,6 +36,9 @@ export function JobStatusAction({
   /** applications on the job, named in the Close confirm when known */
   applicantCount?: number | null;
   className?: string;
+  /** true locks Publish / Close; say why in the element `describedBy` names */
+  disabled?: boolean;
+  describedBy?: string;
   onError: (message: string) => void;
   onChanged: () => void;
   onPlanLimit: (limit: PlanLimit | null) => void;
@@ -56,12 +61,20 @@ export function JobStatusAction({
   return (
     <>
       {live ? (
-        <button type="button" onClick={() => setConfirmingClose(true)} className={className}>
+        <button
+          type="button"
+          disabled={disabled}
+          aria-describedby={describedBy}
+          onClick={() => setConfirmingClose(true)}
+          className={className}
+        >
           Close
         </button>
       ) : (
         <button
           type="button"
+          disabled={disabled}
+          aria-describedby={describedBy}
           onClick={() => act(() => api.jobs.publish(job.id))}
           className={className}
         >
@@ -106,6 +119,7 @@ export function JobStatusCard({
   job,
   applicantCount = null,
   showAction = true,
+  unsaved = false,
   onError,
   onChanged,
 }: {
@@ -115,12 +129,18 @@ export function JobStatusCard({
   /** false when the page already offers Publish / Close elsewhere (the job
    * overview has it in the header): the card then only reports the status */
   showAction?: boolean;
+  /** true while the form beside the card holds unsaved edits: Publish and
+   * Close would act on the stored job, not on what is on screen, so they
+   * wait for Save */
+  unsaved?: boolean;
   onError: (message: string) => void;
   onChanged: () => void;
 }) {
   const live = job.status === "published";
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [planLimit, setPlanLimit] = useState<PlanLimit | null>(null);
+  const unsavedHintId = useId();
+  const locked = unsaved && showAction;
 
   useEffect(() => {
     // a live job never shows the preview actions, so a stale URL is unused
@@ -148,12 +168,19 @@ export function JobStatusCard({
           <JobStatusAction
             job={job}
             applicantCount={applicantCount}
+            disabled={locked}
+            describedBy={locked ? unsavedHintId : undefined}
             onError={onError}
             onChanged={onChanged}
             onPlanLimit={setPlanLimit}
           />
         ) : null}
       </div>
+      {locked ? (
+        <p id={unsavedHintId} className="mt-2 text-right text-[12.5px] text-g500">
+          Save changes first
+        </p>
+      ) : null}
       {planLimit ? (
         <div className="mt-3">
           <PlanLimitNotice limit={planLimit} />

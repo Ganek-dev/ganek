@@ -43,6 +43,7 @@ export default function NewJobPage() {
       <JobForm
         defaultScreening={defaults}
         submitLabel="Create job"
+        cancelHref="/admin/jobs"
         onSubmit={async (values) => {
           const created = await api.jobs.create(values);
           router.push(`/admin/jobs/${created.id}`);

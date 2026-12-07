@@ -86,7 +86,10 @@ export default function EditJobPage() {
           await api.jobs.update(job.id, values);
           router.push(`/admin/jobs/${job.id}`);
         }}
-        rail={<JobStatusCard job={job} onError={setError} onChanged={reload} />}
+        cancelHref={`/admin/jobs/${job.id}`}
+        rail={({ dirty }) => (
+          <JobStatusCard job={job} unsaved={dirty} onError={setError} onChanged={reload} />
+        )}
       />
     </section>
   );

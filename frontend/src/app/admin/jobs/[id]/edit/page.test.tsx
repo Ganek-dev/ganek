@@ -141,4 +141,81 @@ describe("EditJobPage", () => {
     expect(mockedJobs.close).toHaveBeenCalledWith("11111111-1111-1111-1111-111111111111");
     expect(await screen.findByRole("button", { name: "Publish" })).toBeInTheDocument();
   });
+
+  describe("unsaved changes", () => {
+    it("asks before a breadcrumb click throws away an edit", async () => {
+      render(<EditJobPage />);
+      await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
+      await userEvent.type(screen.getByLabelText("Job title"), " II");
+
+      await userEvent.click(screen.getByRole("link", { name: "Jobs" }));
+      const dialog = screen.getByRole("dialog");
+      expect(dialog).toHaveTextContent("Leave without saving?");
+      expect(screen.getByRole("button", { name: "Keep editing" })).toHaveFocus();
+      expect(push).not.toHaveBeenCalled();
+
+      await userEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Job title")).toHaveValue("Senior Frontend Engineer II");
+
+      await userEvent.click(screen.getByRole("link", { name: "Jobs" }));
+      await userEvent.click(screen.getByRole("button", { name: "Leave without saving" }));
+      expect(push).toHaveBeenCalledWith("/admin/jobs");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("Cancel on a clean form navigates without a prompt", async () => {
+      render(<EditJobPage />);
+      await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
+      const cancel = screen.getByRole("link", { name: "Cancel" });
+      expect(cancel).toHaveAttribute("href", "/admin/jobs/11111111-1111-1111-1111-111111111111");
+
+      const followed = vi.fn((event: MouseEvent) => event.preventDefault());
+      document.addEventListener("click", followed);
+      try {
+        await userEvent.click(cancel);
+      } finally {
+        document.removeEventListener("click", followed);
+      }
+      // the click reached the link untouched: no dialog, nothing held back
+      expect(followed).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("Cancel confirms when the form is dirty", async () => {
+      render(<EditJobPage />);
+      await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
+      await userEvent.type(screen.getByLabelText("Tags"), "react{Enter}");
+
+      await userEvent.click(screen.getByRole("link", { name: "Cancel" }));
+      expect(screen.getByRole("dialog")).toHaveTextContent("Leave without saving?");
+    });
+
+    it("locks Publish / Close in the status card until the edit is saved or undone", async () => {
+      render(<EditJobPage />);
+      await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
+      const close = screen.getByRole("button", { name: "Close" });
+      expect(close).toBeEnabled();
+      expect(screen.queryByText("Save changes first")).not.toBeInTheDocument();
+
+      await userEvent.type(screen.getByLabelText("Job title"), "X");
+      expect(close).toBeDisabled();
+      expect(close).toHaveAccessibleDescription("Save changes first");
+
+      // back to the starting value: nothing to save, nothing to lock
+      await userEvent.type(screen.getByLabelText("Job title"), "{Backspace}");
+      expect(close).toBeEnabled();
+      expect(screen.queryByText("Save changes first")).not.toBeInTheDocument();
+    });
+
+    it("saves a dirty form without the leave prompt", async () => {
+      mockedJobs.update.mockResolvedValue(makeJob({}));
+      render(<EditJobPage />);
+      await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
+      await userEvent.type(screen.getByLabelText("Job title"), " II");
+      await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+      expect(push).toHaveBeenCalledWith("/admin/jobs/11111111-1111-1111-1111-111111111111");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
 });
