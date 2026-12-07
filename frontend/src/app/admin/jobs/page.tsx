@@ -44,6 +44,13 @@ const FILTERS: { value: JobFilter; label: string }[] = [
   { value: "closed", label: "Closed" },
 ];
 
+/** How an empty list names the pill that emptied it. */
+const STATUS_WORD: Record<JobStatus, string> = {
+  published: "open",
+  draft: "draft",
+  closed: "closed",
+};
+
 const URL_PARAM = "status";
 const QUERY_PARAM = "q";
 
@@ -221,6 +228,7 @@ function JobsPageInner() {
     q: searchParams.get(QUERY_PARAM) ?? "",
   });
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [planLimit, setPlanLimit] = useState<PlanLimit | null>(null);
   const [confirming, setConfirming] = useState<(JobConfirmRequest & { id: string }) | null>(null);
 
@@ -249,13 +257,13 @@ function JobsPageInner() {
       .list()
       .then((list) => {
         setJobs(list);
+        setLoadFailed(false);
         // latch the data-driven default once; later reloads (publish, close)
         // never move the user's view (spec 5.1, JP4)
         setChosen((current) => current ?? defaultFilter(list));
       })
-      .catch((err: unknown) =>
-        setError(err instanceof Error ? err.message : "Failed to load jobs"),
-      );
+      // the API's own message never reaches the page
+      .catch(() => setLoadFailed(true));
     loadCounts();
   }, [loadCounts]);
 
@@ -277,6 +285,11 @@ function JobsPageInner() {
     setChosen(value);
     setFocus(nextFocus);
     writeUrl({ status: value });
+  }
+
+  function changeQuery(value: string) {
+    setQuery(value);
+    writeUrl({ q: value });
   }
 
   function toggleSort(key: JobSortKey) {
@@ -371,6 +384,13 @@ function JobsPageInner() {
     });
   }
 
+  const needle = query.trim().toLowerCase();
+  const matchesQuery = (job: JobOut) =>
+    needle === "" ||
+    job.title.toLowerCase().includes(needle) ||
+    (job.department ?? "").toLowerCase().includes(needle) ||
+    job.tags.some((tag) => tag.toLowerCase().includes(needle));
+
   const visible =
     jobs === null
       ? null
@@ -379,17 +399,25 @@ function JobsPageInner() {
             if (filter !== "all" && job.status !== filter) return false;
             if (activeFocus === "no_quiz" && !isLiveWithoutQuiz(job)) return false;
             if (activeFocus === "closing" && !closesThisWeek(job)) return false;
-            if (query.trim() === "") return true;
-            const needle = query.trim().toLowerCase();
-            return (
-              job.title.toLowerCase().includes(needle) ||
-              (job.department ?? "").toLowerCase().includes(needle) ||
-              job.tags.some((tag) => tag.toLowerCase().includes(needle))
-            );
+            return matchesQuery(job);
           }),
           sort,
           applicants,
         );
+
+  // an empty list names what emptied it and offers the way out: the search
+  // first, then the pill (or the summary count) that narrowed the list
+  const narrowed = filter !== "all" || activeFocus !== null;
+  const narrowedJobs = filter === "all" ? "jobs" : `${STATUS_WORD[filter]} jobs`;
+  const noMatch =
+    needle !== ""
+      ? {
+          text: `No ${narrowedJobs} match "${query.trim()}".`,
+          // the search has hits under another pill: keep it and widen
+          widen: narrowed && jobs !== null && jobs.some(matchesQuery),
+          clearSearch: true,
+        }
+      : { text: `No ${narrowedJobs}.`, widen: narrowed, clearSearch: false };
 
   const rowMenu = (job: JobOut) => (
     <RowMenu
@@ -430,10 +458,7 @@ function JobsPageInner() {
             aria-label="Search jobs"
             placeholder="Search jobs…"
             value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              writeUrl({ q: event.target.value });
-            }}
+            onChange={(event) => changeQuery(event.target.value)}
             className="h-[34px] w-full rounded-md border border-edge bg-surface pr-3 pl-[34px] text-[13.5px] focus:border-g400"
           />
         </div>
@@ -491,12 +516,24 @@ function JobsPageInner() {
       ) : null}
 
       {error ? (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       ) : null}
+      {loadFailed ? (
+        <p role="alert" className="text-sm text-danger">
+          Couldn&apos;t load jobs.{" "}
+          <button
+            type="button"
+            onClick={reload}
+            className="font-medium underline underline-offset-2"
+          >
+            Retry
+          </button>
+        </p>
+      ) : null}
       {planLimit ? <PlanLimitNotice limit={planLimit} /> : null}
-      {countsFailed ? (
+      {countsFailed && !loadFailed ? (
         <p className="text-[12.5px] text-g500">
           Counts unavailable.{" "}
           <button
@@ -510,24 +547,58 @@ function JobsPageInner() {
       ) : null}
 
       {visible === null ? (
-        <div aria-busy="true" className="space-y-2">
-          {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="h-14 animate-pulse rounded-lg bg-muted-fill" />
-          ))}
+        // a failed first load shows its error above, not a skeleton that never ends
+        loadFailed ? null : (
+          <div aria-busy="true" className="space-y-2">
+            {Array.from({ length: 4 }, (_, i) => (
+              <div key={i} className="h-14 animate-pulse rounded-lg bg-muted-fill" />
+            ))}
+          </div>
+        )
+      ) : jobs !== null && jobs.length === 0 ? (
+        <div className="card px-5 py-8 text-center">
+          <h2 className="text-sm font-semibold">No jobs yet</h2>
+          <p className="mx-auto mt-1 max-w-[420px] text-sm text-g600">
+            A job is a role on your careers page. Give it a quiz and every applicant is screened
+            on the skills you pick.
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+            <Link
+              href="/admin/jobs/new"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-inverse pr-3 pl-2 text-[13.5px] font-medium text-inverse-foreground hover:brightness-[0.94]"
+            >
+              <Plus aria-hidden className="h-[15px] w-[15px]" />
+              Create job
+            </Link>
+            <Link
+              href="/admin/questions"
+              className="text-[13.5px] font-medium text-accent-text underline-offset-2 hover:underline"
+            >
+              Browse the question library
+            </Link>
+          </div>
         </div>
       ) : visible.length === 0 ? (
-        <p className="text-sm text-g500">
-          {jobs !== null && jobs.length > 0 ? (
-            "No jobs match."
-          ) : (
-            <>
-              No jobs yet -{" "}
-              <Link href="/admin/jobs/new" className="text-accent-text underline">
-                create your first
-              </Link>
-              .
-            </>
-          )}
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-g500">
+          <span>{noMatch.text}</span>
+          {noMatch.widen ? (
+            <button
+              type="button"
+              onClick={() => chooseFilter("all", null)}
+              className="font-medium text-accent-text underline-offset-2 hover:underline"
+            >
+              {noMatch.clearSearch ? "Search all jobs" : "Show all jobs"}
+            </button>
+          ) : null}
+          {noMatch.clearSearch ? (
+            <button
+              type="button"
+              onClick={() => changeQuery("")}
+              className="font-medium text-accent-text underline-offset-2 hover:underline"
+            >
+              Clear search
+            </button>
+          ) : null}
         </p>
       ) : narrow ? (
         <ul aria-label="Jobs" className="space-y-2">
