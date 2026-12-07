@@ -42,6 +42,9 @@
   --accent-text: #7e14ff;
   /* keyboard focus ring (admin); follows --accent-text per theme */
   --focus-ring: var(--accent-text);
+  /* placeholder text (admin): 4.5:1 or more on --surface and --background in
+     both themes; the Tailwind default (half-transparent text) was 3.7:1 */
+  --placeholder: var(--gray-500);
   --split-rejected: var(--gray-600);
   --split-withdrawn: var(--gray-400);
   --split-still: var(--gray-300);
@@ -249,8 +252,8 @@ h4 {
   outline-color: var(--brand-primary-foreground);
 }
 
-/* admin (applicants page and every dialog): one keyboard focus ring on row
-   buttons, pills, selects, inputs, links and buttons, instead of the browser
+/* admin (the page area of every admin page, and every dialog): one keyboard
+   focus ring on row buttons, pills, selects, inputs, links and buttons, instead of the browser
    default here and a border-colour swap there. --focus-ring is the accent as
    text: #7e14ff on light, the lifted accent on dark, both past the 3:1
    focus-indicator minimum on --surface and --background. Unlayered, so it
@@ -263,6 +266,23 @@ h4 {
 /* an applicant row fills its clipped card edge to edge: draw the ring inside */
 .admin-focus [data-row]:focus-visible {
   outline-offset: -2px;
+}
+
+/* a field whose border is drawn by its wrapper (prefix + input, tag list +
+   input): the ring goes round the wrapper, not round the bare input inside */
+.admin-focus [data-field]:has(input:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.admin-focus [data-field] input:focus-visible {
+  outline: none;
+}
+
+/* admin placeholders read at 4.5:1 or more (see --placeholder) */
+.admin-focus ::placeholder {
+  color: var(--placeholder);
+  opacity: 1;
 }
 
 /* admin card (screen 06+): surface + 12px radius + hairline ring */

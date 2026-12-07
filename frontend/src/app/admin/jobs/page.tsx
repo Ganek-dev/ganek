@@ -199,7 +199,7 @@ function JobsPageInner() {
             placeholder="Search jobs…"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            className="h-[34px] w-full rounded-md border border-edge bg-surface pr-3 pl-[34px] text-[13.5px] outline-none focus:border-g400"
+            className="h-[34px] w-full rounded-md border border-edge bg-surface pr-3 pl-[34px] text-[13.5px] focus:border-g400"
           />
         </div>
         <div className="flex gap-1.5">

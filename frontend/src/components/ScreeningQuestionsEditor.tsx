@@ -22,9 +22,9 @@ const TYPE_LABELS: Record<ScreeningQuestionType, string> = {
 };
 
 const inputCls =
-  "h-9 w-full rounded-md border border-edge bg-transparent px-3 text-sm text-foreground focus:border-accent focus:outline-none";
+  "h-9 w-full rounded-md border border-edge bg-transparent px-3 text-sm text-foreground focus:border-accent";
 const selectCls =
-  "h-9 rounded-md border border-edge bg-surface px-2.5 text-sm text-foreground focus:border-accent focus:outline-none";
+  "h-9 rounded-md border border-edge bg-surface px-2.5 text-sm text-foreground focus:border-accent";
 const iconBtnCls =
   "inline-flex h-7 w-7 items-center justify-center rounded-md text-g500 hover:bg-hover-fill hover:text-foreground disabled:opacity-40";
 

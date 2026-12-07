@@ -139,6 +139,38 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
     await preview.close();
   });
 
+  await test.step("job form and reports show the 2px focus ring and a readable placeholder", async () => {
+    type Ring = { width: string; style: string; visible: boolean };
+    const ring = () =>
+      page.evaluate((): Ring => {
+        const el = document.activeElement!;
+        const cs = getComputedStyle(el);
+        return { width: cs.outlineWidth, style: cs.outlineStyle, visible: el.matches(":focus-visible") };
+      });
+    const want: Ring = { width: "2px", style: "solid", visible: true };
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.goto("/admin/jobs/new");
+      const title = page.getByLabel("Job title");
+      await title.focus();
+      await expect(title).toBeFocused();
+      expect(await ring(), `job title input, ${colorScheme}`).toEqual(want);
+      // the Tailwind default placeholder is the text colour at half alpha
+      const placeholder = await page
+        .getByPlaceholder("Add tag…")
+        .evaluate((el) => getComputedStyle(el, "::placeholder").color);
+      expect(placeholder, `placeholder, ${colorScheme}`).not.toMatch(/\/\s*0?\.\d+\s*\)|rgba\(/);
+
+      await page.goto("/admin/reports");
+      const periods = page.getByRole("radiogroup", { name: "Period" }).getByRole("radio");
+      await periods.first().focus();
+      await page.keyboard.press("Tab"); // keyboard focus lands on the next period
+      await expect(periods.nth(1)).toBeFocused();
+      expect(await ring(), `period control, ${colorScheme}`).toEqual(want);
+    }
+    await page.emulateMedia({ colorScheme: null });
+  });
+
   await test.step("sign out lands on the login page", async () => {
     await page.getByRole("button", { name: /^Account menu/ }).click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();
