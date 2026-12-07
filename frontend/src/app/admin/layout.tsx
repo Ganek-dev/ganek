@@ -19,6 +19,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { CompanySwitcher } from "@/components/CompanySwitcher";
 import { DemoBanner } from "@/components/DemoBanner";
+import { SETTINGS_ROUTES } from "@/components/SettingsTabs";
 import { ImpersonationBanner } from "@/components/ImpersonationBanner";
 import { isTranslatedAdminPage, LocaleProvider, richText, useLocale } from "@/lib/i18n/locale";
 import { DEFAULT_LOCALE, INTL_LOCALES, type MessageKey } from "@/lib/i18n/messages";
@@ -39,6 +40,8 @@ const NAV: readonly {
   label: MessageKey;
   icon: typeof LayoutGrid;
   exact?: boolean;
+  /** Routes the item covers when they do not share its href as a prefix. */
+  match?: readonly string[];
   adminOnly?: boolean;
 }[] = [
   { href: "/admin", label: "nav.dashboard", icon: LayoutGrid, exact: true },
@@ -48,8 +51,20 @@ const NAV: readonly {
   { href: "/admin/questions", label: "nav.questions", icon: ListChecks },
   { href: "/admin/questionnaires", label: "nav.questionnaires", icon: ClipboardList },
   { href: "/admin/team", label: "nav.team", icon: Users, adminOnly: true },
-  { href: "/admin/branding", label: "nav.settings", icon: Settings, adminOnly: true },
+  {
+    href: "/admin/branding",
+    label: "nav.settings",
+    icon: Settings,
+    match: SETTINGS_ROUTES,
+    adminOnly: true,
+  },
 ];
+
+/** True on the route itself and on anything nested under it, never on a
+ *  sibling that only shares the first letters. */
+function isUnder(pathname: string, href: string): boolean {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
 
 function counterFor(label: MessageKey, overview: StatsOverview | null): number | null {
   if (!overview) return null;
@@ -260,8 +275,10 @@ function AdminShell({ children }: { children: React.ReactNode }) {
         </div>
         <CompanySwitcher tone="dark" impersonating={Boolean(user.impersonation_expires_at)} />
         <nav className="flex-1 space-y-0.5 px-3">
-          {visibleNav.map(({ href, label, icon: Icon, exact }) => {
-            const active = exact ? pathname === href : pathname.startsWith(href);
+          {visibleNav.map(({ href, label, icon: Icon, exact, match }) => {
+            const active = exact
+              ? pathname === href
+              : (match ?? [href]).some((route) => isUnder(pathname, route));
             const isApplicants = label === "nav.applicants";
             const counter = counterFor(label, overview);
             return (

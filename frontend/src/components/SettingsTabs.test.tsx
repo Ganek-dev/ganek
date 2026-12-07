@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { companyApi, type PlanOut } from "@/lib/api";
 import { LocaleProvider } from "@/lib/i18n/locale";
 
-import { SettingsTabs } from "./SettingsTabs";
+import { SETTINGS_ROUTES, SettingsTabs } from "./SettingsTabs";
 
 let pathname = "/admin/branding";
 
@@ -58,6 +58,15 @@ describe("SettingsTabs", () => {
     render(<SettingsTabs />);
     expect(await screen.findByRole("link", { name: "Developers" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Billing" })).toBeNull();
+  });
+
+  it("leaves Team to the sidebar", async () => {
+    mocked.plan.mockResolvedValue(plan(true));
+    render(<SettingsTabs />);
+    await screen.findByRole("link", { name: "Billing" });
+    expect(screen.queryByRole("link", { name: "Team" })).toBeNull();
+    expect(SETTINGS_ROUTES).not.toContain("/admin/team");
+    expect(SETTINGS_ROUTES).toContain("/admin/billing");
   });
 
   it("labels the tabs in the admin language", async () => {

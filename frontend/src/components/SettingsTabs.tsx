@@ -9,13 +9,14 @@ import { companyApi } from "@/lib/api";
 import { useLocale } from "@/lib/i18n/locale";
 import type { MessageKey } from "@/lib/i18n/messages";
 
-/** Settings section tabs from handoff screen 10: Branding | Team | Account. */
+/** Settings section tabs from handoff screen 10. Team is not one of them: it
+ *  has its own sidebar item and its page carries no tabs, so it lives in one
+ *  place only. */
 const TABS: { href: string; label: MessageKey }[] = [
   { href: "/admin/branding", label: "settings.branding" },
   { href: "/admin/hiring", label: "settings.hiring" },
   { href: "/admin/privacy", label: "settings.privacy" },
   { href: "/admin/emails", label: "settings.emails" },
-  { href: "/admin/team", label: "settings.team" },
   { href: "/admin/account", label: "settings.account" },
   { href: "/admin/developers", label: "settings.developers" },
 ];
@@ -25,6 +26,10 @@ const BILLING_TAB: { href: string; label: MessageKey } = {
   href: "/admin/billing",
   label: "settings.billing",
 };
+
+/** Every route that shows these tabs. The sidebar's Settings item is active on
+ *  all of them, so the two lists cannot drift apart. */
+export const SETTINGS_ROUTES: readonly string[] = [...TABS, BILLING_TAB].map((tab) => tab.href);
 
 export function SettingsTabs() {
   const pathname = usePathname();
