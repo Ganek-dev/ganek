@@ -21,7 +21,7 @@ dependencies = [
     "pyyaml>=6.0",
     "jsonschema>=4.22",
     "cryptography>=43",
-    "sentry-sdk[fastapi]>=2.0,<3",  # 3.x: mypy rejects transaction_style on the integrations (observability.py)
+    "sentry-sdk[fastapi]>=2.0,<4",  # 3.x: mypy rejects transaction_style on the integrations (observability.py)
     "dnspython>=2.6",
 ]
 
