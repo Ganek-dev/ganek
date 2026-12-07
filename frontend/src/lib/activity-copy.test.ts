@@ -52,7 +52,7 @@ describe("activityCopy", () => {
       expect(copy).not.toBe(ACTIVITY_FALLBACK);
       expect(copy).not.toMatch(RAW_KEY);
       expect(copy).not.toMatch(/undefined|null|NaN|\(s\)|@/);
-      expect(copy).not.toMatch(/[–—]/);
+      expect(copy).not.toMatch(/[\u2013\u2014]/);
       expect(copy.trim()).toBe(copy);
       expect(copy).not.toMatch(/ {2}|\(\)|: ?$/);
     }
