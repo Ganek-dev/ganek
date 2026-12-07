@@ -13,7 +13,8 @@ along for free. */
 const Menu = MenuPrimitive.Root;
 const MenuTrigger = MenuPrimitive.Trigger;
 
-/** The standard ⋯ trigger. Pass `label` for the accessible name. */
+/** The standard ⋯ trigger. Pass `label` for the accessible name. Below `md`
+the 30px button answers taps on a 44px square around it, without growing. */
 function MenuDotsTrigger({
   label,
   className = "",
@@ -24,7 +25,7 @@ function MenuDotsTrigger({
       aria-label={label}
       className={
         className ||
-        "inline-flex h-[30px] w-[30px] items-center justify-center rounded-sm text-g500 hover:bg-muted-fill data-[state=open]:bg-muted-fill"
+        "relative inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-sm text-g500 hover:bg-muted-fill data-[state=open]:bg-muted-fill max-md:before:absolute max-md:before:-inset-[7px] max-md:before:content-['']"
       }
       {...props}
     >
