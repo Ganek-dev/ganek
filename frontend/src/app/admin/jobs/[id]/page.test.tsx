@@ -193,7 +193,7 @@ describe("JobOverviewPage", () => {
     expect(
       await screen.findByRole("heading", { name: "Senior Frontend Engineer" }),
     ).toBeInTheDocument();
-    expect(screen.getAllByText("published").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Open").length).toBeGreaterThan(0);
     expect(await screen.findByText("Live since Jul 10 · 12 days open")).toBeInTheDocument();
     const urlCard = screen
       .getByRole("button", { name: "Copy job URL" })

@@ -100,7 +100,7 @@ describe("EditJobPage", () => {
       "/admin/jobs/11111111-1111-1111-1111-111111111111",
     );
     expect(screen.getByText(/\/ edit$/)).toBeInTheDocument();
-    expect(screen.getAllByText("published").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Open").length).toBeGreaterThan(0);
     expect(screen.getByText(/Live since/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
     expect(screen.queryByText("quiz preview")).not.toBeInTheDocument();

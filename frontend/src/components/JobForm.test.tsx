@@ -282,7 +282,7 @@ describe("JobForm", () => {
     expect(screen.getByText("Status card")).toBeInTheDocument();
   });
 
-  it("attaching a questionnaire hides tag-auto controls and submits questionnaire_id", async () => {
+  it("attaching a questionnaire hides the pick-by-tags controls and submits questionnaire_id", async () => {
     mockedQnr.list.mockResolvedValue([SAMPLE_QUESTIONNAIRE]);
     mockedQ.resolve.mockResolvedValue(SAMPLE_RESOLVED);
     const onSubmit = vi.fn<(values: JobInput) => Promise<void>>().mockResolvedValue();
@@ -294,7 +294,7 @@ describe("JobForm", () => {
     const picker = await screen.findByLabelText("Attach questionnaire");
     await userEvent.selectOptions(picker, "qnr-1");
 
-    // attached summary appears; tag-auto controls disappear
+    // attached summary appears; pick-by-tags controls disappear
     await waitFor(() =>
       expect(screen.getAllByText("Frontend basics v2").length).toBeGreaterThan(0),
     );
@@ -313,7 +313,7 @@ describe("JobForm", () => {
     );
   });
 
-  it("detach clears the attach and brings tag-auto controls back", async () => {
+  it("detach clears the attach and brings the pick-by-tags controls back", async () => {
     mockedQnr.list.mockResolvedValue([SAMPLE_QUESTIONNAIRE]);
     mockedQ.resolve.mockResolvedValue(SAMPLE_RESOLVED);
     render(

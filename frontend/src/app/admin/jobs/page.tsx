@@ -9,7 +9,7 @@ import { Plus, Search } from "lucide-react";
 import { api, stats, type JobOut, type JobStatus } from "@/lib/api";
 import { VIEWS_TOOLTIP, formatCount } from "@/lib/job-metrics";
 import { type PlanLimit, planLimitOf } from "@/lib/plan-limit";
-import { AssessmentChip, STATUS_PILL } from "@/components/JobStatus";
+import { AssessmentChip, StatusPill } from "@/components/JobStatus";
 import { PlanLimitNotice } from "@/components/PlanLimitNotice";
 import { Menu, MenuContent, MenuDotsTrigger, MenuItem } from "@/components/ui/menu";
 
@@ -307,11 +307,7 @@ function JobsPageInner() {
                       ) : null}
                     </td>
                     <td className="px-3 py-3 align-middle whitespace-nowrap">
-                      <span
-                        className={`inline-flex h-[21px] items-center rounded-full border px-[9px] text-[11.5px] font-medium ${STATUS_PILL[job.status]}`}
-                      >
-                        {job.status}
-                      </span>
+                      <StatusPill status={job.status} />
                     </td>
                     <td className="px-3 py-3 align-middle whitespace-nowrap">
                       <span className="font-mono text-[13px]">
