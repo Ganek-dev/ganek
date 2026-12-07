@@ -86,10 +86,58 @@ describe("UsageCard", () => {
   it("says no limit for a guard that is off", async () => {
     mocked.usage.mockResolvedValue({ ...usage, emails_per_day_limit: 0 });
     render(<UsageCard />);
-    expect(await screen.findByText("12, no limit")).toBeInTheDocument();
+    expect(await screen.findByText("No limit (12 today)")).toBeInTheDocument();
     expect(
       screen.queryByRole("progressbar", { name: "Candidate emails today" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("reads an unlimited job count as a count, not a fraction", async () => {
+    mocked.usage.mockResolvedValue({ ...usage, active_jobs: 1, active_jobs_limit: 0 });
+    render(<UsageCard />);
+    expect(await screen.findByText("No limit (1 open)")).toBeInTheDocument();
+  });
+
+  it("has no status line while every counter is under its limit", async () => {
+    render(<UsageCard />);
+    expect(await screen.findByTestId("usage-card")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByText(/Past a limit, candidates see/)).toBeInTheDocument();
+  });
+
+  it("says what candidates see, until when and who can change it at the application limit", async () => {
+    mocked.usage.mockResolvedValue({ ...usage, applications_this_hour: 100 });
+    render(<UsageCard />);
+    const status = await screen.findByRole("status");
+    expect(screen.getByText("100 of 100")).toBeInTheDocument();
+    // the reset is the next full hour, shown in the reader's own clock
+    expect(status).toHaveTextContent(/Applications are paused until \d{1,2}[:.]00/);
+    expect(status).toHaveTextContent(
+      'Candidates who try to apply see "This employer has reached its limit for now - please try again later".',
+    );
+    expect(status).toHaveTextContent(
+      "These limits are set by whoever runs this Ganek instance, not by your plan.",
+    );
+    // the generic footnote gives way to the specific status
+    expect(screen.queryByText(/Past a limit, candidates see/)).not.toBeInTheDocument();
+  });
+
+  it("explains the email limit pauses applications until midnight UTC", async () => {
+    mocked.usage.mockResolvedValue({ ...usage, emails_today: 500 });
+    render(<UsageCard />);
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      /Today's candidate emails are used up, so applications are paused until midnight UTC \(.+ your time\)/,
+    );
+  });
+
+  it("says a full job limit only blocks publishing", async () => {
+    mocked.usage.mockResolvedValue({ ...usage, active_jobs: 50 });
+    render(<UsageCard />);
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent(
+      "Open jobs are at the limit. Candidates notice nothing, but you cannot publish another job until one closes.",
+    );
+    expect(status).not.toHaveTextContent("Applications are paused");
   });
 
   it("stays hidden on a single-company instance", async () => {

@@ -178,7 +178,67 @@ describe("OnboardingChecklist", () => {
     // the admin can only reach the dashboard after the inbox click, so the
     // step always lands ticked: it is the post-verify acknowledgement
     expect(await screen.findByText("2 of 6 done")).toBeInTheDocument();
-    expect(screen.getByText("Verify your email")).toHaveClass("line-through");
+    // done steps fold into one row; their titles sit inside it
+    const done = screen.getByText("2 done").closest("details");
+    expect(done).not.toHaveAttribute("open");
+    expect(done).toHaveTextContent("Create your workspace");
+    expect(done).toHaveTextContent("Verify your email");
+  });
+
+  it("opens the careers page at the slug URL in multi mode", async () => {
+    mockState({ mode: "multi" });
+    render(<OnboardingChecklist />);
+    expect(await screen.findByRole("link", { name: "Open" })).toHaveAttribute(
+      "href",
+      `${window.location.origin}/c/acmelabs`,
+    );
+  });
+
+  it("opens the careers page at the instance root in single mode", async () => {
+    mockState();
+    render(<OnboardingChecklist />);
+    expect(await screen.findByRole("link", { name: "Open" })).toHaveAttribute(
+      "href",
+      window.location.origin,
+    );
+  });
+
+  it("opens the verified custom domain when there is one", async () => {
+    mockState({ mode: "multi" });
+    mockedCompany.get.mockResolvedValue({
+      ...(await mockedCompany.get()),
+      careers_domain: "jobs.acme.dev",
+    });
+    render(<OnboardingChecklist />);
+    expect(await screen.findByRole("link", { name: "Open" })).toHaveAttribute(
+      "href",
+      "https://jobs.acme.dev",
+    );
+  });
+
+  it("marks the first undone step as next: hint and filled button there only", async () => {
+    mockState({ jobs: [makeJob()] });
+    render(<OnboardingChecklist />);
+    // branding is the first step still open, although a job already exists
+    const next = (await screen.findByText("Brand your careers page")).closest("li");
+    expect(next).toHaveAttribute("aria-current", "step");
+    expect(next).toHaveTextContent("logo, color, corner radius - ~1 min");
+    expect(screen.getByRole("link", { name: "Open branding" })).toHaveClass("bg-accent");
+    const later = screen.getByText("Invite your team").closest("li");
+    expect(later).not.toHaveAttribute("aria-current");
+    expect(later).not.toHaveTextContent("admins, members and reviewers");
+    expect(screen.getByRole("link", { name: "Invite" })).not.toHaveClass("bg-accent");
+    expect(screen.getByText("2 done")).toBeInTheDocument();
+  });
+
+  it("names the roles that exist when inviting is the next step", async () => {
+    mockState({
+      theme: { primary_color: "#7E14FF" },
+      jobs: [makeJob({ quiz_config: { ...makeJob().quiz_config, enabled: true } })],
+    });
+    render(<OnboardingChecklist />);
+    expect(await screen.findByText("admins, members and reviewers")).toBeInTheDocument();
+    expect(screen.queryByText(/recruiters/)).not.toBeInTheDocument();
   });
 
   it("has no verify-email step in single mode", async () => {
