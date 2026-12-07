@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { ArrowUpRight, Check } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown } from "lucide-react";
 
 import { api, companyApi, team, type CompanyAdmin } from "@/lib/api";
 import { CopyButton } from "@/components/CopyButton";
@@ -11,7 +11,9 @@ import { careersDisplay, careersUrl } from "@/lib/careers";
 import { useReservedHeight } from "@/lib/reservedHeight";
 
 /** First-run checklist, handoff screen 14: lives on the dashboard until all
- * steps are done (five, six in multi mode), then disappears for good. Completion is derived from
+ * steps are done (five, six in multi mode), then disappears for good. The first
+ * undone step is the next one: it alone shows its hint and a filled button.
+ * Done steps fold into one "N done" row. Completion is derived from
  * live data (no stored flags): branding theme, first job, first assessment,
  * team size/invites. Admin-only - the data it needs is admin-scoped, and
  * onboarding is the workspace owner's job. Any load error renders nothing:
@@ -98,7 +100,7 @@ export function OnboardingChecklist({ onSettled }: { onSettled?: () => void } = 
           },
           {
             title: "Invite your team",
-            hint: "admins and recruiters",
+            hint: "admins, members and reviewers",
             done: users.length > 1 || invites.length > 0,
             cta: { label: "Invite", href: "/admin/team" },
           },
@@ -128,8 +130,11 @@ export function OnboardingChecklist({ onSettled }: { onSettled?: () => void } = 
     ) : null;
   }
   if (company === null || steps === null) return null;
-  const doneCount = steps.filter((step) => step.done).length;
+  const doneSteps = steps.filter((step) => step.done);
+  const doneCount = doneSteps.length;
   if (doneCount === steps.length) return null;
+  const nextIndex = steps.findIndex((step) => !step.done);
+  const careers = careersUrl(company.mode, company.slug, company.careers_domain);
 
   return (
     <div ref={card} className="card p-4" data-testid="onboarding-checklist">
@@ -145,50 +150,73 @@ export function OnboardingChecklist({ onSettled }: { onSettled?: () => void } = 
       </div>
 
       <ul className="mt-3 space-y-1">
-        {steps.map((step, index) => (
-          <li key={step.title} className="flex items-center gap-3 rounded-md px-2 py-2">
-            {step.done ? (
+        {doneSteps.length > 0 ? (
+          <li className="rounded-md px-2 py-2">
+            <details>
+              <summary className="flex cursor-pointer list-none items-center gap-3 rounded-md text-[13.5px] font-medium text-g600 [&::-webkit-details-marker]:hidden">
+                <span
+                  aria-hidden
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+                >
+                  <Check aria-hidden className="h-3.5 w-3.5" />
+                </span>
+                <span className="flex-1">{doneSteps.length} done</span>
+                <ChevronDown aria-hidden className="h-4 w-4 text-g500" />
+              </summary>
+              <ul className="mt-1.5 ml-9 space-y-0.5 text-[12.5px] text-g500">
+                {doneSteps.map((step) => (
+                  <li key={step.title}>{step.title}</li>
+                ))}
+              </ul>
+            </details>
+          </li>
+        ) : null}
+        {steps.map((step, index) => {
+          if (step.done) return null;
+          const isNext = index === nextIndex;
+          return (
+            <li
+              key={step.title}
+              aria-current={isNext ? "step" : undefined}
+              className={`flex items-center gap-3 rounded-md px-2 ${isNext ? "bg-muted-fill py-3" : "py-2"}`}
+            >
               <span
                 aria-hidden
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
-              >
-                <Check aria-hidden className="h-3.5 w-3.5" />
-              </span>
-            ) : (
-              <span
-                aria-hidden
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-edge font-mono text-[11px] font-semibold text-g500"
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border font-mono text-[11px] font-semibold ${isNext ? "border-accent text-accent-text" : "border-edge text-g500"}`}
               >
                 {index + 1}
               </span>
-            )}
-            <div className="min-w-0 flex-1">
-              <p
-                className={`text-[13.5px] font-medium ${step.done ? "text-g500 line-through decoration-g500/40" : ""}`}
-              >
-                {step.title}
-              </p>
-              {!step.done ? <p className="text-[12px] text-g500">{step.hint}</p> : null}
-            </div>
-            {!step.done && step.cta ? (
-              <Link
-                href={step.cta.href}
-                className="inline-flex h-7 items-center rounded-md border border-edge bg-surface px-2.5 text-[12.5px] font-medium text-g700 hover:bg-muted-fill"
-              >
-                {step.cta.label}
-              </Link>
-            ) : null}
-          </li>
-        ))}
+              <div className="min-w-0 flex-1">
+                <p className={`text-[13.5px] ${isNext ? "font-semibold" : "font-medium"}`}>
+                  {isNext ? <span className="sr-only">Next: </span> : null}
+                  {step.title}
+                </p>
+                {isNext ? <p className="text-[12px] text-g600">{step.hint}</p> : null}
+              </div>
+              {step.cta ? (
+                <Link
+                  href={step.cta.href}
+                  className={
+                    isNext
+                      ? "inline-flex h-8 items-center rounded-md bg-accent px-3.5 text-[13px] font-semibold text-white hover:brightness-[0.94]"
+                      : "inline-flex h-7 items-center rounded-md border border-edge bg-surface px-2.5 text-[12.5px] font-medium text-g700 hover:bg-muted-fill"
+                  }
+                >
+                  {step.cta.label}
+                </Link>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
 
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-divider pt-3">
         <p className="font-mono text-[12px] text-g600">
           {careersDisplay(company.mode, company.slug, company.careers_domain)}
         </p>
-        <CopyButton text={careersUrl(company.mode, company.slug, company.careers_domain)} label="Copy careers URL" />
+        <CopyButton text={careers} label="Copy careers URL" />
         <a
-          href="/"
+          href={careers}
           target="_blank"
           rel="noreferrer"
           className="inline-flex h-7 items-center gap-1 rounded-md border border-edge bg-surface px-2 text-[12px] font-medium text-g700 hover:bg-muted-fill"
