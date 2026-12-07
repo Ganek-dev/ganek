@@ -292,6 +292,13 @@ h4 {
   box-shadow: var(--card-ring);
 }
 
+/* admin card title: every card on a page is headed by an h2 in this one style */
+.card-title {
+  font-family: var(--font-heading);
+  font-size: 15px;
+  font-weight: 600;
+}
+
 /* score strip (applicant panel): the diagonal hatch on a wrong-answer
    segment, so wrong reads without colour next to the solid correct fill.
    Stripes are the card surface showing through, so it works in both themes. */

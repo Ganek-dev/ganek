@@ -4,10 +4,9 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
-import { ExternalLink, Eye, Pencil } from "lucide-react";
+import { Eye, Pencil } from "lucide-react";
 
 import { ScoreChip, StagePill } from "@/components/ApplicantChips";
-import { CopyButton } from "@/components/CopyButton";
 import { DailyChart } from "@/components/DailyChart";
 import { GoogleJobsCard } from "@/components/GoogleJobsCard";
 import { ImportCandidatesCard } from "@/components/ImportCandidatesCard";
@@ -29,7 +28,7 @@ import {
   type JobOut,
   type JobStats,
 } from "@/lib/api";
-import { careersDisplay, careersUrl } from "@/lib/careers";
+import { careersUrl } from "@/lib/careers";
 import {
   APPLICATIONS_TOOLTIP,
   APPLY_RATE_TOOLTIP,
@@ -208,9 +207,6 @@ export default function JobOverviewPage() {
 
   const live = job.status === "published";
   const jobUrl = company ? `${careersUrl(company.mode, company.slug, company.careers_domain)}/jobs/${job.slug}` : null;
-  const jobDisplay = company
-    ? `${careersDisplay(company.mode, company.slug, company.careers_domain)}/jobs/${job.slug}`
-    : null;
   const draft = job.status === "draft";
   const total = stats?.applications.total ?? 0;
   const quiz = stats && !draft ? quizTile(job, stats) : null;
@@ -335,30 +331,6 @@ export default function JobOverviewPage() {
         </p>
       ) : null}
 
-      <div className="card flex flex-wrap items-center gap-3 px-4 py-3">
-        {live && jobUrl && jobDisplay ? (
-          <>
-            <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-g700">
-              {jobDisplay}
-            </span>
-            <CopyButton text={jobUrl} label="Copy job URL" />
-            <a
-              href={jobUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex h-7 items-center gap-1 rounded-sm border border-edge px-2.5 text-[12.5px] font-medium text-g700 hover:bg-muted-fill"
-            >
-              Open
-              <ExternalLink aria-hidden className="h-3 w-3" />
-            </a>
-          </>
-        ) : (
-          <span className="font-mono text-[12.5px] text-g500">
-            {live ? "Public link loads with the company" : "Publish to get a public link"}
-          </span>
-        )}
-      </div>
-
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile
           label="Views · 30d"
@@ -410,133 +382,104 @@ export default function JobOverviewPage() {
       ) : null}
 
       {/* grid-cols-1 below lg: an implicit auto column grows to the widest
-          unbreakable line inside it (the Google Jobs JSON-LD), and the page
-          scrolled sideways below 1024 px */}
+          unbreakable line inside it, and the page scrolled sideways below
+          1024 px */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="card overflow-visible">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-divider px-4 py-3">
-            <span className="font-heading text-[15px] font-semibold">Pipeline</span>
-            <div className="flex flex-wrap gap-1.5">
-              <StageButton
-                label={`All · ${total}`}
-                active={stage === "all"}
-                onClick={() => setStage("all")}
-              />
-              {STAGE_ORDER.filter((value) => (stats?.by_stage[value] ?? 0) > 0).map((value) => (
+        {/* main column: the pipeline keeps its own height (it no longer
+            stretches to the rail), then what explains it */}
+        <div className="min-w-0 space-y-5 self-start">
+          <div className="card overflow-visible">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-divider px-4 py-3">
+              <h2 className="card-title">Pipeline</h2>
+              <div className="flex flex-wrap gap-1.5">
                 <StageButton
-                  key={value}
-                  label={`${STAGE_LABEL[value]} · ${stats?.by_stage[value] ?? 0}`}
-                  active={stage === value}
-                  onClick={() => setStage(value)}
+                  label={`All · ${total}`}
+                  active={stage === "all"}
+                  onClick={() => setStage("all")}
                 />
-              ))}
-            </div>
-          </div>
-          {candidates === null ? (
-            <div aria-busy="true" className="space-y-2 p-4">
-              {Array.from({ length: 3 }, (_, i) => (
-                <div key={i} className="h-10 animate-pulse rounded-md bg-muted-fill" />
-              ))}
-            </div>
-          ) : candidates.length === 0 ? (
-            <p className="px-4 py-6 text-sm text-g500">
-              {stage === "all" ? "No candidates yet." : "No candidates in this stage."}
-            </p>
-          ) : (
-            <table className="w-full text-[13.5px]">
-              <thead>
-                <tr className="border-b border-divider text-left text-[12.5px] font-medium text-g500">
-                  <th className="h-9 px-4 font-medium">Candidate</th>
-                  <th className="h-9 px-3 font-medium">Stage</th>
-                  <th className="h-9 px-3 font-medium">Score</th>
-                  <th className="h-9 px-3 font-medium">Applied</th>
-                  <th className="h-9 px-3 font-medium">Source</th>
-                </tr>
-              </thead>
-              <tbody>
-                {candidates.map((app) => (
-                  <tr
-                    key={app.id}
-                    className="border-b border-divider last:border-b-0 hover:bg-hover-fill"
-                  >
-                    <td className="px-4 py-2.5 align-middle">
-                      <span className="flex items-center gap-2">
-                        <Link
-                          href={`/admin/applicants?job=${job.id}&selected=${app.id}`}
-                          className="font-medium hover:text-accent-text"
-                        >
-                          {app.candidate.name}
-                        </Link>
-                        <FlagsDot count={app.quiz_attempt?.integrity.flags?.length ?? 0} />
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5 align-middle whitespace-nowrap">
-                      <StagePill stage={app.stage} />
-                    </td>
-                    <td className="px-3 py-2.5 align-middle whitespace-nowrap">
-                      <ScoreChip result={app.quiz_attempt} scoreLine={job.score_line ?? null} />
-                    </td>
-                    <td className="px-3 py-2.5 align-middle font-mono text-xs whitespace-nowrap text-g500">
-                      {relativeTime(app.created_at)}
-                    </td>
-                    <td className="px-3 py-2.5 align-middle whitespace-nowrap">
-                      {app.source ? (
-                        <span className="inline-flex h-[19px] items-center rounded-[6px] bg-muted-fill px-2 font-mono text-[11px] text-g600">
-                          {app.source}
-                        </span>
-                      ) : (
-                        <span className="font-mono text-xs text-g500">-</span>
-                      )}
-                    </td>
-                  </tr>
+                {STAGE_ORDER.filter((value) => (stats?.by_stage[value] ?? 0) > 0).map((value) => (
+                  <StageButton
+                    key={value}
+                    label={`${STAGE_LABEL[value]} · ${stats?.by_stage[value] ?? 0}`}
+                    active={stage === value}
+                    onClick={() => setStage(value)}
+                  />
                 ))}
-              </tbody>
-            </table>
-          )}
-          <div className="border-t border-divider px-4 py-2.5">
-            <Link
-              href={`/admin/applicants?job=${job.id}`}
-              className="text-[12.5px] font-medium text-accent-text hover:underline"
-            >
-              All {plural(total, "candidate")}
-            </Link>
-          </div>
-        </div>
-
-        <div className="space-y-5">
-          <ShareLinksCard jobUrl={live ? jobUrl : null} live={live} urlFailed={companyFailed} />
-          <JobStatusCard
-            job={job}
-            publicUrl={jobUrl}
-            showAction={false}
-            onError={setError}
-            onChanged={reload}
-          />
-          <GoogleJobsCard job={job} company={company} urlFailed={companyFailed} />
-          <div className="card px-5 py-[18px]">
-            <div className="flex items-center justify-between">
-              <span className="font-heading text-[15px] font-semibold">Assessment</span>
+              </div>
+            </div>
+            {candidates === null ? (
+              <div aria-busy="true" className="space-y-2 p-4">
+                {Array.from({ length: 3 }, (_, i) => (
+                  <div key={i} className="h-10 animate-pulse rounded-md bg-muted-fill" />
+                ))}
+              </div>
+            ) : candidates.length === 0 ? (
+              <p className="px-4 py-6 text-sm text-g500">
+                {stage === "all" ? "No candidates yet." : "No candidates in this stage."}
+              </p>
+            ) : (
+              <table className="w-full text-[13.5px]">
+                <thead>
+                  <tr className="border-b border-divider text-left text-[12.5px] font-medium text-g500">
+                    <th className="h-9 px-4 font-medium">Candidate</th>
+                    <th className="h-9 px-3 font-medium">Stage</th>
+                    <th className="h-9 px-3 font-medium">Score</th>
+                    <th className="h-9 px-3 font-medium">Applied</th>
+                    <th className="h-9 px-3 font-medium">Source</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {candidates.map((app) => (
+                    <tr
+                      key={app.id}
+                      className="border-b border-divider last:border-b-0 hover:bg-hover-fill"
+                    >
+                      <td className="px-4 py-2.5 align-middle">
+                        <span className="flex items-center gap-2">
+                          <Link
+                            href={`/admin/applicants?job=${job.id}&selected=${app.id}`}
+                            className="font-medium hover:text-accent-text"
+                          >
+                            {app.candidate.name}
+                          </Link>
+                          <FlagsDot count={app.quiz_attempt?.integrity.flags?.length ?? 0} />
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 align-middle whitespace-nowrap">
+                        <StagePill stage={app.stage} />
+                      </td>
+                      <td className="px-3 py-2.5 align-middle whitespace-nowrap">
+                        <ScoreChip result={app.quiz_attempt} scoreLine={job.score_line ?? null} />
+                      </td>
+                      <td className="px-3 py-2.5 align-middle font-mono text-xs whitespace-nowrap text-g500">
+                        {relativeTime(app.created_at)}
+                      </td>
+                      <td className="px-3 py-2.5 align-middle whitespace-nowrap">
+                        {app.source ? (
+                          <span className="inline-flex h-[19px] items-center rounded-[6px] bg-muted-fill px-2 font-mono text-[11px] text-g600">
+                            {app.source}
+                          </span>
+                        ) : (
+                          <span className="font-mono text-xs text-g500">-</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <div className="border-t border-divider px-4 py-2.5">
               <Link
-                href={`/admin/jobs/${job.id}/edit`}
+                href={`/admin/applicants?job=${job.id}`}
                 className="text-[12.5px] font-medium text-accent-text hover:underline"
               >
-                Configure
+                All {plural(total, "candidate")}
               </Link>
             </div>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <AssessmentChip job={job} />
-              {job.quiz_config.questionnaire_id ? (
-                <Link
-                  href={`/admin/questionnaires/${job.quiz_config.questionnaire_id}`}
-                  className="font-mono text-[11px] text-g600 hover:text-accent-text"
-                >
-                  questionnaire
-                </Link>
-              ) : null}
-            </div>
           </div>
+
           <div className="card px-5 py-[18px]">
-            <span className="font-heading text-[15px] font-semibold">Sources</span>
+            <h2 className="card-title">Sources</h2>
             {sources === null ? (
               <div aria-busy="true" aria-label="Loading sources" className="mt-3 space-y-2">
                 {Array.from({ length: 3 }, (_, i) => (
@@ -550,32 +493,32 @@ export default function JobOverviewPage() {
                   : "No views or applications yet."}
               </p>
             ) : (
-              <table className="mt-3 w-full text-[12px]">
+              <table className="mt-3 w-full text-[13px]">
                 <thead>
-                  <tr className="text-left font-mono text-[11px] font-medium text-g500">
-                    <th className="pb-1.5 font-medium">Source</th>
-                    <th className="pb-1.5 text-right font-medium" title={VIEWS_TOOLTIP}>
+                  <tr className="border-b border-divider text-left text-[12.5px] text-g500">
+                    <th className="h-8 pr-3 font-medium">Source</th>
+                    <th className="h-8 px-3 text-right font-medium whitespace-nowrap" title={VIEWS_TOOLTIP}>
                       Views
                     </th>
-                    <th className="pb-1.5 text-right font-medium">Applications</th>
-                    <th className="pb-1.5 text-right font-medium" title={APPLY_RATE_TOOLTIP}>
+                    <th className="h-8 px-3 text-right font-medium whitespace-nowrap">Applications</th>
+                    <th className="h-8 pl-3 text-right font-medium whitespace-nowrap" title={APPLY_RATE_TOOLTIP}>
                       Apply rate
                     </th>
                   </tr>
                 </thead>
                 <tbody>
                   {sources.map((row) => (
-                    <tr key={row.source} className="border-t border-divider">
-                      <td className="max-w-[140px] truncate py-1.5 font-mono text-g700">
+                    <tr key={row.source} className="border-b border-divider last:border-b-0">
+                      <td className="w-full max-w-0 truncate py-2 pr-3 font-mono text-[12px] text-g700">
                         {row.source}
                       </td>
-                      <td className="py-1.5 text-right font-mono text-g700">
+                      <td className="px-3 py-2 text-right font-mono text-[12px] text-g700">
                         {formatCount(row.views)}
                       </td>
-                      <td className="py-1.5 text-right font-mono text-g700">
+                      <td className="px-3 py-2 text-right font-mono text-[12px] text-g700">
                         {formatCount(row.applications)}
                       </td>
-                      <td className="py-1.5 text-right font-mono text-g500">
+                      <td className="py-2 pl-3 text-right font-mono text-[12px] text-g500">
                         {row.applyRate ?? "-"}
                       </td>
                     </tr>
@@ -584,6 +527,43 @@ export default function JobOverviewPage() {
               </table>
             )}
           </div>
+
+          <div className="grid grid-cols-1 items-start gap-5 sm:grid-cols-2">
+            <div className="card px-5 py-[18px]">
+              <div className="flex items-center justify-between">
+                <h2 className="card-title">Assessment</h2>
+                <Link
+                  href={`/admin/jobs/${job.id}/edit`}
+                  className="text-[12.5px] font-medium text-accent-text hover:underline"
+                >
+                  Configure
+                </Link>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <AssessmentChip job={job} />
+                {job.quiz_config.questionnaire_id ? (
+                  <Link
+                    href={`/admin/questionnaires/${job.quiz_config.questionnaire_id}`}
+                    className="font-mono text-[11px] text-g600 hover:text-accent-text"
+                  >
+                    questionnaire
+                  </Link>
+                ) : null}
+              </div>
+            </div>
+            <GoogleJobsCard job={job} company={company} urlFailed={companyFailed} />
+          </div>
+        </div>
+
+        {/* rail: Share and Status only */}
+        <div className="space-y-5 self-start">
+          <ShareLinksCard jobUrl={live ? jobUrl : null} live={live} urlFailed={companyFailed} />
+          <JobStatusCard
+            job={job}
+            showAction={false}
+            onError={setError}
+            onChanged={reload}
+          />
         </div>
       </div>
     </section>

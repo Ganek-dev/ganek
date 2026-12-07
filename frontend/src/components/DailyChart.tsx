@@ -57,7 +57,7 @@ export function DailyChart({ daily, empty }: { daily: Point[]; empty?: ReactNode
   return (
     <div className="card px-5 py-[18px]">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-heading text-[15px] font-semibold">{TITLE}</h2>
+        <h2 className="card-title">{TITLE}</h2>
         <ul className="flex items-center gap-3 font-mono text-[11px] text-g500">
           <li className="flex items-center gap-1.5">
             <span

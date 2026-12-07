@@ -200,19 +200,21 @@ describe("JobOverviewPage", () => {
     });
   });
 
-  it("shows the header, the public URL and the stat tiles for a live job", async () => {
+  it("shows the header, the public URL once and the stat tiles for a live job", async () => {
     render(<JobOverviewPage />);
     expect(
       await screen.findByRole("heading", { name: "Senior Frontend Engineer" }),
     ).toBeInTheDocument();
     expect(screen.getAllByText("Open").length).toBeGreaterThan(0);
     expect(await screen.findByText("Live since Jul 10 · 12 days open")).toBeInTheDocument();
-    const urlCard = screen
-      .getByRole("button", { name: "Copy job URL" })
-      .closest<HTMLElement>("div.card")!;
-    expect(
-      within(urlCard).getByText(/\/c\/acme\/jobs\/senior-frontend-engineer$/),
-    ).toBeInTheDocument();
+    // one public URL on the page: the Share card writes it out, nothing else does
+    const urlCard = (await screen.findByRole("button", { name: "Copy job URL" })).closest<HTMLElement>(
+      "div.card",
+    )!;
+    expect(within(urlCard).getByRole("heading", { name: "Share this job" })).toBeInTheDocument();
+    expect(screen.getAllByText(/\/c\/acme\/jobs\/senior-frontend-engineer/)).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: "Open" })).toHaveLength(1);
+    expect(screen.queryByRole("link", { name: "View as candidate" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Edit" })).toHaveAttribute(
       "href",
       `/admin/jobs/${JOB_ID}/edit`,
@@ -312,20 +314,41 @@ describe("JobOverviewPage", () => {
     }
   });
 
-  it("stacks the rail as Share, Status, Google Jobs markup, Assessment, Sources", async () => {
+  it("keeps the rail to Share and Status; Sources, Assessment and Google Jobs follow the pipeline", async () => {
     render(<JobOverviewPage />);
     const share = await screen.findByText("Share this job");
     const rail = share.closest("div.card")!.parentElement!;
-    const headings = within(rail)
-      .getAllByText(/^(Share this job|Status|Google Jobs markup|Assessment|Sources)$/)
-      .map((node) => node.textContent);
-    expect(headings).toEqual([
+    expect(
+      within(rail)
+        .getAllByRole("heading", { level: 2 })
+        .map((node) => node.textContent),
+    ).toEqual(["Share this job", "Status"]);
+    const main = screen.getByText("Pipeline").closest("div.card")!.parentElement!;
+    expect(main).not.toBe(rail);
+    // neither column stretches to the other's height
+    expect(main).toHaveClass("self-start");
+    expect(rail).toHaveClass("self-start");
+    expect(
+      within(main)
+        .getAllByRole("heading", { level: 2 })
+        .map((node) => node.textContent),
+    ).toEqual(["Pipeline", "Sources", "Assessment", "Google Jobs markup"]);
+  });
+
+  it("heads every card with an h2 in the one shared title style", async () => {
+    render(<JobOverviewPage />);
+    await screen.findByText("Share this job");
+    const titles = screen.getAllByRole("heading", { level: 2 });
+    expect(titles.map((node) => node.textContent)).toEqual([
+      "Views and applications, last 30 days",
+      "Pipeline",
+      "Sources",
+      "Assessment",
+      "Google Jobs markup",
       "Share this job",
       "Status",
-      "Google Jobs markup",
-      "Assessment",
-      "Sources",
     ]);
+    for (const title of titles) expect(title).toHaveClass("card-title");
   });
 
   it("keeps the pipeline and rail grid to one shrinkable column below lg", async () => {
@@ -343,10 +366,8 @@ describe("JobOverviewPage", () => {
     render(<JobOverviewPage />);
     const card = (await screen.findByText("Share this job")).closest("div")!;
     const linkedinRow = (await within(card).findByText("LinkedIn")).closest("li")!;
-    expect(
-      within(linkedinRow).getByText(/\/c\/acme\/jobs\/senior-frontend-engineer$/),
-    ).toBeInTheDocument();
     expect(within(linkedinRow).getByText("?src=linkedin")).toBeInTheDocument();
+    expect(within(linkedinRow).getByTitle(/\/c\/acme\/jobs\/senior-frontend-engineer\?src=linkedin$/)).toBeInTheDocument();
     expect(within(card).getByRole("button", { name: "Copy LinkedIn link" })).toBeInTheDocument();
     cleanup();
     mockedJobs.get.mockResolvedValue(makeJob({ status: "draft", published_at: null }));
@@ -411,7 +432,7 @@ describe("JobOverviewPage", () => {
     render(<JobOverviewPage />);
     await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
     expect(await screen.findByText("Draft, not published")).toBeInTheDocument();
-    expect(screen.getByText("Publish to get a public link")).toBeInTheDocument();
+    expect(screen.getByText("Publish to get share links.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Copy job URL" })).not.toBeInTheDocument();
     const viewsTile = screen.getByText("Views · 30d").closest("div")!;
     expect(within(viewsTile).getByText("-")).toBeInTheDocument();
@@ -507,6 +528,12 @@ describe("JobOverviewPage", () => {
     );
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows.map((row) => row.textContent)).toEqual(["linkedin4038%", "direct02-"]);
+    // the headers have room: they no longer run into each other
+    for (const name of ["Views", "Applications", "Apply rate"]) {
+      expect(within(table).getByRole("columnheader", { name }).className).toMatch(/\bp[lx]-3\b/);
+    }
+    // under the pipeline, not in the rail
+    expect(card.parentElement).toBe(screen.getByText("Pipeline").closest("div.card")!.parentElement);
     // a ref: row under 5 views with no application is advisory noise (JP8)
     expect(within(card).queryByText("ref:tiny.example")).not.toBeInTheDocument();
   });
@@ -581,7 +608,6 @@ describe("JobOverviewPage", () => {
   it("says why share links are missing when the company summary fails, instead of a skeleton", async () => {
     mockedCompany.summary.mockRejectedValue(new Error("network"));
     render(<JobOverviewPage />);
-    expect(await screen.findByText("Public link loads with the company")).toBeInTheDocument();
     expect(await screen.findByText("Share links load with the company.")).toBeInTheDocument();
     expect(screen.queryByLabelText("Loading share links")).not.toBeInTheDocument();
   });
@@ -622,11 +648,12 @@ describe("JobOverviewPage", () => {
     expect(within(card).queryByText(/No views/)).not.toBeInTheDocument();
   });
 
-  it("offers View as candidate as a plain link on a live job", async () => {
+  it("leaves View as candidate to drafts: a live job opens from the Share card", async () => {
     render(<JobOverviewPage />);
-    const view = await screen.findByRole("link", { name: "View as candidate" });
-    expect(view).toHaveAttribute("href", expect.stringMatching(/\/c\/acme\/jobs\/senior-frontend-engineer$/));
-    expect(view).toHaveAttribute("target", "_blank");
+    const open = await screen.findByRole("link", { name: "Open" });
+    expect(open).toHaveAttribute("href", expect.stringMatching(/\/c\/acme\/jobs\/senior-frontend-engineer$/));
+    expect(open).toHaveAttribute("target", "_blank");
+    expect(screen.queryByText("View as candidate")).not.toBeInTheDocument();
     expect(mockedJobs.previewLink).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Copy preview link" })).not.toBeInTheDocument();
   });

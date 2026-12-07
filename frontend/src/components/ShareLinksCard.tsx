@@ -15,30 +15,29 @@ import {
 } from "@/lib/share-links";
 import { normalizeLinkName } from "@/lib/source";
 
-/** "Share this job" rail card (spec job posts v2 5.2 item 5): one ready
- * URL per channel plus a custom name, each with Copy. Pure frontend: the
+/** "Share this job" rail card (spec job posts v2 5.2 item 5): the public
+ * URL once, then one tracked link per channel plus a custom name, each with
+ * Copy. Pure frontend: the
  * `?src=` value lands in the source bucket that views and applications
  * already report under. */
 
-/** Protocol-less base and the `?src=` part apart: the rail is 320px wide, so
- * the base may truncate but the part that differs per row never does. */
-function splitDisplay(url: string): { base: string; suffix: string } {
-  const shown = url.replace(/^https?:\/\//, "");
-  const at = shown.lastIndexOf("src=") - 1; // the ? or & before src=
-  return { base: shown.slice(0, at), suffix: shown.slice(at) };
+/** The job URL as people read it: no protocol. */
+function displayUrl(url: string): string {
+  return url.replace(/^https?:\/\//, "");
+}
+
+/** The `?src=` part alone: the base is the same on every row and the card
+ * shows it once, so a row carries only what differs. Copy takes the full URL. */
+function srcSuffix(url: string): string {
+  return url.slice(url.lastIndexOf("src=") - 1); // from the ? or & before src=
 }
 
 function LinkRow({ label, url, copyLabel }: { label: string; url: string; copyLabel: string }) {
-  const { base, suffix } = splitDisplay(url);
   return (
     <li className="flex items-center gap-2">
       <span className="w-[76px] shrink-0 text-[12.5px] font-medium text-g700">{label}</span>
-      <span
-        title={url}
-        className="flex min-w-0 flex-1 items-baseline font-mono text-[11.5px] text-g500"
-      >
-        <span className="min-w-0 truncate">{base}</span>
-        <span className="shrink-0 text-g700">{suffix}</span>
+      <span title={url} className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-g700">
+        {srcSuffix(url)}
       </span>
       <CopyButton text={url} label={copyLabel} />
     </li>
@@ -99,7 +98,7 @@ export function ShareLinksCard({
 
   return (
     <div className="card px-5 py-[18px]">
-      <span className="font-heading text-[15px] font-semibold">Share this job</span>
+      <h2 className="card-title">Share this job</h2>
       {!live ? (
         <p className="mt-3 text-sm text-g500">Publish to get share links.</p>
       ) : jobUrl === null && urlFailed ? (
@@ -112,7 +111,29 @@ export function ShareLinksCard({
         </div>
       ) : (
         <>
-          <ShareLinkRows jobUrl={jobUrl} className="mt-3 space-y-2" />
+          {/* the one place the public URL is written out; it wraps, never truncates */}
+          <p
+            data-testid="share-base-url"
+            className="mt-3 font-mono text-[12px] leading-[18px] break-all text-g700"
+          >
+            {displayUrl(jobUrl)}
+          </p>
+          <div className="mt-2 flex items-center gap-2">
+            <CopyButton text={jobUrl} label="Copy job URL" />
+            <a
+              href={jobUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-edge bg-surface px-2 text-[12px] font-medium text-g700 hover:bg-muted-fill"
+            >
+              Open
+              <ExternalLink aria-hidden className="h-3 w-3" />
+            </a>
+          </div>
+          <p className="mt-3 border-t border-divider pt-3 text-[11.5px] text-g500">
+            Tracked links add a source to that URL:
+          </p>
+          <ShareLinkRows jobUrl={jobUrl} className="mt-2 space-y-2" />
           <div className="mt-3 border-t border-divider pt-3">
             <label htmlFor={CUSTOM_INPUT_ID} className="block text-[12.5px] font-medium text-g700">
               Custom link name
