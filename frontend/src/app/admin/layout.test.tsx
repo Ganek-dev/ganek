@@ -42,6 +42,7 @@ const mockedStats = vi.mocked(stats);
 describe("AdminLayout", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
     pathname = "/admin/jobs";
     document.title = "Ganek";
     mockedCompany.summary.mockResolvedValue({
@@ -336,9 +337,210 @@ describe("AdminLayout", () => {
         <p>page content</p>
       </AdminLayout>,
     );
-    const banner = await screen.findByRole("alert");
-    expect(banner).toHaveTextContent(/candidates are/i);
-    expect(banner).toHaveTextContent(/not receiving/i);
+    const banner = await screen.findByTestId("notice-smtp");
+    // what happens and who can fix it come first, in plain words
+    expect(banner).toHaveTextContent(
+      "Candidates are not getting emails. Assessment invites and updates are not sent. Ask whoever runs this Ganek instance to set up email.",
+    );
+    // a persistent state is announced politely, not again on every page
+    expect(banner).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    // it reaches candidates, so it cannot be put away
+    expect(within(banner).queryByRole("button")).not.toBeInTheDocument();
+    // self-hosted (the default plan here): env vars sit behind "For the operator"
+    await waitFor(() => expect(within(banner).getByText("For the operator")).toBeInTheDocument());
+    const operator = within(banner).getByText("For the operator").closest("details");
+    expect(operator).not.toHaveAttribute("open");
+    expect(operator).toHaveTextContent("Set the GANEK_SMTP_* variables");
+    expect(operator?.querySelector("a")).toHaveAttribute("href", "/admin/privacy");
+  });
+
+  it("keeps env var names away from a tenant admin on a hosted plan", async () => {
+    mockedCompany.get.mockResolvedValue({
+      slug: "acme",
+      name: "Acme",
+      mode: "single",
+      smtp_configured: false,
+    } as CompanyAdmin);
+    mockedCompany.usage.mockResolvedValue({
+      emails_today: 420,
+      emails_per_day_limit: 500,
+      applications_this_hour: 3,
+      applications_per_hour_limit: 100,
+      active_jobs: 2,
+      active_jobs_limit: 50,
+      warnings: ["420 of 500 emails today"],
+    });
+    mockedCompany.plan.mockResolvedValue({
+      plan: "team",
+      billing_enabled: true,
+      limits: { max_live_jobs: null },
+      live_jobs: 1,
+      over_limit: false,
+      upgrade_url: null,
+    });
+    render(
+      <AdminLayout>
+        <p>page content</p>
+      </AdminLayout>,
+    );
+    await screen.findByTestId("notice-smtp");
+    await userEvent.click(await screen.findByTestId("notice-more"));
+    await waitFor(() => expect(mockedCompany.plan).toHaveBeenCalled());
+    const notices = screen.getByTestId("shell-notices");
+    expect(within(notices).getByTestId("notice-usage")).toHaveTextContent(
+      "Whoever runs this Ganek instance can raise the limits.",
+    );
+    expect(notices.textContent).not.toMatch(/GANEK_|For the operator/);
+  });
+
+  describe("notice slot", () => {
+    const crowded = () => {
+      mockedCompany.get.mockResolvedValue({
+        slug: "acme",
+        name: "Acme",
+        mode: "single",
+        smtp_configured: false,
+      } as CompanyAdmin);
+      mockedCompany.usage.mockResolvedValue({
+        emails_today: 420,
+        emails_per_day_limit: 500,
+        applications_this_hour: 3,
+        applications_per_hour_limit: 100,
+        active_jobs: 2,
+        active_jobs_limit: 50,
+        warnings: ["420 of 500 emails today"],
+      });
+      mockedCompany.plan.mockResolvedValue({
+        plan: "free",
+        billing_enabled: true,
+        limits: { max_live_jobs: null },
+        live_jobs: 1,
+        over_limit: false,
+        upgrade_url: null,
+        trial_ends_at: new Date(Date.now() + 5 * 86_400_000 - 60_000).toISOString(),
+      });
+    };
+
+    it("shows one notice, SMTP first, with a count for the hidden ones", async () => {
+      crowded();
+      render(
+        <AdminLayout>
+          <p>page content</p>
+        </AdminLayout>,
+      );
+      const more = await screen.findByRole("button", { name: "2 more notices" });
+      const notices = screen.getByTestId("shell-notices");
+      expect(within(notices).getAllByRole("status")).toHaveLength(1);
+      expect(within(notices).getByRole("status")).toHaveTextContent(
+        "Candidates are not getting emails.",
+      );
+      expect(screen.queryByTestId("notice-usage")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("plan-trial")).not.toBeInTheDocument();
+      expect(more).toHaveAttribute("aria-expanded", "false");
+
+      // the count opens the rest, in priority order, and closes them again
+      await userEvent.click(more);
+      expect(
+        within(notices)
+          .getAllByRole("status")
+          .map((notice) => notice.getAttribute("data-testid")),
+      ).toEqual(["notice-smtp", "notice-usage", "plan-trial"]);
+      const fewer = screen.getByRole("button", { name: "Show fewer" });
+      expect(fewer).toHaveAttribute("aria-expanded", "true");
+      await userEvent.click(fewer);
+      expect(within(notices).getAllByRole("status")).toHaveLength(1);
+    });
+
+    it("gives the candidate-impacting notice the strong style and the rest the quiet one", async () => {
+      crowded();
+      render(
+        <AdminLayout>
+          <p>page content</p>
+        </AdminLayout>,
+      );
+      await userEvent.click(await screen.findByRole("button", { name: "2 more notices" }));
+      expect(screen.getByTestId("notice-smtp").className).toMatch(/amber/);
+      expect(screen.getByTestId("notice-usage").className).not.toMatch(/amber/);
+      expect(screen.getByTestId("plan-trial").className).not.toMatch(/amber/);
+    });
+
+    it("lets a lower notice be dismissed for the session, and remembers it", async () => {
+      crowded();
+      const first = render(
+        <AdminLayout>
+          <p>page content</p>
+        </AdminLayout>,
+      );
+      await userEvent.click(await screen.findByRole("button", { name: "2 more notices" }));
+      await userEvent.click(
+        within(screen.getByTestId("notice-usage")).getByRole("button", {
+          name: "Dismiss this notice",
+        }),
+      );
+      expect(screen.queryByTestId("notice-usage")).not.toBeInTheDocument();
+      expect(screen.getByTestId("notice-slot")).toHaveFocus();
+      expect(screen.getByTestId("plan-trial")).toBeInTheDocument();
+      first.unmount();
+
+      // the next page load in the same session keeps it away and counts one less
+      render(
+        <AdminLayout>
+          <p>page content</p>
+        </AdminLayout>,
+      );
+      await userEvent.click(await screen.findByRole("button", { name: "1 more notice" }));
+      expect(screen.queryByTestId("notice-usage")).not.toBeInTheDocument();
+      expect(screen.getByTestId("plan-trial")).toBeInTheDocument();
+    });
+
+    it("shows no count when only one notice is active", async () => {
+      mockedCompany.usage.mockResolvedValue({
+        emails_today: 420,
+        emails_per_day_limit: 500,
+        applications_this_hour: 3,
+        applications_per_hour_limit: 100,
+        active_jobs: 2,
+        active_jobs_limit: 50,
+        warnings: ["420 of 500 emails today"],
+      });
+      render(
+        <AdminLayout>
+          <p>page content</p>
+        </AdminLayout>,
+      );
+      await screen.findByTestId("notice-usage");
+      expect(screen.queryByTestId("notice-more")).not.toBeInTheDocument();
+    });
+
+    it("puts impersonation first and keeps it in view in the sidebar and the top bar", async () => {
+      crowded();
+      mockedApi.me.mockResolvedValue({
+        id: "u1",
+        company_id: "c1",
+        email: "grumpy@acme.dev",
+        has_password: true,
+        role: "admin",
+        impersonation_expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+      });
+      render(
+        <AdminLayout>
+          <p>page content</p>
+        </AdminLayout>,
+      );
+      expect(await screen.findByRole("button", { name: "3 more notices" })).toBeInTheDocument();
+      const notices = screen.getByTestId("shell-notices");
+      expect(within(notices).getAllByRole("status")).toHaveLength(1);
+      expect(within(notices).getByTestId("impersonation-banner")).toBeInTheDocument();
+      // the banner scrolls with the page; the fixed sidebar and the sticky
+      // top bar keep saying whose session this is
+      expect(screen.getByTestId("sidebar-impersonation")).toHaveTextContent(
+        "Operator view, read-only",
+      );
+      expect(screen.getByTestId("top-bar-impersonation")).toHaveAccessibleName(
+        "Operator view, read-only",
+      );
+    });
   });
 
   it("shows a soft usage banner when a quota warning is reported", async () => {
@@ -533,7 +735,8 @@ describe("AdminLayout", () => {
     );
     expect(await screen.findByTestId("demo-banner")).toHaveTextContent("Demo workspace.");
     await waitFor(() => expect(mockedCompany.get).toHaveBeenCalled());
-    expect(screen.queryByText(/Email is not configured on this instance/)).toBeNull();
+    expect(screen.queryByTestId("notice-smtp")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Candidates are not getting emails/)).toBeNull();
   });
 
   describe("mobile top bar", () => {
@@ -878,6 +1081,7 @@ describe("AdminLayout", () => {
 describe("AdminLayout in German", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
     pathname = "/admin/jobs";
     window.localStorage.setItem("ganek.admin.locale", "de");
     mockedApi.me.mockResolvedValue({
@@ -1027,14 +1231,22 @@ describe("AdminLayout in German", () => {
     await screen.findByText("page content");
     const notices = screen.getByTestId("shell-notices");
     expect(notices).toHaveAttribute("lang", "de");
-    await waitFor(() => expect(within(notices).getByTestId("plan-trial")).toBeInTheDocument());
+    // one notice and a count; the count opens the rest
+    await userEvent.click(await within(notices).findByRole("button", { name: "4 weitere Hinweise" }));
+    expect(within(notices).getByRole("button", { name: "Weniger anzeigen" })).toBeInTheDocument();
+    expect(screen.getByTestId("sidebar-impersonation")).toHaveTextContent(
+      "Betreiberansicht, nur lesend",
+    );
     expect(within(notices).getByTestId("impersonation-banner")).toHaveTextContent(
       "Ansicht als grumpy@acme.dev.",
     );
     expect(within(notices).getByRole("button", { name: "Ansicht beenden" })).toBeInTheDocument();
-    expect(within(notices).getByRole("alert")).toHaveTextContent(
-      /erhalten keine Einladungen.*GANEK_SMTP_\*-Variablen.*Datenschutzseite in den Einstellungen/,
+    expect(within(notices).getByTestId("notice-smtp")).toHaveTextContent(
+      /erhalten keine E-Mails\..*den E-Mail-Versand einzurichten\.$/,
     );
+    expect(
+      within(notices).getAllByRole("button", { name: "Hinweis ausblenden" }).length,
+    ).toBeGreaterThan(0);
     expect(within(notices).getByTestId("plan-over-limit")).toHaveTextContent(
       "3 Stellen sind online und Ihr Tarif erlaubt 1.",
     );
@@ -1046,7 +1258,7 @@ describe("AdminLayout in German", () => {
     expect(notices).toHaveTextContent("Nahe an einem Nutzungslimit: 420/500.");
     // no English sentence is left in the notice slot
     expect(notices.textContent).not.toMatch(
-      /Viewing as|read-only|End impersonation|Email is not|candidates|your plan|Upgrade plan|Team trial|days? left|Choose a plan|usage limit|variables|Demo workspace/,
+      /Viewing as|read-only|End impersonation|Email is not|candidates|your plan|Upgrade plan|Team trial|days? left|Choose a plan|usage limit|variables|Demo workspace|more notices?|Show fewer|Dismiss|operator/i,
     );
   });
 
