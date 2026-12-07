@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { type ElementType, useState } from "react";
 
 import { api, type CandidateImportOut, type JobOut } from "@/lib/api";
 import {
@@ -46,9 +46,15 @@ function rowList(rows: number[]): string {
 export function ImportCandidatesCard({
   job,
   onImported,
+  framed = true,
+  titleAs: Title = "span",
 }: {
   job: JobOut;
   onImported: () => void;
+  /** false drops the card frame for a host that is one already (a dialog) */
+  framed?: boolean;
+  /** the host's own title element (a dialog title) */
+  titleAs?: ElementType;
 }) {
   const live = job.status === "published";
   const [fileName, setFileName] = useState<string | null>(null);
@@ -129,10 +135,8 @@ export function ImportCandidatesCard({
   const preview = ready ? buildRows(table, mapping).slice(0, PREVIEW_ROWS) : [];
 
   return (
-    <div className="card px-5 py-[18px]">
-      <span className="font-heading text-[15px] font-semibold">
-        Import candidates
-      </span>
+    <div className={framed ? "card px-5 py-[18px]" : undefined}>
+      <Title className="font-heading text-[15px] font-semibold">Import candidates</Title>
       <p className="mt-1 text-[12.5px] text-g500">
         Screen people who are already in your ATS or a spreadsheet: upload a CSV
         with a name and an email per row. Each new person gets this job&apos;s

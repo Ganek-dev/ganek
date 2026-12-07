@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -89,6 +89,81 @@ describe("QuizPreviewPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: /Show pool/ }));
     expect(screen.getByText("What does @property do?")).toBeInTheDocument();
     expect(screen.getByText("blocked company-wide")).toBeInTheDocument();
+  });
+
+  it("renders prompts and options as markdown: a code span, not backticks", async () => {
+    mockedJobs.quizPreview.mockResolvedValue({
+      ...preview,
+      pool: [
+        {
+          ...preview.pool[0],
+          prompt_md: "What does `len([])` return?",
+          options: { a: "`0`", b: "`None`", c: "`[]`", d: "It raises `TypeError`" },
+        },
+      ],
+    });
+    const { container } = render(<QuizPreviewPanel jobId={JOB_ID} />);
+    const prompt = await screen.findByText(/What does/);
+    expect(within(prompt).getByText("len([])").tagName).toBe("CODE");
+    expect(screen.getByText("TypeError").tagName).toBe("CODE");
+    expect(container.textContent).not.toContain("`");
+    // code wraps inside its box (the .quiz-preview code rule breaks anywhere)
+    expect(container.querySelector("section")).toHaveClass("quiz-preview");
+    expect(prompt).toHaveClass("min-w-0", "[overflow-wrap:anywhere]");
+  });
+
+  it("marks the correct answer with an icon and text, never a glyph", async () => {
+    const { container } = render(<QuizPreviewPanel jobId={JOB_ID} />);
+    const correct = (await screen.findByText(/Parallel bytecode/)).closest("li")!;
+    expect(within(correct).getByText("(correct)")).toBeInTheDocument();
+    expect(correct.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getAllByText("(correct)")).toHaveLength(1);
+    expect(container.textContent).not.toContain("\u2713");
+  });
+
+  it("badges an excluded question and offers Include", async () => {
+    mockedJobs.quizPreview.mockResolvedValue({
+      ...preview,
+      pool: [{ ...preview.pool[0], excluded: true }, preview.pool[1]],
+    });
+    render(<QuizPreviewPanel jobId={JOB_ID} />);
+    const item = (await screen.findByText("What does the GIL prevent?")).closest("li")!;
+    expect(within(item).getByText("Excluded")).toBeInTheDocument();
+    expect(within(item).getByRole("button", { name: "Include" })).toBeInTheDocument();
+  });
+
+  it("keeps the frame and title when the quiz is off, and links to Edit", async () => {
+    mockedJobs.quizPreview.mockResolvedValue({ ...preview, enabled: false, pool: [] });
+    render(<QuizPreviewPanel jobId={JOB_ID} />);
+    expect(await screen.findByText(/The quiz is off for this job/)).toBeInTheDocument();
+    const heading = screen.getByRole("heading", { name: "Quiz preview" });
+    expect(heading.closest("section")).toHaveClass("card");
+    expect(screen.getByRole("link", { name: "Turn it on in Edit" })).toHaveAttribute(
+      "href",
+      `/admin/jobs/${JOB_ID}/edit`,
+    );
+    expect(screen.queryByText(/enable it above/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the frame and title on a load error and retries", async () => {
+    mockedJobs.quizPreview.mockRejectedValueOnce(new Error("Server unavailable"));
+    render(<QuizPreviewPanel jobId={JOB_ID} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Server unavailable");
+    expect(screen.getByRole("heading", { name: "Quiz preview" }).closest("section")).toHaveClass(
+      "card",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("What does the GIL prevent?")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps the questions on screen when an exclude fails", async () => {
+    mockedJobs.update.mockRejectedValue(new Error("Could not save"));
+    render(<QuizPreviewPanel jobId={JOB_ID} />);
+    await screen.findByText("What does the GIL prevent?");
+    await userEvent.click(screen.getByRole("button", { name: "Exclude" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not save");
+    expect(screen.getByText("What does the GIL prevent?")).toBeInTheDocument();
   });
 
   it("excludes a question via PATCH on the job quiz_config", async () => {

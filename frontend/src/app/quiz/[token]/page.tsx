@@ -15,6 +15,7 @@ import {
 } from "@/lib/api";
 import { assessmentMinutes } from "@/lib/assessment-duration";
 import { brandStyle } from "@/lib/brand";
+import { inlineMd } from "@/lib/inline-md";
 import { finishedSummary, formatPromisedDay } from "@/lib/quiz-progress";
 import { clockOffsetMs, useCountdownMs } from "@/lib/use-countdown";
 
@@ -115,11 +116,6 @@ function CountdownRing({
     </div>
   );
 }
-
-/** Unwrap markdown paragraphs so stems/options stay inline (no layout jumps). */
-const inlineMd = {
-  p: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
-};
 
 type Phase = "loading" | "intro" | "practice" | "question" | "done" | "expired" | "invalid";
 

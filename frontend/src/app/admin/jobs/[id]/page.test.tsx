@@ -4,6 +4,7 @@ import axe from "axe-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  ApiError,
   api,
   applications,
   companyApi,
@@ -25,7 +26,18 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/components/QuizPreviewPanel", () => ({
-  QuizPreviewPanel: () => <div>quiz preview</div>,
+  QuizPreviewPanel: ({
+    framed,
+    titleAs: Title = "h2",
+  }: {
+    framed?: boolean;
+    titleAs?: React.ElementType;
+  }) => (
+    <div data-framed={String(framed)}>
+      <Title>Quiz preview</Title>
+      quiz preview body
+    </div>
+  ),
 }));
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -225,8 +237,57 @@ describe("JobOverviewPage", () => {
     ).toHaveAccessibleName(
       "Views and applications, last 30 days: 435 views and 3 applications, Jul 1 to Jul 30.",
     );
-    expect(screen.getByText("quiz preview")).toBeInTheDocument();
+    // the preview left the page: it opens from the header
+    expect(screen.queryByText("quiz preview body")).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/visitor/i);
+  });
+
+  it("groups the header actions: Edit first, Preview quiz, Close, then the menu", async () => {
+    render(<JobOverviewPage />);
+    const edit = await screen.findByRole("link", { name: "Edit" });
+    const group = edit.parentElement!;
+    const names = Array.from(group.querySelectorAll("a, button")).map(
+      (node) => node.getAttribute("aria-label") ?? node.textContent,
+    );
+    expect(names).toEqual(["Edit", "Preview quiz", "Close", "More actions"]);
+    // one Close on the page: the status card no longer repeats it
+    expect(screen.getAllByRole("button", { name: "Close" })).toHaveLength(1);
+    // Duplicate and the CSV import moved into the menu
+    expect(screen.queryByRole("button", { name: "Duplicate" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Import candidates")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(
+      (await screen.findAllByRole("menuitem")).map((item) => item.textContent),
+    ).toEqual(["Duplicate", "Import CSV"]);
+  });
+
+  it("opens the quiz preview in a dialog from the header", async () => {
+    render(<JobOverviewPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Preview quiz" }));
+    const dialog = await screen.findByRole("dialog", { name: "Quiz preview" });
+    expect(within(dialog).getByText(/quiz preview body/)).toHaveAttribute("data-framed", "false");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("opens the CSV import in a dialog from the menu", async () => {
+    render(<JobOverviewPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "More actions" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Import CSV" }));
+    const dialog = await screen.findByRole("dialog", { name: "Import candidates" });
+    expect(within(dialog).getByText(/upload a CSV/)).toBeInTheDocument();
+  });
+
+  it("shows the plan notice under the header when the plan refuses a publish", async () => {
+    mockedJobs.get.mockResolvedValue(makeJob({ status: "draft", published_at: null }));
+    mockedJobs.publish.mockRejectedValue(
+      new ApiError(402, "Plan limit", { code: "plan_limit", limit: 1, upgrade_url: null }),
+    );
+    render(<JobOverviewPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Publish" }));
+    expect(mockedJobs.publish).toHaveBeenCalledWith(JOB_ID);
+    // the plan notice, not the generic error line
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^Your plan allows 1 live job\./);
   });
 
   it("counts the same UTC days in the Applications tile and the chart", async () => {
@@ -593,7 +654,7 @@ describe("JobOverviewPage", () => {
     open.mockRestore();
   });
 
-  it("reloads the job and its stats after closing from the status card", async () => {
+  it("reloads the job and its stats after closing from the header", async () => {
     mockedJobs.close.mockResolvedValue(makeJob({ status: "closed" }));
     render(<JobOverviewPage />);
     await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
@@ -649,7 +710,8 @@ describe("JobOverviewPage job fields", () => {
     mockedJobs.get.mockResolvedValue(makeJob());
     mockedJobs.duplicate.mockResolvedValue(makeJob({ id: "copy-1", status: "draft" }));
     render(<JobOverviewPage />);
-    await userEvent.click(await screen.findByRole("button", { name: "Duplicate" }));
+    await userEvent.click(await screen.findByRole("button", { name: "More actions" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Duplicate" }));
     expect(mockedJobs.duplicate).toHaveBeenCalledWith(JOB_ID);
   });
 
@@ -657,7 +719,8 @@ describe("JobOverviewPage job fields", () => {
     mockedJobs.get.mockResolvedValue(makeJob());
     mockedJobs.duplicate.mockRejectedValue(new Error("Job not found"));
     render(<JobOverviewPage />);
-    await userEvent.click(await screen.findByRole("button", { name: "Duplicate" }));
+    await userEvent.click(await screen.findByRole("button", { name: "More actions" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Duplicate" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Job not found");
   });
 });
