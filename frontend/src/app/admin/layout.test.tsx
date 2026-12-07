@@ -188,7 +188,14 @@ describe("AdminLayout", () => {
       </AdminLayout>,
     );
     await screen.findByText("page content");
-    expect(screen.queryByRole("combobox", { name: "Company" })).not.toBeInTheDocument();
+    // one seat: the shell still names the workspace and links its careers page
+    const chip = await screen.findByTestId("shell-company");
+    expect(chip).toHaveTextContent("Acme");
+    expect(within(chip).getByRole("link", { name: "View careers page" })).toHaveAttribute(
+      "href",
+      window.location.origin,
+    );
+    expect(screen.queryByRole("button", { name: /^Company:/ })).not.toBeInTheDocument();
     unmount();
 
     mockedApi.companies.mockResolvedValue([
@@ -201,8 +208,81 @@ describe("AdminLayout", () => {
       </AdminLayout>,
     );
     const nav = await screen.findByRole("complementary", { name: "Admin navigation" });
-    const select = await within(nav).findByRole("combobox", { name: "Company" });
-    expect(select).toHaveValue("c1");
+    expect(await within(nav).findByRole("button", { name: "Company: Acme" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "View careers page" })).not.toBeInTheDocument();
+  });
+
+  it("shows the company logo on the workspace chip and the custom careers domain", async () => {
+    mockedCompany.summary.mockResolvedValue({
+      slug: "acme",
+      name: "Acme",
+      logo_url: "https://cdn.test/acme.png",
+      mode: "multi",
+      careers_domain: "jobs.acme.dev",
+      screening_questions: [],
+    });
+    render(
+      <AdminLayout>
+        <p>page content</p>
+      </AdminLayout>,
+    );
+    const chip = await screen.findByTestId("shell-company");
+    expect(chip.querySelector("img")).toHaveAttribute("src", "https://cdn.test/acme.png");
+    expect(within(chip).getByRole("link", { name: "View careers page" })).toHaveAttribute(
+      "href",
+      "https://jobs.acme.dev",
+    );
+  });
+
+  it("gives a member Account in the user menu, with language, docs and sign out", async () => {
+    pathname = "/admin/account";
+    mockedApi.me.mockResolvedValue({
+      id: "u2",
+      company_id: "c1",
+      email: "max@acme.dev",
+      display_name: "Max Power",
+      has_password: true,
+      role: "member",
+    });
+    render(
+      <AdminLayout>
+        <p>page content</p>
+      </AdminLayout>,
+    );
+    await screen.findByText("page content");
+    const nav = screen.getByRole("complementary", { name: "Admin navigation" });
+    expect(within(nav).queryByRole("link", { name: /Settings/ })).not.toBeInTheDocument();
+    const trigger = within(nav).getByRole("button", { name: "Account menu, Max Power" });
+    expect(trigger).toHaveTextContent("MP"); // initials from the display name
+    expect(trigger).toHaveTextContent("Max Power");
+    // no sidebar item covers Account for a member: the shell names it anyway
+    expect(screen.getByTestId("top-bar-section")).toHaveTextContent("Account");
+
+    await userEvent.click(trigger);
+    const menu = within(await screen.findByRole("menu"));
+    expect(menu.getByText("max@acme.dev")).toBeInTheDocument();
+    expect(menu.getByRole("menuitem", { name: "Account" })).toHaveAttribute("href", "/admin/account");
+    expect(menu.getByRole("menuitemradio", { name: "English" })).toBeChecked();
+    expect(menu.getByRole("menuitemradio", { name: "Deutsch" })).not.toBeChecked();
+    const docs = menu.getByRole("menuitem", { name: /Docs/ });
+    expect(docs).toHaveAttribute("href", "https://ganek.dev");
+    expect(docs).toHaveTextContent(/Ganek \d+\.\d+\.\d+/);
+    expect(menu.getByRole("menuitem", { name: "Sign out" })).toBeInTheDocument();
+  });
+
+  it("switches the admin language from the user menu", async () => {
+    render(
+      <AdminLayout>
+        <p>page content</p>
+      </AdminLayout>,
+    );
+    await screen.findByText("page content");
+    const nav = screen.getByRole("complementary", { name: "Admin navigation" });
+    await userEvent.click(within(nav).getByRole("button", { name: /^Account menu/ }));
+    await userEvent.click(await screen.findByRole("menuitemradio", { name: "Deutsch" }));
+    expect(await screen.findByRole("complementary", { name: "Admin-Navigation" })).toBeInTheDocument();
+    expect(window.localStorage.getItem("ganek.admin.locale")).toBe("de");
+    window.localStorage.clear();
   });
 
   it("lists Reports directly after Applicants", async () => {
@@ -416,14 +496,18 @@ describe("AdminLayout", () => {
     expect(await screen.findByText("page content")).toBeInTheDocument();
   });
 
-  it("signs out via the footer button", async () => {
+  it("signs out from the user menu", async () => {
     render(
       <AdminLayout>
         <p>page content</p>
       </AdminLayout>,
     );
     await screen.findByText("page content");
-    await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    const nav = screen.getByRole("complementary", { name: "Admin navigation" });
+    await userEvent.click(
+      within(nav).getByRole("button", { name: "Account menu, grumpy@acme.dev" }),
+    );
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
     await waitFor(() => expect(mockedApi.logout).toHaveBeenCalled());
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/login"));
   });
@@ -471,6 +555,14 @@ describe("AdminLayout", () => {
       const banner = screen.getByRole("banner");
       expect(banner).toHaveTextContent("Ganek.");
       expect(banner).toHaveTextContent("GR"); // initials of grumpy@acme.dev
+      // the avatar is the user menu, not decoration
+      await userEvent.click(
+        within(banner).getByRole("button", { name: "Account menu, grumpy@acme.dev" }),
+      );
+      const menu = within(await screen.findByRole("menu"));
+      expect(menu.getByRole("menuitem", { name: "Account" })).toBeInTheDocument();
+      expect(menu.getByRole("menuitem", { name: "Sign out" })).toBeInTheDocument();
+      await userEvent.keyboard("{Escape}");
       const drawer = document.getElementById("admin-nav");
       expect(drawer).toHaveClass("-translate-x-full", "max-md:invisible", "md:translate-x-0");
       expect(screen.queryByTestId("nav-backdrop")).not.toBeInTheDocument();
@@ -574,13 +666,26 @@ describe("AdminLayout", () => {
       await renderShell();
       await user.click(screen.getByRole("button", { name: "Open navigation" }));
       const close = screen.getByRole("button", { name: "Close navigation" });
-      const signOut = screen.getByRole("button", { name: "Sign out" });
+      const drawer = screen.getByRole("dialog", { name: "Admin navigation" });
+      const account = within(drawer).getByRole("button", { name: /^Account menu/ });
 
-      signOut.focus(); // the last stop in the drawer
+      account.focus(); // the last stop in the drawer
       await user.tab();
       expect(close).toHaveFocus();
       await user.tab({ shift: true });
-      expect(signOut).toHaveFocus();
+      expect(account).toHaveFocus();
+
+      // Escape in the open account menu closes the menu, not the drawer
+      await user.click(account);
+      await screen.findByRole("menu");
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+      expect(drawer).toHaveAttribute("role", "dialog");
+      account.focus();
+      await user.tab();
+      expect(close).toHaveFocus();
+      await user.tab({ shift: true });
+      expect(account).toHaveFocus();
 
       // focus that ended up behind the drawer comes back in on the next Tab
       document.body.focus();
@@ -589,6 +694,8 @@ describe("AdminLayout", () => {
       expect(close).toHaveFocus();
 
       // in between, Tab is the browser's own
+      await user.tab();
+      expect(screen.getByRole("link", { name: "View careers page" })).toHaveFocus();
       await user.tab();
       expect(screen.getByRole("link", { name: /Dashboard/ })).toHaveFocus();
     });
@@ -818,7 +925,16 @@ describe("AdminLayout in German", () => {
         within(nav).getByRole("link", { name: "Bewerbungen, 3 neue Bewerbungen" }),
       ).toHaveTextContent("3 neu"),
     );
-    expect(screen.getByRole("button", { name: "Abmelden" })).toBeInTheDocument();
+    await userEvent.click(
+      within(nav).getByRole("button", { name: "Kontomenü, grumpy@acme.dev" }),
+    );
+    const menu = within(await screen.findByRole("menu"));
+    expect(menu.getByRole("menuitem", { name: "Konto" })).toBeInTheDocument();
+    expect(menu.getByRole("menuitemradio", { name: "Deutsch" })).toBeChecked();
+    expect(menu.getByRole("menuitem", { name: /Doku/ })).toBeInTheDocument();
+    expect(menu.getByRole("menuitem", { name: "Abmelden" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Navigation öffnen" })).toBeInTheDocument();
     const skip = screen.getByRole("link", { name: "Zum Inhalt springen" });
     expect(skip).toHaveAttribute("lang", "de");
@@ -949,7 +1065,8 @@ describe("AdminLayout in German", () => {
     expect(await screen.findByTestId("demo-banner")).toHaveTextContent(
       "Demo-Workspace. Fiktive Daten, werden jede Nacht zurückgesetzt.",
     );
-    expect(await screen.findByRole("combobox", { name: "Unternehmen" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "Globex (Mitglied)" })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Unternehmen: Acme" }));
+    const menu = within(await screen.findByRole("menu", { name: "Unternehmen: Acme" }));
+    expect(menu.getByRole("menuitemradio", { name: "Globex (Mitglied)" })).toBeInTheDocument();
   });
 });

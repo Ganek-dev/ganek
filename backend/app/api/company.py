@@ -37,6 +37,7 @@ async def get_company_summary(company: CurrentCompany, user: CurrentUser) -> Com
         return CompanySummary(
             slug=company.slug,
             name=company.name,
+            logo_url=company.logo_url,
             careers_domain=urls.careers_host(company),
             decision_window_days=decision_dates.window_days(company),
         )

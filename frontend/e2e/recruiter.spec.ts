@@ -140,7 +140,8 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
   });
 
   await test.step("sign out lands on the login page", async () => {
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.getByRole("button", { name: /^Account menu/ }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/login/);
   });
 });

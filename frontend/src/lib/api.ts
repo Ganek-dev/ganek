@@ -2116,6 +2116,8 @@ export const webhooks = {
 export interface CompanySummary {
   slug: string;
   name: string;
+  /** The company logo, for the admin shell's workspace chip. */
+  logo_url?: string | null;
   mode: "single" | "multi";
   /** Verified custom careers domain (multi mode, plan includes it), else null. */
   careers_domain?: string | null;

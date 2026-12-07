@@ -195,6 +195,7 @@ async def test_member_reads_the_company_summary_but_not_the_admin_view(
     assert summary.json() == {
         "slug": admin_view["slug"],
         "name": admin_view["name"],
+        "logo_url": admin_view["logo_url"],
         "mode": "multi",
         "careers_domain": None,
         # the company default screening questions ride along for every role

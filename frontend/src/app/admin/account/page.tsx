@@ -10,6 +10,7 @@ import { SignInMethodsCard } from "@/components/SignInMethodsCard";
 import { TwoFactorCard } from "@/components/TwoFactorCard";
 import { api, type UserOut } from "@/lib/api";
 import { useLocale } from "@/lib/i18n/locale";
+import { initials } from "@/lib/initials";
 import type { MessageKey } from "@/lib/i18n/messages";
 
 /** Account settings, handoff screen 15 - restyled Profile + Password cards
@@ -20,17 +21,6 @@ import type { MessageKey } from "@/lib/i18n/messages";
 const inputCls =
   "h-9 w-full rounded-md border border-edge bg-transparent px-3 text-sm outline-none focus:border-g400";
 const labelCls = "text-[13px] font-medium";
-
-function initials(email: string, displayName?: string | null): string {
-  if (displayName?.trim()) {
-    const parts = displayName.trim().split(/\s+/);
-    return (parts.length >= 2 ? parts[0][0] + parts[1][0] : parts[0].slice(0, 2)).toUpperCase();
-  }
-  const local = email.split("@")[0];
-  const parts = local.split(/[._-]+/).filter(Boolean);
-  const source = parts.length >= 2 ? parts[0][0] + parts[1][0] : local.slice(0, 2);
-  return source.toUpperCase();
-}
 
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string;
 
@@ -124,7 +114,8 @@ function AccountContent() {
       <h1 className="font-heading text-[22px] font-semibold tracking-[-0.01em]">
         {t("account.title")}
       </h1>
-      <SettingsTabs />
+      {/* the tabs lead to admin-only pages; a member gets here from the user menu */}
+      {user && user.role !== "admin" ? null : <SettingsTabs />}
 
       <div className="card flex flex-col gap-4 p-5">
         <div className="flex items-center gap-4">
