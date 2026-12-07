@@ -161,12 +161,16 @@ describe("GoogleJobsCard", () => {
     expect(mockedPublic.job).not.toHaveBeenCalled();
   });
 
-  it("explains when the public page cannot be loaded", async () => {
-    mockedPublic.job.mockRejectedValue(new Error("boom"));
+  it("explains when the public page cannot be loaded and loads it on Retry", async () => {
+    mockedPublic.job.mockRejectedValueOnce(new Error("boom"));
     render(<GoogleJobsCard job={makeJob()} company={company} urlFailed={false} />);
-    expect(
-      await screen.findByText("Could not load the public page for this job."),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not load the public page for this job.",
+    );
+    expect(screen.queryByText(/boom/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("button", { name: "Copy JSON-LD" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("waits for the company like the public link does", async () => {

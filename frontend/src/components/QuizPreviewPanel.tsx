@@ -7,6 +7,7 @@ import ReactMarkdown from "react-markdown";
 import { Check } from "lucide-react";
 
 import { DifficultyDots } from "@/components/DifficultyDots";
+import { InlineError } from "@/components/InlineError";
 import { api, type QuizPreview } from "@/lib/api";
 import { inlineMd } from "@/lib/inline-md";
 
@@ -44,9 +45,7 @@ export function QuizPreviewPanel({
         setPreview(next);
         setLoadError(null);
       })
-      .catch((err: unknown) =>
-        setLoadError(err instanceof Error ? err.message : "Failed to load quiz preview"),
-      );
+      .catch(() => setLoadError("Could not load the quiz preview."));
   }, [jobId]);
   useEffect(reload, [reload]);
 
@@ -81,14 +80,7 @@ export function QuizPreviewPanel({
 
   if (loadError && !preview) {
     return frame(
-      <div className="flex flex-wrap items-center gap-3">
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-          {loadError}
-        </p>
-        <button type="button" onClick={reload} className={buttonCls}>
-          Try again
-        </button>
-      </div>,
+      <InlineError message={loadError} onRetry={reload} />,
     );
   }
   if (!preview) {

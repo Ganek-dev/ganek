@@ -222,13 +222,13 @@ describe("JobOverviewPage", () => {
 
     const applicationsTile = screen.getByText("Applications · 30d").closest("div")!;
     expect(within(applicationsTile).getByText("3")).toBeInTheDocument();
-    expect(within(applicationsTile).getByText("5 all time · +2 new")).toBeInTheDocument();
+    expect(within(applicationsTile).getByText("5 all time · 2 in New")).toBeInTheDocument();
     const quizTile = screen.getByText("Quiz completion").closest("div")!;
     expect(within(quizTile).getByText("67%")).toBeInTheDocument();
-    expect(within(quizTile).getByText("2 of 3 started · median 75%")).toBeInTheDocument();
+    expect(within(quizTile).getByText("2 finished of 3 started · median 75%")).toBeInTheDocument();
     const viewsTile = screen.getByText("Views · 30d").closest("div")!;
     expect(within(viewsTile).getByText("1,204")).toBeInTheDocument();
-    expect(within(viewsTile).getByText("3,410 all time · not unique")).toBeInTheDocument();
+    expect(within(viewsTile).getByText("3,410 all time · page loads")).toBeInTheDocument();
     expect(viewsTile).toHaveAttribute("title", expect.stringMatching(/^Page loads by people\./));
     const rateTile = screen.getByText("Apply rate · 30d").closest("div")!;
     expect(within(rateTile).getByText("0%")).toBeInTheDocument();
@@ -448,7 +448,10 @@ describe("JobOverviewPage", () => {
     const quizTile = screen.getByText("Quiz completion").closest("div")!;
     expect(within(quizTile).getByText("-")).toBeInTheDocument();
     expect(within(quizTile).queryByText("no attempts yet")).not.toBeInTheDocument();
-    expect(await screen.findByText("No candidates yet.")).toBeInTheDocument();
+    expect(await screen.findByText("No applicants yet.")).toBeInTheDocument();
+    // a draft has no applicants: no empty filter row, no "All 0" link
+    expect(screen.queryByRole("button", { name: /^All · / })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^All 0/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Publish" })).toBeInTheDocument();
   });
 
@@ -485,24 +488,41 @@ describe("JobOverviewPage", () => {
     const marta = await screen.findByRole("link", { name: "Marta Vidal" });
     expect(marta).toHaveAttribute("href", `/admin/applicants?job=${JOB_ID}&selected=${APP_A}`);
     const martaRow = marta.closest("tr")!;
+    const jonasRowOf = () => screen.getByRole("link", { name: "Jonas Berg" }).closest("tr")!;
     expect(within(martaRow).getByText("75%")).toBeInTheDocument();
     expect(within(martaRow).getByText("new")).toBeInTheDocument();
     expect(within(martaRow).getByText("linkedin")).toBeInTheDocument();
-    expect(within(martaRow).getByLabelText("1 integrity flag")).toBeInTheDocument();
+    // the labelled chip the applicants list uses, not a bare dot
+    expect(within(martaRow).getByText("1 flag")).toBeInTheDocument();
+    expect(within(jonasRowOf()).queryByText(/flag/)).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Applicant" })).toBeInTheDocument();
+    expect(screen.queryByText(/Showing \d+ of/)).not.toBeInTheDocument();
 
-    const jonasRow = screen.getByRole("link", { name: "Jonas Berg" }).closest("tr")!;
+    const jonasRow = jonasRowOf();
     expect(within(jonasRow).getByText("screening")).toBeInTheDocument();
     expect(within(jonasRow).queryByText("75")).not.toBeInTheDocument();
     expect(within(jonasRow).getAllByText("-")).toHaveLength(2);
     expect(within(jonasRow).queryByText("\u2014")).not.toBeInTheDocument();
 
-    expect(screen.getByRole("link", { name: "All 5 candidates" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "All 5 applicants" })).toHaveAttribute(
       "href",
       `/admin/applicants?job=${JOB_ID}`,
     );
     expect(mockedApplications.list).toHaveBeenCalledWith(
       expect.objectContaining({ job_id: JOB_ID, limit: 50 }),
     );
+  });
+
+  it("says the pipeline stops at one page and names the count in New", async () => {
+    mockedJobs.stats.mockResolvedValue(
+      makeStats({ applications: { total: 120, new: 13, last_7_days: 3 } }),
+    );
+    const page = await mockedApplications.list({});
+    mockedApplications.list.mockResolvedValue({ ...page, total: 120 });
+    render(<JobOverviewPage />);
+    expect(await screen.findByText("Showing 2 of 120, newest first")).toBeInTheDocument();
+    const applicationsTile = screen.getByText("Applications · 30d").closest("div")!;
+    expect(within(applicationsTile).getByText("120 all time · 13 in New")).toBeInTheDocument();
   });
 
   it("filters the candidate table by stage pill", async () => {
@@ -591,7 +611,7 @@ describe("JobOverviewPage", () => {
   it("explains the counter's start on a job whose applications predate it", async () => {
     mockedJobs.stats.mockResolvedValue(noViews());
     render(<JobOverviewPage />);
-    const line = await screen.findByText(/^No views counted yet\. .*counted from the 0\.4\.0 update/);
+    const line = await screen.findByText(/^No views counted yet\. Views counted since October 2026/);
     expect(line.closest("div.card")).toBe(chartCard());
     expect(within(chartCard()).queryByText(/Share it/)).not.toBeInTheDocument();
     expect(within(chartCard()).queryByRole("button", { name: /^Copy/ })).not.toBeInTheDocument();
@@ -713,13 +733,33 @@ describe("JobOverviewPage", () => {
     expect(screen.queryByLabelText("Loading job")).not.toBeInTheDocument();
   });
 
+  it("says the numbers failed to load and loads them on Retry", async () => {
+    mockedJobs.stats.mockRejectedValueOnce(new Error("boom"));
+    render(<JobOverviewPage />);
+    const alert = await screen.findByText("Could not load this job's numbers.");
+    expect(alert).toHaveAttribute("role", "alert");
+    expect(screen.queryByText(/boom/)).not.toBeInTheDocument();
+    await userEvent.click(
+      within(alert.parentElement!).getByRole("button", { name: "Retry" }),
+    );
+    expect(await screen.findByText("3,410 all time · page loads")).toBeInTheDocument();
+    expect(screen.queryByText("Could not load this job's numbers.")).not.toBeInTheDocument();
+  });
+
+  it("dates a closed job in the status card instead of calling it live", async () => {
+    mockedJobs.get.mockResolvedValue(makeJob({ status: "closed", closed_at: "2026-08-20T00:00:00Z" }));
+    render(<JobOverviewPage />);
+    expect(await screen.findByText("Closed on Aug 20, was live 41 days")).toBeInTheDocument();
+    expect(screen.queryByText(/Live since/)).not.toBeInTheDocument();
+  });
+
   it("keeps the pipeline one table with explicit roles so stacked phone rows stay a table", async () => {
     render(<JobOverviewPage />);
     const link = await screen.findByRole("link", { name: "Marta Vidal" });
     const table = link.closest("table")!;
     expect(table).toHaveAttribute("role", "table");
     expect(within(table).getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
-      "Candidate",
+      "Applicant",
       "Stage",
       "Score",
       "Applied",
@@ -832,6 +872,6 @@ describe("JobOverviewPage job fields", () => {
     render(<JobOverviewPage />);
     await userEvent.click(await screen.findByRole("button", { name: "More actions" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Duplicate" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Job not found");
+    expect(await screen.findByText("Job not found")).toHaveAttribute("role", "alert");
   });
 });

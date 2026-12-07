@@ -25,6 +25,14 @@ export function CopyButton({
   const { locale, t } = useLocale();
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // WCAG 2.5.3: the accessible name must contain the word on the button. The
+  // default face is the locale's "Copy" while `label` may be in another
+  // language, so the visible word leads the name when the label lacks it.
+  const visible = t("copy.copy");
+  const name =
+    children || label.toLowerCase().includes(visible.toLowerCase())
+      ? label
+      : `${visible}: ${label}`;
 
   async function copy() {
     try {
@@ -40,7 +48,7 @@ export function CopyButton({
   return (
     <button
       type="button"
-      aria-label={label}
+      aria-label={name}
       onClick={copy}
       className={
         className ||

@@ -82,6 +82,26 @@ export function JobStatusAction({
   );
 }
 
+function shortDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+/** The dated line under the status pill: "Live since" only while the job is
+ * live; a closed job says when it closed and how long it was up. Nothing for
+ * a draft, or for a job closed before closed_at existed. */
+export function statusLine(job: JobOut): string | null {
+  if (job.published_at === null) return null;
+  if (job.status === "published") return `Live since ${shortDate(job.published_at)}`;
+  if (job.status !== "closed" || job.closed_at === null) return null;
+  const days = Math.max(
+    0,
+    Math.floor(
+      (new Date(job.closed_at).getTime() - new Date(job.published_at).getTime()) / 86_400_000,
+    ),
+  );
+  return `Closed on ${shortDate(job.closed_at)}, was live ${days} ${days === 1 ? "day" : "days"}`;
+}
+
 export function JobStatusCard({
   job,
   applicantCount = null,
@@ -139,14 +159,8 @@ export function JobStatusCard({
           <PlanLimitNotice limit={planLimit} />
         </div>
       ) : null}
-      {job.published_at ? (
-        <p className="mt-2.5 font-mono text-[11px] text-g500">
-          Live since{" "}
-          {new Date(job.published_at).toLocaleDateString("en-US", {
-            month: "short",
-            day: "numeric",
-          })}
-        </p>
+      {statusLine(job) ? (
+        <p className="mt-2.5 font-mono text-[11px] text-g500">{statusLine(job)}</p>
       ) : null}
       {!live ? (
         <div className="mt-3 flex flex-wrap items-center gap-2">

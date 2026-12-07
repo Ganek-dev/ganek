@@ -94,7 +94,7 @@ export function ScoreChip({
           data-testid="score-line-marker"
           className="ml-1.5 border-l border-g500 pl-1.5 text-[11px] font-normal text-g600"
         >
-          line {scoreLine}
+          line {scoreLine}%
         </span>
       )}
     </span>

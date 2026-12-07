@@ -6,10 +6,11 @@ import { useCallback, useEffect, useState } from "react";
 
 import { Eye, Pencil } from "lucide-react";
 
-import { ScoreChip, StagePill } from "@/components/ApplicantChips";
+import { FlagChip, ScoreChip, StagePill } from "@/components/ApplicantChips";
 import { DailyChart } from "@/components/DailyChart";
 import { GoogleJobsCard } from "@/components/GoogleJobsCard";
 import { ImportCandidatesCard } from "@/components/ImportCandidatesCard";
+import { InlineError } from "@/components/InlineError";
 import { AssessmentChip, StatusPill } from "@/components/JobStatus";
 import { JobStatusAction, JobStatusCard } from "@/components/JobStatusCard";
 import { PlanLimitNotice } from "@/components/PlanLimitNotice";
@@ -121,19 +122,8 @@ function quizTile(job: JobOut, stats: JobStats): { value: string; hint: string }
   const median = median_score === null ? "" : ` · median ${Math.round(median_score * 100)}%`;
   return {
     value: `${Math.round((completed / started) * 100)}%`,
-    hint: `${completed} of ${started} started${median}`,
+    hint: `${completed} finished of ${started} started${median}`,
   };
-}
-
-function FlagsDot({ count }: { count: number }) {
-  if (count === 0) return null;
-  return (
-    <span
-      role="img"
-      aria-label={plural(count, "integrity flag")}
-      className="inline-block h-2 w-2 rounded-full bg-orange-500"
-    />
-  );
 }
 
 export default function JobOverviewPage() {
@@ -144,7 +134,11 @@ export default function JobOverviewPage() {
   const [statsSettled, setStatsSettled] = useState(false);
   const [company, setCompany] = useState<CompanySummary | null>(null);
   const [companyFailed, setCompanyFailed] = useState(false);
+  // the stats request failed: the tiles say so and offer Retry
+  const [statsFailed, setStatsFailed] = useState(false);
   const [candidates, setCandidates] = useState<ApplicationOut[] | null>(null);
+  // how many applications match the pipeline's filter, beyond the page shown
+  const [candidatesTotal, setCandidatesTotal] = useState(0);
   const [stage, setStage] = useState<ApplicationStage | "all">("all");
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
@@ -165,8 +159,14 @@ export default function JobOverviewPage() {
       );
     api.jobs
       .stats(params.id)
-      .then(setStats)
-      .catch(() => setStats(null))
+      .then((next) => {
+        setStats(next);
+        setStatsFailed(false);
+      })
+      .catch(() => {
+        setStats(null);
+        setStatsFailed(true);
+      })
       .finally(() => setStatsSettled(true));
     // any role may read the summary; the admin-only company view would 403
     // for members and leave the public link and share links blank
@@ -191,8 +191,14 @@ export default function JobOverviewPage() {
         stage: stage === "all" ? undefined : stage,
         limit: CANDIDATE_LIMIT,
       })
-      .then((page) => setCandidates(page.items))
-      .catch(() => setCandidates([]));
+      .then((page) => {
+        setCandidates(page.items);
+        setCandidatesTotal(page.total);
+      })
+      .catch(() => {
+        setCandidates([]);
+        setCandidatesTotal(0);
+      });
   }, [params.id, stage, imports]);
 
   if (error && !job) {
@@ -219,6 +225,7 @@ export default function JobOverviewPage() {
   const sources = stats ? sourceRows(stats.views_by_source, stats.by_source) : null;
   const emptyViews = stats ? viewsEmptyState(job.status, stats.views.total, total) : null;
   const fieldsLine = jobFieldsLine(job);
+  const emptyDraft = draft && total === 0;
 
   return (
     <section className="space-y-5">
@@ -335,6 +342,10 @@ export default function JobOverviewPage() {
         </p>
       ) : null}
 
+      {statsFailed ? (
+        <InlineError message="Could not load this job's numbers." onRetry={reload} />
+      ) : null}
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile
           label="Views · 30d"
@@ -344,7 +355,7 @@ export default function JobOverviewPage() {
             draft
               ? "Publish to start counting"
               : stats
-                ? `${formatCount(stats.views.total)} all time · not unique`
+                ? `${formatCount(stats.views.total)} all time · page loads`
                 : undefined
           }
         />
@@ -356,7 +367,7 @@ export default function JobOverviewPage() {
             draft
               ? "Publish to start counting"
               : stats
-                ? `${total} all time${stats.applications.new > 0 ? ` · +${stats.applications.new} new` : ""}`
+                ? `${total} all time${stats.applications.new > 0 ? ` · ${stats.applications.new} in New` : ""}`
                 : undefined
           }
         />
@@ -403,25 +414,28 @@ export default function JobOverviewPage() {
           <div className="card overflow-visible">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-divider px-4 py-3">
               <h2 className="card-title">Pipeline</h2>
-              <div className="flex flex-wrap gap-1.5">
-                <StageButton
-                  label={`All · ${total}`}
-                  active={stage === "all"}
-                  onClick={() => setStage("all")}
-                />
-                {STAGE_ORDER.filter((value) => (stats?.by_stage[value] ?? 0) > 0).map((value) => (
+              {/* a draft has no applicants: no filter row to show */}
+              {emptyDraft ? null : (
+                <div className="flex flex-wrap gap-1.5">
                   <StageButton
-                    key={value}
-                    label={`${STAGE_LABEL[value]} · ${stats?.by_stage[value] ?? 0}`}
-                    active={stage === value}
-                    onClick={() => setStage(value)}
+                    label={`All · ${total}`}
+                    active={stage === "all"}
+                    onClick={() => setStage("all")}
                   />
-                ))}
-              </div>
+                  {STAGE_ORDER.filter((value) => (stats?.by_stage[value] ?? 0) > 0).map((value) => (
+                    <StageButton
+                      key={value}
+                      label={`${STAGE_LABEL[value]} · ${stats?.by_stage[value] ?? 0}`}
+                      active={stage === value}
+                      onClick={() => setStage(value)}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
             {candidates.length === 0 ? (
               <p className="px-4 py-6 text-sm text-g500">
-                {stage === "all" ? "No candidates yet." : "No candidates in this stage."}
+                {stage === "all" ? "No applicants yet." : "No applicants in this stage."}
               </p>
             ) : (
               // One table for every width. Below sm each row is a two-line
@@ -436,7 +450,7 @@ export default function JobOverviewPage() {
                     className="border-b border-divider text-left text-[12.5px] font-medium text-g500"
                   >
                     <th role="columnheader" className="h-9 px-4 font-medium">
-                      Candidate
+                      Applicant
                     </th>
                     <th role="columnheader" className="h-9 px-3 font-medium">
                       Stage
@@ -467,7 +481,9 @@ export default function JobOverviewPage() {
                           >
                             {app.candidate.name}
                           </Link>
-                          <FlagsDot count={app.quiz_attempt?.integrity.flags?.length ?? 0} />
+                          <span className="shrink-0 whitespace-nowrap">
+                            <FlagChip count={app.quiz_attempt?.integrity.flags?.length ?? 0} />
+                          </span>
                         </span>
                       </td>
                       <td
@@ -502,14 +518,22 @@ export default function JobOverviewPage() {
                 </tbody>
               </table>
             )}
-            <div className="border-t border-divider px-4 py-2.5">
-              <Link
-                href={`/admin/applicants?job=${job.id}`}
-                className="text-[12.5px] font-medium text-accent-text hover:underline"
-              >
-                All {plural(total, "candidate")}
-              </Link>
-            </div>
+            {emptyDraft ? null : (
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-divider px-4 py-2.5">
+                <Link
+                  href={`/admin/applicants?job=${job.id}`}
+                  className="text-[12.5px] font-medium text-accent-text hover:underline"
+                >
+                  All {plural(total, "applicant")}
+                </Link>
+                {/* the list stops at one page: say so instead of ending silently */}
+                {candidates.length < candidatesTotal ? (
+                  <p className="font-mono text-[11px] text-g500">
+                    Showing {candidates.length} of {candidatesTotal}, newest first
+                  </p>
+                ) : null}
+              </div>
+            )}
           </div>
 
           <div className="card px-5 py-[18px]">

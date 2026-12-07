@@ -9,7 +9,7 @@ export const APPLY_RATE_MIN_VIEWS = 20;
 export const REF_ROW_MIN_VIEWS = 5;
 
 export const VIEWS_TOOLTIP =
-  "Page loads by people. Bots, link prefetches and your own signed-in visits on this domain are excluded. Not unique.";
+  "Page loads by people. Bots, link prefetches and your own signed-in visits on this domain are excluded. The same person loading the page twice counts twice.";
 
 export const APPLY_RATE_TOOLTIP = `Applications divided by views over the same period; shown from ${APPLY_RATE_MIN_VIEWS} views.`;
 
@@ -30,7 +30,7 @@ export const VIEWS_EMPTY_COPY: Record<ViewsEmptyKind, string> = {
   share: "No views yet. Share it:",
   closed: "No views were counted.",
   "pre-counter":
-    "No views counted yet. Page views are counted from the 0.4.0 update on; earlier applications have none beside them.",
+    "No views counted yet. Views counted since October 2026; earlier applications have none beside them.",
 };
 
 export function viewsEmptyState(

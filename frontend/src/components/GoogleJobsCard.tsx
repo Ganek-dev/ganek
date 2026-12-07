@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, Check, ExternalLink } from "lucide-react";
 
 import { CopyButton } from "@/components/CopyButton";
+import { InlineError } from "@/components/InlineError";
 import { api, publicPages, type CompanySummary, type JobOut } from "@/lib/api";
 import type { JobPostingCheck, JobPostingJsonLd } from "@/lib/job-posting";
 import { EMBED_DOCS_URL } from "@/lib/share-links";
@@ -41,6 +42,8 @@ export function GoogleJobsCard({
   urlFailed: boolean;
 }) {
   const [state, setState] = useState<State>({ kind: "loading" });
+  // bumped by Retry after a failed load
+  const [attempt, setAttempt] = useState(0);
   const live = job.status === "published";
   const mode = company?.mode ?? null;
   const slug = company?.slug ?? null;
@@ -67,7 +70,7 @@ export function GoogleJobsCard({
     return () => {
       cancelled = true;
     };
-  }, [live, mode, slug, job.slug]);
+  }, [live, mode, slug, job.slug, attempt]);
 
   return (
     <div className="card px-5 py-[18px]">
@@ -116,7 +119,15 @@ export function GoogleJobsCard({
           </p>
         );
       case "error":
-        return <p className="text-sm text-g500">{state.message}</p>;
+        return (
+          <InlineError
+            message={state.message}
+            onRetry={() => {
+              setState({ kind: "loading" });
+              setAttempt((n) => n + 1);
+            }}
+          />
+        );
       case "ready":
         return <Markup jsonLd={state.jsonLd} checks={state.checks} />;
     }
