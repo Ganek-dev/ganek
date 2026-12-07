@@ -115,6 +115,31 @@ describe("AdminLayout", () => {
     expect(screen.getByText("grumpy@acme.dev")).toBeInTheDocument();
   });
 
+  it.each([
+    ["/admin/branding", "Settings"],
+    ["/admin/hiring", "Settings"],
+    ["/admin/privacy", "Settings"],
+    ["/admin/emails", "Settings"],
+    ["/admin/account", "Settings"],
+    ["/admin/developers", "Settings"],
+    ["/admin/billing", "Settings"],
+    ["/admin/team", "Team"],
+  ])("marks exactly one sidebar item active on %s: %s", async (route, name) => {
+    pathname = route;
+    render(
+      <AdminLayout>
+        <p>page content</p>
+      </AdminLayout>,
+    );
+    await screen.findByText("page content");
+    const nav = screen.getByRole("navigation");
+    const active = within(nav)
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("aria-current") === "page");
+    expect(active).toHaveLength(1);
+    expect(active[0]).toHaveTextContent(name);
+  });
+
   it("shows the operator banner only while the session is impersonated", async () => {
     const { unmount } = render(
       <AdminLayout>
