@@ -441,7 +441,13 @@ export default function JobOverviewPage() {
 
         <div className="space-y-5">
           <ShareLinksCard jobUrl={live ? jobUrl : null} live={live} urlFailed={companyFailed} />
-          <JobStatusCard job={job} publicUrl={jobUrl} onError={setError} onChanged={reload} />
+          <JobStatusCard
+            job={job}
+            publicUrl={jobUrl}
+            applicantCount={stats ? total : null}
+            onError={setError}
+            onChanged={reload}
+          />
           <GoogleJobsCard job={job} company={company} urlFailed={companyFailed} />
           <ImportCandidatesCard
             job={job}

@@ -309,6 +309,68 @@ describe("JobsPage", () => {
     expect(within(menu).queryByRole("menuitem", { name: "Delete" })).not.toBeInTheDocument();
   });
 
+  it("closes a live job only after Confirm, naming the job and its applicants", async () => {
+    mockedJobs.close.mockResolvedValue(makeJob({ id: LIVE_ID, status: "closed" }));
+    render(<JobsPage />);
+    const row = (await screen.findByText("Live role")).closest("tr")!;
+    await within(row).findByText("12");
+
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Live role" }));
+    await userEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Close" }));
+    expect(mockedJobs.close).not.toHaveBeenCalled();
+
+    const dialog = await screen.findByRole("dialog", { name: "Close Live role?" });
+    expect(dialog).toHaveTextContent(
+      "Stops new applications and removes it from the careers page and Google Jobs. The 12 applicants stay in your pipeline.",
+    );
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Close job" }));
+    expect(mockedJobs.close).toHaveBeenCalledWith(LIVE_ID);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(mockedJobs.list).toHaveBeenCalledTimes(2);
+  });
+
+  it("deletes a draft only after Confirm", async () => {
+    search = new URLSearchParams("status=all");
+    mockedJobs.delete.mockResolvedValue(undefined);
+    render(<JobsPage />);
+    await screen.findByText("Draft role");
+
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Draft role" }));
+    await userEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Delete" }));
+    expect(mockedJobs.delete).not.toHaveBeenCalled();
+
+    const dialog = await screen.findByRole("dialog", { name: "Delete draft Draft role?" });
+    expect(dialog).toHaveTextContent("This cannot be undone.");
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete draft" }));
+    expect(mockedJobs.delete).toHaveBeenCalledWith(DRAFT_ID);
+    expect(mockedJobs.list).toHaveBeenCalledTimes(2);
+  });
+
+  it("calls nothing when the confirm is dismissed with Escape or Cancel", async () => {
+    search = new URLSearchParams("status=all");
+    render(<JobsPage />);
+    await screen.findByText("Draft role");
+
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Draft role" }));
+    await userEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Delete" }));
+    await screen.findByRole("dialog");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Live role" }));
+    await userEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Close" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    expect(mockedJobs.delete).not.toHaveBeenCalled();
+    expect(mockedJobs.close).not.toHaveBeenCalled();
+    expect(mockedJobs.list).toHaveBeenCalledTimes(1);
+  });
+
   it("still renders the table when stats are unavailable", async () => {
     mockedStats.overview.mockRejectedValue(new Error("boom"));
     render(<JobsPage />);

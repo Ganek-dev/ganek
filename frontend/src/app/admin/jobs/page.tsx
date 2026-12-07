@@ -9,6 +9,7 @@ import { Plus, Search } from "lucide-react";
 import { api, stats, type JobOut, type JobStatus } from "@/lib/api";
 import { VIEWS_TOOLTIP, formatCount } from "@/lib/job-metrics";
 import { type PlanLimit, planLimitOf } from "@/lib/plan-limit";
+import { JobConfirmDialog, type JobConfirmRequest } from "@/components/JobConfirmDialog";
 import { AssessmentChip, StatusPill } from "@/components/JobStatus";
 import { PlanLimitNotice } from "@/components/PlanLimitNotice";
 import { Menu, MenuContent, MenuDotsTrigger, MenuItem } from "@/components/ui/menu";
@@ -62,9 +63,12 @@ interface ApplicantCounts {
 function RowMenu({
   job,
   onAction,
+  onConfirm,
 }: {
   job: JobOut;
   onAction: (action: () => Promise<unknown>) => void;
+  /** Close and Delete only run after the confirm dialog */
+  onConfirm: (kind: JobConfirmRequest["kind"]) => void;
 }) {
   return (
     <Menu>
@@ -80,13 +84,10 @@ function RowMenu({
         {job.status !== "published" ? (
           <MenuItem onSelect={() => onAction(() => api.jobs.publish(job.id))}>Publish</MenuItem>
         ) : (
-          <MenuItem onSelect={() => onAction(() => api.jobs.close(job.id))}>Close</MenuItem>
+          <MenuItem onSelect={() => onConfirm("close")}>Close</MenuItem>
         )}
         {job.status === "draft" ? (
-          <MenuItem
-            onSelect={() => onAction(() => api.jobs.delete(job.id))}
-            className="text-danger"
-          >
+          <MenuItem onSelect={() => onConfirm("delete")} className="text-danger">
             Delete
           </MenuItem>
         ) : null}
@@ -107,6 +108,7 @@ function JobsPageInner() {
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [planLimit, setPlanLimit] = useState<PlanLimit | null>(null);
+  const [confirming, setConfirming] = useState<(JobConfirmRequest & { id: string }) | null>(null);
 
   const reload = useCallback(() => {
     api.jobs
@@ -336,7 +338,18 @@ function JobsPageInner() {
                         : "-"}
                     </td>
                     <td className="px-3 py-3 text-right align-middle">
-                      <RowMenu job={job} onAction={act} />
+                      <RowMenu
+                        job={job}
+                        onAction={act}
+                        onConfirm={(kind) =>
+                          setConfirming({
+                            kind,
+                            id: job.id,
+                            title: job.title,
+                            applicants: applicant?.applications ?? null,
+                          })
+                        }
+                      />
                     </td>
                   </tr>
                 );
@@ -345,6 +358,16 @@ function JobsPageInner() {
           </table>
         </div>
       )}
+      <JobConfirmDialog
+        request={confirming}
+        onCancel={() => setConfirming(null)}
+        onConfirm={() => {
+          if (confirming === null) return;
+          const { id, kind } = confirming;
+          setConfirming(null);
+          void act(() => (kind === "close" ? api.jobs.close(id) : api.jobs.delete(id)));
+        }}
+      />
     </section>
   );
 }
