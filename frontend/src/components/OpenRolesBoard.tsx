@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { StatusChip } from "@/components/StatusChip";
 import type { BoardJob, BoardOut, StageCounts } from "@/lib/api";
+import { newApplicantsHref } from "@/lib/dashboard-links";
 
 /** Open roles board (R3 01 table, R3 03 cards). Rows keep the API order. The
  * rule sentence sits under the title at both widths so reading it never
@@ -38,6 +39,11 @@ function waitingLabel(job: BoardJob) {
   const longest =
     job.longest_wait_days === null ? "" : `, longest ${job.longest_wait_days} days`;
   return `${job.waiting_on_team} waiting on you${longest}`;
+}
+
+function newLabel(job: BoardJob) {
+  const n = job.live_by_stage.new;
+  return `${n} new applicant${n === 1 ? "" : "s"} to review, ${job.title}`;
 }
 
 function WaitingCell({ job }: { job: BoardJob }) {
@@ -140,11 +146,22 @@ function RoleTable({ jobs, limit }: { jobs: BoardJob[]; limit: number }) {
             </td>
             {STAGES.map((stage) => (
               <td key={stage} className={TD}>
-                <span
-                  className={`${MONO} text-[13px] font-medium ${count(job.live_by_stage[stage])}`}
-                >
-                  {job.live_by_stage[stage]}
-                </span>
+                {stage === "new" && job.live_by_stage.new > 0 ? (
+                  <Link
+                    href={newApplicantsHref(job.job_id)}
+                    aria-label={newLabel(job)}
+                    title="Open this role's new applicants"
+                    className={`${MONO} text-[13px] font-medium text-strong hover:underline`}
+                  >
+                    {job.live_by_stage.new}
+                  </Link>
+                ) : (
+                  <span
+                    className={`${MONO} text-[13px] font-medium ${count(job.live_by_stage[stage])}`}
+                  >
+                    {job.live_by_stage[stage]}
+                  </span>
+                )}
               </td>
             ))}
             <td className={TD}>
@@ -219,7 +236,17 @@ function RoleCards({ jobs }: { jobs: BoardJob[] }) {
           </div>
           <p className="mt-1.5 text-[12.5px] leading-[18px] text-g600">{job.reason}</p>
           <div className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1">
-            <Fact label="new" value={job.live_by_stage.new} />
+            {job.live_by_stage.new > 0 ? (
+              <Link
+                href={newApplicantsHref(job.job_id)}
+                aria-label={newLabel(job)}
+                className="block hover:underline"
+              >
+                <Fact label="new" value={job.live_by_stage.new} />
+              </Link>
+            ) : (
+              <Fact label="new" value={job.live_by_stage.new} />
+            )}
             {job.waiting_on_team > 0 ? (
               <Link
                 href={waitingHref(job)}

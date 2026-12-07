@@ -85,6 +85,25 @@ describe("OpenRolesBoard", () => {
     expect(link).toHaveAttribute("href", "/admin/applicants?job=j1&waiting=team");
   });
 
+  it("links a role's new count to that role's new applicants", () => {
+    const quiet = job({
+      job_id: "j4",
+      title: "Data Analyst",
+      live_by_stage: { new: 0, screening: 2, interview: 0, offer: 0 },
+    });
+    render(<OpenRolesBoard board={board([job({}), quiet])} />);
+    // once in the table, once in the phone card
+    const links = screen.getAllByRole("link", {
+      name: "1 new applicant to review, Backend Engineer",
+    });
+    expect(links).toHaveLength(2);
+    for (const link of links) {
+      expect(link).toHaveAttribute("href", "/admin/applicants?job=j1&stage=new");
+    }
+    // a role with nothing new stays a plain number
+    expect(screen.queryByRole("link", { name: /to review, Data Analyst/ })).toBeNull();
+  });
+
   it("keeps the overdue cell as plain text, warn coloured above zero", () => {
     render(<OpenRolesBoard board={board([JOBS[0], JOBS[1]])} />);
     const table = screen.getByRole("table", { name: "Open roles" });
