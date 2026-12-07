@@ -59,7 +59,7 @@ export default function QuestionnairesIndexPage() {
           </h1>
           <p className="mt-1 text-[13px] text-g500">
             Curated ordered sets. Attach one to a job&apos;s assessment card to serve
-            these questions instead of tag-auto selection.
+            these questions instead of picking them by tags.
           </p>
         </div>
         <button

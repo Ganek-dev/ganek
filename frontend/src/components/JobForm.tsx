@@ -244,7 +244,7 @@ export function JobForm({
   if (timeLimit === null || !TIMER_PRESETS.includes(timeLimit)) {
     timerOptions.push(
       timeLimit === null
-        ? { value: null, label: "per-q" }
+        ? { value: null, label: "Per question (bank default)" }
         : { value: timeLimit, label: `${timeLimit}s` },
     );
   }
@@ -786,7 +786,7 @@ export function JobForm({
                     }
                     className={inputCls}
                   >
-                    <option value="">- tag-auto (default) - </option>
+                    <option value="">Pick questions by tags (default)</option>
                     {availableQuestionnaires.map((option) => (
                       <option key={option.id} value={option.id}>
                         {option.name} ({option.question_refs.length}q)
@@ -865,14 +865,14 @@ export function JobForm({
 
               <div className="flex flex-col gap-2">
                 <span className="text-[12.5px] font-medium text-g700">Time per question</span>
-                <div className="flex gap-1.5">
+                <div className="flex flex-wrap gap-1.5">
                   {timerOptions.map((option) => (
                     <button
                       key={option.label}
                       type="button"
                       aria-pressed={timeLimit === option.value}
                       onClick={() => setTimeLimit(option.value)}
-                      className={`inline-flex h-[30px] flex-1 items-center justify-center rounded-sm font-mono text-xs ${
+                      className={`inline-flex h-[30px] flex-1 items-center justify-center rounded-sm px-2 font-mono text-xs whitespace-nowrap ${
                         timeLimit === option.value
                           ? "border-[1.5px] border-accent font-semibold text-accent-text"
                           : "border border-edge text-g500 hover:border-g400"

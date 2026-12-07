@@ -234,14 +234,25 @@ describe("JobsPage", () => {
     expect(within(closedRow).queryByText(/new/)).not.toBeInTheDocument();
   });
 
+  it("labels each row Open, Draft or Closed instead of the raw status", async () => {
+    search = new URLSearchParams("status=all");
+    render(<JobsPage />);
+    const live = (await screen.findByText("Live role")).closest("tr")!;
+    expect(within(live).getByText("Open")).toBeInTheDocument();
+    expect(within(live).queryByText("published")).not.toBeInTheDocument();
+    expect(within(screen.getByText("Draft role").closest("tr")!).getByText("Draft")).toBeInTheDocument();
+    const closed = within(screen.getByText("Old role").closest("tr")!).getByText("Closed");
+    expect(closed.className).not.toMatch(/amber/);
+  });
+
   it("shows assessment chips: config summary, no-quiz nudge, off", async () => {
     search = new URLSearchParams("status=all");
     render(<JobsPage />);
     const live = (await screen.findByText("Live role")).closest("tr")!;
-    expect(within(live).getByText("12q · 25s")).toBeInTheDocument();
+    expect(within(live).getByText("12 questions · 25s each")).toBeInTheDocument();
 
     const draft = screen.getByText("Draft role").closest("tr")!;
-    expect(within(draft).getByText("assessment off")).toBeInTheDocument();
+    expect(within(draft).getByText("quiz off")).toBeInTheDocument();
   });
 
   it("shows the amber no-quiz nudge for published jobs without assessment", async () => {
