@@ -139,6 +139,8 @@ export default function JobOverviewPage() {
   const params = useParams<{ id: string }>();
   const [job, setJob] = useState<JobOut | null>(null);
   const [stats, setStats] = useState<JobStats | null>(null);
+  // the first stats answer, good or bad: until then the page keeps its skeleton
+  const [statsSettled, setStatsSettled] = useState(false);
   const [company, setCompany] = useState<CompanySummary | null>(null);
   const [companyFailed, setCompanyFailed] = useState(false);
   const [candidates, setCandidates] = useState<ApplicationOut[] | null>(null);
@@ -160,7 +162,11 @@ export default function JobOverviewPage() {
       .catch((err: unknown) =>
         setError(err instanceof Error ? err.message : "Failed to load job"),
       );
-    api.jobs.stats(params.id).then(setStats).catch(() => setStats(null));
+    api.jobs
+      .stats(params.id)
+      .then(setStats)
+      .catch(() => setStats(null))
+      .finally(() => setStatsSettled(true));
     // any role may read the summary; the admin-only company view would 403
     // for members and leave the public link and share links blank
     companyApi
@@ -195,15 +201,12 @@ export default function JobOverviewPage() {
       </p>
     );
   }
-  if (!job) {
-    return (
-      <section aria-busy="true" className="space-y-4">
-        <div className="h-8 w-64 animate-pulse rounded-sm bg-muted-fill" />
-        <div className="h-24 animate-pulse rounded-lg bg-muted-fill" />
-        <div className="h-96 animate-pulse rounded-lg bg-muted-fill" />
-      </section>
-    );
-  }
+  // One paint for the whole overview: the job, its numbers and the first
+  // page of candidates arrive within a few ms of each other, and painting
+  // each as it landed moved the tiles, the chart and everything under the
+  // pipeline (layout shift 0.28 to 0.59 on load). Later reloads and stage
+  // filters never come back here.
+  if (!job || !statsSettled || candidates === null) return <OverviewSkeleton />;
 
   const live = job.status === "published";
   const jobUrl = company ? `${careersUrl(company.mode, company.slug, company.careers_domain)}/jobs/${job.slug}` : null;
@@ -407,56 +410,78 @@ export default function JobOverviewPage() {
                 ))}
               </div>
             </div>
-            {candidates === null ? (
-              <div aria-busy="true" className="space-y-2 p-4">
-                {Array.from({ length: 3 }, (_, i) => (
-                  <div key={i} className="h-10 animate-pulse rounded-md bg-muted-fill" />
-                ))}
-              </div>
-            ) : candidates.length === 0 ? (
+            {candidates.length === 0 ? (
               <p className="px-4 py-6 text-sm text-g500">
                 {stage === "all" ? "No candidates yet." : "No candidates in this stage."}
               </p>
             ) : (
-              <table className="w-full text-[13.5px]">
-                <thead>
-                  <tr className="border-b border-divider text-left text-[12.5px] font-medium text-g500">
-                    <th className="h-9 px-4 font-medium">Candidate</th>
-                    <th className="h-9 px-3 font-medium">Stage</th>
-                    <th className="h-9 px-3 font-medium">Score</th>
-                    <th className="h-9 px-3 font-medium">Applied</th>
-                    <th className="h-9 px-3 font-medium">Source</th>
+              // One table for every width. Below sm each row is a two-line
+              // grid (name + stage, then score, applied and source): five
+              // nowrap columns were 542px in a 358px card and the page
+              // scrolled sideways. The explicit roles keep it a table for
+              // assistive tech once the rows stop being display: table-row.
+              <table role="table" className="block w-full text-[13.5px] sm:table">
+                <thead role="rowgroup" className="max-sm:sr-only">
+                  <tr
+                    role="row"
+                    className="border-b border-divider text-left text-[12.5px] font-medium text-g500"
+                  >
+                    <th role="columnheader" className="h-9 px-4 font-medium">
+                      Candidate
+                    </th>
+                    <th role="columnheader" className="h-9 px-3 font-medium">
+                      Stage
+                    </th>
+                    <th role="columnheader" className="h-9 px-3 font-medium">
+                      Score
+                    </th>
+                    <th role="columnheader" className="h-9 px-3 font-medium">
+                      Applied
+                    </th>
+                    <th role="columnheader" className="h-9 px-3 font-medium">
+                      Source
+                    </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup" className="block sm:table-row-group">
                   {candidates.map((app) => (
                     <tr
                       key={app.id}
-                      className="border-b border-divider last:border-b-0 hover:bg-hover-fill"
+                      role="row"
+                      className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 border-b border-divider px-4 py-2.5 last:border-b-0 hover:bg-hover-fill sm:table-row sm:p-0"
                     >
-                      <td className="px-4 py-2.5 align-middle">
+                      <td role="cell" className="col-span-2 min-w-0 align-middle sm:px-4 sm:py-2.5">
                         <span className="flex items-center gap-2">
                           <Link
                             href={`/admin/applicants?job=${job.id}&selected=${app.id}`}
-                            className="font-medium hover:text-accent-text"
+                            className="min-w-0 font-medium [overflow-wrap:anywhere] hover:text-accent-text"
                           >
                             {app.candidate.name}
                           </Link>
                           <FlagsDot count={app.quiz_attempt?.integrity.flags?.length ?? 0} />
                         </span>
                       </td>
-                      <td className="px-3 py-2.5 align-middle whitespace-nowrap">
+                      <td
+                        role="cell"
+                        className="justify-self-end align-middle whitespace-nowrap sm:px-3 sm:py-2.5"
+                      >
                         <StagePill stage={app.stage} />
                       </td>
-                      <td className="px-3 py-2.5 align-middle whitespace-nowrap">
+                      <td role="cell" className="align-middle whitespace-nowrap sm:px-3 sm:py-2.5">
                         <ScoreChip result={app.quiz_attempt} scoreLine={job.score_line ?? null} />
                       </td>
-                      <td className="px-3 py-2.5 align-middle font-mono text-xs whitespace-nowrap text-g500">
+                      <td
+                        role="cell"
+                        className="align-middle font-mono text-xs whitespace-nowrap text-g500 sm:px-3 sm:py-2.5"
+                      >
                         {relativeTime(app.created_at)}
                       </td>
-                      <td className="px-3 py-2.5 align-middle whitespace-nowrap">
+                      <td
+                        role="cell"
+                        className="min-w-0 justify-self-end align-middle whitespace-nowrap sm:px-3 sm:py-2.5"
+                      >
                         {app.source ? (
-                          <span className="inline-flex h-[19px] items-center rounded-[6px] bg-muted-fill px-2 font-mono text-[11px] text-g600">
+                          <span className="inline-block h-[19px] max-w-[9.5rem] truncate rounded-[6px] bg-muted-fill px-2 align-middle font-mono text-[11px] leading-[19px] text-g600 sm:max-w-none">
                             {app.source}
                           </span>
                         ) : (
@@ -565,6 +590,32 @@ export default function JobOverviewPage() {
             onChanged={reload}
           />
         </div>
+      </div>
+    </section>
+  );
+}
+
+/** The overview's outline while it loads: header lines, the four tiles, the
+ * chart, then pipeline and rail, each at about its final size so the real
+ * page lands where the skeleton stood. */
+function OverviewSkeleton() {
+  const block = "animate-pulse rounded-lg bg-muted-fill";
+  return (
+    <section aria-busy="true" aria-label="Loading job" className="space-y-5">
+      <div className="space-y-2">
+        <div className="h-3.5 w-40 animate-pulse rounded-sm bg-muted-fill" />
+        <div className="h-7 w-72 max-w-full animate-pulse rounded-sm bg-muted-fill" />
+        <div className="h-3.5 w-52 animate-pulse rounded-sm bg-muted-fill" />
+      </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className={`h-[90px] ${block}`} />
+        ))}
+      </div>
+      <div className={`h-[196px] ${block}`} />
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className={`h-96 ${block}`} />
+        <div className={`h-64 ${block}`} />
       </div>
     </section>
   );

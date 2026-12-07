@@ -640,12 +640,55 @@ describe("JobOverviewPage", () => {
     expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
   });
 
-  it("shows a skeleton, not an empty claim, while stats load", async () => {
+  it("keeps the page skeleton, not an empty claim, while stats load", async () => {
     mockedJobs.stats.mockReturnValue(new Promise(() => {}));
     render(<JobOverviewPage />);
-    const card = (await screen.findByText("Sources")).closest("div")!;
-    expect(within(card).getByLabelText("Loading sources")).toHaveAttribute("aria-busy", "true");
-    expect(within(card).queryByText(/No views/)).not.toBeInTheDocument();
+    await vi.waitFor(() => expect(mockedApplications.list).toHaveBeenCalled());
+    expect(screen.getByLabelText("Loading job")).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByText("Sources")).not.toBeInTheDocument();
+    expect(screen.queryByText(/No views/)).not.toBeInTheDocument();
+  });
+
+  it("paints the overview once: nothing shows until the first candidates land", async () => {
+    let land: (page: Awaited<ReturnType<typeof applications.list>>) => void = () => {};
+    mockedApplications.list.mockReturnValue(new Promise((resolve) => (land = resolve)));
+    render(<JobOverviewPage />);
+    await vi.waitFor(() => expect(mockedJobs.stats).toHaveBeenCalled());
+    // job and stats are in, the candidates are not: still the skeleton, so
+    // the tiles, chart and pipeline cannot arrive one after another
+    await Promise.resolve();
+    expect(screen.getByLabelText("Loading job")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Senior Frontend Engineer" })).not.toBeInTheDocument();
+    land({ items: [makeApplication({})], total: 1, stage_counts: { new: 1 }, sources: [] });
+    expect(await screen.findByRole("heading", { name: "Senior Frontend Engineer" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Loading job")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Marta Vidal" })).toBeInTheDocument();
+  });
+
+  it("still renders the overview when stats fail", async () => {
+    mockedJobs.stats.mockRejectedValue(new Error("boom"));
+    render(<JobOverviewPage />);
+    expect(await screen.findByRole("heading", { name: "Senior Frontend Engineer" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Loading job")).not.toBeInTheDocument();
+  });
+
+  it("keeps the pipeline one table with explicit roles so stacked phone rows stay a table", async () => {
+    render(<JobOverviewPage />);
+    const link = await screen.findByRole("link", { name: "Marta Vidal" });
+    const table = link.closest("table")!;
+    expect(table).toHaveAttribute("role", "table");
+    expect(within(table).getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
+      "Candidate",
+      "Stage",
+      "Score",
+      "Applied",
+      "Source",
+    ]);
+    const row = link.closest("tr")!;
+    expect(row).toHaveAttribute("role", "row");
+    expect(within(row).getAllByRole("cell")).toHaveLength(5);
+    // one row per candidate: no second, phone-only copy of the list
+    expect(screen.getAllByRole("link", { name: "Marta Vidal" })).toHaveLength(1);
   });
 
   it("leaves View as candidate to drafts: a live job opens from the Share card", async () => {
