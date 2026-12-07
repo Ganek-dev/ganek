@@ -338,6 +338,7 @@ async def job_stats(db: AsyncSession, company: Company, job: Job) -> JobStats:
                 func.count().filter(Application.stage == ApplicationStage.NEW),
                 func.count().filter(Application.created_at >= _window_start_at(7)),
                 func.count().filter(Application.created_at >= _window_start_at()),
+                func.max(Application.created_at),
             ).where(Application.company_id == company.id, Application.job_id == job.id)
         )
     ).one()
@@ -363,6 +364,7 @@ async def job_stats(db: AsyncSession, company: Company, job: Job) -> JobStats:
     return JobStats(
         applications=ApplicationCounts(total=row[0], new=row[1], last_7_days=row[2]),
         last_30_days=row[3],
+        last_application_at=row[4],
         by_stage=await applications_service.count_by_stage(
             db, company, filters=applications_service.ListFilters(job_id=job.id)
         ),

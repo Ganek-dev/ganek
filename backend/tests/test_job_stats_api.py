@@ -366,3 +366,29 @@ async def test_job_stats_windows_are_utc_calendar_days(
     assert sum(point["applications"] for point in daily) == stats["last_30_days"]
     assert daily[-1]["applications"] == 1
     assert daily[29 - 7]["applications"] == 1
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_job_stats_carry_the_newest_application_at_any_age(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """Card "Job detail chart": a role with nothing in the 30-day window
+    still says when its last application came in."""
+    ws = await _register(client)
+    job_id, application_id = await ws.published_job_with_applicant("Backend Engineer")
+    created_at = datetime.now(UTC) - timedelta(days=40)
+    await db_session.execute(
+        update(Application)
+        .where(Application.id == UUID(application_id))
+        .values(created_at=created_at)
+    )
+    await db_session.commit()
+
+    stats = (await client.get(f"/api/v1/jobs/{job_id}/stats")).json()
+    assert stats["last_30_days"] == 0
+    assert stats["applications"]["total"] == 1
+    assert datetime.fromisoformat(stats["last_application_at"]) == created_at
+
+    empty = (await client.post("/api/v1/jobs", json={"title": "Quiet Role"})).json()
+    stats = (await client.get(f"/api/v1/jobs/{empty['id']}/stats")).json()
+    assert stats["last_application_at"] is None

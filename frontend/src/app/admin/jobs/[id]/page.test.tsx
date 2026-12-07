@@ -598,6 +598,47 @@ describe("JobOverviewPage", () => {
     expect(document.body.textContent).not.toMatch(/[\u2013\u2014]/);
   });
 
+  function quiet(overrides: Partial<JobStats> = {}): JobStats {
+    return makeStats({
+      views: { total: 310, last_30_days: 0 },
+      last_30_days: 0,
+      last_application_at: new Date(Date.now() - 35 * 86_400_000).toISOString(),
+      daily: makeStats().daily.map((point) => ({ ...point, views: 0, applications: 0 })),
+      ...overrides,
+    });
+  }
+
+  it("tells a live role that went quiet so, dates the last application and offers the share links", async () => {
+    mockedJobs.stats.mockResolvedValue(quiet());
+    render(<JobOverviewPage />);
+    const line = await screen.findByText(
+      "No views or applications in the last 30 days. Last application 5 weeks ago.",
+    );
+    const card = line.closest<HTMLElement>("div.card")!;
+    expect(card).toBe(chartCard());
+    expect(await within(card).findByRole("button", { name: "Copy LinkedIn link" })).toBeInTheDocument();
+    expect(within(card).queryByText(/No views yet/)).not.toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /^Views and applications, last 30 days/ })).toHaveAccessibleName(
+      /: 0 views and 0 applications, /,
+    );
+    expect(document.body.textContent).not.toMatch(/[\u2013\u2014]/);
+  });
+
+  it("keeps a quiet closed role to the sentence: no share links under the chart", async () => {
+    mockedJobs.get.mockResolvedValue(makeJob({ status: "closed", closed_at: "2026-08-20T00:00:00Z" }));
+    mockedJobs.stats.mockResolvedValue(quiet({ last_application_at: null, days_open: 41 }));
+    render(<JobOverviewPage />);
+    const line = await screen.findByText("No views or applications in the last 30 days.");
+    expect(within(line.closest<HTMLElement>("div.card")!).queryByRole("button", { name: /^Copy/ })).not.toBeInTheDocument();
+  });
+
+  it("says nothing extra under a chart that has bars", async () => {
+    render(<JobOverviewPage />);
+    await screen.findByRole("img", { name: /^Views and applications, last 30 days/ });
+    expect(within(chartCard()).queryByText(/in the last 30 days\./)).not.toBeInTheDocument();
+    expect(within(chartCard()).getByRole("table", { name: /per day/ })).toBeInTheDocument();
+  });
+
   it("says when nothing was viewed or applied for yet", async () => {
     mockedJobs.stats.mockResolvedValue(makeStats({ by_source: {}, views_by_source: {} }));
     render(<JobOverviewPage />);

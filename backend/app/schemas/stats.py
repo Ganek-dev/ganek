@@ -87,6 +87,7 @@ class JobStats(BaseModel):
 
     applications: ApplicationCounts
     last_30_days: int  # today and the 29 UTC days before it: the same days as daily and views
+    last_application_at: datetime | None  # newest application, any age; None when there is none
     by_stage: dict[str, int]  # stage value -> count; stages with 0 are absent
     by_source: dict[str, int]  # source label -> count; NULL counts as "direct"
     quiz: QuizCounts  # attempts of this job's applications; rates None when none
