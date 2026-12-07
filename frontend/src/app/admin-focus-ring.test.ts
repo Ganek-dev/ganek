@@ -37,6 +37,12 @@ describe("admin: one focus ring", () => {
     expect(opened).toBe(0);
   });
 
+  it("the dashboard carries the scope and no control opts out of the ring", () => {
+    expect(read("app/admin/page.tsx")).toMatch(/<section className="admin-focus /);
+    // the queue, Today and Activity render inside that section
+    expect(read("components/DashboardPanels.tsx")).not.toContain("outline-none");
+  });
+
   it("the applicants page and the dialog content carry the scope", () => {
     expect(read("app/admin/applicants/page.tsx")).toMatch(/<section className="admin-focus /);
     expect(read("components/ui/dialog.tsx")).toContain("shadow-lg admin-focus ");

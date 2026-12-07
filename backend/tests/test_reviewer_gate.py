@@ -57,6 +57,7 @@ REVIEWER_ALLOWED: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/v1/company/summary"),
         ("GET", "/api/v1/stats/queue"),
         ("POST", "/api/v1/stats/queue/dismiss"),
+        ("POST", "/api/v1/stats/queue/restore"),
         ("GET", "/api/v1/scorecards/mine"),
         ("PUT", "/api/v1/scorecards/applications/{application_id}/mine"),
         ("POST", "/api/v1/scorecards/applications/{application_id}/mine/decline"),

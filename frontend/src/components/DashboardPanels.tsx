@@ -1,21 +1,28 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import {
   Activity,
+  CalendarClock,
   CalendarDays,
   ChevronDown,
   CirclePause,
   ClipboardList,
   Hourglass,
   Link2,
+  ListChecks,
   ListTodo,
   MapPin,
   Plus,
+  ShieldAlert,
+  Timer,
   X,
+  type LucideIcon,
 } from "lucide-react";
+
+import { Toast, type ToastMessage } from "@/components/Toast";
 
 import {
   dashboard,
@@ -111,7 +118,7 @@ export function TodayPanel({ onCount }: { onCount?: (count: number | null) => vo
                   /^https?:\/\//i.test(event.location) ? (
                     <a
                       href={event.location}
-                      className="inline-flex items-center gap-1 text-[11.5px] text-accent-text hover:underline"
+                      className="inline-flex min-h-6 max-w-full items-center gap-1 text-[11.5px] text-accent-text hover:underline"
                     >
                       <Link2 aria-hidden className="h-3 w-3" />
                       {event.location.replace(/^https?:\/\//i, "")}
@@ -132,37 +139,32 @@ export function TodayPanel({ onCount }: { onCount?: (count: number | null) => vo
   );
 }
 
-/** Scorecard and role-stalled entries carry an icon; the other derived kinds render without one. */
-function queueIcon(kind: QueueItemKind) {
-  switch (kind) {
-    case "scorecard":
-      return (
-        <ClipboardList
-          aria-hidden
-          data-testid="queue-icon-scorecard"
-          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-g500"
-        />
-      );
-    case "scorecard-waiting":
-      return (
-        <Hourglass
-          aria-hidden
-          data-testid="queue-icon-scorecard-waiting"
-          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-g500"
-        />
-      );
-    case "role-stalled":
-      return (
-        <CirclePause
-          aria-hidden
-          data-testid="queue-icon-role-stalled"
-          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-g500"
-        />
-      );
-    default:
-      return null;
-  }
+/** One icon per kind, so every row starts its text on the same line. */
+const QUEUE_ICONS: Record<QueueItemKind, LucideIcon> = {
+  "job-quiz": ListChecks,
+  integrity: ShieldAlert,
+  "extra-time": Timer,
+  unbooked: CalendarClock,
+  scorecard: ClipboardList,
+  "scorecard-waiting": Hourglass,
+  "role-stalled": CirclePause,
+};
+
+/** The icon column is reserved on every row: a kind this build does not
+ * know yet keeps the column and shows no icon. */
+function QueueIcon({ kind }: { kind: QueueItemKind }) {
+  const Icon: LucideIcon | undefined = QUEUE_ICONS[kind];
+  return (
+    <span data-testid="queue-icon-slot" className="mt-0.5 flex h-3.5 w-3.5 shrink-0">
+      {Icon ? (
+        <Icon aria-hidden data-testid={`queue-icon-${kind}`} className="h-3.5 w-3.5 text-g500" />
+      ) : null}
+    </span>
+  );
 }
+
+/** How long "Item dismissed - Undo" stays up. Hover or focus holds it. */
+export const QUEUE_UNDO_MS = 5000;
 
 function loadTasks(): Promise<TaskItem[]> {
   return dashboard.tasks.list();
@@ -204,6 +206,10 @@ export function QueuePanel() {
   const queueLoad = useLoad(loadQueue);
   const [title, setTitle] = useState("");
   const [showAll, setShowAll] = useState(false);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const toastSeq = useRef(0);
+  // a dismiss, complete or undo that did not go through, said next to the list
+  const [actionError, setActionError] = useState<string | null>(null);
   const listId = useId();
 
   const statuses = [queueLoad.state.status, tasksLoad.state.status];
@@ -217,13 +223,59 @@ export function QueuePanel() {
     if (queueLoad.state.status === "error") queueLoad.retry();
   }
 
-  async function dismiss(item: QueueItem) {
+  /** The toast for a change that already left the list. `saved` is the
+   * write behind it: Undo waits for it, so the two never race. */
+  function offerUndo(
+    text: string,
+    saved: Promise<unknown>,
+    undo: () => Promise<void>,
+    failed: string,
+  ) {
+    toastSeq.current += 1;
+    const id = toastSeq.current;
+    setToast({
+      id,
+      text,
+      action: {
+        label: "Undo",
+        run: async () => {
+          try {
+            await saved;
+          } catch {
+            return; // the write itself failed and said so: nothing to undo
+          }
+          try {
+            await undo();
+          } catch {
+            setActionError(failed);
+          }
+          setToast((current) => (current?.id === id ? null : current));
+        },
+      },
+    });
+    // the write failed: the row comes back, so there is nothing to undo
+    saved.catch(() => setToast((current) => (current?.id === id ? null : current)));
+  }
+
+  function dismiss(item: QueueItem) {
+    setActionError(null);
     queueLoad.update((current) => current.filter((q) => q.key !== item.key));
-    try {
-      await dashboard.queue.dismiss(item.key);
-    } catch {
+    const saved = dashboard.queue.dismiss(item.key);
+    saved.catch(() => {
+      setActionError("Couldn't dismiss that item. It is back in your queue.");
       queueLoad.reload();
-    }
+    });
+    offerUndo(
+      "Item dismissed",
+      saved,
+      async () => {
+        await dashboard.queue.restore(item.key);
+        queueLoad.update((current) =>
+          current.some((q) => q.key === item.key) ? current : [...current, item],
+        );
+      },
+      "Couldn't bring that item back. It stays dismissed.",
+    );
   }
 
   async function add(event: React.FormEvent<HTMLFormElement>) {
@@ -231,22 +283,38 @@ export function QueuePanel() {
     const trimmed = title.trim();
     if (!trimmed) return;
     setTitle("");
+    setActionError(null);
     try {
       const created = await dashboard.tasks.create(trimmed);
       if (tasksLoad.state.status === "ready") tasksLoad.update((current) => [...current, created]);
       else tasksLoad.reload();
     } catch {
+      // the words go back into the box, so nothing typed is lost
+      setTitle((current) => current || trimmed);
+      setActionError("Couldn't add that task. Try again.");
       tasksLoad.reload();
     }
   }
 
-  async function complete(task: TaskItem) {
+  function complete(task: TaskItem) {
+    setActionError(null);
     tasksLoad.update((current) => current.filter((t) => t.id !== task.id));
-    try {
-      await dashboard.tasks.toggle(task.id, true);
-    } catch {
+    const saved = dashboard.tasks.toggle(task.id, true);
+    saved.catch(() => {
+      setActionError("Couldn't mark that task done. It is back in your queue.");
       tasksLoad.reload();
-    }
+    });
+    offerUndo(
+      "Task done",
+      saved,
+      async () => {
+        await dashboard.tasks.toggle(task.id, false);
+        tasksLoad.update((current) =>
+          current.some((t) => t.id === task.id) ? current : [...current, task],
+        );
+      },
+      "Couldn't reopen that task. It stays done.",
+    );
   }
 
   const entries = sortByWait<QueueEntry>([
@@ -273,8 +341,8 @@ export function QueuePanel() {
           {shown.map((entry) =>
             "item" in entry ? (
               <li key={entry.key} className="flex items-start gap-2">
-                {queueIcon(entry.item.kind)}
-                <Link href={entry.item.href} className="group min-w-0 flex-1">
+                <QueueIcon kind={entry.item.kind} />
+                <Link href={entry.item.href} className="group min-w-0 flex-1 rounded-sm">
                   <p className="truncate text-[13px] font-medium group-hover:underline">
                     {entry.item.title}
                   </p>
@@ -292,26 +360,29 @@ export function QueuePanel() {
                   type="button"
                   aria-label={`Dismiss: ${entry.item.title}`}
                   onClick={() => dismiss(entry.item)}
-                  className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-g500 hover:bg-muted-fill/50 hover:text-strong"
+                  className="-mr-1.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-g500 hover:bg-muted-fill/50 hover:text-strong"
                 >
                   <X aria-hidden className="h-3.5 w-3.5" />
                 </button>
               </li>
             ) : (
-              <li key={entry.key} className="flex items-start gap-2">
-                <input
-                  type="checkbox"
-                  aria-label={`Done: ${entry.task.title}`}
-                  checked={false}
-                  onChange={() => complete(entry.task)}
-                  className="mt-0.5"
-                />
-                <div className="min-w-0">
-                  <p className="text-[13px] font-medium">{entry.task.title}</p>
-                  {entry.task.note ? (
-                    <p className="text-[11.5px] text-g500">{entry.task.note}</p>
-                  ) : null}
-                </div>
+              <li key={entry.key}>
+                {/* the whole row ticks the box: a 32px tall target, not a 13px one */}
+                <label className="-mx-1.5 flex min-h-8 cursor-pointer items-start gap-2 rounded-md px-1.5 py-1 hover:bg-muted-fill/50">
+                  <input
+                    type="checkbox"
+                    aria-label={`Done: ${entry.task.title}`}
+                    checked={false}
+                    onChange={() => complete(entry.task)}
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-pointer"
+                  />
+                  <span className="block min-w-0">
+                    <span className="block text-[13px] font-medium">{entry.task.title}</span>
+                    {entry.task.note ? (
+                      <span className="block text-[11.5px] text-g500">{entry.task.note}</span>
+                    ) : null}
+                  </span>
+                </label>
               </li>
             ),
           )}
@@ -341,6 +412,11 @@ export function QueuePanel() {
           onRetry={retryFailed}
         />
       ) : null}
+      {actionError ? (
+        <p role="alert" className="mt-2 text-[12.5px] text-g600">
+          {actionError}
+        </p>
+      ) : null}
       <form onSubmit={add} className="mt-auto flex items-center gap-1.5 pt-3">
         <input
           value={title}
@@ -348,7 +424,7 @@ export function QueuePanel() {
           placeholder="Add a task…"
           aria-label="Add a task"
           maxLength={200}
-          className="h-8 w-full rounded-md border border-edge bg-surface px-2.5 text-[12.5px] outline-none focus:border-accent"
+          className="h-8 w-full rounded-md border border-edge bg-surface px-2.5 text-[12.5px] placeholder:text-g500"
         />
         <button
           type="submit"
@@ -358,6 +434,7 @@ export function QueuePanel() {
           <Plus aria-hidden className="h-4 w-4" />
         </button>
       </form>
+      <Toast message={toast} onDismiss={() => setToast(null)} ms={QUEUE_UNDO_MS} />
     </section>
   );
 }

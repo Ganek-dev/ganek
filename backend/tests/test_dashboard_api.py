@@ -357,6 +357,22 @@ async def test_queue_dismiss_is_per_user_and_pruned(
     ).scalar_one()
     assert stored == [key]
 
+    # undo: the item is back and the user row holds no key; a key that is
+    # not dismissed (or was never real) changes nothing
+    resp = await client.post("/api/v1/stats/queue/restore", json={"key": key})
+    assert resp.status_code == 204, resp.text
+    assert await _queue_keys(client) == [key]
+    stored = (
+        await db_session.execute(select(User.queue_dismissed).where(User.id == admin_id))
+    ).scalar_one()
+    assert stored is None
+    for unknown in (key, "job-quiz:nope"):
+        resp = await client.post("/api/v1/stats/queue/restore", json={"key": unknown})
+        assert resp.status_code == 204, resp.text
+    assert await _queue_keys(client) == [key]
+    assert (await client.post("/api/v1/stats/queue/dismiss", json={"key": key})).status_code == 204
+    assert await _queue_keys(client) == []
+
     # the item resolves (quiz enabled): the stale key leaves the user row,
     # so switching the quiz off again surfaces the item once more
     await db_session.execute(

@@ -157,6 +157,13 @@ async def test_dismissed_key_hides_waiting_item(db_session: AsyncSession) -> Non
     assert await queue_service.dismiss(db_session, env.company, env.admin, key)
     items = await queue_service.visible_items(db_session, env.company, env.admin)
     assert key not in [i.key for i in items]
+    # undo brings it back; restoring a key that is not dismissed is a no-op
+    await queue_service.restore(db_session, env.admin, key)
+    await queue_service.restore(db_session, env.admin, key)
+    assert env.admin.queue_dismissed is None
+    items = await queue_service.visible_items(db_session, env.company, env.admin)
+    assert key in [i.key for i in items]
+    assert await queue_service.dismiss(db_session, env.company, env.admin, key)
     # the reviewer's own task is a different key and still shows
     mine = await queue_service.visible_items(db_session, env.company, env.member)
     assert f"scorecard:{row.id}" in [i.key for i in mine]
