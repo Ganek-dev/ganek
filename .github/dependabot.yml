@@ -5,6 +5,11 @@ updates:
     schedule: { interval: weekly }
     groups:
       backend-deps: { patterns: ["*"] }
+    ignore:
+      # sentry-sdk 3.x drops transaction_style on the Starlette/FastAPI
+      # integrations (app/core/observability.py); pyproject pins <3.
+      - dependency-name: sentry-sdk
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /frontend
     schedule: { interval: weekly }
