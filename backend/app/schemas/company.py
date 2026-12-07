@@ -101,6 +101,9 @@ class CompanySummary(_CareersDomainMixin):
 
     slug: str
     name: str
+    # the admin shell names the workspace with it for every role; the same
+    # logo is public on the careers page
+    logo_url: str | None = None
     mode: Literal["single", "multi"] = Field(default_factory=lambda: app_settings.mode)
     # the default screening questions new jobs start with: members create and
     # edit jobs, so the editor's prefill and "Reset to company defaults" need

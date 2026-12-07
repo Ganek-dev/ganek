@@ -4,10 +4,10 @@ import {
   BarChart3,
   Briefcase,
   ClipboardList,
+  ExternalLink,
   Inbox,
   LayoutGrid,
   ListChecks,
-  LogOut,
   Menu,
   Settings,
   Users,
@@ -17,10 +17,12 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import { CompanySwitcher } from "@/components/CompanySwitcher";
+import { CompanyChip, CompanySwitcher } from "@/components/CompanySwitcher";
 import { DemoBanner } from "@/components/DemoBanner";
 import { SETTINGS_ROUTES } from "@/components/SettingsTabs";
 import { ImpersonationBanner } from "@/components/ImpersonationBanner";
+import { UserMenu } from "@/components/UserMenu";
+import { careersUrl } from "@/lib/careers";
 import { isTranslatedAdminPage, LocaleProvider, richText, useLocale } from "@/lib/i18n/locale";
 import { DEFAULT_LOCALE, INTL_LOCALES, type MessageKey } from "@/lib/i18n/messages";
 import { trialDaysLeft } from "@/lib/trial";
@@ -30,6 +32,7 @@ import {
   ApiError,
   companyApi,
   stats,
+  type CompanySummary,
   type PlanOut,
   type StatsOverview,
   type UserOut,
@@ -98,7 +101,11 @@ function counterFor(label: MessageKey, overview: StatsOverview | null): number |
  *  Keyboard and screen reader contract: a skip link is the first stop, the
  *  page area is the one `<main>`, a route change moves focus to the page
  *  heading and names the tab "<Section> - <Company>", and the open drawer is
- *  a modal dialog (everything else inert, Tab wraps inside it). */
+ *  a modal dialog (everything else inert, Tab wraps inside it).
+ *  Under the wordmark the shell names the workspace (logo chip + company
+ *  name): a switcher menu at two or more seats, else a link to the careers
+ *  page. The user block is one menu for every role (Account, language, docs,
+ *  sign out); below md the top-bar avatar opens the same menu. */
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
     <LocaleProvider>
@@ -121,7 +128,8 @@ function AdminShell({ children }: { children: React.ReactNode }) {
   const [demo, setDemo] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const [navPath, setNavPath] = useState(pathname);
-  const [companyName, setCompanyName] = useState<string | null>(null);
+  const [company, setCompany] = useState<CompanySummary | null>(null);
+  const companyName = company?.name ?? null;
   const menuButton = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const drawer = useRef<HTMLElement>(null);
@@ -191,8 +199,8 @@ function AdminShell({ children }: { children: React.ReactNode }) {
     if (!role || role === "reviewer") return;
     companyApi
       .summary()
-      .then((summary) => setCompanyName(summary.name))
-      .catch(() => setCompanyName(null)); // only names the tab; never block the shell
+      .then(setCompany)
+      .catch(() => setCompany(null)); // names the workspace and the tab; never block the shell
   }, [role]);
   useEffect(() => {
     if (!navOpen) return;
@@ -203,6 +211,9 @@ function AdminShell({ children }: { children: React.ReactNode }) {
       panel?.querySelector<HTMLElement>('a[aria-current="page"]') ?? closeButton.current
     )?.focus();
     const onKey = (event: KeyboardEvent) => {
+      // an open menu inside the drawer (company, account) owns its own keys:
+      // its Escape closes the menu, not the drawer under it
+      if (event.defaultPrevented) return;
       if (event.key === "Escape") {
         setNavOpen(false);
         menuButton.current?.focus();
@@ -242,7 +253,10 @@ function AdminShell({ children }: { children: React.ReactNode }) {
     };
   }, [navOpen]);
 
-  const section = NAV.find((item) => isActive(pathname, item))?.label ?? null;
+  // Account has no sidebar item of its own for a member (Settings is admin-only)
+  const section =
+    NAV.find((item) => (!item.adminOnly || role === "admin") && isActive(pathname, item))?.label ??
+    (isUnder(pathname, "/admin/account") ? ("settings.account" as const) : null);
   const sectionName = section ? t(section) : null;
   const shellReady = Boolean(user) && role !== "reviewer" && !loadFailed;
 
@@ -303,13 +317,13 @@ function AdminShell({ children }: { children: React.ReactNode }) {
 
   if (user.role === "reviewer") return null; // redirecting; render no staff chrome
 
-  const initials = user.email.slice(0, 2).toUpperCase();
+  const signOut = () => {
+    void api.logout().then(() => router.replace("/login"));
+  };
   const visibleNav = NAV.filter((n) => !n.adminOnly || user.role === "admin");
 
   const pageTranslated = isTranslatedAdminPage(pathname);
   const trialDays = trialPlan?.trial_ends_at ? trialDaysLeft(trialPlan.trial_ends_at) : 0;
-
-  const avatarStyle = { background: "color-mix(in oklab, var(--accent) 55%, var(--sidebar))" };
 
   return (
     <div className="min-h-screen bg-background md:flex">
@@ -350,13 +364,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
             {sectionName}
           </span>
         ) : null}
-        <span
-          aria-hidden
-          className="ml-auto flex h-7 w-7 items-center justify-center rounded-full font-mono text-[11px] text-white"
-          style={avatarStyle}
-        >
-          {initials}
-        </span>
+        <UserMenu user={user} variant="avatar" onSignOut={signOut} />
       </header>
       {navOpen ? (
         <div
@@ -392,7 +400,29 @@ function AdminShell({ children }: { children: React.ReactNode }) {
             <X size={18} aria-hidden />
           </button>
         </div>
-        <CompanySwitcher tone="dark" impersonating={Boolean(user.impersonation_expires_at)} />
+        <CompanySwitcher
+          tone="dark"
+          impersonating={Boolean(user.impersonation_expires_at)}
+          logoUrl={company?.logo_url}
+          fallback={
+            company ? (
+              <div data-testid="shell-company" className="px-5 pb-4">
+                <div className="text-[13px] font-medium text-zinc-200">
+                  <CompanyChip name={company.name} logoUrl={company.logo_url} />
+                </div>
+                <a
+                  href={careersUrl(company.mode, company.slug, company.careers_domain)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-1.5 inline-flex items-center gap-1 text-[12px] text-zinc-400 underline-offset-2 hover:text-zinc-200 hover:underline"
+                >
+                  {t("switcher.careers")}
+                  <ExternalLink size={11} aria-hidden />
+                </a>
+              </div>
+            ) : null
+          }
+        />
         <nav className="flex-1 space-y-0.5 px-3">
           {visibleNav.map((item) => {
             const { href, label, icon: Icon } = item;
@@ -437,26 +467,8 @@ function AdminShell({ children }: { children: React.ReactNode }) {
             );
           })}
         </nav>
-        <div className="flex items-center gap-2.5 border-t border-white/10 px-4 py-4">
-          <span
-            aria-hidden
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-mono text-[11px] text-white"
-            style={avatarStyle}
-          >
-            {initials}
-          </span>
-          <span className="min-w-0 flex-1 truncate text-xs text-zinc-400">{user.email}</span>
-          <button
-            type="button"
-            aria-label={t("shell.signOut")}
-            title={t("shell.signOut")}
-            className="rounded-md p-1.5 text-zinc-400 hover:bg-white/10 hover:text-zinc-200"
-            onClick={() => {
-              void api.logout().then(() => router.replace("/login"));
-            }}
-          >
-            <LogOut size={15} aria-hidden />
-          </button>
+        <div className="border-t border-white/10 px-2 py-2">
+          <UserMenu user={user} variant="sidebar" onSignOut={signOut} />
         </div>
       </aside>
       <main

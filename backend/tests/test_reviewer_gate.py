@@ -490,6 +490,7 @@ async def test_company_summary_hides_recruiter_defaults_from_a_reviewer(
     assert body == {
         "slug": staff["slug"],
         "name": staff["name"],
+        "logo_url": staff["logo_url"],
         "mode": staff["mode"],
         "careers_domain": None,
         "screening_questions": [],
