@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, stats, type JobOut, type StatsOverview } from "@/lib/api";
 
@@ -646,5 +646,88 @@ describe("JobsPage", () => {
     expect(within(closedRow).getByText("25")).toBeInTheDocument();
     const draftRow = screen.getByText("Draft role").closest("tr")!;
     expect(within(draftRow).getAllByText("0").length).toBeGreaterThanOrEqual(1);
+  });
+
+  describe("under the md breakpoint", () => {
+    function stubViewport(narrow: boolean) {
+      vi.stubGlobal(
+        "matchMedia",
+        vi.fn((query: string) => ({
+          matches: narrow,
+          media: query,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        })),
+      );
+    }
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("lists one card per role in place of the table", async () => {
+      stubViewport(true);
+      search = new URLSearchParams("status=all");
+      render(<JobsPage />);
+      await screen.findByText("Live role");
+
+      expect(window.matchMedia).toHaveBeenCalledWith("(max-width: 767.98px)");
+      expect(screen.queryByRole("table")).not.toBeInTheDocument();
+      const cards = within(screen.getByRole("list", { name: "Jobs" })).getAllByRole("listitem");
+      expect(cards).toHaveLength(3);
+
+      const live = within(cards[0]);
+      expect(live.getByRole("link", { name: "Live role" })).toHaveAttribute(
+        "href",
+        `/admin/jobs/${LIVE_ID}`,
+      );
+      expect(live.getByText("Open")).toBeInTheDocument();
+      expect(await live.findByRole("link", { name: "12 applicants" })).toHaveAttribute(
+        "href",
+        `/admin/applicants?job=${LIVE_ID}`,
+      );
+      expect(live.getByRole("link", { name: "7 in New" })).toHaveAttribute(
+        "href",
+        `/admin/applicants?job=${LIVE_ID}&stage=new`,
+      );
+      expect(live.getByText("12 questions · 25s each")).toBeInTheDocument();
+
+      const draft = within(cards[1]);
+      expect(draft.getByText("0 applicants")).toBeInTheDocument();
+      expect(draft.queryByRole("link", { name: /applicant/ })).not.toBeInTheDocument();
+      expect(draft.getByText("quiz off")).toBeInTheDocument();
+    });
+
+    it("leaves the applicant count out of a card until counts load", async () => {
+      stubViewport(true);
+      search = new URLSearchParams("status=all");
+      mockedStats.overview.mockRejectedValue(new Error("down"));
+      render(<JobsPage />);
+      await screen.findByText("Live role");
+      expect(await screen.findByText(/Counts unavailable/)).toBeInTheDocument();
+      expect(screen.queryByText(/applicants?$/)).not.toBeInTheDocument();
+    });
+
+    it("runs row actions from a card", async () => {
+      stubViewport(true);
+      search = new URLSearchParams("status=all");
+      mockedJobs.close.mockResolvedValue(makeJob({ id: LIVE_ID, status: "closed" }));
+      render(<JobsPage />);
+      await screen.findByRole("link", { name: "12 applicants" });
+
+      await userEvent.click(screen.getByRole("button", { name: "Actions for Live role" }));
+      await userEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Close" }));
+      const dialog = await screen.findByRole("dialog");
+      expect(dialog).toHaveTextContent("12");
+      await userEvent.click(within(dialog).getByRole("button", { name: /^Close/ }));
+      await waitFor(() => expect(mockedJobs.close).toHaveBeenCalledWith(LIVE_ID));
+    });
+
+    it("keeps the table at md and wider", async () => {
+      stubViewport(false);
+      search = new URLSearchParams("status=all");
+      render(<JobsPage />);
+      await screen.findByText("Live role");
+      expect(screen.getByRole("table")).toBeInTheDocument();
+      expect(screen.queryByRole("list", { name: "Jobs" })).not.toBeInTheDocument();
+    });
   });
 });

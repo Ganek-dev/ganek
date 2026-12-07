@@ -171,6 +171,22 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
     await page.emulateMedia({ colorScheme: null });
   });
 
+  await test.step("on a phone the jobs list is cards and never scrolls sideways", async () => {
+    const desktop = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.goto("/admin/jobs?status=all");
+      const cards = page.getByRole("list", { name: "Jobs" });
+      await expect(cards.getByRole("link", { name: QUIZ_JOB_TITLE, exact: true })).toBeVisible();
+      await expect(page.getByRole("table")).toHaveCount(0);
+      const width = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(width, `page width, ${colorScheme}`).toBeLessThanOrEqual(390);
+    }
+    await page.emulateMedia({ colorScheme: null });
+    if (desktop) await page.setViewportSize(desktop);
+  });
+
   await test.step("sign out lands on the login page", async () => {
     await page.getByRole("button", { name: /^Account menu/ }).click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();

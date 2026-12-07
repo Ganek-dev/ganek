@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
 
 import { ArrowDown, ArrowUp, Plus, Search } from "lucide-react";
 
@@ -19,6 +19,7 @@ import {
 } from "@/lib/jobs-list";
 import { type PlanLimit, planLimitOf } from "@/lib/plan-limit";
 import { formatDay } from "@/lib/time";
+import { useMediaQuery } from "@/lib/use-media-query";
 import { JobConfirmDialog, type JobConfirmRequest } from "@/components/JobConfirmDialog";
 import { AssessmentChip, StatusPill } from "@/components/JobStatus";
 import { PlanLimitNotice } from "@/components/PlanLimitNotice";
@@ -28,7 +29,11 @@ import { Menu, MenuContent, MenuDotsTrigger, MenuItem } from "@/components/ui/me
 /** Admin jobs table, screen 07: search + status pills, a summary line whose
  * counts filter the list, role with tag chips, status badge, applicant counts
  * that link into the applicants list, assessment chip, posted and closing
- * dates with sortable headers, and a per-row actions menu. */
+ * dates with sortable headers, and a per-row actions menu. Below `md` the
+ * table gives way to one card per role, so a phone never scrolls sideways. */
+
+/** Tailwind's `md` starts at 768px; under it the list is cards. */
+const NARROW_QUERY = "(max-width: 767.98px)";
 
 type JobFilter = "all" | JobStatus;
 
@@ -144,6 +149,57 @@ function RowMenu({
   );
 }
 
+/** The list on a phone: title, then status, applicants and quiz on one
+ * wrapping line, with the row menu in the corner. */
+function JobCard({
+  job,
+  applicant,
+  menu,
+}: {
+  job: JobOut;
+  applicant: ApplicantCounts | undefined;
+  menu: ReactNode;
+}) {
+  return (
+    <li className="card flex items-start gap-3 py-3 pr-2 pl-4">
+      <div className="min-w-0 flex-1 py-1">
+        <Link
+          href={`/admin/jobs/${job.id}`}
+          className="text-sm font-semibold [overflow-wrap:anywhere] hover:text-accent-text"
+        >
+          {job.title}
+        </Link>
+        {job.department ? (
+          <div className="mt-0.5 text-[12px] text-g500">{job.department}</div>
+        ) : null}
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[12.5px] text-g600">
+          <StatusPill status={job.status} />
+          {applicant === undefined ? null : applicant.applications > 0 ? (
+            <Link
+              href={`/admin/applicants?job=${job.id}`}
+              className="inline-flex min-h-6 items-center underline-offset-2 hover:text-accent-text hover:underline"
+            >
+              {applicant.applications} {applicant.applications === 1 ? "applicant" : "applicants"}
+            </Link>
+          ) : (
+            <span>0 applicants</span>
+          )}
+          {applicant !== undefined && applicant.new > 0 ? (
+            <Link
+              href={`/admin/applicants?job=${job.id}&stage=new`}
+              className="inline-flex min-h-6 items-center underline-offset-2 hover:text-accent-text hover:underline"
+            >
+              {applicant.new} in New
+            </Link>
+          ) : null}
+          <AssessmentChip job={job} />
+        </div>
+      </div>
+      {menu}
+    </li>
+  );
+}
+
 function JobsPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -158,6 +214,7 @@ function JobsPageInner() {
   const [query, setQuery] = useState(() => searchParams.get(QUERY_PARAM) ?? "");
   const [focus, setFocus] = useState<Focus | null>(null);
   const [sort, setSort] = useState<JobSort | null>(null);
+  const narrow = useMediaQuery(NARROW_QUERY);
   /** what the address bar holds: a status only once the URL or a click chose one */
   const urlState = useRef({
     status: filterFromParam(searchParams.get(URL_PARAM)),
@@ -334,6 +391,21 @@ function JobsPageInner() {
           applicants,
         );
 
+  const rowMenu = (job: JobOut) => (
+    <RowMenu
+      job={job}
+      onAction={(kind) => void (kind === "duplicate" ? duplicate(job) : publish(job))}
+      onConfirm={(kind) =>
+        setConfirming({
+          kind,
+          id: job.id,
+          title: job.title,
+          applicants: applicants?.[job.id]?.applications ?? null,
+        })
+      }
+    />
+  );
+
   return (
     <section className="space-y-4">
       <div className="flex items-center justify-between">
@@ -457,6 +529,12 @@ function JobsPageInner() {
             </>
           )}
         </p>
+      ) : narrow ? (
+        <ul aria-label="Jobs" className="space-y-2">
+          {visible.map((job) => (
+            <JobCard key={job.id} job={job} applicant={applicants?.[job.id]} menu={rowMenu(job)} />
+          ))}
+        </ul>
       ) : (
         <div className="card overflow-visible">
           <table className="w-full text-[13.5px]">
@@ -483,7 +561,7 @@ function JobsPageInner() {
                 return (
                   <tr
                     key={job.id}
-                    className="border-b border-divider last:border-b-0 hover:bg-hover-fill"
+                    className="border-b border-divider last:border-b-0"
                   >
                     <td className="px-4 py-3 align-middle">
                       <Link
@@ -571,18 +649,7 @@ function JobsPageInner() {
                         : "-"}
                     </td>
                     <td className="px-3 py-3 text-right align-middle">
-                      <RowMenu
-                        job={job}
-                        onAction={(kind) => void (kind === "duplicate" ? duplicate(job) : publish(job))}
-                        onConfirm={(kind) =>
-                          setConfirming({
-                            kind,
-                            id: job.id,
-                            title: job.title,
-                            applicants: applicant?.applications ?? null,
-                          })
-                        }
-                      />
+                      {rowMenu(job)}
                     </td>
                   </tr>
                 );
