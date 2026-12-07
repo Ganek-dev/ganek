@@ -14,6 +14,8 @@ import {
 
 import { JobForm } from "./JobForm";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
 vi.mock("@/lib/api", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/api")>();
   return {
@@ -607,5 +609,47 @@ describe("JobForm job fields", () => {
         quiz_config: expect.objectContaining({ time_limit_seconds: 60 }),
       }),
     );
+  });
+
+  it("opens Build one in a new tab so the typed job is not thrown away", async () => {
+    render(<JobForm submitLabel="Create job" onSubmit={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText("Job title"), "Backend Dev");
+    await userEvent.click(screen.getByRole("switch", { name: "Skills assessment" }));
+    const build = await screen.findByRole("link", { name: /Build one/ });
+    expect(build).toHaveAttribute("href", "/admin/questionnaires");
+    expect(build).toHaveAttribute("target", "_blank");
+    expect(build).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("tells the rail whether there are unsaved edits and shows Cancel only with a target", async () => {
+    const { rerender } = render(
+      <JobForm
+        submitLabel="Create job"
+        onSubmit={vi.fn()}
+        rail={({ dirty }) => <p>{dirty ? "unsaved" : "clean"}</p>}
+      />,
+    );
+    expect(screen.getByText("clean")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Cancel" })).not.toBeInTheDocument();
+
+    // a state-held control (the assessment switch) counts, and so does undoing it
+    await userEvent.click(screen.getByRole("switch", { name: "Skills assessment" }));
+    expect(screen.getByText("unsaved")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("switch", { name: "Skills assessment" }));
+    expect(screen.getByText("clean")).toBeInTheDocument();
+
+    // the markdown toolbar edits the description without an input event
+    await userEvent.click(screen.getByRole("button", { name: "Bold" }));
+    expect(screen.getByText("unsaved")).toBeInTheDocument();
+
+    rerender(
+      <JobForm
+        submitLabel="Create job"
+        onSubmit={vi.fn()}
+        cancelHref="/admin/jobs"
+        rail={({ dirty }) => <p>{dirty ? "unsaved" : "clean"}</p>}
+      />,
+    );
+    expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute("href", "/admin/jobs");
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Bold, ExternalLink, Heading2, Italic, Link2, List, X } from "lucide-react";
 
@@ -12,6 +12,7 @@ import {
   ScreeningQuestionsEditor,
   firstScreeningProblem,
 } from "@/components/ScreeningQuestionsEditor";
+import { UnsavedChangesGuard } from "@/components/UnsavedChangesGuard";
 import { Switch } from "@/components/ui/switch";
 import type {
   ScorecardCriterion,
@@ -88,6 +89,14 @@ const inputCls =
   "h-9 w-full rounded-md border border-edge bg-transparent px-3 text-sm focus:border-g400";
 const labelCls = "text-[13.5px] font-medium";
 
+/** Every named field of the form as one string, for the unsaved-changes
+ * comparison against the values the form started with. */
+function serializeFields(form: HTMLFormElement): string {
+  return JSON.stringify(
+    Array.from(new FormData(form).entries(), ([name, value]) => [name, String(value)]),
+  );
+}
+
 function ToolbarButton({
   label,
   onClick,
@@ -115,12 +124,17 @@ export function JobForm({
   onSubmit,
   rail,
   defaultScreening,
+  cancelHref,
 }: {
   initial?: JobOut;
   submitLabel: string;
   onSubmit: (values: JobInput) => Promise<void>;
-  /** Extra right-rail content (e.g. the Status card on the edit page). */
-  rail?: React.ReactNode;
+  /** Extra right-rail content (e.g. the Status card on the edit page). The
+   * function form is told whether the form holds unsaved edits. */
+  rail?: React.ReactNode | ((form: { dirty: boolean }) => React.ReactNode);
+  /** Where Cancel goes. The leave warning asks first when there are unsaved
+   * edits. No Cancel without it. */
+  cancelHref?: string;
   /** The company's default screening questions: a new job starts from a copy
    * of them, and "Reset to company defaults" restores them. */
   defaultScreening?: ScreeningQuestion[];
@@ -168,6 +182,46 @@ export function JobForm({
     Record<string, { easy: number; medium: number; hard: number; total: number; seconds: number }>
   >({});
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
+
+  // Unsaved-changes tracking against the starting values. Nothing is stored
+  // in the browser (owner decision 2026-12-07): this only feeds the leave
+  // warning and the "Save changes first" lock on the Status card. State-held
+  // values compare during render; the uncontrolled fields compare against a
+  // snapshot of the form taken on mount, re-read on every edit.
+  const formRef = useRef<HTMLFormElement>(null);
+  const baselineFields = useRef<string | null>(null);
+  const stateSnapshot = JSON.stringify({
+    tags,
+    screening,
+    scorecard,
+    quizEnabled,
+    difficulties: [...difficulties].sort(),
+    timeLimit,
+    questionnaireId,
+  });
+  const [baselineState] = useState(stateSnapshot);
+  const stateDirty = stateSnapshot !== baselineState;
+  const stateDirtyRef = useRef(false);
+  const [fieldsDirty, setFieldsDirty] = useState(false);
+  const dirty = stateDirty || fieldsDirty;
+
+  useEffect(() => {
+    if (formRef.current) baselineFields.current = serializeFields(formRef.current);
+  }, []);
+  useEffect(() => {
+    stateDirtyRef.current = stateDirty;
+  }, [stateDirty]);
+
+  const fieldsChanged = useCallback(
+    () =>
+      formRef.current !== null &&
+      baselineFields.current !== null &&
+      serializeFields(formRef.current) !== baselineFields.current,
+    [],
+  );
+  // read at the moment of leaving, so it never lags behind the last keystroke
+  const isDirty = useCallback(() => stateDirtyRef.current || fieldsChanged(), [fieldsChanged]);
+  const syncFieldsDirty = () => setFieldsDirty(fieldsChanged());
 
   // Owner picker: active teammates; best-effort, the field stays optional
   useEffect(() => {
@@ -276,6 +330,8 @@ export function JobForm({
     textarea.focus();
     const cursor = selectionStart + before.length + selected.length;
     textarea.setSelectionRange(selectionStart + before.length, cursor);
+    // a programmatic edit fires no input event
+    syncFieldsDirty();
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -345,7 +401,10 @@ export function JobForm({
 
   return (
     <form
+      ref={formRef}
       onSubmit={handleSubmit}
+      onInput={syncFieldsDirty}
+      onChange={syncFieldsDirty}
       className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_340px]"
     >
       <div className="card flex flex-col gap-5 p-6">
@@ -799,9 +858,13 @@ export function JobForm({
                   No questionnaires yet.{" "}
                   <Link
                     href="/admin/questionnaires"
-                    className="text-accent-text hover:underline"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-accent-text hover:underline"
                   >
                     Build one
+                    <ExternalLink aria-hidden className="h-3 w-3" />
+                    <span className="sr-only">(opens in a new tab)</span>
                   </Link>{" "}
                   for a curated set of questions.
                 </p>
@@ -919,16 +982,27 @@ export function JobForm({
           </p>
         </div>
 
-        {rail}
+        {typeof rail === "function" ? rail({ dirty }) : rail}
 
-        <button
-          type="submit"
-          disabled={busy}
-          className="inline-flex h-8 items-center justify-center rounded-md bg-inverse px-3 text-[13.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
-        >
-          {busy ? "…" : submitLabel}
-        </button>
+        <div className="flex gap-2">
+          {cancelHref ? (
+            <Link
+              href={cancelHref}
+              className="inline-flex h-8 items-center justify-center rounded-md border border-edge bg-surface px-3 text-[13.5px] font-medium text-g700 hover:bg-muted-fill"
+            >
+              Cancel
+            </Link>
+          ) : null}
+          <button
+            type="submit"
+            disabled={busy}
+            className="inline-flex h-8 flex-1 items-center justify-center rounded-md bg-inverse px-3 text-[13.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
+          >
+            {busy ? "…" : submitLabel}
+          </button>
+        </div>
       </div>
+      <UnsavedChangesGuard isDirty={isDirty} />
     </form>
   );
 }
