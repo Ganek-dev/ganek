@@ -11,6 +11,12 @@ import { CHECKLIST_RESERVE_KEY, OnboardingChecklist } from "@/components/Onboard
 import { USAGE_RESERVE_KEY, UsageCard } from "@/components/UsageCard";
 import { OpenRolesBoard } from "@/components/OpenRolesBoard";
 import { stats, type BoardOut, type StatsOverview } from "@/lib/api";
+import {
+  NEW_THIS_WEEK_HREF,
+  OVERDUE_HREF,
+  WAITING_ON_YOU_HREF,
+  applicantHref,
+} from "@/lib/dashboard-links";
 import { hasReservedHeight, useReservedHeight } from "@/lib/reservedHeight";
 import { useLoad } from "@/lib/useLoad";
 
@@ -46,21 +52,39 @@ function isoWeek(date: Date): number {
 /** Tile, tile skeleton and tile error share one height so the row never jumps. */
 const TILE_HEIGHT = "min-h-[98px]";
 
+/** A tile whose number maps to a filter on the applicants list is a link to
+ * that list (`href` plus `opens`, the words for where it leads); the others
+ * stay text. Both render the same box, so the row looks and measures alike. */
 function StatCard({
   label,
   value,
   hint,
+  href,
+  opens,
 }: {
   label: string;
   value: string;
   hint?: string;
+  href?: string;
+  opens?: string;
 }) {
-  return (
-    <div className={`card px-4 py-3.5 ${TILE_HEIGHT}`}>
+  const body = (
+    <>
       <p className="text-xs text-g500">{label}</p>
       <p className="mt-1.5 font-heading text-[26px] leading-none font-semibold">{value}</p>
       {hint ? <p className="mt-1.5 font-mono text-[11px] text-g500">{hint}</p> : null}
-    </div>
+    </>
+  );
+  if (!href) return <div className={`card px-4 py-3.5 ${TILE_HEIGHT}`}>{body}</div>;
+  return (
+    <Link
+      href={href}
+      aria-label={`${label}: ${value}. ${opens ?? "Open the matching applicants"}`}
+      title={opens}
+      className={`card block px-4 py-3.5 transition-colors hover:bg-muted-fill/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--focus-ring) ${TILE_HEIGHT}`}
+    >
+      {body}
+    </Link>
   );
 }
 
@@ -201,13 +225,23 @@ export default function AdminDashboard() {
               label="Waiting on you"
               value={String(board.totals.waiting_on_team)}
               hint={longestWait > 0 ? `longest ${longestWait} d` : undefined}
+              href={WAITING_ON_YOU_HREF}
+              opens="Open applicants waiting on you"
             />
             <StatCard
               label="Overdue"
               value={String(board.totals.overdue)}
               hint={`more than ${board.stage_limit_days} days`}
+              href={OVERDUE_HREF}
+              opens="Open applicants waiting on you, longest in their stage first"
             />
-            <StatCard label="New this week" value={String(board.totals.new_7d)} hint="last 7 days" />
+            <StatCard
+              label="New this week"
+              value={String(board.totals.new_7d)}
+              hint="last 7 days"
+              href={NEW_THIS_WEEK_HREF}
+              opens="Open applicants from the last 7 days"
+            />
           </div>
         ) : boardLoad.state.status === "error" ? (
           <SectionError
@@ -278,21 +312,29 @@ export default function AdminDashboard() {
               ) : (
                 <ul className="mt-2 divide-y divide-divider">
                   {data.recent.map((app) => (
-                    <li key={app.id} className="flex items-center justify-between gap-2 py-2.5">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium">{app.candidate_name}</p>
-                        <p className="truncate text-xs text-g500">
-                          {app.job_title} · {new Date(app.created_at).toLocaleDateString("en-US")}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        {app.quiz_score !== null ? (
-                          <span className="rounded-full bg-muted-fill px-2 py-0.5 font-mono text-[11px] font-medium text-g600">
-                            quiz {Math.round(app.quiz_score * 100)}%
-                          </span>
-                        ) : null}
-                        <span className="font-mono text-[11px] text-g600">{app.stage}</span>
-                      </div>
+                    <li key={app.id}>
+                      <Link
+                        href={applicantHref(app.id)}
+                        className="group -mx-2 flex items-center justify-between gap-2 rounded-md px-2 py-2.5 hover:bg-muted-fill/50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-(--focus-ring)"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium group-hover:underline">
+                            {app.candidate_name}
+                          </p>
+                          <p className="truncate text-xs text-g500">
+                            {app.job_title} ·{" "}
+                            {new Date(app.created_at).toLocaleDateString("en-US")}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {app.quiz_score !== null ? (
+                            <span className="rounded-full bg-muted-fill px-2 py-0.5 font-mono text-[11px] font-medium text-g600">
+                              quiz {Math.round(app.quiz_score * 100)}%
+                            </span>
+                          ) : null}
+                          <span className="font-mono text-[11px] text-g600">{app.stage}</span>
+                        </div>
+                      </Link>
                     </li>
                   ))}
                 </ul>

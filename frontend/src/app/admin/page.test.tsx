@@ -124,6 +124,21 @@ describe("AdminDashboard", () => {
     expect(t.getByText("more than 7 days")).toBeInTheDocument();
     expect(t.getByText("New this week")).toBeInTheDocument();
     expect(t.getByText("9")).toBeInTheDocument();
+    // tiles that map to a list filter are links to that list
+    expect(t.getByRole("link", { name: /^Waiting on you: 12\./ })).toHaveAttribute(
+      "href",
+      "/admin/applicants?waiting=team",
+    );
+    expect(t.getByRole("link", { name: /^Overdue: 6\./ })).toHaveAttribute(
+      "href",
+      "/admin/applicants?sort=stage_age_desc&waiting=team",
+    );
+    expect(t.getByRole("link", { name: /^New this week: 9\./ })).toHaveAttribute(
+      "href",
+      "/admin/applicants?days=7",
+    );
+    // the other two have no matching filter and stay text
+    expect(t.getAllByRole("link")).toHaveLength(3);
     // the quiz tiles moved to Reports
     expect(screen.queryByText("Median quiz score")).toBeNull();
     expect(screen.queryByText("Quiz completion")).toBeNull();
@@ -143,6 +158,11 @@ describe("AdminDashboard", () => {
     expect(screen.getByText("Ada Lovelace")).toBeInTheDocument();
     expect(screen.getByText("quiz 75%")).toBeInTheDocument();
     const row = screen.getByText("Ada Lovelace").closest("li") as HTMLElement;
+    // the row opens that applicant
+    expect(within(row).getByRole("link", { name: /Ada Lovelace/ })).toHaveAttribute(
+      "href",
+      "/admin/applicants?selected=22222222-2222-2222-2222-222222222222",
+    );
     const stage = within(row).getByText("new");
     expect(stage.getAttribute("style")).toBeNull();
     expect(stage.className).toContain("text-g600");

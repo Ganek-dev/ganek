@@ -25,6 +25,7 @@ import {
   type TaskItem,
   type TodayPanelData,
 } from "@/lib/api";
+import { newApplicantsHref } from "@/lib/dashboard-links";
 import { relativeTime, shortTime } from "@/lib/time";
 import { useLoad } from "@/lib/useLoad";
 
@@ -230,7 +231,7 @@ export function QueuePanel({
       key: `new-${job.job_id}`,
       title: `Review ${job.new} new applicant${job.new === 1 ? "" : "s"}`,
       hint: job.title,
-      href: "/admin/applicants",
+      href: newApplicantsHref(job.job_id),
     }));
   const openCount = derived.length + queue.length + tasks.length;
 

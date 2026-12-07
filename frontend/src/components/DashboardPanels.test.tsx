@@ -212,6 +212,11 @@ describe("QueuePanel", () => {
     render(<QueuePanel overview={OVERVIEW} />);
     expect(await screen.findByText("Review 7 new applicants")).toBeInTheDocument();
     expect(screen.getByText("Backend Engineer")).toBeInTheDocument();
+    // the row opens that job's new applicants, not the unfiltered list
+    expect(screen.getByRole("link", { name: /Review 7 new applicants/ })).toHaveAttribute(
+      "href",
+      `/admin/applicants?job=${OVERVIEW.per_job[0].job_id}&stage=new`,
+    );
     expect(screen.queryByText(/SRE/)).not.toBeInTheDocument(); // zero new -> no item
     expect(screen.getByText("1 open")).toBeInTheDocument();
   });
