@@ -5,7 +5,6 @@ import {
   Fragment,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useState,
 } from "react";
@@ -36,6 +35,23 @@ function storeLocale(locale: Locale) {
   }
 }
 
+/** Admin pages whose own copy goes through `t()`. Every other admin page
+ * is still English, so `<html lang>` stays "en" (owner decision 2026-12-06,
+ * honest mix): the provider never touches it, and each translated part
+ * (sidebar, settings tabs, banners, the pages below) carries its own
+ * `lang`, so a screen reader pronounces each part in its language. Add a
+ * path here when its page is translated. */
+export const TRANSLATED_ADMIN_PATHS: readonly string[] = [
+  "/admin/account",
+  "/admin/branding",
+  "/admin/developers",
+  "/admin/privacy",
+];
+
+export function isTranslatedAdminPage(pathname: string): boolean {
+  return TRANSLATED_ADMIN_PATHS.includes(pathname.replace(/\/+$/, ""));
+}
+
 type LocaleContextValue = {
   locale: Locale;
   setLocale: (locale: Locale) => void;
@@ -53,16 +69,6 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>(() =>
     typeof window === "undefined" ? DEFAULT_LOCALE : readStoredLocale(),
   );
-
-  useEffect(() => {
-    // screen readers and hyphenation follow the admin language; restored on leaving the admin
-    const root = document.documentElement;
-    const previous = root.lang;
-    root.lang = locale;
-    return () => {
-      root.lang = previous;
-    };
-  }, [locale]);
 
   const setLocale = useCallback((next: Locale) => {
     storeLocale(next);

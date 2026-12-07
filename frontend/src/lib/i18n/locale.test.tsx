@@ -2,7 +2,13 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { LOCALE_STORAGE_KEY, LocaleProvider, readStoredLocale, useLocale } from "./locale";
+import {
+  isTranslatedAdminPage,
+  LOCALE_STORAGE_KEY,
+  LocaleProvider,
+  readStoredLocale,
+  useLocale,
+} from "./locale";
 
 function Probe() {
   const { locale, setLocale, t } = useLocale();
@@ -20,7 +26,8 @@ describe("LocaleProvider", () => {
     document.documentElement.lang = "";
   });
 
-  it("defaults to English and switches, storing the choice and the html lang", async () => {
+  it("defaults to English and switches, storing the choice and leaving the html lang alone", async () => {
+    document.documentElement.lang = "en";
     render(
       <LocaleProvider>
         <Probe />
@@ -29,7 +36,16 @@ describe("LocaleProvider", () => {
     await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(screen.getByRole("button", { name: "Abmelden" })).toBeInTheDocument();
     expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe("de");
-    expect(document.documentElement.lang).toBe("de");
+    // pages are English until translated: the provider never claims the whole document
+    expect(document.documentElement.lang).toBe("en");
+  });
+
+  it("knows which admin pages are translated", () => {
+    expect(isTranslatedAdminPage("/admin/account")).toBe(true);
+    expect(isTranslatedAdminPage("/admin/privacy/")).toBe(true);
+    expect(isTranslatedAdminPage("/admin")).toBe(false);
+    expect(isTranslatedAdminPage("/admin/jobs")).toBe(false);
+    expect(isTranslatedAdminPage("/admin/team")).toBe(false);
   });
 
   it("starts from a stored locale and ignores an unknown one", () => {

@@ -1,4 +1,8 @@
+"use client";
+
 import { FlaskConical } from "lucide-react";
+
+import { useLocale } from "@/lib/i18n/locale";
 
 /** The brand a shade darker so the strip reads apart from the hero below it.
  * Only the background is shaded: the text keeps the computed foreground. */
@@ -10,12 +14,15 @@ export const STRIP_BACKGROUND = "color-mix(in srgb, var(--brand-primary), black 
  * visitor to the recruiter side: the login page offers one-click sign-in as
  * the demo admin, so no credential is ever printed here. The admin shell
  * uses the neutral one. Never rendered on the quiz screen: that layout must
- * not shift mid-question. */
+ * not shift mid-question. The copy follows the admin language inside the
+ * admin shell; candidate pages have no locale provider and stay English. */
 export function DemoBanner({ tone = "admin" }: { tone?: "admin" | "brand" }) {
+  const { locale, t } = useLocale();
   const brand = tone === "brand";
   return (
     <div
       role="status"
+      lang={locale}
       data-testid="demo-banner"
       className={
         brand
@@ -26,13 +33,13 @@ export function DemoBanner({ tone = "admin" }: { tone?: "admin" | "brand" }) {
     >
       <FlaskConical aria-hidden className="h-[15px] w-[15px] shrink-0" />
       <span>
-        <b className="font-semibold">Demo workspace.</b> Fictional data, resets nightly.
+        <b className="font-semibold">{t("demo.title")}</b> {t("demo.body")}
         {brand ? (
           <>
             {" "}
-            Nothing you type or upload here is kept. Curious about the recruiter side?{" "}
+            {t("demo.candidate")}{" "}
             <a href="/login" className="font-semibold underline underline-offset-2">
-              Sign in with one click
+              {t("demo.signIn")}
             </a>
             .
           </>

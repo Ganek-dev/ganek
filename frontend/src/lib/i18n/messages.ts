@@ -10,7 +10,9 @@
  * interview availability and companies cards, the copy button and the
  * Developers page (jobs API, embed widget, preview, API keys, webhooks),
  * the Privacy page with its access log and the Branding page with its
- * custom domain card so far. Candidate pages are out of scope (separate card). */
+ * custom domain card so far, plus the shell banners, the impersonation and
+ * demo strips and the company switcher. Candidate pages are out of scope
+ * (separate card). */
 
 export const LOCALES = ["en", "de"] as const;
 export type Locale = (typeof LOCALES)[number];
@@ -42,6 +44,34 @@ const en = {
   "shell.backendDownBody":
     "The admin app couldn't load your session. The API may be restarting - check the backend container if this persists.",
   "shell.retry": "Retry",
+  "shell.smtpMissing":
+    "Email is not configured on this instance - candidates are {not} receiving assessment invites or updates. Set the {vars} variables, then verify with the test send on the {link}.",
+  "shell.smtpMissingNot": "not",
+  "shell.smtpMissingLink": "Privacy page under Settings",
+  "shell.overLimit":
+    "{live} jobs are live and your plan allows {max}. Nothing was closed, but publishing and reopening jobs wait until fewer than {max} are live.",
+  "shell.upgradePlan": "Upgrade plan",
+  "shell.trial":
+    "Team trial: {left} (ends {date}). After it you are on Free again; no job is closed.",
+  "shell.trialDayLeft": "{days} day left",
+  "shell.trialDaysLeft": "{days} days left",
+  "shell.choosePlan": "Choose a plan",
+  "shell.usageWarning":
+    'Close to a usage limit: {warnings}. Past a limit, candidates see a "try again later" message on apply. Limits are set with the {vars} variables.',
+  "shell.notTranslated": "This page is not translated yet.",
+  "impersonation.viewingAs": "Viewing as {email}.",
+  "impersonation.body":
+    "Instance operator access, read-only, ends at {time}. The workspace's activity feed shows this session.",
+  "impersonation.endFailed": "Couldn't end it, try again.",
+  "impersonation.ending": "Ending...",
+  "impersonation.end": "End impersonation",
+  "demo.title": "Demo workspace.",
+  "demo.body": "Fictional data, resets nightly.",
+  "demo.candidate":
+    "Nothing you type or upload here is kept. Curious about the recruiter side?",
+  "demo.signIn": "Sign in with one click",
+  "switcher.label": "Company",
+  "switcher.failed": "Could not switch company. Try again.",
   "language.title": "Language",
   "language.description": "Language of the admin app in this browser. Candidate pages are not affected.",
   "language.label": "Interface language",
@@ -389,6 +419,34 @@ const de: Messages = {
   "shell.backendDownBody":
     "Die Admin-App konnte Ihre Sitzung nicht laden. Die API startet eventuell neu. Prüfen Sie den Backend-Container, falls das anhält.",
   "shell.retry": "Erneut versuchen",
+  "shell.smtpMissing":
+    "E-Mail ist auf dieser Instanz nicht eingerichtet - Bewerberinnen und Bewerber erhalten {not} Einladungen zum Assessment und keine Updates. Setzen Sie die {vars}-Variablen und prüfen Sie den Versand danach mit dem Testversand auf der {link}.",
+  "shell.smtpMissingNot": "keine",
+  "shell.smtpMissingLink": "Datenschutzseite in den Einstellungen",
+  "shell.overLimit":
+    "{live} Stellen sind online und Ihr Tarif erlaubt {max}. Es wurde nichts geschlossen, aber Veröffentlichen und Wiedereröffnen warten, bis weniger als {max} online sind.",
+  "shell.upgradePlan": "Tarif upgraden",
+  "shell.trial":
+    "Team-Testphase: {left} (endet am {date}). Danach sind Sie wieder im Free-Tarif; keine Stelle wird geschlossen.",
+  "shell.trialDayLeft": "noch {days} Tag",
+  "shell.trialDaysLeft": "noch {days} Tage",
+  "shell.choosePlan": "Tarif wählen",
+  "shell.usageWarning":
+    'Nahe an einem Nutzungslimit: {warnings}. Über dem Limit sehen Bewerberinnen und Bewerber beim Bewerben den Hinweis "später erneut versuchen". Die Limits werden mit den {vars}-Variablen festgelegt.',
+  "shell.notTranslated": "Diese Seite ist noch nicht übersetzt.",
+  "impersonation.viewingAs": "Ansicht als {email}.",
+  "impersonation.body":
+    "Zugriff des Instanzbetreibers, nur lesend, endet um {time}. Der Aktivitätsfeed des Workspace zeigt diese Sitzung.",
+  "impersonation.endFailed": "Beenden fehlgeschlagen, bitte erneut versuchen.",
+  "impersonation.ending": "Wird beendet...",
+  "impersonation.end": "Ansicht beenden",
+  "demo.title": "Demo-Workspace.",
+  "demo.body": "Fiktive Daten, werden jede Nacht zurückgesetzt.",
+  "demo.candidate":
+    "Nichts, was Sie hier eingeben oder hochladen, wird gespeichert. Neugierig auf die Recruiter-Seite?",
+  "demo.signIn": "Mit einem Klick anmelden",
+  "switcher.label": "Unternehmen",
+  "switcher.failed": "Unternehmen konnte nicht gewechselt werden. Bitte erneut versuchen.",
   "language.title": "Sprache",
   "language.description":
     "Sprache der Admin-App in diesem Browser. Seiten für Bewerberinnen und Bewerber sind nicht betroffen.",
