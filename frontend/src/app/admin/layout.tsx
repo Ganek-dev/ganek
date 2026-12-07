@@ -66,6 +66,19 @@ function isUnder(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
+function isActive(pathname: string, item: (typeof NAV)[number]): boolean {
+  return item.exact
+    ? pathname === item.href
+    : (item.match ?? [item.href]).some((route) => isUnder(pathname, route));
+}
+
+/** What Tab can land on inside the open drawer. */
+const DRAWER_FOCUSABLE =
+  'a[href], button:not([disabled]), select:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** The drawer only exists below md; past it the same element is the sidebar. */
+const DESKTOP_QUERY = "(min-width: 768px)";
+
 function counterFor(label: MessageKey, overview: StatsOverview | null): number | null {
   if (!overview) return null;
   if (label === "nav.jobs") return overview.jobs.published + overview.jobs.draft || null;
@@ -81,7 +94,11 @@ function counterFor(label: MessageKey, overview: StatsOverview | null): number |
  *  until translated, so `<html lang>` stays "en" and every translated part
  *  of the shell carries `lang={locale}`; the page area carries it only on a
  *  translated page, and an untranslated one gets a single quiet line saying
- *  so (owner decision 2026-12-06, honest mix). */
+ *  so (owner decision 2026-12-06, honest mix).
+ *  Keyboard and screen reader contract: a skip link is the first stop, the
+ *  page area is the one `<main>`, a route change moves focus to the page
+ *  heading and names the tab "<Section> - <Company>", and the open drawer is
+ *  a modal dialog (everything else inert, Tab wraps inside it). */
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
     <LocaleProvider>
@@ -104,8 +121,12 @@ function AdminShell({ children }: { children: React.ReactNode }) {
   const [demo, setDemo] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const [navPath, setNavPath] = useState(pathname);
+  const [companyName, setCompanyName] = useState<string | null>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
   const drawer = useRef<HTMLElement>(null);
+  const main = useRef<HTMLElement>(null);
+  const focusedPath = useRef(pathname);
   const role = user?.role;
 
   // following a nav link closes the drawer (state adjusted during render, not in an effect)
@@ -167,22 +188,93 @@ function AdminShell({ children }: { children: React.ReactNode }) {
       .catch(() => setOverview(null)); // counters are decoration; never block the shell
   }, [pathname, user]);
   useEffect(() => {
+    if (!role || role === "reviewer") return;
+    companyApi
+      .summary()
+      .then((summary) => setCompanyName(summary.name))
+      .catch(() => setCompanyName(null)); // only names the tab; never block the shell
+  }, [role]);
+  useEffect(() => {
     if (!navOpen) return;
-    // move focus into the drawer, close on Escape, keep the page behind it still
-    drawer.current?.querySelector<HTMLElement>("a[href]")?.focus();
+    // move focus into the drawer (where you are, else Close), keep Tab inside
+    // it, close on Escape, keep the page behind it still
+    const panel = drawer.current;
+    (
+      panel?.querySelector<HTMLElement>('a[aria-current="page"]') ?? closeButton.current
+    )?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setNavOpen(false);
-      menuButton.current?.focus();
+      if (event.key === "Escape") {
+        setNavOpen(false);
+        menuButton.current?.focus();
+        return;
+      }
+      if (event.key !== "Tab" || !panel) return;
+      const stops = Array.from(panel.querySelectorAll<HTMLElement>(DRAWER_FOCUSABLE));
+      if (stops.length === 0) return;
+      const first = stops[0];
+      const last = stops[stops.length - 1];
+      const current = document.activeElement;
+      if (!panel.contains(current)) {
+        event.preventDefault();
+        first.focus();
+      } else if (event.shiftKey && current === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && current === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener("keydown", onKey);
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    // widening past the breakpoint turns the drawer back into the sidebar:
+    // close it, or the page would stay inert next to a plain sidebar
+    const desktop = typeof window.matchMedia === "function" ? window.matchMedia(DESKTOP_QUERY) : null;
+    const onDesktop = (event: MediaQueryListEvent) => {
+      if (event.matches) setNavOpen(false);
+    };
+    desktop?.addEventListener("change", onDesktop);
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = overflow;
+      desktop?.removeEventListener("change", onDesktop);
     };
   }, [navOpen]);
+
+  const section = NAV.find((item) => isActive(pathname, item))?.label ?? null;
+  const sectionName = section ? t(section) : null;
+  const shellReady = Boolean(user) && role !== "reviewer" && !loadFailed;
+
+  useEffect(() => {
+    if (!shellReady) return;
+    // every admin tab was titled "Ganek": name the section and the company.
+    // Next writes the root layout's static title again after each navigation,
+    // so the title is held, not set once.
+    const previous = document.title;
+    const title = [sectionName, companyName ?? "Ganek"].filter(Boolean).join(" - ");
+    const hold = () => {
+      if (document.title !== title) document.title = title;
+    };
+    hold();
+    const observer = new MutationObserver(hold);
+    observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+    return () => {
+      observer.disconnect();
+      document.title = previous;
+    };
+  }, [shellReady, sectionName, companyName]);
+  useEffect(() => {
+    if (!shellReady || focusedPath.current === pathname) return;
+    // after a client navigation focus was left on BODY or on the sidebar link:
+    // put it on the new page's heading (or the page area while it still loads)
+    focusedPath.current = pathname;
+    // a page that already took focus for itself (an autofocused field) keeps it
+    if (main.current?.contains(document.activeElement) && document.activeElement !== main.current) return;
+    const heading = main.current?.querySelector<HTMLElement>("h1");
+    if (heading && !heading.hasAttribute("tabindex")) heading.tabIndex = -1;
+    (heading ?? main.current)?.focus({ preventScroll: true });
+  }, [shellReady, pathname]);
 
   if (loadFailed) {
     return (
@@ -221,7 +313,23 @@ function AdminShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen bg-background md:flex">
-      <header lang={locale} className="sticky top-0 z-20 flex h-[52px] items-center gap-3 bg-sidebar px-4 text-sidebar-foreground md:hidden">
+      <a
+        href="#content"
+        lang={locale}
+        inert={navOpen}
+        onClick={(event) => {
+          event.preventDefault();
+          main.current?.focus();
+        }}
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:inline-flex focus:h-9 focus:items-center focus:rounded-md focus:border focus:border-edge focus:bg-surface focus:px-3 focus:text-[13px] focus:font-medium focus:text-g700"
+      >
+        {t("shell.skipToContent")}
+      </a>
+      <header
+        lang={locale}
+        inert={navOpen}
+        className="sticky top-0 z-20 flex h-[52px] items-center gap-3 bg-sidebar px-4 text-sidebar-foreground md:hidden"
+      >
         <button
           ref={menuButton}
           type="button"
@@ -234,6 +342,14 @@ function AdminShell({ children }: { children: React.ReactNode }) {
           <Menu size={20} aria-hidden />
         </button>
         <Wordmark className="text-[18px]" accentClassName="text-accent-soft" />
+        {sectionName ? (
+          <span
+            data-testid="top-bar-section"
+            className="min-w-0 truncate border-l border-white/15 pl-3 text-[13.5px] font-medium text-zinc-200"
+          >
+            {sectionName}
+          </span>
+        ) : null}
         <span
           aria-hidden
           className="ml-auto flex h-7 w-7 items-center justify-center rounded-full font-mono text-[11px] text-white"
@@ -254,6 +370,8 @@ function AdminShell({ children }: { children: React.ReactNode }) {
         id="admin-nav"
         ref={drawer}
         lang={locale}
+        role={navOpen ? "dialog" : undefined}
+        aria-modal={navOpen ? true : undefined}
         aria-label={t("nav.label")}
         className={`fixed inset-y-0 left-0 z-40 flex w-56 flex-col bg-sidebar text-sidebar-foreground transition-transform md:z-auto md:translate-x-0 ${
           navOpen ? "translate-x-0" : "-translate-x-full max-md:invisible"
@@ -262,6 +380,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
         <div className="flex items-center justify-between px-5 py-5">
           <Wordmark className="text-xl" accentClassName="text-accent-soft" />
           <button
+            ref={closeButton}
             type="button"
             aria-label={t("nav.close")}
             onClick={() => {
@@ -275,10 +394,9 @@ function AdminShell({ children }: { children: React.ReactNode }) {
         </div>
         <CompanySwitcher tone="dark" impersonating={Boolean(user.impersonation_expires_at)} />
         <nav className="flex-1 space-y-0.5 px-3">
-          {visibleNav.map(({ href, label, icon: Icon, exact, match }) => {
-            const active = exact
-              ? pathname === href
-              : (match ?? [href]).some((route) => isUnder(pathname, route));
+          {visibleNav.map((item) => {
+            const { href, label, icon: Icon } = item;
+            const active = isActive(pathname, item);
             const isApplicants = label === "nav.applicants";
             const counter = counterFor(label, overview);
             return (
@@ -341,9 +459,13 @@ function AdminShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
       </aside>
-      <div
+      <main
+        id="content"
+        ref={main}
+        tabIndex={-1}
+        inert={navOpen}
         lang={pageTranslated ? locale : undefined}
-        className="min-w-0 flex-1 p-4 md:ml-56 md:p-7"
+        className="min-w-0 flex-1 p-4 outline-none md:ml-56 md:p-7"
       >
         <div lang={locale} data-testid="shell-notices">
           {user.impersonation_expires_at ? (
@@ -425,7 +547,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
           ) : null}
         </div>
         {children}
-      </div>
+      </main>
     </div>
   );
 }

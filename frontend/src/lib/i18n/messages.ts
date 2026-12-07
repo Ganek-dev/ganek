@@ -40,6 +40,7 @@ const en = {
   "nav.applicantsNewTitle": "{count} new applicants",
   "nav.applicantsAria": "Applicants, {count} new applicants",
   "shell.signOut": "Sign out",
+  "shell.skipToContent": "Skip to content",
   "shell.backendDownTitle": "Can't reach the backend",
   "shell.backendDownBody":
     "The admin app couldn't load your session. The API may be restarting - check the backend container if this persists.",
@@ -414,6 +415,7 @@ const de: Messages = {
   "nav.applicantsNewTitle": "{count} neue Bewerbungen",
   "nav.applicantsAria": "Bewerbungen, {count} neue Bewerbungen",
   "shell.signOut": "Abmelden",
+  "shell.skipToContent": "Zum Inhalt springen",
   "shell.backendDownTitle": "Backend nicht erreichbar",
   "shell.backendDownBody":
     "Die Admin-App konnte Ihre Sitzung nicht laden. Die API startet eventuell neu. Prüfen Sie den Backend-Container, falls das anhält.",

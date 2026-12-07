@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -24,7 +24,13 @@ vi.mock("@/lib/api", async (importOriginal) => {
       providers: vi.fn(),
       companies: vi.fn(),
     },
-    companyApi: { ...original.companyApi, get: vi.fn(), usage: vi.fn(), plan: vi.fn() },
+    companyApi: {
+      ...original.companyApi,
+      get: vi.fn(),
+      summary: vi.fn(),
+      usage: vi.fn(),
+      plan: vi.fn(),
+    },
     stats: { overview: vi.fn() },
   };
 });
@@ -37,6 +43,13 @@ describe("AdminLayout", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     pathname = "/admin/jobs";
+    document.title = "Ganek";
+    mockedCompany.summary.mockResolvedValue({
+      slug: "acme",
+      name: "Acme",
+      mode: "single",
+      screening_questions: [],
+    });
     mockedApi.me.mockResolvedValue({
       id: "u1",
       company_id: "c1",
@@ -463,7 +476,7 @@ describe("AdminLayout", () => {
       expect(screen.queryByTestId("nav-backdrop")).not.toBeInTheDocument();
     });
 
-    it("opens the drawer, focuses the first link and closes on Escape", async () => {
+    it("opens the drawer, focuses the link of the current section and closes on Escape", async () => {
       const user = userEvent.setup();
       await renderShell();
       const open = screen.getByRole("button", { name: "Open navigation" });
@@ -472,7 +485,7 @@ describe("AdminLayout", () => {
       const drawer = document.getElementById("admin-nav");
       expect(drawer).toHaveClass("translate-x-0");
       expect(drawer).not.toHaveClass("max-md:invisible");
-      expect(screen.getByRole("link", { name: /Dashboard/ })).toHaveFocus();
+      expect(screen.getByRole("link", { name: /Jobs/ })).toHaveFocus(); // pathname = /admin/jobs
       expect(document.body.style.overflow).toBe("hidden");
 
       await user.keyboard("{Escape}");
@@ -515,6 +528,243 @@ describe("AdminLayout", () => {
       );
       expect(open).toHaveAttribute("aria-expanded", "false");
     });
+
+    it("names the current section next to the wordmark", async () => {
+      await renderShell();
+      expect(within(screen.getByRole("banner")).getByTestId("top-bar-section")).toHaveTextContent(
+        "Jobs",
+      );
+    });
+
+    it("focuses Close when no nav item is the current page", async () => {
+      pathname = "/admin/somewhere-else";
+      const user = userEvent.setup();
+      await renderShell();
+      expect(screen.queryByTestId("top-bar-section")).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Open navigation" }));
+      expect(screen.getByRole("button", { name: "Close navigation" })).toHaveFocus();
+    });
+
+    it("is a modal dialog while open and leaves everything behind it inert", async () => {
+      const user = userEvent.setup();
+      await renderShell();
+      const drawer = document.getElementById("admin-nav");
+      const content = document.getElementById("content");
+      const topBar = screen.getByRole("banner");
+      const skip = screen.getByRole("link", { name: "Skip to content" });
+      // closed (and on desktop): a plain sidebar next to a live page
+      expect(drawer).not.toHaveAttribute("role");
+      expect(drawer).not.toHaveAttribute("aria-modal");
+      for (const behind of [content, topBar, skip]) expect(behind).not.toHaveAttribute("inert");
+
+      await user.click(screen.getByRole("button", { name: "Open navigation" }));
+      expect(drawer).toHaveAttribute("role", "dialog");
+      expect(drawer).toHaveAttribute("aria-modal", "true");
+      expect(drawer).toHaveAccessibleName("Admin navigation");
+      for (const behind of [content, topBar, skip]) expect(behind).toHaveAttribute("inert");
+      expect(drawer).not.toHaveAttribute("inert");
+
+      await user.keyboard("{Escape}");
+      expect(drawer).not.toHaveAttribute("role");
+      for (const behind of [content, topBar, skip]) expect(behind).not.toHaveAttribute("inert");
+    });
+
+    it("keeps Tab inside the open drawer, wrapping at both ends", async () => {
+      const user = userEvent.setup();
+      await renderShell();
+      await user.click(screen.getByRole("button", { name: "Open navigation" }));
+      const close = screen.getByRole("button", { name: "Close navigation" });
+      const signOut = screen.getByRole("button", { name: "Sign out" });
+
+      signOut.focus(); // the last stop in the drawer
+      await user.tab();
+      expect(close).toHaveFocus();
+      await user.tab({ shift: true });
+      expect(signOut).toHaveFocus();
+
+      // focus that ended up behind the drawer comes back in on the next Tab
+      document.body.focus();
+      (document.activeElement as HTMLElement | null)?.blur();
+      await user.tab();
+      expect(close).toHaveFocus();
+
+      // in between, Tab is the browser's own
+      await user.tab();
+      expect(screen.getByRole("link", { name: /Dashboard/ })).toHaveFocus();
+    });
+
+    it("closes when the viewport grows into the desktop layout", async () => {
+      let onChange: ((event: MediaQueryListEvent) => void) | undefined;
+      const removeEventListener = vi.fn();
+      vi.stubGlobal(
+        "matchMedia",
+        vi.fn(() => ({
+          matches: false,
+          addEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) => {
+            onChange = listener;
+          },
+          removeEventListener,
+        })),
+      );
+      try {
+        const user = userEvent.setup();
+        await renderShell();
+        const open = screen.getByRole("button", { name: "Open navigation" });
+        await user.click(open);
+        expect(window.matchMedia).toHaveBeenCalledWith("(min-width: 768px)");
+        act(() => onChange?.({ matches: true } as MediaQueryListEvent));
+        expect(open).toHaveAttribute("aria-expanded", "false");
+        expect(document.getElementById("content")).not.toHaveAttribute("inert");
+        expect(removeEventListener).toHaveBeenCalled();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+  });
+
+  describe("skip link, main landmark and focus", () => {
+    function shell(page: React.ReactNode) {
+      return <AdminLayout>{page}</AdminLayout>;
+    }
+
+    it("has Skip to content as the first stop, pointing at the one main", async () => {
+      const user = userEvent.setup();
+      render(shell(<p>page content</p>));
+      await screen.findByText("page content");
+
+      const main = screen.getByRole("main");
+      expect(main).toHaveAttribute("id", "content");
+      expect(main).toHaveAttribute("tabindex", "-1");
+      expect(main).toContainElement(screen.getByText("page content"));
+      expect(main).toContainElement(screen.getByTestId("shell-notices"));
+
+      await user.tab();
+      const skip = screen.getByRole("link", { name: "Skip to content" });
+      expect(skip).toHaveFocus();
+      expect(skip).toHaveAttribute("href", "#content");
+      await user.keyboard("{Enter}");
+      expect(main).toHaveFocus();
+    });
+
+    it("leaves focus alone on the first load", async () => {
+      render(shell(<h1>Jobs</h1>));
+      await screen.findByRole("heading", { name: "Jobs" });
+      expect(document.body).toHaveFocus();
+    });
+
+    it("moves focus to the new page's heading on a route change", async () => {
+      const view = render(shell(<h1>Jobs</h1>));
+      await screen.findByRole("heading", { name: "Jobs" });
+
+      pathname = "/admin/reports";
+      view.rerender(shell(<h1>Reports</h1>));
+      const heading = screen.getByRole("heading", { name: "Reports" });
+      await waitFor(() => expect(heading).toHaveFocus());
+      expect(heading).toHaveAttribute("tabindex", "-1");
+    });
+
+    it("moves focus to main when the new page has no heading yet", async () => {
+      const view = render(shell(<h1>Jobs</h1>));
+      await screen.findByRole("heading", { name: "Jobs" });
+
+      pathname = "/admin/reports";
+      view.rerender(shell(<p>loading</p>));
+      await waitFor(() => expect(screen.getByRole("main")).toHaveFocus());
+    });
+  });
+
+  describe("focus a page took for itself", () => {
+    it("is kept on a route change", async () => {
+      const view = render(
+        <AdminLayout>
+          <h1>Jobs</h1>
+        </AdminLayout>,
+      );
+      await screen.findByRole("heading", { name: "Jobs" });
+
+      pathname = "/admin/jobs/new";
+      view.rerender(
+        <AdminLayout>
+          <h1>New job</h1>
+          <input aria-label="Title" autoFocus />
+        </AdminLayout>,
+      );
+      await waitFor(() => expect(screen.getByRole("textbox", { name: "Title" })).toHaveFocus());
+      expect(screen.getByRole("heading", { name: "New job" })).not.toHaveAttribute("tabindex");
+    });
+  });
+
+  describe("page titles", () => {
+    it.each([
+      ["/admin", "Dashboard - Acme"],
+      ["/admin/jobs", "Jobs - Acme"],
+      ["/admin/jobs/j1/edit", "Jobs - Acme"],
+      ["/admin/applicants", "Applicants - Acme"],
+      ["/admin/reports", "Reports - Acme"],
+      ["/admin/questions", "Questions - Acme"],
+      ["/admin/questionnaires", "Questionnaires - Acme"],
+      ["/admin/team", "Team - Acme"],
+      ["/admin/branding", "Settings - Acme"],
+      ["/admin/account", "Settings - Acme"],
+      ["/admin/somewhere-else", "Acme"],
+    ])("titles %s as %s", async (path, title) => {
+      pathname = path;
+      render(
+        <AdminLayout>
+          <p>page content</p>
+        </AdminLayout>,
+      );
+      await screen.findByText("page content");
+      await waitFor(() => expect(document.title).toBe(title));
+    });
+
+    it("follows the route and gives the title back when the shell goes away", async () => {
+      const view = render(
+        <AdminLayout>
+          <p>page content</p>
+        </AdminLayout>,
+      );
+      await waitFor(() => expect(document.title).toBe("Jobs - Acme"));
+
+      pathname = "/admin/reports";
+      view.rerender(
+        <AdminLayout>
+          <p>page content</p>
+        </AdminLayout>,
+      );
+      await waitFor(() => expect(document.title).toBe("Reports - Acme"));
+
+      view.unmount();
+      expect(document.title).toBe("Ganek");
+    });
+
+    it("falls back to the product name when the company cannot be read", async () => {
+      mockedCompany.summary.mockRejectedValue(new Error("offline"));
+      render(
+        <AdminLayout>
+          <p>page content</p>
+        </AdminLayout>,
+      );
+      await screen.findByText("page content");
+      await waitFor(() => expect(document.title).toBe("Jobs - Ganek"));
+    });
+
+    it("reads the company for a member too", async () => {
+      mockedApi.me.mockResolvedValue({
+        id: "u2",
+        company_id: "c1",
+        email: "member@acme.dev",
+        has_password: true,
+        role: "member",
+      });
+      render(
+        <AdminLayout>
+          <p>page content</p>
+        </AdminLayout>,
+      );
+      await waitFor(() => expect(document.title).toBe("Jobs - Acme"));
+      expect(mockedCompany.get).not.toHaveBeenCalled(); // admin-only read stays admin-only
+    });
   });
 });
 
@@ -533,6 +783,12 @@ describe("AdminLayout in German", () => {
     mockedApi.providers.mockResolvedValue({ google: false, mode: "single" });
     mockedApi.companies.mockResolvedValue([]);
     mockedCompany.get.mockRejectedValue(new Error("skip"));
+    mockedCompany.summary.mockResolvedValue({
+      slug: "acme",
+      name: "Acme",
+      mode: "single",
+      screening_questions: [],
+    });
     mockedCompany.usage.mockRejectedValue(new Error("skip"));
     mockedCompany.plan.mockRejectedValue(new Error("skip"));
     mockedStats.overview.mockResolvedValue({
@@ -564,6 +820,10 @@ describe("AdminLayout in German", () => {
     );
     expect(screen.getByRole("button", { name: "Abmelden" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Navigation öffnen" })).toBeInTheDocument();
+    const skip = screen.getByRole("link", { name: "Zum Inhalt springen" });
+    expect(skip).toHaveAttribute("lang", "de");
+    expect(screen.getByTestId("top-bar-section")).toHaveTextContent("Stellen");
+    await waitFor(() => expect(document.title).toBe("Stellen - Acme"));
   });
 
   it("keeps html lang English on an English page and marks the German shell", async () => {
