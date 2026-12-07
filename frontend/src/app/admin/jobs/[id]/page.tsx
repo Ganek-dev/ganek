@@ -17,7 +17,7 @@ import { QuizPreviewPanel } from "@/components/QuizPreviewPanel";
 import { ShareLinksCard } from "@/components/ShareLinksCard";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Menu, MenuContent, MenuDotsTrigger, MenuItem } from "@/components/ui/menu";
-import { ViewsEmptyState } from "@/components/ViewsEmptyState";
+import { QuietWindowState, ViewsEmptyState } from "@/components/ViewsEmptyState";
 import {
   api,
   applications,
@@ -37,6 +37,7 @@ import {
   applyRate,
   applyRateReason,
   formatCount,
+  quietWindow,
   sourceRows,
   viewsEmptyState,
 } from "@/lib/job-metrics";
@@ -379,6 +380,14 @@ export default function JobOverviewPage() {
           empty={
             emptyViews ? (
               <ViewsEmptyState kind={emptyViews} jobUrl={jobUrl} urlFailed={companyFailed} />
+            ) : quietWindow(stats.daily) ? (
+              // seen or applied to before, silent in this window
+              <QuietWindowState
+                lastApplicationAt={stats.last_application_at ?? null}
+                live={live}
+                jobUrl={jobUrl}
+                urlFailed={companyFailed}
+              />
             ) : undefined
           }
         />

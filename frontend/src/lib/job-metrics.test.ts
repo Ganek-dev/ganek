@@ -11,6 +11,8 @@ import {
   applyRate,
   applyRateReason,
   formatCount,
+  quietWindow,
+  quietWindowCopy,
   sourceRows,
 } from "./job-metrics";
 
@@ -119,5 +121,29 @@ describe("viewsEmptyState", () => {
       expect(copy).not.toMatch(/visitor/i);
       expect(copy).not.toMatch(/[\u2013\u2014]/);
     }
+  });
+});
+
+describe("quiet window", () => {
+  const now = new Date("2026-12-07T12:00:00Z");
+  const ago = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
+
+  it("is a window with no view and no application on any day", () => {
+    expect(quietWindow([{ views: 0, applications: 0 }, { views: 0, applications: 0 }])).toBe(true);
+    expect(quietWindow([{ views: 0, applications: 0 }, { views: 1, applications: 0 }])).toBe(false);
+    expect(quietWindow([{ views: 0, applications: 1 }])).toBe(false);
+  });
+
+  it("dates the silence by the last application, in weeks then months", () => {
+    expect(quietWindowCopy(ago(35), now)).toBe(
+      "No views or applications in the last 30 days. Last application 5 weeks ago.",
+    );
+    expect(quietWindowCopy(ago(31), now)).toMatch(/Last application 4 weeks ago\.$/);
+    expect(quietWindowCopy(ago(120), now)).toMatch(/Last application 4 months ago\.$/);
+    expect(quietWindowCopy(ago(400), now)).toMatch(/Last application over a year ago\.$/);
+  });
+
+  it("says only that the window is empty when the role never had an application", () => {
+    expect(quietWindowCopy(null, now)).toBe("No views or applications in the last 30 days.");
   });
 });

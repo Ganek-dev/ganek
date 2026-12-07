@@ -1628,6 +1628,9 @@ export interface CandidateImportOut {
 export interface JobStats {
   applications: { total: number; new: number; last_7_days: number };
   last_30_days: number;
+  /** newest application at any age; null when there is none (absent on an
+   * API older than the field) */
+  last_application_at?: string | null;
   /** stage value -> count; stages with no applications are absent */
   by_stage: Partial<Record<ApplicationStage, number>>;
   /** source label -> count ("direct" for applications without one) */

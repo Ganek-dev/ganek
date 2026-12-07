@@ -44,6 +44,33 @@ export function viewsEmptyState(
   return "share";
 }
 
+/** True when the 30-day window holds no view and no application at all. */
+export function quietWindow(daily: { views: number; applications: number }[]): boolean {
+  return daily.every((point) => point.views === 0 && point.applications === 0);
+}
+
+/** "5 weeks", "3 months", "over a year": how long ago, in words, at the
+ * grain a quiet role needs. Days under two weeks, weeks to twelve, then
+ * months. */
+function ageWords(iso: string, now: Date): string {
+  const days = Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / 86_400_000));
+  const count = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+  if (days < 1) return "today";
+  if (days < 14) return `${count(days, "day")} ago`;
+  if (days < 84) return `${count(Math.round(days / 7), "week")} ago`;
+  if (days < 365) return `${count(Math.round(days / 30), "month")} ago`;
+  return "over a year ago";
+}
+
+/** What the chart says for a role that was seen or applied to once, but not
+ * in this window (card "Job detail chart"): the empty box gets a sentence,
+ * and the last application dates the silence. */
+export function quietWindowCopy(lastApplicationAt: string | null, now: Date = new Date()): string {
+  const base = "No views or applications in the last 30 days.";
+  if (lastApplicationAt === null) return base;
+  return `${base} Last application ${ageWords(lastApplicationAt, now)}.`;
+}
+
 /** Why the apply rate is not shown, or null when it is. Jobs that predate
  * the counter carry applications with no matching views: a rate over 100%
  * would read as a bug, so it stays hidden until views catch up. */
