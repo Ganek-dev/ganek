@@ -6,6 +6,7 @@ import { dashboard, type TaskItem } from "@/lib/api";
 import { shortTime } from "@/lib/time";
 
 import {
+  ACTIVITY_PREVIEW,
   ACTIVITY_TIMEOUT_MS,
   ActivityPanel,
   QUEUE_PREVIEW,
@@ -331,6 +332,8 @@ describe("ActivityPanel", () => {
         type: "stage.changed",
         payload: { from: "new", to: "screening" },
         actor_email: "grumpy@acme.dev",
+        actor_name: "Grumpy Miner",
+        candidate_name: "Marta Vidal",
         application_id: "app1",
         created_at: new Date(Date.now() - 7_200_000).toISOString(),
       },
@@ -339,6 +342,7 @@ describe("ActivityPanel", () => {
         type: "applications.bulk_moved",
         payload: { count: 20, to: "interview" },
         actor_email: "grumpy@acme.dev",
+        actor_name: "Grumpy Miner",
         application_id: null,
         created_at: new Date(Date.now() - 10_800_000).toISOString(),
       },
@@ -347,6 +351,7 @@ describe("ActivityPanel", () => {
         type: "applications.bulk_rejected",
         payload: { count: 1 },
         actor_email: "grumpy@acme.dev",
+        actor_name: "Grumpy Miner",
         application_id: null,
         created_at: new Date(Date.now() - 14_400_000).toISOString(),
       },
@@ -355,6 +360,7 @@ describe("ActivityPanel", () => {
         type: "applications.imported",
         payload: { count: 12, duplicates: 2, invalid: 1, job: "Backend Engineer" },
         actor_email: "grumpy@acme.dev",
+        actor_name: "Grumpy Miner",
         application_id: null,
         created_at: new Date(Date.now() - 18_000_000).toISOString(),
       },
@@ -427,14 +433,16 @@ describe("ActivityPanel", () => {
     expect(
       await screen.findByText("Marta Vidal applied - Backend Engineer"),
     ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "View all" }));
     expect(
-      screen.getByText("grumpy@acme.dev moved a candidate from new to screening"),
+      screen.getByText("Grumpy Miner moved Marta Vidal from New to Screening"),
     ).toBeInTheDocument();
-    expect(screen.getByText("grumpy@acme.dev moved 20 candidates to interview")).toBeInTheDocument();
-    expect(screen.getByText("grumpy@acme.dev rejected 1 candidate")).toBeInTheDocument();
+    expect(screen.getByText("Grumpy Miner moved 20 candidates to Interview")).toBeInTheDocument();
+    expect(screen.getByText("Grumpy Miner rejected 1 candidate")).toBeInTheDocument();
     expect(
-      screen.getByText("grumpy@acme.dev imported 12 candidates into Backend Engineer (3 skipped)"),
+      screen.getByText("Grumpy Miner imported 12 candidates into Backend Engineer (3 skipped)"),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/@acme\.dev moved|@acme\.dev rejected/)).not.toBeInTheDocument();
     expect(
       screen.getByText("Platform Engineer closed automatically after its closes-on day"),
     ).toBeInTheDocument();
@@ -519,6 +527,7 @@ describe("ActivityPanel", () => {
   it("maps privacy event types (G2/G3) to readable copy", async () => {
     const base = {
       actor_email: "grumpy@acme.dev",
+      actor_name: "Grumpy Miner",
       application_id: null,
       created_at: new Date(Date.now() - 60_000).toISOString(),
     };
@@ -541,10 +550,11 @@ describe("ActivityPanel", () => {
     ]);
     render(<ActivityPanel />);
     expect(
-      await screen.findByText("Candidate data erased (2 application(s))"),
+      await screen.findByText("Candidate data erased (2 applications)"),
     ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "View all" }));
     expect(
-      screen.getByText("grumpy@acme.dev corrected a candidate's email"),
+      screen.getByText("Grumpy Miner corrected the email for a candidate"),
     ).toBeInTheDocument();
     expect(
       screen.getByText("A candidate asked for a copy of their data"),
@@ -556,15 +566,75 @@ describe("ActivityPanel", () => {
       screen.getByText("A candidate replaced a CV the virus scanner flagged"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("grumpy@acme.dev removed a teammate's account"),
+      screen.getByText("Grumpy Miner removed a teammate's account"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("grumpy@acme.dev removed a teammate from the company"),
+      screen.getByText("Grumpy Miner removed a teammate from the company"),
     ).toBeInTheDocument();
-    expect(screen.getByText("grumpy@acme.dev left the company")).toBeInTheDocument();
+    expect(screen.getByText("Grumpy Miner left the company")).toBeInTheDocument();
     expect(
-      screen.getByText("Retention purge removed 3 application(s)"),
+      screen.getByText("Retention purge removed 3 applications"),
     ).toBeInTheDocument();
+  });
+});
+
+describe("ActivityPanel rows", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function rows(n: number) {
+    return Array.from({ length: n }, (_, index) => ({
+      id: `r${index}`,
+      type: "note.added",
+      payload: {},
+      actor_email: "grumpy@acme.dev",
+      actor_name: "Grumpy Miner",
+      candidate_name: `Candidate ${index + 1}`,
+      application_id: `app${index}`,
+      created_at: new Date(Date.now() - (index + 1) * 3_600_000).toISOString(),
+    }));
+  }
+
+  it("shows the latest 8 and opens the rest behind View all", async () => {
+    mocked.activity.mockResolvedValue(rows(15));
+    render(<ActivityPanel />);
+    expect(await screen.findByText("Grumpy Miner added a note on Candidate 1")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(ACTIVITY_PREVIEW);
+    expect(screen.queryByText("Grumpy Miner added a note on Candidate 9")).not.toBeInTheDocument();
+
+    const viewAll = screen.getByRole("button", { name: "View all" });
+    expect(viewAll).toHaveAttribute("aria-expanded", "false");
+    expect(document.getElementById(viewAll.getAttribute("aria-controls") ?? "")?.tagName).toBe("UL");
+    await userEvent.click(viewAll);
+    expect(screen.getAllByRole("listitem")).toHaveLength(15);
+    expect(screen.getByText("Grumpy Miner added a note on Candidate 15")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Show latest 8" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(ACTIVITY_PREVIEW);
+  });
+
+  it("has no View all when everything fits", async () => {
+    mocked.activity.mockResolvedValue(rows(ACTIVITY_PREVIEW));
+    render(<ActivityPanel />);
+    await screen.findByText("Grumpy Miner added a note on Candidate 1");
+    expect(screen.queryByRole("button", { name: "View all" })).not.toBeInTheDocument();
+  });
+
+  it("wraps a long row to two lines instead of cutting it on one", async () => {
+    mocked.activity.mockResolvedValue(rows(1));
+    render(<ActivityPanel />);
+    const row = await screen.findByText("Grumpy Miner added a note on Candidate 1");
+    expect(row.className).toContain("line-clamp-2");
+    expect(row.className).not.toContain("truncate");
+  });
+
+  it("never prints a raw event key", async () => {
+    mocked.activity.mockResolvedValue([{ ...rows(1)[0], type: "scorecard.dismissed" }, { ...rows(2)[1], type: "brand.new_thing" }]);
+    render(<ActivityPanel />);
+    expect(await screen.findByText("Scorecard request on Candidate 1 withdrawn")).toBeInTheDocument();
+    expect(screen.getByText("Workspace update")).toBeInTheDocument();
+    expect(screen.queryByText(/scorecard\.dismissed|brand\.new_thing/)).not.toBeInTheDocument();
   });
 });
 

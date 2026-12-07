@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  dateLocale,
   isTranslatedAdminPage,
   LOCALE_STORAGE_KEY,
   LocaleProvider,
@@ -65,5 +66,12 @@ describe("LocaleProvider", () => {
   it("renders English outside a provider", () => {
     render(<Probe />);
     expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+  });
+});
+
+describe("dateLocale", () => {
+  it("is day-first English by default and the admin language otherwise", () => {
+    expect(dateLocale("en")).toBe("en-GB");
+    expect(dateLocale("de")).toBe("de-DE");
   });
 });

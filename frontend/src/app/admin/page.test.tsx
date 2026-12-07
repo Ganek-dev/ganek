@@ -272,6 +272,38 @@ describe("AdminDashboard", () => {
     expect(screen.queryByText("Positions")).toBeNull();
   });
 
+  it("dates the recent list relative or as '6 Dec', never as en-US digits", async () => {
+    const old = new Date(2026, 6, 20, 12, 0);
+    mocked.overview.mockResolvedValue({
+      ...overview,
+      recent: [
+        { ...overview.recent[0], created_at: old.toISOString() },
+        {
+          ...overview.recent[0],
+          id: "33333333-3333-3333-3333-333333333333",
+          candidate_name: "Grace Hopper",
+          created_at: new Date(Date.now() - 3 * 3_600_000).toISOString(),
+        },
+      ],
+    });
+    render(<AdminDashboard />);
+    const ada = (await screen.findByText("Ada Lovelace")).closest("li") as HTMLElement;
+    expect(within(ada).getByText(/Backend Engineer · 20 Jul$/)).toBeInTheDocument();
+    const grace = screen.getByText("Grace Hopper").closest("li") as HTMLElement;
+    expect(within(grace).getByText(/Backend Engineer · 3h ago$/)).toBeInTheDocument();
+    expect(screen.queryByText(/\d{1,2}\/\d{1,2}\/\d{4}/)).toBeNull();
+  });
+
+  it("writes the header date day first", () => {
+    render(<AdminDashboard />);
+    const today = new Date().toLocaleDateString("en-GB", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    });
+    expect(screen.getByText(new RegExp(`^${today} · week \\d+$`))).toBeInTheDocument();
+  });
+
   it("renders the header at once, with a skeleton per section", () => {
     mocked.overview.mockReturnValue(new Promise(() => {}));
     mocked.board.mockReturnValue(new Promise(() => {}));

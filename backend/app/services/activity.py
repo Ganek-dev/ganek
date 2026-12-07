@@ -9,7 +9,7 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import ActivityLog, Company
+from app.models import ActivityLog, Application, Candidate, Company
 
 APPLICATION_RECEIVED = "application.received"
 QUIZ_FINISHED = "quiz.finished"
@@ -94,3 +94,19 @@ async def list_recent(db: AsyncSession, company: Company, *, limit: int) -> list
         .scalars()
         .all()
     )
+
+
+async def candidate_names(
+    db: AsyncSession, company: Company, rows: list[ActivityLog]
+) -> dict[uuid.UUID, str]:
+    """Candidate name per application for the feed rows that point at one,
+    in a single query scoped to the company."""
+    ids = {row.application_id for row in rows if row.application_id is not None}
+    if not ids:
+        return {}
+    found = await db.execute(
+        select(Application.id, Candidate.name)
+        .join(Candidate, Candidate.id == Application.candidate_id)
+        .where(Application.company_id == company.id, Application.id.in_(ids))
+    )
+    return {application_id: name for application_id, name in found.all()}

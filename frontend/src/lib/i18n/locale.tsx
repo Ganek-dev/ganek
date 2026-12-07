@@ -11,7 +11,14 @@ import {
 
 import { relativeAge, type RelativeAge } from "@/lib/time";
 
-import { DEFAULT_LOCALE, isLocale, translate, type Locale, type MessageKey } from "./messages";
+import {
+  DEFAULT_LOCALE,
+  INTL_LOCALES,
+  isLocale,
+  translate,
+  type Locale,
+  type MessageKey,
+} from "./messages";
 
 /** Admin UI locale, kept per browser. Storage can be missing or throw
  * (private mode, blocked site data), so every access is guarded and the
@@ -84,6 +91,12 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
 
 export function useLocale(): LocaleContextValue {
   return useContext(LocaleContext);
+}
+
+/** The Intl locale for dates on admin pages: the admin language, with
+ * English day-first ("6 Dec") like the rest of the admin's dates. */
+export function dateLocale(locale: Locale): string {
+  return locale === DEFAULT_LOCALE ? "en-GB" : INTL_LOCALES[locale];
 }
 
 const AGE_KEYS: Record<RelativeAge["unit"], MessageKey> = {

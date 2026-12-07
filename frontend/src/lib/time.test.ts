@@ -25,6 +25,15 @@ describe("formatDay", () => {
   });
 });
 
+describe("shortDay", () => {
+  it("formats day and short month, day first, in the given locale", async () => {
+    const { shortDay } = await import("./time");
+    const day = new Date(2026, 11, 6, 12, 0);
+    expect(shortDay(day.toISOString())).toBe("6 Dec");
+    expect(shortDay(day, "de-DE")).toMatch(/^6\. Dez/);
+  });
+});
+
 describe("shortTime", () => {
   it("formats a time of day and is empty for anything unusable", () => {
     expect(shortTime("2026-11-08T17:13:00Z")).toMatch(/^\d{2}:\d{2}$/);

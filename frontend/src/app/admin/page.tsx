@@ -17,7 +17,9 @@ import {
   WAITING_ON_YOU_HREF,
   applicantHref,
 } from "@/lib/dashboard-links";
+import { dateLocale, formatAge, useLocale } from "@/lib/i18n/locale";
 import { hasReservedHeight, useReservedHeight } from "@/lib/reservedHeight";
+import { relativeAge, shortDay } from "@/lib/time";
 import { useLoad } from "@/lib/useLoad";
 
 /** Recruiter dashboard: greeting with a one-line summary, the queue as the
@@ -194,6 +196,8 @@ export default function AdminDashboard() {
   );
 
   const now = new Date();
+  const { locale, t } = useLocale();
+  const dates = dateLocale(locale);
   const jobs = board?.jobs ?? [];
   const rolesWithLive = jobs.filter(
     (job) => Object.values(job.live_by_stage).reduce((sum, n) => sum + n, 0) > 0,
@@ -222,7 +226,7 @@ export default function AdminDashboard() {
             {summary}
           </p>
           <p className="mt-1 font-mono text-xs text-g500">
-            {now.toLocaleDateString("en-US", {
+            {now.toLocaleDateString(dates, {
               weekday: "short",
               month: "short",
               day: "numeric",
@@ -385,7 +389,9 @@ export default function AdminDashboard() {
                           </p>
                           <p className="truncate text-xs text-g500">
                             {app.job_title} ·{" "}
-                            {new Date(app.created_at).toLocaleDateString("en-US")}
+                            {relativeAge(app.created_at, now).unit === "w"
+                              ? shortDay(app.created_at, dates)
+                              : formatAge(t, app.created_at, now)}
                           </p>
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
