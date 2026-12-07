@@ -2,10 +2,16 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { dashboard, type StatsOverview } from "@/lib/api";
+import { dashboard, type TaskItem } from "@/lib/api";
 import { shortTime } from "@/lib/time";
 
-import { ACTIVITY_TIMEOUT_MS, ActivityPanel, QueuePanel, TodayPanel } from "./DashboardPanels";
+import {
+  ACTIVITY_TIMEOUT_MS,
+  ActivityPanel,
+  QUEUE_PREVIEW,
+  QueuePanel,
+  TodayPanel,
+} from "./DashboardPanels";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/api")>();
@@ -22,12 +28,18 @@ vi.mock("@/lib/api", async (importOriginal) => {
 
 const mocked = vi.mocked(dashboard, true);
 
-const OVERVIEW = {
-  per_job: [
-    { job_id: "j1", title: "Backend Engineer", status: "published", applications: 9, new: 7 },
-    { job_id: "j2", title: "SRE", status: "published", applications: 2, new: 0 },
-  ],
-} as unknown as StatsOverview;
+function task(id: string, title: string, created_at: string): TaskItem {
+  return {
+    id,
+    title,
+    note: "",
+    due_date: null,
+    done_at: null,
+    assignee_user_id: null,
+    created_by: "u1",
+    created_at,
+  };
+}
 
 describe("TodayPanel", () => {
   beforeEach(() => {
@@ -53,6 +65,23 @@ describe("TodayPanel", () => {
     );
     expect(screen.getByText("Room 2")).toBeInTheDocument();
     expect(screen.queryByText(/Google/)).not.toBeInTheDocument();
+  });
+
+  it("reports how many interviews today holds, and nothing while it does not know", async () => {
+    mocked.today.mockRejectedValueOnce(new Error("offline"));
+    mocked.today.mockResolvedValue({
+      events: [
+        { start: "2026-08-08T11:00:00+02:00", summary: "Intro call - Marta Vidal", location: "" },
+        { start: "2026-08-08T14:00:00+02:00", summary: "Panel - Jonas Weber", location: "" },
+      ],
+    });
+    const onCount = vi.fn();
+    render(<TodayPanel onCount={onCount} />);
+    // a failed read is unknown, never zero
+    await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await screen.findByText("Panel - Jonas Weber");
+    expect(onCount).toHaveBeenLastCalledWith(2);
+    expect(onCount.mock.calls.map(([count]) => count)).not.toContain(0);
   });
 
   it("says so when nothing is scheduled, without any connect prompt", async () => {
@@ -128,7 +157,7 @@ describe("QueuePanel", () => {
 
   it("lists the backend's derived items with links into the admin screens", async () => {
     mocked.queue.list.mockResolvedValue({ items: QUEUE_ITEMS });
-    render(<QueuePanel overview={OVERVIEW} />);
+    render(<QueuePanel />);
     expect(await screen.findByText("Add a quiz to SRE")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Add a quiz to SRE/ })).toHaveAttribute(
       "href",
@@ -142,25 +171,24 @@ describe("QueuePanel", () => {
       "href",
       "/admin/applicants?selected=app2",
     );
-    // 1 new-applicants item + 3 derived
-    expect(screen.getByText("4 open")).toBeInTheDocument();
+    expect(screen.getByText("3 open")).toBeInTheDocument();
   });
 
   it("dismisses a derived item optimistically and tells the backend", async () => {
     mocked.queue.list.mockResolvedValue({ items: QUEUE_ITEMS });
     mocked.queue.dismiss.mockResolvedValue(undefined);
-    render(<QueuePanel overview={OVERVIEW} />);
+    render(<QueuePanel />);
     await screen.findByText("Add a quiz to SRE");
     await userEvent.click(screen.getByRole("button", { name: "Dismiss: Add a quiz to SRE" }));
     expect(screen.queryByText("Add a quiz to SRE")).not.toBeInTheDocument();
     expect(mocked.queue.dismiss).toHaveBeenCalledWith("job-quiz:j2");
-    expect(screen.getByText("3 open")).toBeInTheDocument();
+    expect(screen.getByText("2 open")).toBeInTheDocument();
   });
 
   it("reloads the queue when a dismissal fails", async () => {
     mocked.queue.list.mockResolvedValue({ items: [QUEUE_ITEMS[0]] });
     mocked.queue.dismiss.mockRejectedValue(new Error("boom"));
-    render(<QueuePanel overview={OVERVIEW} />);
+    render(<QueuePanel />);
     await screen.findByText("Add a quiz to SRE");
     await userEvent.click(screen.getByRole("button", { name: "Dismiss: Add a quiz to SRE" }));
     await waitFor(() => expect(mocked.queue.list).toHaveBeenCalledTimes(2));
@@ -170,8 +198,9 @@ describe("QueuePanel", () => {
   it("keeps what loaded and names what is missing when the queue request fails", async () => {
     mocked.queue.list.mockRejectedValueOnce(new Error("offline"));
     mocked.queue.list.mockResolvedValue({ items: [QUEUE_ITEMS[0]] });
-    render(<QueuePanel overview={OVERVIEW} />);
-    expect(await screen.findByText("Review 7 new applicants")).toBeInTheDocument();
+    mocked.tasks.list.mockResolvedValue([task("t1", "Call Marta", "2026-10-22T08:00:00Z")]);
+    render(<QueuePanel />);
+    expect(await screen.findByText("Call Marta")).toBeInTheDocument();
     expect(screen.getByText(/Couldn't load part of your queue\./)).toBeInTheDocument();
     // a partial count would read as the whole queue
     expect(screen.queryByText(/ open$/)).not.toBeInTheDocument();
@@ -184,41 +213,73 @@ describe("QueuePanel", () => {
   it("never says all clear when a source failed", async () => {
     mocked.tasks.list.mockRejectedValue(new Error("offline"));
     mocked.queue.list.mockRejectedValue(new Error("offline"));
-    const onRetryOverview = vi.fn();
-    render(<QueuePanel overview={null} overviewStatus="error" onRetryOverview={onRetryOverview} />);
+    render(<QueuePanel />);
     expect(await screen.findByText("Couldn't load your queue.")).toBeInTheDocument();
     expect(screen.queryByText(/All clear/)).not.toBeInTheDocument();
     expect(screen.queryByText(/ open$/)).not.toBeInTheDocument();
     // the add-a-task form stays usable
     expect(screen.getByLabelText("Add a task")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(onRetryOverview).toHaveBeenCalledTimes(1);
     expect(mocked.tasks.list).toHaveBeenCalledTimes(2);
     expect(mocked.queue.list).toHaveBeenCalledTimes(2);
   });
 
   it("holds the count and all clear until every source has answered", async () => {
-    const { rerender } = render(<QueuePanel overview={null} overviewStatus="loading" />);
+    let answerTasks: (tasks: TaskItem[]) => void = () => {};
+    mocked.tasks.list.mockReturnValue(new Promise((resolve) => (answerTasks = resolve)));
+    render(<QueuePanel />);
     await waitFor(() => expect(mocked.queue.list).toHaveBeenCalled());
     expect(screen.getByRole("status", { name: "Loading your queue" })).toBeInTheDocument();
     expect(screen.queryByText(/All clear/)).not.toBeInTheDocument();
     expect(screen.queryByText(/ open$/)).not.toBeInTheDocument();
-    rerender(<QueuePanel overview={null} overviewStatus="ready" />);
+    await act(async () => answerTasks([]));
     expect(await screen.findByText("All clear - nothing waiting on you.")).toBeInTheDocument();
     expect(screen.getByText("0 open")).toBeInTheDocument();
   });
 
-  it("derives review items from per-job new counts", async () => {
-    render(<QueuePanel overview={OVERVIEW} />);
-    expect(await screen.findByText("Review 7 new applicants")).toBeInTheDocument();
-    expect(screen.getByText("Backend Engineer")).toBeInTheDocument();
-    // the row opens that job's new applicants, not the unfiltered list
-    expect(screen.getByRole("link", { name: /Review 7 new applicants/ })).toHaveAttribute(
-      "href",
-      `/admin/applicants?job=${OVERVIEW.per_job[0].job_id}&stage=new`,
+  it("orders the queue by wait, longest first, tasks and derived items together", async () => {
+    mocked.queue.list.mockResolvedValue({ items: QUEUE_ITEMS });
+    mocked.tasks.list.mockResolvedValue([
+      task("t1", "Call Marta about the offer", "2026-10-20T20:00:00Z"),
+      task("t0", "Renew the job board contract", "2026-10-01T09:00:00Z"),
+    ]);
+    render(<QueuePanel />);
+    await screen.findByText("Add a quiz to SRE");
+    const rows = screen.getAllByRole("listitem").map((row) => row.textContent ?? "");
+    expect(rows.map((text) => text.replace(/SRE ·.*|Published.*/, ""))).toEqual([
+      "Renew the job board contract", // 1 Oct
+      "Awaiting booking: Tomas Hruby", // 20 Oct, morning
+      "Call Marta about the offer", // 20 Oct, evening
+      "Review quiz flags: Marta Vidal", // 21 Oct
+      "Add a quiz to SRE", // no known start: last
+    ]);
+    expect(screen.getByText("5 open")).toBeInTheDocument();
+    // per-job "Review N new applicants" rows are the board's job now
+    expect(screen.queryByText(/Review \d+ new applicant/)).not.toBeInTheDocument();
+    // five fit: nothing to expand
+    expect(screen.queryByRole("button", { name: /Show all/ })).not.toBeInTheDocument();
+  });
+
+  it("shows the five longest waits and the rest behind Show all N", async () => {
+    mocked.tasks.list.mockResolvedValue(
+      Array.from({ length: 8 }, (_, i) => task(`t${i}`, `Task ${i}`, `2026-10-1${i}T08:00:00Z`)),
     );
-    expect(screen.queryByText(/SRE/)).not.toBeInTheDocument(); // zero new -> no item
-    expect(screen.getByText("1 open")).toBeInTheDocument();
+    render(<QueuePanel />);
+    await screen.findByText("Task 0");
+    expect(QUEUE_PREVIEW).toBe(5);
+    expect(screen.getAllByRole("checkbox")).toHaveLength(5);
+    expect(screen.getByText("Task 4")).toBeInTheDocument();
+    expect(screen.queryByText("Task 5")).not.toBeInTheDocument();
+    // the count is the whole queue, not what fits
+    expect(screen.getByText("8 open")).toBeInTheDocument();
+    const toggle = screen.getByRole("button", { name: "Show all 8" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(toggle);
+    expect(screen.getAllByRole("checkbox")).toHaveLength(8);
+    expect(screen.getByRole("button", { name: "Show first 5" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
   });
 
   it("adds and completes manual tasks", async () => {
@@ -233,7 +294,7 @@ describe("QueuePanel", () => {
       created_at: "2026-08-08T10:00:00Z",
     });
     mocked.tasks.toggle.mockResolvedValue({} as never);
-    render(<QueuePanel overview={null} />);
+    render(<QueuePanel />);
     await userEvent.type(
       await screen.findByLabelText("Add a task"),
       "Call Marta about the offer",
@@ -402,6 +463,24 @@ describe("ActivityPanel", () => {
     expect(screen.getByText("2h ago")).toBeInTheDocument();
   });
 
+  it("starts collapsed behind a toggle below lg and opens on demand", async () => {
+    mocked.activity.mockResolvedValue([]);
+    render(<ActivityPanel />);
+    const toggle = screen.getByRole("button", { name: "Show activity" });
+    // the toggle only exists below lg; from lg up the feed is always open
+    expect(toggle.className).toContain("lg:hidden");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const body = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+    expect(body?.className).toBe("max-lg:hidden");
+    await userEvent.click(toggle);
+    expect(screen.getByRole("button", { name: "Hide activity" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(body?.className).toBe("");
+    expect(await screen.findByText(/No activity yet/)).toBeInTheDocument();
+  });
+
   it("shows an explicit empty state when the feed is empty", async () => {
     mocked.activity.mockResolvedValue([]);
     render(<ActivityPanel />);
@@ -524,7 +603,7 @@ describe("QueuePanel scorecard items", () => {
         },
       ],
     });
-    render(<QueuePanel overview={null} />);
+    render(<QueuePanel />);
     await screen.findByText("Score Marta Vidal");
     expect(screen.getByTestId("queue-icon-scorecard")).toBeInTheDocument();
     expect(screen.getByTestId("queue-icon-scorecard-waiting")).toBeInTheDocument();
@@ -553,7 +632,7 @@ describe("QueuePanel stalled role item", () => {
         },
       ],
     });
-    render(<QueuePanel overview={null} />);
+    render(<QueuePanel />);
     await screen.findByText("Backend Engineer: no movement for 9 days");
     expect(screen.getByText("3 waiting on you")).toBeInTheDocument();
     expect(

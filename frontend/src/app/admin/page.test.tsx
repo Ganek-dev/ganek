@@ -1,10 +1,10 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { api, stats, type BoardOut, type StatsOverview } from "@/lib/api";
+import { api, dashboard, stats, type BoardOut, type StatsOverview } from "@/lib/api";
 
-import AdminDashboard from "./page";
+import AdminDashboard, { summaryLine } from "./page";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/api")>();
@@ -12,11 +12,18 @@ vi.mock("@/lib/api", async (importOriginal) => {
     ...original,
     api: { ...original.api, me: vi.fn() },
     stats: { overview: vi.fn(), board: vi.fn() },
+    dashboard: {
+      activity: vi.fn(),
+      today: vi.fn(),
+      tasks: { list: vi.fn(), create: vi.fn(), toggle: vi.fn(), remove: vi.fn() },
+      queue: { list: vi.fn(), dismiss: vi.fn() },
+    },
   };
 });
 
 const mocked = vi.mocked(stats);
 const mockedMe = vi.mocked(api.me);
+const mockedDashboard = vi.mocked(dashboard, true);
 
 const overview: StatsOverview = {
   jobs: { draft: 1, published: 3, closed: 2 },
@@ -99,6 +106,15 @@ describe("AdminDashboard", () => {
     vi.clearAllMocks();
     mocked.overview.mockResolvedValue(overview);
     mocked.board.mockResolvedValue(board);
+    mockedDashboard.activity.mockResolvedValue([]);
+    mockedDashboard.today.mockResolvedValue({
+      events: [
+        { start: "2026-08-08T11:00:00+02:00", summary: "Intro call - Marta Vidal", location: "" },
+        { start: "2026-08-08T14:00:00+02:00", summary: "Panel - Jonas Weber", location: "" },
+      ],
+    });
+    mockedDashboard.tasks.list.mockResolvedValue([]);
+    mockedDashboard.queue.list.mockResolvedValue({ items: [] });
     // the optional cards (checklist, usage) stay out of these tests
     mockedMe.mockRejectedValue(new Error("no session"));
     // a browser that has been here before: both optional cards are known
@@ -142,6 +158,89 @@ describe("AdminDashboard", () => {
     // the quiz tiles moved to Reports
     expect(screen.queryByText("Median quiz score")).toBeNull();
     expect(screen.queryByText("Quiz completion")).toBeNull();
+  });
+
+  it("sums the day up in one line under the greeting", async () => {
+    render(<AdminDashboard />);
+    const line = screen.getByTestId("dashboard-summary");
+    // one line tall before anything has answered: the answer moves nothing
+    expect(line.className).toContain("min-h-5");
+    expect(line).toHaveTextContent("");
+    await waitFor(() =>
+      expect(line).toHaveTextContent("2 interviews today · 12 waiting on you, longest 11 days"),
+    );
+  });
+
+  it("leaves a failed half out of the summary instead of calling it zero", async () => {
+    mockedDashboard.today.mockRejectedValue(new Error("offline"));
+    render(<AdminDashboard />);
+    await waitFor(() =>
+      expect(screen.getByTestId("dashboard-summary")).toHaveTextContent(
+        /^12 waiting on you, longest 11 days$/,
+      ),
+    );
+  });
+
+  it("words the summary for one, none and unknown", () => {
+    const totals = (waiting_on_team: number): BoardOut => ({
+      ...board,
+      totals: { ...board.totals, waiting_on_team },
+    });
+    expect(summaryLine(null, null, 0)).toBe("");
+    expect(summaryLine(1, null, 0)).toBe("1 interview today");
+    expect(summaryLine(0, totals(0), 0)).toBe("No interviews today · nothing waiting on you");
+    expect(summaryLine(null, totals(0), 0)).toBe("Nothing waiting on you");
+    expect(summaryLine(3, totals(1), 1)).toBe("3 interviews today · 1 waiting on you, longest 1 day");
+    // waited less than a day: no "longest 0 days"
+    expect(summaryLine(null, totals(4), 0)).toBe("4 waiting on you");
+  });
+
+  it("puts the queue first, with signals and open roles after it", async () => {
+    render(<AdminDashboard />);
+    const tiles = await screen.findByRole("group", { name: "Signals" });
+    const queue = screen.getByRole("heading", { name: /Your queue/ });
+    const today = screen.getByRole("heading", { name: "Today" });
+    const after = (a: Element, b: Element) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after(queue, today)).toBe(true);
+    expect(after(queue, tiles)).toBe(true);
+    expect(after(tiles, screen.getByRole("table", { name: "Open roles" }))).toBe(true);
+    // new applicants per job are counted on the board, not listed in the queue
+    expect(screen.queryByText(/Review \d+ new applicant/)).toBeNull();
+  });
+
+  it("shows a workspace with no jobs the checklist, Today and the queue only", async () => {
+    mocked.overview.mockResolvedValue({
+      ...overview,
+      jobs: { draft: 0, published: 0, closed: 0 },
+      per_job: [],
+      recent: [],
+    });
+    mocked.board.mockResolvedValue({
+      stage_limit_days: 7,
+      totals: { active_jobs: 0, live: 0, waiting_on_team: 0, overdue: 0, new_7d: 0 },
+      jobs: [],
+    });
+    render(<AdminDashboard />);
+    await waitFor(() => expect(screen.queryByText("Recent applicants")).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole("status", { name: "Loading recent applicants" })).toBeNull(),
+    );
+    expect(screen.queryByRole("group", { name: "Signals" })).toBeNull();
+    expect(screen.queryByText("Open roles")).toBeNull();
+    expect(screen.queryByRole("table", { name: "Open roles" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Activity" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Today" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Your queue/ })).toBeInTheDocument();
+    expect(screen.getByLabelText("Add a task")).toBeInTheDocument();
+  });
+
+  it("keeps the full page for a workspace that has only a draft job", async () => {
+    mocked.overview.mockResolvedValue({ ...overview, jobs: { draft: 1, published: 0, closed: 0 } });
+    render(<AdminDashboard />);
+    expect(await screen.findByText("Recent applicants")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Signals" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Activity" })).toBeInTheDocument();
   });
 
   it("renders the board and recent applicants", async () => {
