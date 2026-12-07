@@ -99,3 +99,10 @@ async def dismiss_queue_item(
 ) -> None:
     if not await queue_service.dismiss(db, company, user, payload.key):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Queue item not found")
+
+
+@router.post("/queue/restore", status_code=status.HTTP_204_NO_CONTENT)
+async def restore_queue_item(payload: QueueDismiss, db: DbSession, user: CurrentUser) -> None:
+    """Undo a dismissal (the dashboard's "Item dismissed - Undo"). Touches
+    only the caller's own dismissed list; an unknown key changes nothing."""
+    await queue_service.restore(db, user, payload.key)

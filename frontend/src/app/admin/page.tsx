@@ -211,7 +211,7 @@ export default function AdminDashboard() {
     data !== null && data.jobs.draft + data.jobs.published + data.jobs.closed === 0;
 
   return (
-    <section className="space-y-4">
+    <section className="admin-focus space-y-4">
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="font-heading text-2xl font-semibold tracking-[-0.01em]">
@@ -381,6 +381,7 @@ export default function AdminDashboard() {
                     <li key={app.id}>
                       <Link
                         href={applicantHref(app.id)}
+                        data-row
                         className="group -mx-2 flex items-center justify-between gap-2 rounded-md px-2 py-2.5 hover:bg-muted-fill/50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-(--focus-ring)"
                       >
                         <div className="min-w-0">

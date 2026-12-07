@@ -22,9 +22,12 @@ export const TOAST_MS = 8000;
 export function Toast({
   message,
   onDismiss,
+  ms = TOAST_MS,
 }: {
   message: ToastMessage | null;
   onDismiss: () => void;
+  /** How long the toast stays up when nothing holds it. */
+  ms?: number;
 }) {
   const [held, setHeld] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -36,9 +39,9 @@ export function Toast({
 
   useEffect(() => {
     if (message === null || held) return;
-    const id = setTimeout(() => dismiss.current(), TOAST_MS);
+    const id = setTimeout(() => dismiss.current(), ms);
     return () => clearTimeout(id);
-  }, [message, held]);
+  }, [message, held, ms]);
 
   async function act() {
     if (!message?.action) return;

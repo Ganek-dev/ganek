@@ -355,3 +355,14 @@ async def dismiss(db: AsyncSession, company: Company, user: User, key: str) -> b
         user.queue_dismissed = dismissed
         await db.commit()
     return True
+
+
+async def restore(db: AsyncSession, user: User, key: str) -> None:
+    """Undo one dismissal for this user. Only ever removes a key from the
+    user's own list, so a key that is not on it (never dismissed, pruned
+    already) is a no-op, not an error."""
+    dismissed = list(user.queue_dismissed or [])
+    if key in dismissed:
+        dismissed.remove(key)
+        user.queue_dismissed = dismissed or None
+        await db.commit()

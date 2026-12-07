@@ -10,6 +10,7 @@ import {
   ACTIVITY_TIMEOUT_MS,
   ActivityPanel,
   QUEUE_PREVIEW,
+  QUEUE_UNDO_MS,
   QueuePanel,
   TodayPanel,
 } from "./DashboardPanels";
@@ -22,7 +23,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       activity: vi.fn(),
       today: vi.fn(),
       tasks: { list: vi.fn(), create: vi.fn(), toggle: vi.fn(), remove: vi.fn() },
-      queue: { list: vi.fn(), dismiss: vi.fn() },
+      queue: { list: vi.fn(), dismiss: vi.fn(), restore: vi.fn() },
     },
   };
 });
@@ -64,6 +65,8 @@ describe("TodayPanel", () => {
       "href",
       "https://teams.example/room-2",
     );
+    // a 24px tall target, not the 17px of its text line
+    expect(screen.getByRole("link", { name: /teams\.example/ }).className).toContain("min-h-6");
     expect(screen.getByText("Room 2")).toBeInTheDocument();
     expect(screen.queryByText(/Google/)).not.toBeInTheDocument();
   });
@@ -194,6 +197,110 @@ describe("QueuePanel", () => {
     await userEvent.click(screen.getByRole("button", { name: "Dismiss: Add a quiz to SRE" }));
     await waitFor(() => expect(mocked.queue.list).toHaveBeenCalledTimes(2));
     expect(await screen.findByText("Add a quiz to SRE")).toBeInTheDocument();
+    // said in words next to the list, and nothing left to undo
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Couldn't dismiss that item. It is back in your queue.",
+    );
+    expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+  });
+
+  it("offers Undo after a dismissal and restores the item", async () => {
+    mocked.queue.list.mockResolvedValue({ items: QUEUE_ITEMS });
+    mocked.queue.dismiss.mockResolvedValue(undefined);
+    mocked.queue.restore.mockResolvedValue(undefined);
+    render(<QueuePanel />);
+    await screen.findByText("Add a quiz to SRE");
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss: Add a quiz to SRE" }));
+    expect(screen.queryByText("Add a quiz to SRE")).not.toBeInTheDocument();
+    expect(screen.getByText("Item dismissed")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(mocked.queue.restore).toHaveBeenCalledWith("job-quiz:j2");
+    expect(await screen.findByText("Add a quiz to SRE")).toBeInTheDocument();
+    expect(screen.getByText("3 open")).toBeInTheDocument();
+    expect(screen.queryByText("Item dismissed")).not.toBeInTheDocument();
+    // one read: the item came back from what the page already had
+    expect(mocked.queue.list).toHaveBeenCalledTimes(1);
+  });
+
+  it("says so when Undo does not go through", async () => {
+    mocked.queue.list.mockResolvedValue({ items: [QUEUE_ITEMS[0]] });
+    mocked.queue.dismiss.mockResolvedValue(undefined);
+    mocked.queue.restore.mockRejectedValue(new Error("offline"));
+    render(<QueuePanel />);
+    await screen.findByText("Add a quiz to SRE");
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss: Add a quiz to SRE" }));
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't bring that item back. It stays dismissed.",
+    );
+    expect(screen.queryByText("Add a quiz to SRE")).not.toBeInTheDocument();
+  });
+
+  it("takes the Undo offer away after about five seconds", async () => {
+    expect(QUEUE_UNDO_MS).toBe(5000);
+    mocked.queue.list.mockResolvedValue({ items: [QUEUE_ITEMS[0]] });
+    mocked.queue.dismiss.mockResolvedValue(undefined);
+    render(<QueuePanel />);
+    await screen.findByText("Add a quiz to SRE");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      await user.click(screen.getByRole("button", { name: "Dismiss: Add a quiz to SRE" }));
+      expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(QUEUE_UNDO_MS + 50);
+      });
+      expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives dismiss and the task checkbox a 32px target and every row an icon column", async () => {
+    mocked.queue.list.mockResolvedValue({ items: QUEUE_ITEMS });
+    mocked.tasks.list.mockResolvedValue([task("t1", "Call Marta", "2026-08-08T10:00:00Z")]);
+    render(<QueuePanel />);
+    await screen.findByText("Add a quiz to SRE");
+    const dismiss = screen.getByRole("button", { name: "Dismiss: Add a quiz to SRE" });
+    expect(dismiss.className).toContain("h-8 w-8");
+    // the whole task row is the checkbox's label
+    const box = screen.getByLabelText("Done: Call Marta");
+    const row = box.closest("label");
+    expect(row).not.toBeNull();
+    expect(row!.className).toContain("min-h-8");
+    expect(row).toHaveTextContent("Call Marta");
+    // one reserved icon slot per derived row, each with an icon
+    const slots = screen.getAllByTestId("queue-icon-slot");
+    expect(slots).toHaveLength(QUEUE_ITEMS.length);
+    for (const slot of slots) expect(slot.querySelector("svg")).not.toBeNull();
+    // the placeholder is body-grey, not the 50% default
+    expect(screen.getByLabelText("Add a task").className).toContain("placeholder:text-g500");
+    expect(screen.getByLabelText("Add a task").className).not.toContain("outline-none");
+  });
+
+  it("ticks the task when its title is clicked, and Undo reopens it", async () => {
+    const call = task("t1", "Call Marta", "2026-08-08T10:00:00Z");
+    mocked.tasks.list.mockResolvedValue([call]);
+    mocked.tasks.toggle.mockResolvedValue(call);
+    render(<QueuePanel />);
+    await userEvent.click(await screen.findByText("Call Marta"));
+    expect(mocked.tasks.toggle).toHaveBeenCalledWith("t1", true);
+    expect(screen.queryByText("Call Marta")).not.toBeInTheDocument();
+    expect(screen.getByText("Task done")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(mocked.tasks.toggle).toHaveBeenLastCalledWith("t1", false);
+    expect(await screen.findByText("Call Marta")).toBeInTheDocument();
+  });
+
+  it("keeps the typed words and says so when a task cannot be added", async () => {
+    mocked.tasks.create.mockRejectedValue(new Error("offline"));
+    render(<QueuePanel />);
+    const input = await screen.findByLabelText("Add a task");
+    await userEvent.type(input, "Call Marta");
+    await userEvent.click(screen.getByRole("button", { name: "Add task" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't add that task. Try again.");
+    expect(input).toHaveValue("Call Marta");
   });
 
   it("keeps what loaded and names what is missing when the queue request fails", async () => {
@@ -677,9 +784,8 @@ describe("QueuePanel scorecard items", () => {
     await screen.findByText("Score Marta Vidal");
     expect(screen.getByTestId("queue-icon-scorecard")).toBeInTheDocument();
     expect(screen.getByTestId("queue-icon-scorecard-waiting")).toBeInTheDocument();
-    // existing kinds keep their rendering: no icon element
-    const quizRow = screen.getByRole("link", { name: /Add a quiz to SRE/ }).closest("li");
-    expect(quizRow?.querySelector("[data-testid]")).toBeNull();
+    // every kind has its own icon, so all rows start on the same line
+    expect(screen.getByTestId("queue-icon-job-quiz")).toBeInTheDocument();
   });
 });
 

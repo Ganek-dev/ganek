@@ -1738,6 +1738,12 @@ export const dashboard = {
         method: "POST",
         body: JSON.stringify({ key }),
       }),
+    /** Undo a dismissal: the item shows in this user's queue again. */
+    restore: (key: string) =>
+      request<void>("/api/v1/stats/queue/restore", {
+        method: "POST",
+        body: JSON.stringify({ key }),
+      }),
   },
   tasks: {
     list: () => request<TaskItem[]>("/api/v1/tasks"),

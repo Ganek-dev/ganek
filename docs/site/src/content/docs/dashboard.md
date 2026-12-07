@@ -23,7 +23,7 @@ The chip is decided by the first rule that matches, top to bottom:
 | Needs attention | At least one candidate is overdue. |
 | On track | Anything else: candidates moved recently and nobody is overdue. |
 
-"Moved" means a stage change, a new application, or a completed quiz. Hover a chip for the sentence behind it. Roles are sorted Stalled first, then Needs attention, On track and Empty. A stalled role also lands in your queue as one item, which you can dismiss like any other.
+"Moved" means a stage change, a new application, or a completed quiz. Hover a chip for the sentence behind it. Roles are sorted Stalled first, then Needs attention, On track and Empty. A stalled role also lands in your queue as one item, which you can dismiss like any other. Dismissing an item or ticking off a task shows "Undo" for a few seconds, in case the click was a slip.
 
 ### Waiting on you or on the candidate
 
