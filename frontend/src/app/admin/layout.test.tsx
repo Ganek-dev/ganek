@@ -122,7 +122,7 @@ describe("AdminLayout", () => {
     expect(screen.getByRole("link", { name: /Dashboard/ })).not.toHaveAttribute(
       "aria-current",
     );
-    await waitFor(() => expect(jobs).toHaveTextContent("4")); // 3 published + 1 draft
+    await waitFor(() => expect(jobs).toHaveTextContent("3")); // 3 published; the 1 draft is not counted
     const applicants = screen.getByRole("link", { name: /Applicants/ });
     expect(applicants).toHaveTextContent("7 new");
     expect(applicants).toHaveAccessibleName("Applicants, 7 new applicants");

@@ -86,7 +86,8 @@ const DESKTOP_QUERY = "(min-width: 768px)";
 
 function counterFor(label: MessageKey, overview: StatsOverview | null): number | null {
   if (!overview) return null;
-  if (label === "nav.jobs") return overview.jobs.published + overview.jobs.draft || null;
+  // live roles only: the jobs page opens on the Open filter
+  if (label === "nav.jobs") return overview.jobs.published || null;
   if (label === "nav.applicants") return overview.applications.new || null;
   return null;
 }

@@ -54,7 +54,7 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
 
   await test.step("job row opens the overview, Edit opens the form, save returns", async () => {
     await page.goto("/admin/jobs");
-    await page.getByRole("link", { name: QUIZ_JOB_TITLE }).click();
+    await page.getByRole("link", { name: QUIZ_JOB_TITLE, exact: true }).click();
     await expect(page).toHaveURL(/\/admin\/jobs\/[0-9a-f-]{36}$/);
     await expect(page.getByRole("heading", { name: QUIZ_JOB_TITLE })).toBeVisible();
     await expect(page.getByText("Pipeline")).toBeVisible();
@@ -123,7 +123,7 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
 
   await test.step("a draft previews as the candidate sees it, without applying", async () => {
     await page.goto("/admin/jobs?status=draft");
-    await page.getByRole("link", { name: DRAFT_JOB_TITLE }).click();
+    await page.getByRole("link", { name: DRAFT_JOB_TITLE, exact: true }).click();
     await expect(page.getByRole("heading", { name: DRAFT_JOB_TITLE })).toBeVisible();
     await expect(page.getByRole("button", { name: "Copy preview link" })).toBeVisible();
     const [preview] = await Promise.all([

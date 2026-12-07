@@ -69,6 +69,20 @@ function makeJob(overrides: Partial<JobOut>): JobOut {
   };
 }
 
+/** Midnight UTC of the day `days` from the viewer's today, as the job form stores it. */
+function inDays(days: number): string {
+  const now = new Date();
+  return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + days)).toISOString();
+}
+
+/** Job titles in table order. */
+function titles(): string[] {
+  return screen
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => within(row).getAllByRole("link")[0].textContent ?? "");
+}
+
 function makeOverview(perJob: StatsOverview["per_job"]): StatsOverview {
   return {
     jobs: { draft: 1, published: 1, closed: 1 },
@@ -223,16 +237,159 @@ describe("JobsPage", () => {
     expect(screen.queryByText("Draft role")).not.toBeInTheDocument();
   });
 
-  it("renders applicant counts with the new-applicants accent", async () => {
+  it("links the applicant count and the New count into the applicants list", async () => {
     search = new URLSearchParams("status=all");
     render(<JobsPage />);
     const row = (await screen.findByText("Live role")).closest("tr")!;
-    expect(within(row).getByText("12")).toBeInTheDocument();
-    expect(within(row).getByText("+7 new")).toBeInTheDocument();
+    expect(await within(row).findByRole("link", { name: "12 applicants for Live role" })).toHaveAttribute(
+      "href",
+      `/admin/applicants?job=${LIVE_ID}`,
+    );
+    const inNew = within(row).getByRole("link", { name: "7 in New for Live role" });
+    expect(inNew).toHaveTextContent("7 in New");
+    expect(inNew).toHaveAttribute("href", `/admin/applicants?job=${LIVE_ID}&stage=new`);
+    expect(inNew.className).not.toMatch(/(^|\s)text-accent-text|font-semibold/);
+    expect(within(row).queryByText(/\+7/)).not.toBeInTheDocument();
+
+    // nothing to open behind a zero
+    const draftRow = screen.getByText("Draft role").closest("tr")!;
+    expect(within(draftRow).getAllByRole("cell")[2]).toHaveTextContent(/^0$/);
+    expect(within(draftRow).queryByRole("link", { name: /applicant/ })).not.toBeInTheDocument();
 
     const closedRow = screen.getByText("Old role").closest("tr")!;
     expect(within(closedRow).getByText("3")).toBeInTheDocument();
-    expect(within(closedRow).queryByText(/new/)).not.toBeInTheDocument();
+    expect(within(closedRow).queryByText(/in New/)).not.toBeInTheDocument();
+  });
+
+  it("shows when a live role closes and nothing for roles that are not live", async () => {
+    mockedJobs.list.mockResolvedValue([
+      makeJob({ id: LIVE_ID, title: "Live role", closes_at: inDays(3) }),
+      makeJob({ id: DRAFT_ID, title: "Draft role", status: "draft", closes_at: inDays(3) }),
+    ]);
+    search = new URLSearchParams("status=all");
+    render(<JobsPage />);
+    const row = (await screen.findByText("Live role")).closest("tr")!;
+    expect(within(row).getByText("in 3 days")).toBeInTheDocument();
+    const draftRow = screen.getByText("Draft role").closest("tr")!;
+    expect(within(draftRow).queryByText("in 3 days")).not.toBeInTheDocument();
+  });
+
+  it("orders live roles first, closing soonest on top, until a header is clicked", async () => {
+    const LIVE_B = "44444444-4444-4444-4444-444444444444";
+    mockedJobs.list.mockResolvedValue([
+      makeJob({ id: CLOSED_ID, title: "Old role", status: "closed" }),
+      makeJob({ id: LIVE_ID, title: "Live role", published_at: "2026-07-12T00:00:00Z" }),
+      makeJob({ id: DRAFT_ID, title: "Draft role", status: "draft" }),
+      makeJob({
+        id: LIVE_B,
+        title: "Closing role",
+        closes_at: inDays(2),
+        published_at: "2026-07-01T00:00:00Z",
+      }),
+    ]);
+    mockedStats.overview.mockResolvedValue(
+      makeOverview([
+        { job_id: LIVE_ID, title: "Live role", status: "published", applications: 12, new: 7, views_30d: 1 },
+        { job_id: LIVE_B, title: "Closing role", status: "published", applications: 40, new: 0, views_30d: 1 },
+        { job_id: CLOSED_ID, title: "Old role", status: "closed", applications: 3, new: 0, views_30d: 1 },
+        { job_id: DRAFT_ID, title: "Draft role", status: "draft", applications: 0, new: 0, views_30d: 0 },
+      ]),
+    );
+    search = new URLSearchParams("status=all");
+    render(<JobsPage />);
+    await screen.findByText("Live role");
+    expect(titles()).toEqual(["Closing role", "Live role", "Draft role", "Old role"]);
+
+    const applicantsHeader = screen.getByRole("columnheader", { name: "Applicants" });
+    expect(applicantsHeader).not.toHaveAttribute("aria-sort");
+    await within(applicantsHeader).findByRole("button");
+    await screen.findByRole("link", { name: "40 applicants for Closing role" });
+
+    await userEvent.click(within(applicantsHeader).getByRole("button", { name: "Applicants" }));
+    expect(applicantsHeader).toHaveAttribute("aria-sort", "descending");
+    expect(titles()).toEqual(["Closing role", "Live role", "Old role", "Draft role"]);
+
+    await userEvent.click(within(applicantsHeader).getByRole("button", { name: "Applicants" }));
+    expect(applicantsHeader).toHaveAttribute("aria-sort", "ascending");
+    expect(titles()).toEqual(["Draft role", "Old role", "Live role", "Closing role"]);
+
+    const postedHeader = screen.getByRole("columnheader", { name: "Posted" });
+    await userEvent.click(within(postedHeader).getByRole("button", { name: "Posted" }));
+    expect(postedHeader).toHaveAttribute("aria-sort", "descending");
+    expect(applicantsHeader).not.toHaveAttribute("aria-sort");
+    // never posted goes last
+    expect(titles().slice(0, 2)).toEqual(["Live role", "Closing role"]);
+
+    const closesHeader = screen.getByRole("columnheader", { name: "Closes" });
+    await userEvent.click(within(closesHeader).getByRole("button", { name: "Closes" }));
+    expect(closesHeader).toHaveAttribute("aria-sort", "ascending");
+    expect(titles()[0]).toBe("Closing role");
+  });
+
+  it("sums up live roles in a line whose counts filter the list", async () => {
+    const LIVE_B = "44444444-4444-4444-4444-444444444444";
+    mockedJobs.list.mockResolvedValue([
+      makeJob({ id: LIVE_ID, title: "Live role" }),
+      makeJob({
+        id: LIVE_B,
+        title: "Closing role",
+        closes_at: inDays(5),
+        quiz_config: { ...makeJob({}).quiz_config, enabled: true },
+      }),
+      makeJob({ id: DRAFT_ID, title: "Draft role", status: "draft", closes_at: inDays(1) }),
+    ]);
+    search = new URLSearchParams("status=all");
+    render(<JobsPage />);
+    await screen.findByText("Live role");
+
+    const noQuiz = screen.getByRole("button", { name: "1 live role has no quiz" });
+    const closing = screen.getByRole("button", { name: "1 closes this week" });
+    expect(noQuiz).toHaveAttribute("aria-pressed", "false");
+
+    await userEvent.click(closing);
+    expect(closing).toHaveAttribute("aria-pressed", "true");
+    expect(titles()).toEqual(["Closing role"]);
+    expect(screen.getByRole("button", { name: /^Open/ })).toHaveAttribute("aria-pressed", "true");
+    expect(replace).toHaveBeenLastCalledWith("/admin/jobs?status=open", { scroll: false });
+
+    await userEvent.click(noQuiz);
+    expect(titles()).toEqual(["Live role"]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(titles()).toEqual(["Closing role", "Live role"]);
+    expect(screen.queryByRole("button", { name: "Show all" })).not.toBeInTheDocument();
+  });
+
+  it("has no summary line when nothing needs saying", async () => {
+    render(<JobsPage />);
+    await screen.findByText("Live role");
+    expect(screen.queryByRole("button", { name: /no quiz|this week/ })).not.toBeInTheDocument();
+  });
+
+  it("reads the search from ?q= and keeps it in the URL next to the status", async () => {
+    search = new URLSearchParams("status=all&q=draft");
+    render(<JobsPage />);
+    expect(await screen.findByText("Draft role")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Search jobs" })).toHaveValue("draft");
+    expect(screen.queryByText("Live role")).not.toBeInTheDocument();
+
+    await userEvent.type(screen.getByRole("textbox", { name: "Search jobs" }), " r");
+    expect(replace).toHaveBeenLastCalledWith("/admin/jobs?status=all&q=draft+r", { scroll: false });
+
+    await userEvent.click(screen.getByRole("button", { name: /^Closed/ }));
+    expect(replace).toHaveBeenLastCalledWith("/admin/jobs?status=closed&q=draft+r", {
+      scroll: false,
+    });
+
+    await userEvent.clear(screen.getByRole("textbox", { name: "Search jobs" }));
+    expect(replace).toHaveBeenLastCalledWith("/admin/jobs?status=closed", { scroll: false });
+  });
+
+  it("does not write a status the user never chose when they search", async () => {
+    render(<JobsPage />);
+    await screen.findByText("Live role");
+    await userEvent.type(screen.getByRole("textbox", { name: "Search jobs" }), "l");
+    expect(replace).toHaveBeenLastCalledWith("/admin/jobs?q=l", { scroll: false });
   });
 
   it("labels each row Open, Draft or Closed instead of the raw status", async () => {
@@ -378,8 +535,10 @@ describe("JobsPage", () => {
     const row = (await screen.findByText("Live role")).closest("tr")!;
     expect(await screen.findByText(/Counts unavailable/)).toBeInTheDocument();
     // the count cells stay blank: a dash would read like the drafts' zero.
-    // The only dash left is the posted date of a job that never went live.
-    expect(within(row).queryByText("-")).not.toBeInTheDocument();
+    // Dashes are left to dates that do not apply: never posted, no closing day.
+    const [, , applicantsCell, viewsCell] = within(row).getAllByRole("cell");
+    expect(applicantsCell).toHaveTextContent(/^$/);
+    expect(viewsCell).toHaveTextContent(/^$/);
     expect(within(row).queryByText("\u2014")).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));

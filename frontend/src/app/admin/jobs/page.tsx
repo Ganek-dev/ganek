@@ -2,22 +2,33 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 
-import { Plus, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, Search } from "lucide-react";
 
 import { api, stats, type JobOut, type JobStatus } from "@/lib/api";
 import { VIEWS_TOOLTIP, formatCount } from "@/lib/job-metrics";
+import {
+  FIRST_DIRECTION,
+  type JobSort,
+  type JobSortKey,
+  closesLabel,
+  closesThisWeek,
+  isLiveWithoutQuiz,
+  sortJobs,
+} from "@/lib/jobs-list";
 import { type PlanLimit, planLimitOf } from "@/lib/plan-limit";
+import { formatDay } from "@/lib/time";
 import { JobConfirmDialog, type JobConfirmRequest } from "@/components/JobConfirmDialog";
 import { AssessmentChip, StatusPill } from "@/components/JobStatus";
 import { PlanLimitNotice } from "@/components/PlanLimitNotice";
 import { Toast, type ToastMessage } from "@/components/Toast";
 import { Menu, MenuContent, MenuDotsTrigger, MenuItem } from "@/components/ui/menu";
 
-/** Admin jobs table, screen 07: search + status pills, role with tag chips,
- * status badge, applicants with "+N new" accent, assessment chip, posted
- * date and a per-row actions menu. */
+/** Admin jobs table, screen 07: search + status pills, a summary line whose
+ * counts filter the list, role with tag chips, status badge, applicant counts
+ * that link into the applicants list, assessment chip, posted and closing
+ * dates with sortable headers, and a per-row actions menu. */
 
 type JobFilter = "all" | JobStatus;
 
@@ -29,6 +40,10 @@ const FILTERS: { value: JobFilter; label: string }[] = [
 ];
 
 const URL_PARAM = "status";
+const QUERY_PARAM = "q";
+
+/** A summary count narrows the list to the live roles it counted. */
+type Focus = "no_quiz" | "closing";
 
 type StatusParam = "open" | "draft" | "closed" | "all";
 
@@ -59,6 +74,38 @@ interface ApplicantCounts {
   new: number;
   /** counted job page loads, last 30 days (spec 5.5) */
   views: number;
+}
+
+/** A column header that sorts: the first click gives the useful direction
+ * for that column, the next one flips it. `aria-sort` sits on the `th`. */
+function SortHeader({
+  label,
+  sortKey,
+  sort,
+  onSort,
+}: {
+  label: string;
+  sortKey: JobSortKey;
+  sort: JobSort | null;
+  onSort: (key: JobSortKey) => void;
+}) {
+  const direction = sort?.key === sortKey ? sort.direction : null;
+  const Arrow = direction === "ascending" ? ArrowUp : ArrowDown;
+  return (
+    <th className="h-10 px-3 font-medium" aria-sort={direction ?? undefined}>
+      <button
+        type="button"
+        onClick={() => onSort(sortKey)}
+        className="inline-flex items-center gap-1 rounded-sm font-medium hover:text-foreground"
+      >
+        {label}
+        <Arrow
+          aria-hidden
+          className={`h-3 w-3 ${direction === null ? "opacity-0" : ""}`}
+        />
+      </button>
+    </th>
+  );
 }
 
 function RowMenu({
@@ -108,7 +155,14 @@ function JobsPageInner() {
     filterFromParam(searchParams.get(URL_PARAM)),
   );
   const filter: JobFilter = chosen ?? "all";
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(() => searchParams.get(QUERY_PARAM) ?? "");
+  const [focus, setFocus] = useState<Focus | null>(null);
+  const [sort, setSort] = useState<JobSort | null>(null);
+  /** what the address bar holds: a status only once the URL or a click chose one */
+  const urlState = useRef({
+    status: filterFromParam(searchParams.get(URL_PARAM)),
+    q: searchParams.get(QUERY_PARAM) ?? "",
+  });
   const [error, setError] = useState<string | null>(null);
   const [planLimit, setPlanLimit] = useState<PlanLimit | null>(null);
   const [confirming, setConfirming] = useState<(JobConfirmRequest & { id: string }) | null>(null);
@@ -149,6 +203,32 @@ function JobsPageInner() {
   }, [loadCounts]);
 
   useEffect(reload, [reload]);
+
+  /** Keeps `?status=` and `?q=` in the URL so a reload or a shared link
+   * shows the same list. */
+  function writeUrl(change: { status?: JobFilter; q?: string }) {
+    const next = { ...urlState.current, ...change };
+    urlState.current = next;
+    const params = new URLSearchParams();
+    if (next.status !== null) params.set(URL_PARAM, paramFromFilter(next.status));
+    if (next.q !== "") params.set(QUERY_PARAM, next.q);
+    const search = params.toString();
+    router.replace(search === "" ? "/admin/jobs" : `/admin/jobs?${search}`, { scroll: false });
+  }
+
+  function chooseFilter(value: JobFilter, nextFocus: Focus | null) {
+    setChosen(value);
+    setFocus(nextFocus);
+    writeUrl({ status: value });
+  }
+
+  function toggleSort(key: JobSortKey) {
+    setSort((current) =>
+      current?.key === key
+        ? { key, direction: current.direction === "ascending" ? "descending" : "ascending" }
+        : { key, direction: FIRST_DIRECTION[key] },
+    );
+  }
 
   /** Runs a row action; false when it failed (the error is already shown). */
   async function act(action: () => Promise<unknown>): Promise<boolean> {
@@ -207,19 +287,52 @@ function JobsPageInner() {
           closed: jobs.filter((job) => job.status === "closed").length,
         };
 
+  // plain counts over every live role, whatever the pills and search show
+  const summary =
+    jobs === null
+      ? null
+      : {
+          no_quiz: jobs.filter(isLiveWithoutQuiz).length,
+          closing: jobs.filter((job) => closesThisWeek(job)).length,
+        };
+  // a count that dropped to zero (the role got a quiz, or closed) lets go of its filter
+  const activeFocus = focus !== null && summary !== null && summary[focus] > 0 ? focus : null;
+  const summaryParts: { focus: Focus; text: string }[] = [];
+  if (summary !== null && summary.no_quiz > 0) {
+    summaryParts.push({
+      focus: "no_quiz",
+      text:
+        summary.no_quiz === 1
+          ? "1 live role has no quiz"
+          : `${summary.no_quiz} live roles have no quiz`,
+    });
+  }
+  if (summary !== null && summary.closing > 0) {
+    summaryParts.push({
+      focus: "closing",
+      text: summary.closing === 1 ? "1 closes this week" : `${summary.closing} close this week`,
+    });
+  }
+
   const visible =
     jobs === null
       ? null
-      : jobs.filter((job) => {
-          if (filter !== "all" && job.status !== filter) return false;
-          if (query.trim() === "") return true;
-          const needle = query.trim().toLowerCase();
-          return (
-            job.title.toLowerCase().includes(needle) ||
-            (job.department ?? "").toLowerCase().includes(needle) ||
-            job.tags.some((tag) => tag.toLowerCase().includes(needle))
-          );
-        });
+      : sortJobs(
+          jobs.filter((job) => {
+            if (filter !== "all" && job.status !== filter) return false;
+            if (activeFocus === "no_quiz" && !isLiveWithoutQuiz(job)) return false;
+            if (activeFocus === "closing" && !closesThisWeek(job)) return false;
+            if (query.trim() === "") return true;
+            const needle = query.trim().toLowerCase();
+            return (
+              job.title.toLowerCase().includes(needle) ||
+              (job.department ?? "").toLowerCase().includes(needle) ||
+              job.tags.some((tag) => tag.toLowerCase().includes(needle))
+            );
+          }),
+          sort,
+          applicants,
+        );
 
   return (
     <section className="space-y-4">
@@ -245,7 +358,10 @@ function JobsPageInner() {
             aria-label="Search jobs"
             placeholder="Search jobs…"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              writeUrl({ q: event.target.value });
+            }}
             className="h-[34px] w-full rounded-md border border-edge bg-surface pr-3 pl-[34px] text-[13.5px] focus:border-g400"
           />
         </div>
@@ -255,12 +371,7 @@ function JobsPageInner() {
               key={option.value}
               type="button"
               aria-pressed={filter === option.value}
-              onClick={() => {
-                setChosen(option.value);
-                router.replace(`/admin/jobs?${URL_PARAM}=${paramFromFilter(option.value)}`, {
-                  scroll: false,
-                });
-              }}
+              onClick={() => chooseFilter(option.value, null)}
               className={`inline-flex h-7 items-center rounded-full px-[11px] text-[12.5px] font-medium ${
                 filter === option.value
                   ? "bg-inverse text-inverse-foreground"
@@ -273,6 +384,39 @@ function JobsPageInner() {
           ))}
         </div>
       </div>
+
+      {summaryParts.length > 0 ? (
+        <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12.5px] text-g600">
+          {summaryParts.map((part, index) => (
+            <span key={part.focus} className="inline-flex items-center gap-1.5">
+              {index > 0 ? <span aria-hidden>·</span> : null}
+              <button
+                type="button"
+                aria-pressed={activeFocus === part.focus}
+                onClick={() =>
+                  activeFocus === part.focus
+                    ? setFocus(null)
+                    : chooseFilter("published", part.focus)
+                }
+                className={`rounded-sm underline-offset-2 hover:underline ${
+                  activeFocus === part.focus ? "font-medium text-foreground underline" : ""
+                }`}
+              >
+                {part.text}
+              </button>
+            </span>
+          ))}
+          {activeFocus !== null ? (
+            <button
+              type="button"
+              onClick={() => setFocus(null)}
+              className="ml-1.5 font-medium text-accent-text underline-offset-2 hover:underline"
+            >
+              Show all
+            </button>
+          ) : null}
+        </p>
+      ) : null}
 
       {error ? (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
@@ -320,12 +464,13 @@ function JobsPageInner() {
               <tr className="border-b border-divider text-left text-[12.5px] font-medium text-g500">
                 <th className="h-10 px-4 font-medium">Role</th>
                 <th className="h-10 px-3 font-medium">Status</th>
-                <th className="h-10 px-3 font-medium">Applicants</th>
+                <SortHeader label="Applicants" sortKey="applicants" sort={sort} onSort={toggleSort} />
                 <th className="h-10 px-3 font-medium" title={VIEWS_TOOLTIP}>
                   Views · 30d
                 </th>
                 <th className="h-10 px-3 font-medium">Assessment</th>
-                <th className="h-10 px-3 font-medium">Posted</th>
+                <SortHeader label="Posted" sortKey="posted" sort={sort} onSort={toggleSort} />
+                <SortHeader label="Closes" sortKey="closes" sort={sort} onSort={toggleSort} />
                 <th className="h-10 px-3" />
               </tr>
             </thead>
@@ -372,13 +517,29 @@ function JobsPageInner() {
                       <StatusPill status={job.status} />
                     </td>
                     <td className="px-3 py-3 align-middle whitespace-nowrap">
-                      <span className="font-mono text-[13px]">
-                        {applicant === undefined ? noCount : applicant.applications}
-                      </span>
-                      {applicant !== undefined && applicant.new > 0 ? (
-                        <span className="ml-1.5 font-mono text-[11px] font-semibold text-accent-text">
-                          +{applicant.new} new
+                      {applicant !== undefined && applicant.applications > 0 ? (
+                        <Link
+                          href={`/admin/applicants?job=${job.id}`}
+                          aria-label={`${applicant.applications} ${
+                            applicant.applications === 1 ? "applicant" : "applicants"
+                          } for ${job.title}`}
+                          className="font-mono text-[13px] underline-offset-2 hover:text-accent-text hover:underline"
+                        >
+                          {applicant.applications}
+                        </Link>
+                      ) : (
+                        <span className="font-mono text-[13px]">
+                          {applicant === undefined ? noCount : applicant.applications}
                         </span>
+                      )}
+                      {applicant !== undefined && applicant.new > 0 ? (
+                        <Link
+                          href={`/admin/applicants?job=${job.id}&stage=new`}
+                          aria-label={`${applicant.new} in New for ${job.title}`}
+                          className="ml-1.5 font-mono text-[11px] text-g600 underline-offset-2 hover:text-accent-text hover:underline"
+                        >
+                          {applicant.new} in New
+                        </Link>
                       ) : null}
                     </td>
                     <td className="px-3 py-3 align-middle whitespace-nowrap">
@@ -395,6 +556,18 @@ function JobsPageInner() {
                             month: "short",
                             day: "numeric",
                           })
+                        : "-"}
+                    </td>
+                    <td
+                      className="px-3 py-3 align-middle font-mono text-xs whitespace-nowrap text-g500"
+                      title={
+                        job.status === "published" && job.closes_at
+                          ? `Closes ${formatDay(job.closes_at)}`
+                          : undefined
+                      }
+                    >
+                      {job.status === "published" && job.closes_at
+                        ? closesLabel(job.closes_at)
                         : "-"}
                     </td>
                     <td className="px-3 py-3 text-right align-middle">
