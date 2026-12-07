@@ -85,7 +85,7 @@ const SALARY_PERIODS: { value: SalaryPeriod; label: string }[] = [
 ];
 
 const inputCls =
-  "h-9 w-full rounded-md border border-edge bg-transparent px-3 text-sm outline-none focus:border-g400";
+  "h-9 w-full rounded-md border border-edge bg-transparent px-3 text-sm focus:border-g400";
 const labelCls = "text-[13.5px] font-medium";
 
 function ToolbarButton({
@@ -555,7 +555,7 @@ export function JobForm({
             maxLength={5000}
             rows={2}
             defaultValue={initial?.internal_note ?? ""}
-            className="w-full rounded-md border border-edge bg-transparent px-3 py-2 text-sm outline-none focus:border-g400"
+            className="w-full rounded-md border border-edge bg-transparent px-3 py-2 text-sm focus:border-g400"
           />
           <span className="text-xs text-g500">
             Team only: budget, approvals, who to ask. Never shown to candidates.
@@ -565,7 +565,7 @@ export function JobForm({
         {initial ? (
           <div className="flex flex-col gap-2">
             <span className={labelCls}>URL slug</span>
-            <div className="flex h-9 items-center overflow-hidden rounded-md border border-edge">
+            <div data-field className="flex h-9 items-center overflow-hidden rounded-md border border-edge">
               <span className="flex h-full items-center border-r border-edge bg-muted-fill px-3 font-mono text-xs text-g500">
                 jobs/
               </span>
@@ -573,7 +573,7 @@ export function JobForm({
                 aria-label="URL slug"
                 readOnly
                 value={initial.slug}
-                className="h-full flex-1 bg-transparent px-3 font-mono text-[12.5px] outline-none"
+                className="h-full flex-1 bg-transparent px-3 font-mono text-[12.5px]"
               />
             </div>
           </div>
@@ -583,7 +583,10 @@ export function JobForm({
           <span id="tags-label" className={labelCls}>
             Tags
           </span>
-          <div className="flex min-h-9 flex-wrap items-center gap-1.5 rounded-md border border-edge px-2 py-1.5">
+          <div
+            data-field
+            className="flex min-h-9 flex-wrap items-center gap-1.5 rounded-md border border-edge px-2 py-1.5"
+          >
             {tags.map((tag) => (
               <span
                 key={tag}
@@ -607,7 +610,7 @@ export function JobForm({
               onChange={(event) => setTagDraft(event.target.value)}
               onKeyDown={onTagKeyDown}
               onBlur={() => addTag(tagDraft)}
-              className="h-6 min-w-[90px] flex-1 bg-transparent px-1 text-[13px] outline-none"
+              className="h-6 min-w-[90px] flex-1 bg-transparent px-1 text-[13px]"
             />
           </div>
           <span className="text-xs text-g500">
@@ -645,7 +648,7 @@ export function JobForm({
               ref={descriptionRef}
               rows={10}
               defaultValue={initial?.description_md}
-              className="min-h-[180px] w-full rounded-b-md border border-t-0 border-edge bg-transparent px-4 py-3.5 text-sm leading-[23px] outline-none focus:border-g400"
+              className="min-h-[180px] w-full rounded-b-md border border-t-0 border-edge bg-transparent px-4 py-3.5 text-sm leading-[23px] focus:border-g400"
             />
           </div>
         </div>

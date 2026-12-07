@@ -103,7 +103,9 @@ function counterFor(label: MessageKey, overview: StatsOverview | null): number |
  *  Keyboard and screen reader contract: a skip link is the first stop, the
  *  page area is the one `<main>`, a route change moves focus to the page
  *  heading and names the tab "<Section> - <Company>", and the open drawer is
- *  a modal dialog (everything else inert, Tab wraps inside it).
+ *  a modal dialog (everything else inert, Tab wraps inside it). The page
+ *  area carries the `.admin-focus` scope, so every admin page gets the one
+ *  2px focus ring and the readable placeholder without opting in.
  *  Under the wordmark the shell names the workspace (logo chip + company
  *  name): a switcher menu at two or more seats, else a link to the careers
  *  page. The user block is one menu for every role (Account, language, docs,
@@ -612,7 +614,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
         tabIndex={-1}
         inert={navOpen}
         lang={pageTranslated ? locale : undefined}
-        className="min-w-0 flex-1 p-4 outline-none md:ml-56 md:p-7"
+        className="admin-focus min-w-0 flex-1 p-4 outline-none md:ml-56 md:p-7"
       >
         <div lang={locale} data-testid="shell-notices">
           <NoticeSlot notices={notices} />
