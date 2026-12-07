@@ -2,6 +2,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
+import { LOCALE_STORAGE_KEY, LocaleProvider } from "@/lib/i18n/locale";
+
 import { CopyButton } from "./CopyButton";
 
 describe("CopyButton", () => {
@@ -12,6 +14,18 @@ describe("CopyButton", () => {
     await user.click(screen.getByRole("button", { name: "Copy careers URL" }));
     expect(await screen.findByText("Copied")).toBeInTheDocument();
     expect(await window.navigator.clipboard.readText()).toBe("https://jobs.example.com");
+  });
+
+  it("leads the accessible name with the visible word in German", () => {
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, "de");
+    render(
+      <LocaleProvider>
+        <CopyButton text="x" label="Copy careers URL" />
+      </LocaleProvider>,
+    );
+    window.localStorage.removeItem(LOCALE_STORAGE_KEY);
+    const button = screen.getByRole("button", { name: "Kopieren: Copy careers URL" });
+    expect(button).toHaveTextContent("Kopieren");
   });
 
   it("renders custom idle content", () => {

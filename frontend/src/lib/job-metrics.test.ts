@@ -116,7 +116,7 @@ describe("viewsEmptyState", () => {
   it("keeps the three copies free of visitors and dashes", () => {
     expect(VIEWS_EMPTY_COPY.share).toBe("No views yet. Share it:");
     expect(VIEWS_EMPTY_COPY.closed).toBe("No views were counted.");
-    expect(VIEWS_EMPTY_COPY["pre-counter"]).toMatch(/counted from the 0\.4\.0 update/);
+    expect(VIEWS_EMPTY_COPY["pre-counter"]).toMatch(/Views counted since October 2026/);
     for (const copy of Object.values(VIEWS_EMPTY_COPY)) {
       expect(copy).not.toMatch(/visitor/i);
       expect(copy).not.toMatch(/[\u2013\u2014]/);

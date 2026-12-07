@@ -148,11 +148,12 @@ describe("QuizPreviewPanel", () => {
   it("keeps the frame and title on a load error and retries", async () => {
     mockedJobs.quizPreview.mockRejectedValueOnce(new Error("Server unavailable"));
     render(<QuizPreviewPanel jobId={JOB_ID} />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Server unavailable");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the quiz preview.");
+    expect(screen.queryByText(/Server unavailable/)).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Quiz preview" }).closest("section")).toHaveClass(
       "card",
     );
-    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("What does the GIL prevent?")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });

@@ -365,7 +365,7 @@ describe("ApplicantsPage", () => {
     const chip = await within(janeButton).findByRole("img", {
       name: "Quiz score 75%, above your 70% line",
     });
-    expect(chip).toHaveTextContent("line 70");
+    expect(chip).toHaveTextContent("line 70%");
     const kenjiButton = screen.getByRole("button", { name: /Kenji Sato/ });
     expect(
       within(kenjiButton).getByRole("img", { name: "Quiz score 35%, below your 70% line" }),

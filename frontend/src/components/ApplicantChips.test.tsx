@@ -100,7 +100,7 @@ describe("ScoreChip with the job's score line", () => {
     render(<ScoreChip result={quiz(0.38)} scoreLine={70} />);
     const chip = screen.getByRole("img", { name: "Quiz score 38%, below your 70% line" });
     expect(chip).toHaveTextContent("38%");
-    expect(screen.getByTestId("score-line-marker")).toHaveTextContent("line 70");
+    expect(screen.getByTestId("score-line-marker")).toHaveTextContent("line 70%");
   });
 
   it("says at and above in the same words", () => {
