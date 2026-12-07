@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,9 +8,10 @@ import JobsPage, { defaultFilter, filterFromParam, paramFromFilter } from "./pag
 
 let search = new URLSearchParams();
 const replace = vi.fn();
+const push = vi.fn();
 vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/jobs",
-  useRouter: () => ({ push: vi.fn(), replace }),
+  useRouter: () => ({ push, replace }),
   useSearchParams: () => search,
 }));
 
@@ -20,7 +21,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     ...original,
     api: {
       ...original.api,
-      jobs: { ...original.api.jobs, list: vi.fn(), publish: vi.fn(), close: vi.fn(), delete: vi.fn() },
+      jobs: { ...original.api.jobs, list: vi.fn(), publish: vi.fn(), close: vi.fn(), delete: vi.fn(), duplicate: vi.fn() },
     },
     stats: { overview: vi.fn() },
   };
@@ -371,13 +372,109 @@ describe("JobsPage", () => {
     expect(mockedJobs.list).toHaveBeenCalledTimes(1);
   });
 
-  it("still renders the table when stats are unavailable", async () => {
-    mockedStats.overview.mockRejectedValue(new Error("boom"));
+  it("says counts are unavailable when stats fail, and Retry loads them", async () => {
+    mockedStats.overview.mockRejectedValueOnce(new Error("boom"));
     render(<JobsPage />);
     const row = (await screen.findByText("Live role")).closest("tr")!;
-    // applicants and views cells both fall back to a plain dash
-    expect(within(row).getAllByText("-").length).toBeGreaterThanOrEqual(2);
+    expect(await screen.findByText(/Counts unavailable/)).toBeInTheDocument();
+    // the count cells stay blank: a dash would read like the drafts' zero.
+    // The only dash left is the posted date of a job that never went live.
+    expect(within(row).queryByText("-")).not.toBeInTheDocument();
     expect(within(row).queryByText("\u2014")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await within(row).findByText("12")).toBeInTheDocument();
+    expect(screen.queryByText(/Counts unavailable/)).not.toBeInTheDocument();
+    expect(mockedJobs.list).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows no counts note when stats load", async () => {
+    render(<JobsPage />);
+    const row = (await screen.findByText("Live role")).closest("tr")!;
+    await within(row).findByText("12");
+    expect(screen.queryByText(/Counts unavailable/)).not.toBeInTheDocument();
+  });
+
+  it("opens the copy's edit page after Duplicate", async () => {
+    const COPY_ID = "44444444-4444-4444-4444-444444444444";
+    mockedJobs.duplicate.mockResolvedValue(
+      makeJob({ id: COPY_ID, title: "Live role (copy)", status: "draft" }),
+    );
+    render(<JobsPage />);
+    await screen.findByText("Live role");
+
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Live role" }));
+    await userEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Duplicate" }));
+    expect(mockedJobs.duplicate).toHaveBeenCalledWith(LIVE_ID);
+    await waitFor(() => expect(push).toHaveBeenCalledWith(`/admin/jobs/${COPY_ID}/edit`));
+  });
+
+  it("stays on the list with the error when Duplicate fails", async () => {
+    mockedJobs.duplicate.mockRejectedValue(new Error("Could not duplicate"));
+    render(<JobsPage />);
+    await screen.findByText("Live role");
+
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Live role" }));
+    await userEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Duplicate" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not duplicate");
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("says a job closed under the Open filter and links to it", async () => {
+    mockedJobs.close.mockResolvedValue(makeJob({ id: LIVE_ID, status: "closed" }));
+    render(<JobsPage />);
+    await screen.findByText("Live role");
+    // after the close the reload returns the job as closed: gone from Open
+    mockedJobs.list.mockResolvedValue([
+      makeJob({ id: LIVE_ID, title: "Live role", status: "closed" }),
+      makeJob({ id: "55555555-5555-5555-5555-555555555555", title: "Other role", status: "published" }),
+    ]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Live role" }));
+    await userEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Close" }));
+    await userEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Close job" }),
+    );
+
+    const toast = await screen.findByText("Live role is now closed.");
+    expect(toast.closest('[role="status"]')).not.toBeNull();
+    await screen.findByText("Other role");
+    expect(screen.queryByRole("link", { name: "Live role" })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "View job" }));
+    expect(push).toHaveBeenCalledWith(`/admin/jobs/${LIVE_ID}`);
+  });
+
+  it("says a draft is now open after Publish", async () => {
+    search = new URLSearchParams("status=draft");
+    mockedJobs.publish.mockResolvedValue(makeJob({ id: DRAFT_ID, status: "published" }));
+    render(<JobsPage />);
+    await screen.findByText("Draft role");
+
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Draft role" }));
+    await userEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Publish" }));
+    expect(await screen.findByText("Draft role is now open.")).toBeInTheDocument();
+  });
+
+  it("shows no toast when the action fails or after deleting a draft", async () => {
+    search = new URLSearchParams("status=all");
+    mockedJobs.publish.mockRejectedValue(new Error("Nope"));
+    mockedJobs.delete.mockResolvedValue(undefined);
+    render(<JobsPage />);
+    await screen.findByText("Draft role");
+
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Draft role" }));
+    await userEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Publish" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nope");
+    expect(screen.queryByText(/is now/)).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Draft role" }));
+    await userEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Delete" }));
+    await userEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete draft" }),
+    );
+    await waitFor(() => expect(mockedJobs.list).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(/is now/)).not.toBeInTheDocument();
   });
 
   it("shows counted views for the last 30 days per job", async () => {

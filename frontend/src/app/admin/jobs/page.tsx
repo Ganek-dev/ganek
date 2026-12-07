@@ -12,6 +12,7 @@ import { type PlanLimit, planLimitOf } from "@/lib/plan-limit";
 import { JobConfirmDialog, type JobConfirmRequest } from "@/components/JobConfirmDialog";
 import { AssessmentChip, StatusPill } from "@/components/JobStatus";
 import { PlanLimitNotice } from "@/components/PlanLimitNotice";
+import { Toast, type ToastMessage } from "@/components/Toast";
 import { Menu, MenuContent, MenuDotsTrigger, MenuItem } from "@/components/ui/menu";
 
 /** Admin jobs table, screen 07: search + status pills, role with tag chips,
@@ -66,7 +67,7 @@ function RowMenu({
   onConfirm,
 }: {
   job: JobOut;
-  onAction: (action: () => Promise<unknown>) => void;
+  onAction: (kind: "duplicate" | "publish") => void;
   /** Close and Delete only run after the confirm dialog */
   onConfirm: (kind: JobConfirmRequest["kind"]) => void;
 }) {
@@ -80,9 +81,9 @@ function RowMenu({
         <MenuItem asChild>
           <Link href={`/admin/jobs/${job.id}/edit`}>Edit</Link>
         </MenuItem>
-        <MenuItem onSelect={() => onAction(() => api.jobs.duplicate(job.id))}>Duplicate</MenuItem>
+        <MenuItem onSelect={() => onAction("duplicate")}>Duplicate</MenuItem>
         {job.status !== "published" ? (
-          <MenuItem onSelect={() => onAction(() => api.jobs.publish(job.id))}>Publish</MenuItem>
+          <MenuItem onSelect={() => onAction("publish")}>Publish</MenuItem>
         ) : (
           <MenuItem onSelect={() => onConfirm("close")}>Close</MenuItem>
         )}
@@ -101,6 +102,8 @@ function JobsPageInner() {
   const searchParams = useSearchParams();
   const [jobs, setJobs] = useState<JobOut[] | null>(null);
   const [applicants, setApplicants] = useState<Record<string, ApplicantCounts> | null>(null);
+  const [countsFailed, setCountsFailed] = useState(false);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
   const [chosen, setChosen] = useState<JobFilter | null>(() =>
     filterFromParam(searchParams.get(URL_PARAM)),
   );
@@ -109,6 +112,26 @@ function JobsPageInner() {
   const [error, setError] = useState<string | null>(null);
   const [planLimit, setPlanLimit] = useState<PlanLimit | null>(null);
   const [confirming, setConfirming] = useState<(JobConfirmRequest & { id: string }) | null>(null);
+
+  const loadCounts = useCallback(() => {
+    stats
+      .overview()
+      .then((overview) => {
+        setApplicants(
+          Object.fromEntries(
+            overview.per_job.map((row) => [
+              row.job_id,
+              { applications: row.applications, new: row.new, views: row.views_30d },
+            ]),
+          ),
+        );
+        setCountsFailed(false);
+      })
+      .catch(() => {
+        setApplicants(null);
+        setCountsFailed(true);
+      });
+  }, []);
 
   const reload = useCallback(() => {
     api.jobs
@@ -122,34 +145,56 @@ function JobsPageInner() {
       .catch((err: unknown) =>
         setError(err instanceof Error ? err.message : "Failed to load jobs"),
       );
-    stats
-      .overview()
-      .then((overview) =>
-        setApplicants(
-          Object.fromEntries(
-            overview.per_job.map((row) => [
-              row.job_id,
-              { applications: row.applications, new: row.new, views: row.views_30d },
-            ]),
-          ),
-        ),
-      )
-      .catch(() => setApplicants(null));
-  }, []);
+    loadCounts();
+  }, [loadCounts]);
 
   useEffect(reload, [reload]);
 
-  async function act(action: () => Promise<unknown>) {
+  /** Runs a row action; false when it failed (the error is already shown). */
+  async function act(action: () => Promise<unknown>): Promise<boolean> {
     setError(null);
     setPlanLimit(null);
     try {
       await action();
-      reload();
+      return true;
     } catch (err) {
       const limit = planLimitOf(err);
       if (limit) setPlanLimit(limit);
       else setError(err instanceof Error ? err.message : "Action failed");
+      return false;
     }
+  }
+
+  /** Publish and Close can move the row out of the current filter, so the
+   * toast names the job and its new state and links to it. */
+  function announce(job: { id: string; title: string }, state: "open" | "closed") {
+    setToast((previous) => ({
+      id: (previous?.id ?? 0) + 1,
+      text: `${job.title} is now ${state}.`,
+      action: { label: "View job", run: () => router.push(`/admin/jobs/${job.id}`) },
+    }));
+  }
+
+  async function duplicate(job: JobOut) {
+    let copyId: string | null = null;
+    const ok = await act(async () => {
+      copyId = (await api.jobs.duplicate(job.id)).id;
+    });
+    // the copy is a draft, hidden under the default Open filter: open it
+    if (ok && copyId !== null) router.push(`/admin/jobs/${copyId}/edit`);
+  }
+
+  async function publish(job: JobOut) {
+    if (!(await act(() => api.jobs.publish(job.id)))) return;
+    reload();
+    announce(job, "open");
+  }
+
+  async function confirmed(request: JobConfirmRequest & { id: string }) {
+    const { id, kind, title } = request;
+    if (!(await act(() => (kind === "close" ? api.jobs.close(id) : api.jobs.delete(id))))) return;
+    reload();
+    if (kind === "close") announce({ id, title }, "closed");
   }
 
   const counts =
@@ -235,6 +280,18 @@ function JobsPageInner() {
         </p>
       ) : null}
       {planLimit ? <PlanLimitNotice limit={planLimit} /> : null}
+      {countsFailed ? (
+        <p className="text-[12.5px] text-g500">
+          Counts unavailable.{" "}
+          <button
+            type="button"
+            onClick={loadCounts}
+            className="font-medium text-accent-text underline-offset-2 hover:underline"
+          >
+            Retry
+          </button>
+        </p>
+      ) : null}
 
       {visible === null ? (
         <div aria-busy="true" className="space-y-2">
@@ -275,6 +332,9 @@ function JobsPageInner() {
             <tbody>
               {visible.map((job) => {
                 const applicant = applicants?.[job.id];
+                // "-" means "does not apply"; while counts load or after they
+                // failed the cells stay blank so a gap never reads as a zero
+                const noCount = applicants === null ? "" : "-";
                 return (
                   <tr
                     key={job.id}
@@ -313,7 +373,7 @@ function JobsPageInner() {
                     </td>
                     <td className="px-3 py-3 align-middle whitespace-nowrap">
                       <span className="font-mono text-[13px]">
-                        {applicant === undefined ? "-" : applicant.applications}
+                        {applicant === undefined ? noCount : applicant.applications}
                       </span>
                       {applicant !== undefined && applicant.new > 0 ? (
                         <span className="ml-1.5 font-mono text-[11px] font-semibold text-accent-text">
@@ -323,7 +383,7 @@ function JobsPageInner() {
                     </td>
                     <td className="px-3 py-3 align-middle whitespace-nowrap">
                       <span className="font-mono text-[13px]">
-                        {applicant === undefined ? "-" : formatCount(applicant.views)}
+                        {applicant === undefined ? noCount : formatCount(applicant.views)}
                       </span>
                     </td>
                     <td className="px-3 py-3 align-middle whitespace-nowrap">
@@ -340,7 +400,7 @@ function JobsPageInner() {
                     <td className="px-3 py-3 text-right align-middle">
                       <RowMenu
                         job={job}
-                        onAction={act}
+                        onAction={(kind) => void (kind === "duplicate" ? duplicate(job) : publish(job))}
                         onConfirm={(kind) =>
                           setConfirming({
                             kind,
@@ -363,11 +423,12 @@ function JobsPageInner() {
         onCancel={() => setConfirming(null)}
         onConfirm={() => {
           if (confirming === null) return;
-          const { id, kind } = confirming;
+          const request = confirming;
           setConfirming(null);
-          void act(() => (kind === "close" ? api.jobs.close(id) : api.jobs.delete(id)));
+          void confirmed(request);
         }}
       />
+      <Toast message={toast} onDismiss={() => setToast(null)} />
     </section>
   );
 }
