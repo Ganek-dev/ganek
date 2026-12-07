@@ -730,4 +730,111 @@ describe("JobsPage", () => {
       expect(screen.queryByRole("list", { name: "Jobs" })).not.toBeInTheDocument();
     });
   });
+
+  describe("empty, no-match and load-error states", () => {
+    it("says the jobs could not load without the API's words, and Retry loads them", async () => {
+      mockedJobs.list.mockRejectedValueOnce(new Error("500 Internal Server Error: db down"));
+      mockedStats.overview.mockRejectedValueOnce(new Error("500 too"));
+      const { container } = render(<JobsPage />);
+
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("Couldn't load jobs.");
+      expect(alert).toHaveClass("text-danger");
+      expect(screen.queryByText(/Internal Server Error|db down/)).not.toBeInTheDocument();
+      // no skeleton left spinning under the error, and one Retry, not two
+      expect(container.querySelector('[aria-busy="true"]')).toBeNull();
+      expect(screen.queryByText(/Counts unavailable/)).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+      expect(await screen.findByText("Live role")).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(mockedJobs.list).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the list when a later reload fails", async () => {
+      mockedJobs.publish.mockResolvedValue(makeJob({ id: DRAFT_ID, status: "published" }));
+      search = new URLSearchParams("status=all");
+      render(<JobsPage />);
+      await screen.findByText("Draft role");
+      mockedJobs.list.mockRejectedValueOnce(new Error("gateway timeout"));
+
+      await userEvent.click(screen.getByRole("button", { name: "Actions for Draft role" }));
+      await userEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Publish" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load jobs.");
+      expect(screen.getByText("Draft role")).toBeInTheDocument();
+      expect(screen.queryByText(/gateway timeout/)).not.toBeInTheDocument();
+    });
+
+    it("names the empty status pill and shows all jobs in one click", async () => {
+      mockedJobs.list.mockResolvedValue([
+        makeJob({ id: LIVE_ID, title: "Live role", status: "published" }),
+      ]);
+      search = new URLSearchParams("status=closed");
+      render(<JobsPage />);
+
+      expect(await screen.findByText("No closed jobs.")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Clear search" })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Show all jobs" }));
+      expect(screen.getByText("Live role")).toBeInTheDocument();
+      expect(replace).toHaveBeenLastCalledWith("/admin/jobs?status=all", { scroll: false });
+    });
+
+    it("names the search that found nothing and clears it in one click", async () => {
+      search = new URLSearchParams("status=all&q=kotlin");
+      render(<JobsPage />);
+
+      expect(await screen.findByText('No jobs match "kotlin".')).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /all jobs/ })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Clear search" }));
+      expect(screen.getByText("Live role")).toBeInTheDocument();
+      expect(screen.getByRole("textbox", { name: "Search jobs" })).toHaveValue("");
+      expect(replace).toHaveBeenLastCalledWith("/admin/jobs?status=all", { scroll: false });
+    });
+
+    it("offers the other pills when the search only misses under this one", async () => {
+      search = new URLSearchParams("status=open&q=draft");
+      render(<JobsPage />);
+
+      expect(await screen.findByText('No open jobs match "draft".')).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Clear search" })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Search all jobs" }));
+      expect(screen.getByText("Draft role")).toBeInTheDocument();
+      expect(screen.getByRole("textbox", { name: "Search jobs" })).toHaveValue("draft");
+    });
+
+    it("does not offer to widen a search that matches nothing anywhere", async () => {
+      search = new URLSearchParams("status=open&q=kotlin");
+      render(<JobsPage />);
+
+      expect(await screen.findByText('No open jobs match "kotlin".')).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Search all jobs" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Clear search" })).toBeInTheDocument();
+    });
+
+    it("greets a workspace with no jobs with what a job is and where to start", async () => {
+      mockedJobs.list.mockResolvedValue([]);
+      mockedStats.overview.mockResolvedValue(makeOverview([]));
+      render(<JobsPage />);
+
+      const heading = await screen.findByRole("heading", { name: "No jobs yet" });
+      const card = within(heading.parentElement!);
+      expect(card.getByText(/role on your careers page.*quiz/i)).toBeInTheDocument();
+      expect(card.getByRole("link", { name: "Create job" })).toHaveAttribute("href", "/admin/jobs/new");
+      expect(card.getByRole("link", { name: "Browse the question library" })).toHaveAttribute(
+        "href",
+        "/admin/questions",
+      );
+      // an empty workspace is not a search with no hits
+      expect(screen.queryByText(/^No jobs\.$|match/)).not.toBeInTheDocument();
+    });
+
+    it("keeps the first-run card even when the URL carries a search", async () => {
+      mockedJobs.list.mockResolvedValue([]);
+      search = new URLSearchParams("q=kotlin");
+      render(<JobsPage />);
+
+      expect(await screen.findByRole("heading", { name: "No jobs yet" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Clear search" })).not.toBeInTheDocument();
+    });
+  });
 });
