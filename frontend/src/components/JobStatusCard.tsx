@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
 
 import { CopyButton } from "@/components/CopyButton";
+import { JobConfirmDialog } from "@/components/JobConfirmDialog";
 import { StatusPill } from "@/components/JobStatus";
 import { PlanLimitNotice } from "@/components/PlanLimitNotice";
 import { api, type JobOut } from "@/lib/api";
@@ -19,18 +20,22 @@ const actionCls =
 export function JobStatusCard({
   job,
   publicUrl = null,
+  applicantCount = null,
   onError,
   onChanged,
 }: {
   job: JobOut;
   /** the live job page; the editor does not know it and passes nothing */
   publicUrl?: string | null;
+  /** applications on the job, named in the Close confirm when known */
+  applicantCount?: number | null;
   onError: (message: string) => void;
   onChanged: () => void;
 }) {
   const live = job.status === "published";
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [planLimit, setPlanLimit] = useState<PlanLimit | null>(null);
+  const [confirmingClose, setConfirmingClose] = useState(false);
 
   useEffect(() => {
     // a live job never shows the preview actions, so a stale URL is unused
@@ -69,7 +74,7 @@ export function JobStatusCard({
         {live ? (
           <button
             type="button"
-            onClick={() => act(() => api.jobs.close(job.id))}
+            onClick={() => setConfirmingClose(true)}
             className={actionCls}
           >
             Close
@@ -125,6 +130,16 @@ export function JobStatusCard({
           ) : null}
         </div>
       ) : null}
+      <JobConfirmDialog
+        request={
+          confirmingClose ? { kind: "close", title: job.title, applicants: applicantCount } : null
+        }
+        onCancel={() => setConfirmingClose(false)}
+        onConfirm={() => {
+          setConfirmingClose(false);
+          void act(() => api.jobs.close(job.id));
+        }}
+      />
     </div>
   );
 }

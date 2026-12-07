@@ -599,6 +599,8 @@ describe("JobOverviewPage", () => {
     await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
     mockedJobs.get.mockResolvedValue(makeJob({ status: "closed", closed_at: "2026-07-22T00:00:00Z" }));
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(mockedJobs.close).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Close job" }));
     expect(mockedJobs.close).toHaveBeenCalledWith(JOB_ID);
     expect(await screen.findByRole("button", { name: "Publish" })).toBeInTheDocument();
     expect(mockedJobs.get).toHaveBeenCalledTimes(2);

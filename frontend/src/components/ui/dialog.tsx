@@ -16,8 +16,12 @@ const DialogClose = DialogPrimitive.Close;
 function DialogContent({
   className = "",
   children,
+  showClose = true,
   ...props
-}: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>) {
+}: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
+  /** false drops the corner X: a confirm dialog already has Cancel and Escape */
+  showClose?: boolean;
+}) {
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="fixed inset-0 bg-black/40" />
@@ -26,12 +30,14 @@ function DialogContent({
         {...props}
       >
         {children}
-        <DialogPrimitive.Close
-          aria-label="Close"
-          className="absolute right-4 top-4 text-g500 hover:text-foreground"
-        >
-          <X aria-hidden className="h-4 w-4" />
-        </DialogPrimitive.Close>
+        {showClose ? (
+          <DialogPrimitive.Close
+            aria-label="Close"
+            className="absolute right-4 top-4 text-g500 hover:text-foreground"
+          >
+            <X aria-hidden className="h-4 w-4" />
+          </DialogPrimitive.Close>
+        ) : null}
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   );

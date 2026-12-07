@@ -134,6 +134,9 @@ describe("EditJobPage", () => {
 
     mockedJobs.get.mockResolvedValue(makeJob({ status: "closed" }));
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(mockedJobs.close).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toHaveTextContent("Applicants stay in your pipeline.");
+    await userEvent.click(screen.getByRole("button", { name: "Close job" }));
 
     expect(mockedJobs.close).toHaveBeenCalledWith("11111111-1111-1111-1111-111111111111");
     expect(await screen.findByRole("button", { name: "Publish" })).toBeInTheDocument();
