@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
-import { Copy, ExternalLink, Pencil } from "lucide-react";
+import { ExternalLink, Eye, Pencil } from "lucide-react";
 
 import { ScoreChip, StagePill } from "@/components/ApplicantChips";
 import { CopyButton } from "@/components/CopyButton";
@@ -12,9 +12,12 @@ import { DailyChart } from "@/components/DailyChart";
 import { GoogleJobsCard } from "@/components/GoogleJobsCard";
 import { ImportCandidatesCard } from "@/components/ImportCandidatesCard";
 import { AssessmentChip, StatusPill } from "@/components/JobStatus";
-import { JobStatusCard } from "@/components/JobStatusCard";
+import { JobStatusAction, JobStatusCard } from "@/components/JobStatusCard";
+import { PlanLimitNotice } from "@/components/PlanLimitNotice";
 import { QuizPreviewPanel } from "@/components/QuizPreviewPanel";
 import { ShareLinksCard } from "@/components/ShareLinksCard";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Menu, MenuContent, MenuDotsTrigger, MenuItem } from "@/components/ui/menu";
 import { ViewsEmptyState } from "@/components/ViewsEmptyState";
 import {
   api,
@@ -38,6 +41,7 @@ import {
   sourceRows,
   viewsEmptyState,
 } from "@/lib/job-metrics";
+import { type PlanLimit } from "@/lib/plan-limit";
 import { relativeTime } from "@/lib/time";
 
 /** Job overview (spec "07b"): what a job is doing, who applied, and the
@@ -45,6 +49,9 @@ import { relativeTime } from "@/lib/time";
  * recommends (rule 5). The editor lives under /edit. */
 
 const CANDIDATE_LIMIT = 50;
+
+const headerButtonCls =
+  "inline-flex h-8 items-center gap-1.5 rounded-md border border-edge bg-surface px-3 text-[13.5px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-60";
 
 const STAGE_ORDER: ApplicationStage[] = [
   "new",
@@ -142,6 +149,10 @@ export default function JobOverviewPage() {
   const [duplicating, setDuplicating] = useState(false);
   // bumped by a CSV import so the candidate table reloads
   const [imports, setImports] = useState(0);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  // a publish the plan refused (402), raised by the header's Publish
+  const [planLimit, setPlanLimit] = useState<PlanLimit | null>(null);
 
   const reload = useCallback(() => {
     api.jobs
@@ -235,35 +246,88 @@ export default function JobOverviewPage() {
             </p>
           ) : null}
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={duplicating}
-            onClick={async () => {
-              setDuplicating(true);
-              setError(null);
-              try {
-                const copy = await api.jobs.duplicate(job.id);
-                router.push(`/admin/jobs/${copy.id}/edit`);
-              } catch (err) {
-                setError(err instanceof Error ? err.message : "Could not duplicate the job");
-                setDuplicating(false);
-              }
-            }}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-edge bg-surface px-3 text-[13.5px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-60"
-          >
-            <Copy aria-hidden className="h-[14px] w-[14px]" />
-            Duplicate
-          </button>
+        {/* Edit is the one primary action; Publish / Close sits here so it
+            is a few Tab stops in, not deep in the side column */}
+        <div className="flex flex-wrap items-center gap-2">
           <Link
             href={`/admin/jobs/${job.id}/edit`}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-edge bg-surface px-3 text-[13.5px] font-medium text-g700 hover:bg-muted-fill"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-inverse px-3 text-[13.5px] font-semibold text-inverse-foreground hover:brightness-[0.94]"
           >
             <Pencil aria-hidden className="h-[14px] w-[14px]" />
             Edit
           </Link>
+          <button type="button" onClick={() => setPreviewOpen(true)} className={headerButtonCls}>
+            <Eye aria-hidden className="h-[14px] w-[14px]" />
+            Preview quiz
+          </button>
+          <JobStatusAction
+            job={job}
+            applicantCount={stats ? total : null}
+            className={headerButtonCls}
+            onError={setError}
+            onChanged={reload}
+            onPlanLimit={setPlanLimit}
+          />
+          <Menu>
+            <MenuDotsTrigger
+              label="More actions"
+              className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-edge bg-surface text-g700 hover:bg-muted-fill data-[state=open]:bg-muted-fill max-md:before:absolute max-md:before:-inset-[6px] max-md:before:content-['']"
+            />
+            <MenuContent>
+              <MenuItem
+                disabled={duplicating}
+                className="data-[disabled]:opacity-60"
+                onSelect={async () => {
+                  setDuplicating(true);
+                  setError(null);
+                  try {
+                    const copy = await api.jobs.duplicate(job.id);
+                    router.push(`/admin/jobs/${copy.id}/edit`);
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : "Could not duplicate the job");
+                    setDuplicating(false);
+                  }
+                }}
+              >
+                Duplicate
+              </MenuItem>
+              <MenuItem onSelect={() => setImportOpen(true)}>Import CSV</MenuItem>
+            </MenuContent>
+          </Menu>
         </div>
       </div>
+
+      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
+        {previewOpen ? (
+          <DialogContent
+            aria-describedby={undefined}
+            className="max-h-[85vh] max-w-[min(46rem,calc(100vw-2rem))] overflow-y-auto"
+          >
+            <QuizPreviewPanel jobId={job.id} framed={false} titleAs={DialogTitle} />
+          </DialogContent>
+        ) : null}
+      </Dialog>
+
+      <Dialog open={importOpen} onOpenChange={setImportOpen}>
+        {importOpen ? (
+          <DialogContent
+            aria-describedby={undefined}
+            className="max-h-[85vh] max-w-[min(34rem,calc(100vw-2rem))] overflow-y-auto"
+          >
+            <ImportCandidatesCard
+              job={job}
+              framed={false}
+              titleAs={DialogTitle}
+              onImported={() => {
+                reload();
+                setImports((n) => n + 1);
+              }}
+            />
+          </DialogContent>
+        ) : null}
+      </Dialog>
+
+      {planLimit ? <PlanLimitNotice limit={planLimit} /> : null}
 
       {error ? (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
@@ -444,18 +508,11 @@ export default function JobOverviewPage() {
           <JobStatusCard
             job={job}
             publicUrl={jobUrl}
-            applicantCount={stats ? total : null}
+            showAction={false}
             onError={setError}
             onChanged={reload}
           />
           <GoogleJobsCard job={job} company={company} urlFailed={companyFailed} />
-          <ImportCandidatesCard
-            job={job}
-            onImported={() => {
-              reload();
-              setImports((n) => n + 1);
-            }}
-          />
           <div className="card px-5 py-[18px]">
             <div className="flex items-center justify-between">
               <span className="font-heading text-[15px] font-semibold">Assessment</span>
@@ -527,7 +584,6 @@ export default function JobOverviewPage() {
               </table>
             )}
           </div>
-          <QuizPreviewPanel jobId={job.id} />
         </div>
       </div>
     </section>
