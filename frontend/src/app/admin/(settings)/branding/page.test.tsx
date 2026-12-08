@@ -208,7 +208,8 @@ describe("BrandingPage in German", () => {
   it("renders the cards in German and keeps the candidate preview copy", async () => {
     renderGerman();
     expect(await screen.findByLabelText("Markenfarbe als Hex-Wert")).toHaveValue("#18181b");
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Einstellungen");
+    // the h1 and the tab strip belong to the shared settings frame
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
     expect(screen.getByText("Hochladen")).toBeInTheDocument();
     expect(screen.getByText(/^PNG, JPG oder SVG/)).toBeInTheDocument();
     expect(screen.getByText("AA-Kontrast ok: weiße Schrift")).toBeInTheDocument();

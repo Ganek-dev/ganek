@@ -7,7 +7,6 @@ import { Check } from "lucide-react";
 import { CopyButton } from "@/components/CopyButton";
 import { CustomDomainCard } from "@/components/CustomDomainCard";
 import { HERO_STATEMENT_CHAR_LIMIT } from "@/components/careers";
-import { SettingsTabs } from "@/components/SettingsTabs";
 import { companyApi, type CompanyAdmin } from "@/lib/api";
 import { careersDisplay, careersUrl } from "@/lib/careers";
 import { useLocale } from "@/lib/i18n/locale";
@@ -125,7 +124,6 @@ export default function BrandingPage() {
   if (company === null) {
     return (
       <section className="space-y-4">
-        <h1 className="font-heading text-[22px] font-semibold tracking-[-0.01em]">{t("branding.title")}</h1>
         {error ? (
           <p role="alert" className="text-sm text-red-600 dark:text-red-400">
             {error}
@@ -143,9 +141,6 @@ export default function BrandingPage() {
 
   return (
     <section className="space-y-4">
-      <h1 className="font-heading text-[22px] font-semibold tracking-[-0.01em]">{t("branding.title")}</h1>
-      <SettingsTabs />
-
       {error ? (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
           {error}

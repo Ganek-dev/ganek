@@ -7,7 +7,6 @@ import { ArrowUpRight } from "lucide-react";
 import { ApiKeysCard } from "@/components/ApiKeysCard";
 import { CopyButton } from "@/components/CopyButton";
 import { WebhooksCard } from "@/components/WebhooksCard";
-import { SettingsTabs } from "@/components/SettingsTabs";
 import { companyApi, publicJobsFeed, type JobsFeed } from "@/lib/api";
 import { useLocale } from "@/lib/i18n/locale";
 import type { MessageKey } from "@/lib/i18n/messages";
@@ -78,9 +77,6 @@ export default function DevelopersPage() {
   if (slug === null) {
     return (
       <section className="max-w-[880px] space-y-4">
-        <h1 className="font-heading text-[22px] font-semibold tracking-[-0.01em]">
-          {t("nav.settings")}
-        </h1>
         {error !== null ? (
           <p role="alert" className="text-sm text-red-600 dark:text-red-400">
             {error || t("developers.loadFailed")}
@@ -105,11 +101,6 @@ export default function DevelopersPage() {
 
   return (
     <section className="max-w-[880px] space-y-4">
-      <h1 className="font-heading text-[22px] font-semibold tracking-[-0.01em]">
-        {t("nav.settings")}
-      </h1>
-      <SettingsTabs />
-
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_360px]">
         <div className="space-y-4">
           <div className="card p-4">

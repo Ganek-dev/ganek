@@ -259,7 +259,8 @@ describe("PrivacySettingsPage in German", () => {
   it("renders the cards, retention options and the purge note in German", async () => {
     renderGerman();
     expect(await screen.findByLabelText("Name des Unternehmens laut Register")).toHaveValue("");
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Einstellungen");
+    // the h1 and the tab strip belong to the shared settings frame
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
     expect(screen.getByText("Leer = Ihr Anzeigename „Acme Labs“.")).toBeInTheDocument();
     expect(screen.getByLabelText("E-Mail-Adresse für Datenschutzanfragen")).toBeInTheDocument();
     const retention = screen.getByLabelText("Bewerbungen aufbewahren für");

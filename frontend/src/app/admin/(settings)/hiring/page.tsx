@@ -7,7 +7,6 @@ import {
   ScreeningQuestionsEditor,
   firstScreeningProblem,
 } from "@/components/ScreeningQuestionsEditor";
-import { SettingsTabs } from "@/components/SettingsTabs";
 import { companyApi, type ScorecardCriterion, type ScreeningQuestion } from "@/lib/api";
 
 /** Hiring behavior settings (D6): what happens when a candidate's expired
@@ -139,9 +138,6 @@ export default function HiringSettingsPage() {
 
   return (
     <section className="max-w-[680px] space-y-4">
-      <h1 className="font-heading text-[22px] font-semibold tracking-[-0.01em]">Settings</h1>
-      <SettingsTabs />
-
       {error ? (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
           {error}
