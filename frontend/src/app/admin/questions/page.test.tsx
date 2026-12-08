@@ -10,6 +10,8 @@ import {
   type QuestionnaireOut,
 } from "@/lib/api";
 
+import { contrastRatio } from "@/lib/brand";
+
 import QuestionsPage from "./page";
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -20,6 +22,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       list: vi.fn(),
       create: vi.fn(),
       retire: vi.fn(),
+      unretire: vi.fn(),
       bank: vi.fn(),
       block: vi.fn(),
       unblock: vi.fn(),
@@ -88,6 +91,7 @@ describe("QuestionsPage", () => {
     mocked.list.mockResolvedValue([existing]);
     mocked.create.mockResolvedValue({ ...existing, id: "co-new" });
     mocked.retire.mockResolvedValue({ ...existing, status: "retired" });
+    mocked.unretire.mockResolvedValue({ ...existing, status: "active" });
     mocked.bank.mockResolvedValue(bankPage);
     mocked.block.mockResolvedValue(undefined);
     mocked.unblock.mockResolvedValue(undefined);
@@ -118,6 +122,44 @@ describe("QuestionsPage", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Block" }));
     await waitFor(() => expect(mocked.block).toHaveBeenCalledWith("py-gil-1"));
+    // the company-wide change is said out loud, with the way back
+    const toast = await screen.findByText("Blocked from all quizzes");
+    await userEvent.click(within(toast.parentElement!).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(mocked.unblock).toHaveBeenCalledWith("py-gil-1"));
+    expect(await screen.findByText("Back in your quizzes")).toBeInTheDocument();
+  });
+
+  it("marks a blocked row with a pill at full opacity and filters by Show", async () => {
+    mocked.bank.mockResolvedValue({
+      ...bankPage,
+      items: [{ ...bankPage.items[0], blocked: true }],
+    });
+    render(<QuestionsPage />);
+    const row = (await screen.findByText("What does the GIL prevent?")).closest("tr")!;
+    expect(within(row).getByText("blocked")).toBeInTheDocument();
+    expect(within(row).queryByText("open bank")).not.toBeInTheDocument();
+    expect(row.className).not.toMatch(/opacity/);
+    expect(within(row).getByRole("button", { name: "Unblock" })).toBeInTheDocument();
+
+    // the meta line is --gray-500 on --surface in both themes (globals.css);
+    // with the row no longer dimmed that is the contrast candidates' recruiters read
+    expect(contrastRatio("#71717a", "#ffffff")).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio("#94949e", "#1b1b1f")).toBeGreaterThanOrEqual(4.5);
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Show" }), "blocked");
+    await waitFor(() =>
+      expect(mocked.bank).toHaveBeenLastCalledWith(
+        expect.objectContaining({ blocked: true, offset: 0 }),
+      ),
+    );
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Show" }), "active");
+    await waitFor(() =>
+      expect(mocked.bank).toHaveBeenLastCalledWith(expect.objectContaining({ blocked: false })),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Clear" }));
+    await waitFor(() =>
+      expect(mocked.bank).toHaveBeenLastCalledWith(expect.objectContaining({ blocked: undefined })),
+    );
   });
 
   it("clears active filters via the Clear link", async () => {
@@ -135,12 +177,57 @@ describe("QuestionsPage", () => {
     expect(screen.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
   });
 
-  it("lists company questions and retires one", async () => {
+  it("retires a company question only after the impact is confirmed", async () => {
+    mocked.usage.mockResolvedValue({ "co-abc": 2 });
     render(<QuestionsPage />);
     await userEvent.click(screen.getByRole("tab", { name: "Company questions" }));
     expect(await screen.findByText("What does our deploy script do?")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("table")).toHaveTextContent("2 questionnaires"));
+
     await userEvent.click(screen.getByRole("button", { name: "Retire" }));
+    const dialog = await screen.findByRole("dialog", { name: "Retire this question?" });
+    expect(dialog).toHaveTextContent(
+      "Used in 2 questionnaires. Retired questions stop being served; past results keep it.",
+    );
+    expect(mocked.retire).not.toHaveBeenCalled();
+    // focus starts on Cancel: Enter on a slip does nothing
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(mocked.retire).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Retire" }));
+    await userEvent.click(screen.getByRole("button", { name: "Retire question" }));
     await waitFor(() => expect(mocked.retire).toHaveBeenCalledWith("co-abc"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("names the unused case in the retire dialog", async () => {
+    render(<QuestionsPage />);
+    await userEvent.click(screen.getByRole("tab", { name: "Company questions" }));
+    await screen.findByText("What does our deploy script do?");
+    await userEvent.click(screen.getByRole("button", { name: "Retire" }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "No questionnaire uses it. Retired questions stop being served; past results keep it.",
+    );
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(mocked.retire).not.toHaveBeenCalled();
+  });
+
+  it("offers Unretire on a retired row and restores it", async () => {
+    mocked.list.mockResolvedValue([{ ...existing, status: "retired" }]);
+    render(<QuestionsPage />);
+    await userEvent.click(screen.getByRole("tab", { name: "Company questions" }));
+    const row = (await screen.findByText("What does our deploy script do?")).closest("tr")!;
+    expect(within(row).getByText("retired")).toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Retire" })).not.toBeInTheDocument();
+
+    mocked.list.mockResolvedValue([existing]);
+    await userEvent.click(within(row).getByRole("button", { name: "Unretire" }));
+    await waitFor(() => expect(mocked.unretire).toHaveBeenCalledWith("co-abc"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retire" })).toBeInTheDocument());
   });
 
   it("renders the Used-in column when a question is referenced by questionnaires", async () => {
@@ -314,11 +401,19 @@ describe("QuestionsPage", () => {
     const bar = await screen.findByRole("region", { name: "Bulk actions" });
     expect(bar).toHaveTextContent("1 selected");
 
+    // Add is inert until a questionnaire is picked
+    const add = within(bar).getByRole("button", { name: "Add" });
+    expect(add).toBeDisabled();
+
+    // picking alone writes nothing: a misclick in the select is free
     await userEvent.selectOptions(
-      screen.getByRole("combobox", { name: "Add selected questions to questionnaire" }),
+      within(bar).getByRole("combobox", { name: "Questionnaire to add to" }),
       "qnr-1",
     );
+    expect(mockedQnr.update).not.toHaveBeenCalled();
+    expect(add).toBeEnabled();
 
+    await userEvent.click(add);
     await waitFor(() =>
       expect(mockedQnr.update).toHaveBeenCalledWith("qnr-1", {
         question_refs: ["css-box-2", "py-gil-1"],
@@ -326,12 +421,21 @@ describe("QuestionsPage", () => {
     );
     // flash sits inside the bar; selection persists so the user can add to
     // a second questionnaire without re-selecting
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      /Added 1 question to "Frontend basics v2"/,
+    const flash = await within(bar).findByRole("status");
+    expect(flash).toHaveTextContent(/Added 1 question to "Frontend basics v2"/);
+    expect(bar).toHaveTextContent("1 selected");
+
+    // Undo restores the questionnaire's previous ref list exactly
+    await userEvent.click(within(flash).getByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(mockedQnr.update).toHaveBeenLastCalledWith("qnr-1", {
+        question_refs: ["css-box-2"],
+      }),
     );
-    expect(screen.getByRole("region", { name: "Bulk actions" })).toHaveTextContent(
-      "1 selected",
+    expect(within(bar).getByRole("status")).toHaveTextContent(
+      /Undone - "Frontend basics v2" is back to 1 question/,
     );
+    expect(within(bar).queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
 
     // Deselect clears the selection and hides the bar
     await userEvent.click(screen.getByRole("button", { name: "Deselect" }));
@@ -443,6 +547,8 @@ describe("QuestionsPage", () => {
       expect(card.getByText("company")).toBeInTheDocument();
       expect(card.getByRole("checkbox", { name: "Select co-abc" })).toBeInTheDocument();
       await userEvent.click(card.getByRole("button", { name: "Retire" }));
+      expect(mocked.retire).not.toHaveBeenCalled();
+      await userEvent.click(await screen.findByRole("button", { name: "Retire question" }));
       await waitFor(() => expect(mocked.retire).toHaveBeenCalledWith("co-abc"));
     });
 

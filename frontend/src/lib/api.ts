@@ -1534,10 +1534,15 @@ export const questions = {
   create: (payload: QuestionInput) =>
     request<QuestionOut>("/api/v1/questions", { method: "POST", body: JSON.stringify(payload) }),
   retire: (id: string) => request<QuestionOut>(`/api/v1/questions/${id}`, { method: "DELETE" }),
+  /** The undo for Retire: the question is served again, nothing else changes. */
+  unretire: (id: string) =>
+    request<QuestionOut>(`/api/v1/questions/${id}/unretire`, { method: "POST" }),
   bank: (filters?: {
     tag?: string;
     difficulty?: Difficulty;
     q?: string;
+    /** true: only this company's blocked questions; false: only the ones still served */
+    blocked?: boolean;
     limit?: number;
     offset?: number;
   }) => {
@@ -1545,6 +1550,7 @@ export const questions = {
     if (filters?.tag) params.set("tag", filters.tag);
     if (filters?.difficulty !== undefined) params.set("difficulty", String(filters.difficulty));
     if (filters?.q) params.set("q", filters.q);
+    if (filters?.blocked !== undefined) params.set("blocked", String(filters.blocked));
     if (filters?.limit !== undefined) params.set("limit", String(filters.limit));
     if (filters?.offset !== undefined) params.set("offset", String(filters.offset));
     const qs = params.toString();

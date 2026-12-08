@@ -37,14 +37,26 @@ async def browse_bank(
     tag: str | None = None,
     difficulty: int | None = Query(default=None, ge=1, le=5),
     q: str | None = Query(default=None, max_length=200),
+    blocked: bool | None = None,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> BankQuestionPage:
-    """Browse the open question bank the way quizzes will draw from it."""
+    """Browse the open question bank the way quizzes will draw from it.
+
+    `blocked=true` lists only this company's blocked questions, `false` only
+    the ones still served; omitted, both."""
+    blocked_ids = list(company.blocked_question_ids or [])
     items, total = await questions_service.list_bank_questions(
-        db, tag=tag, difficulty=difficulty, search=q, limit=limit, offset=offset
+        db,
+        tag=tag,
+        difficulty=difficulty,
+        search=q,
+        blocked=blocked,
+        blocked_ids=blocked_ids,
+        limit=limit,
+        offset=offset,
     )
-    blocked = set(company.blocked_question_ids or [])
+    blocked_set = set(blocked_ids)
     return BankQuestionPage(
         items=[
             BankQuestionOut(
@@ -57,7 +69,7 @@ async def browse_bank(
                 tags=question.tags,
                 difficulty=question.difficulty,
                 time_limit_seconds=question.time_limit_seconds,
-                blocked=question.id in blocked,
+                blocked=question.id in blocked_set,
             )
             for question in items
         ],
@@ -206,3 +218,12 @@ async def retire_question(
     """Retire (never hard-delete): attempts may reference the question."""
     question = await _get_or_404(db, company, question_id)
     return await questions_service.retire_company_question(db, question)
+
+
+@router.post("/{question_id}/unretire", response_model=QuestionOut)
+async def unretire_question(
+    question_id: str, db: DbSession, company: StaffCompany, _admin: AdminUser
+) -> Question:
+    """Undo a retire: the question is served again; nothing else changes."""
+    question = await _get_or_404(db, company, question_id)
+    return await questions_service.unretire_company_question(db, question)

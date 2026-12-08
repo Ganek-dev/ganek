@@ -26,15 +26,24 @@ async def list_bank_questions(
     tag: str | None = None,
     difficulty: int | None = None,
     search: str | None = None,
+    blocked: bool | None = None,
+    blocked_ids: list[str] | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> tuple[list[Question], int]:
-    """Open-bank questions (never company-private ones) with filters + total count."""
+    """Open-bank questions (never company-private ones) with filters + total count.
+
+    `blocked` narrows to the company's blocklist (`blocked_ids`) or to what is
+    left of the bank without it; None shows both."""
     conditions = [Question.company_id.is_(None), Question.status == QuestionStatus.ACTIVE]
     if tag:
         conditions.append(Question.tags.contains([tag]))
     if difficulty:
         conditions.append(Question.difficulty == difficulty)
+    if blocked is True:
+        conditions.append(Question.id.in_(blocked_ids or []))
+    elif blocked is False and blocked_ids:
+        conditions.append(Question.id.not_in(blocked_ids))
     if search:
         # `%`/`_` are ilike wildcards - searches must match them literally
         escaped = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -123,6 +132,14 @@ async def update_company_question(
 
 async def retire_company_question(db: AsyncSession, question: Question) -> Question:
     question.status = QuestionStatus.RETIRED
+    await db.commit()
+    await db.refresh(question)
+    return question
+
+
+async def unretire_company_question(db: AsyncSession, question: Question) -> Question:
+    """Put a retired question back into service: the undo for a misclicked Retire."""
+    question.status = QuestionStatus.ACTIVE
     await db.commit()
     await db.refresh(question)
     return question
