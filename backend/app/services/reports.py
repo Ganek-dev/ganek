@@ -185,6 +185,31 @@ def time_to_hire_days(h: AppHistory) -> float | None:
     return None
 
 
+def as_of_history(h: AppHistory, as_of: datetime) -> AppHistory:
+    """The history as it stood at `as_of`: later stage changes are dropped and
+    the stage is the last one reached by then (new when none was). Without
+    history rows the only clock is decided_at: a decision after `as_of` means
+    the application was still live. Lets a previous cohort be read at the same
+    age as the current one instead of fully matured."""
+    events = tuple(e for e in h.events if e.at <= as_of)
+    decided_at = h.decided_at if h.decided_at is not None and h.decided_at <= as_of else None
+    if events:
+        stage, changed = events[-1].to_stage, events[-1].at
+    elif h.events or (h.decided_at is not None and h.decided_at > as_of):
+        stage, changed = S.NEW, h.created_at
+    else:
+        stage, changed = h.stage, h.stage_changed_at
+    return AppHistory(
+        id=h.id,
+        created_at=h.created_at,
+        stage=stage,
+        stage_changed_at=changed,
+        decided_at=decided_at,
+        source=h.source,
+        events=events,
+    )
+
+
 def kpis(histories: list[AppHistory]) -> CohortKpis:
     hired = [h for h in histories if _reached_rank(h) == _rank(S.HIRED)]
     times = [t for t in map(time_to_hire_days, hired) if t is not None]
@@ -378,7 +403,13 @@ async def reports(
         previous_conditions = _cohort_where(
             company, job_id, previous_bounds[0], previous_bounds[1], end_inclusive=False
         )
-        previous = kpis(await _histories(db, previous_conditions))
+        # read at the same age: the previous window opened (now - start) ago
+        # of its own time, so later stage changes are not yet "visible"
+        assert start is not None
+        as_of = previous_bounds[0] + (now - start)
+        previous = kpis(
+            [as_of_history(h, as_of) for h in await _histories(db, previous_conditions)]
+        )
     steps = funnel(cohort)
     times = time_in_stage(cohort, now)
     return ReportsOut(

@@ -305,6 +305,40 @@ def test_diagnosis_below_ten() -> None:
     assert r.diagnosis(steps, [], 10)[0].startswith("Most candidates leave")
 
 
+def test_as_of_history_drops_later_moves_and_falls_back() -> None:
+    h = hist(
+        S.HIRED,
+        ev(20, S.NEW, S.INTERVIEW),
+        ev(5, S.INTERVIEW, S.HIRED),
+        created=30,
+        changed=5,
+        decided=at(5),
+    )
+    cut = r.as_of_history(h, at(10))
+    assert cut.stage is S.INTERVIEW
+    assert cut.events == h.events[:1]
+    assert cut.stage_changed_at == at(20)
+    assert cut.decided_at is None
+    assert (r.kpis([cut]).reached_interview, r.kpis([cut]).hires) == (1, 0)
+    assert r.time_to_hire_days(cut) is None
+    # a move exactly at the cut is visible; every move after it: back to new
+    assert r.as_of_history(h, at(20)).stage is S.INTERVIEW
+    early = r.as_of_history(h, at(25))
+    assert (early.stage, early.events, early.stage_changed_at) == (S.NEW, (), at(30))
+    # unchanged when nothing happened after the cut
+    assert r.as_of_history(h, at(1)) == h
+
+
+def test_as_of_history_without_rows_uses_decided_at() -> None:
+    legacy = hist(S.HIRED, created=30, changed=5, decided=at(5))
+    assert r.as_of_history(legacy, at(10)).stage is S.NEW
+    assert r.as_of_history(legacy, at(10)).decided_at is None
+    assert r.as_of_history(legacy, at(2)) == legacy
+    assert r.time_to_hire_days(r.as_of_history(legacy, at(2))) == 25.0
+    live = hist(S.SCREENING, created=30, changed=5)  # no rows, no decision: as is
+    assert r.as_of_history(live, at(10)) == live
+
+
 def test_period_bounds_calendar_days_and_all() -> None:
     start, end, previous = r.period_bounds("30d", NOW)
     assert start == datetime(2026, 10, 12, tzinfo=UTC)  # today and the 29 days before

@@ -259,6 +259,34 @@ async def test_previous_median_below_three_is_none(db_session: AsyncSession) -> 
     assert report.previous.hire_days == [10.0, 10.0]
 
 
+async def test_previous_is_read_at_the_same_age(db_session: AsyncSession) -> None:
+    """30d: the current window opened 2026-10-12 and is 29.5 days old, so the
+    previous one (opened 2026-09-12) is read as of 2026-10-11 12:00, exactly
+    30 days ago. A hire the previous cohort made after that is not counted."""
+    company = await _company(db_session)
+    job = await _job(db_session, company)
+    await _app(  # previous: interview before the cut, hired after it
+        db_session,
+        job,
+        stage=S.HIRED,
+        created=50,
+        changed=10,
+        moves=((45, S.NEW, S.INTERVIEW), (10, S.INTERVIEW, S.HIRED)),
+    )
+    await _app(  # previous: hired before the cut
+        db_session, job, stage=S.HIRED, created=50, changed=40, moves=((40, S.NEW, S.HIRED),)
+    )
+    await _app(db_session, job, created=3)
+
+    report = await _report(db_session, company, "30d")
+    assert report.cohort.applications == 1
+    assert report.previous is not None
+    assert report.previous.applications == 2
+    assert report.previous.reached_interview == 2
+    assert report.previous.hires == 1
+    assert report.previous.hire_days == [10.0]
+
+
 async def test_time_in_stage_and_funnel_from_history(db_session: AsyncSession) -> None:
     company = await _company(db_session)
     job = await _job(db_session, company)
