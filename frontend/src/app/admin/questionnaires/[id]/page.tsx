@@ -997,15 +997,6 @@ export default function QuestionnaireBuilderPage() {
                 />
               </div>
             </div>
-            {libraryReady ? (
-              <p className="mt-3 font-mono text-[11px] text-g500" aria-live="polite">
-                {libraryTotal === 0
-                  ? "0 questions"
-                  : libraryRows.length < libraryTotal
-                    ? `${libraryRows.length} of ${libraryTotal}`
-                    : `${libraryTotal} ${libraryTotal === 1 ? "question" : "questions"}`}
-              </p>
-            ) : null}
             <div className="mt-3 flex flex-col">
               {libraryError !== null && !libraryReady ? (
                 <div role="alert" className="py-6 text-center text-sm text-g500">
@@ -1065,23 +1056,40 @@ export default function QuestionnaireBuilderPage() {
                   </button>
                 </p>
               ) : null}
-              {libraryReady && libraryHasMore ? (
-                <button
-                  type="button"
-                  disabled={bankLoading}
-                  onClick={() => {
-                    setLoadingMore(true);
-                    loadBank(bank?.page.items.length ?? 0);
-                  }}
-                  className="mt-3 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-md border border-edge bg-surface text-[12px] font-semibold text-accent-text hover:border-accent disabled:opacity-60 lg:h-[30px]"
-                >
-                  {bankLoading ? <Loader2 aria-hidden className="h-3.5 w-3.5 animate-spin" /> : null}
-                  Load more
-                </button>
-              ) : null}
+              {/* one fixed-height footer line, there from the first paint:
+                  the count and Load more never push the link below them */}
+              <div className="mt-3 flex h-10 items-center justify-between gap-3 font-mono text-[11px] text-g500 lg:h-[30px]">
+                {libraryReady ? (
+                  <span aria-live="polite">
+                    {libraryTotal === 0
+                      ? "0 questions"
+                      : libraryRows.length < libraryTotal
+                        ? `${libraryRows.length} of ${libraryTotal}`
+                        : `${libraryTotal} ${libraryTotal === 1 ? "question" : "questions"}`}
+                  </span>
+                ) : (
+                  <span aria-hidden className="h-3 w-24 animate-pulse rounded-sm bg-muted-fill" />
+                )}
+                {libraryReady && libraryHasMore ? (
+                  <button
+                    type="button"
+                    disabled={bankLoading}
+                    onClick={() => {
+                      setLoadingMore(true);
+                      loadBank(bank?.page.items.length ?? 0);
+                    }}
+                    className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md border border-edge bg-surface px-3 text-[11.5px] font-semibold text-accent-text hover:border-accent disabled:opacity-60 lg:h-[26px] lg:px-2.5"
+                  >
+                    {bankLoading ? (
+                      <Loader2 aria-hidden className="h-3.5 w-3.5 animate-spin" />
+                    ) : null}
+                    Load more
+                  </button>
+                ) : null}
+              </div>
               <Link
                 href="/admin/questions"
-                className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-md border border-dashed border-edge text-[12px] font-medium text-g500 hover:border-accent hover:text-accent-text lg:h-[30px]"
+                className="mt-2 inline-flex h-10 w-full items-center justify-center rounded-md border border-dashed border-edge text-[12px] font-medium text-g500 hover:border-accent hover:text-accent-text lg:h-[30px]"
               >
                 + Write a new question
               </Link>
