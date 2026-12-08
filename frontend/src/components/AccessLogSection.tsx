@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { accessLogApi, team, type AccessLogFilters, type AccessLogRow, type TeamUser } from "@/lib/api";
-import { formatAge, useLocale } from "@/lib/i18n/locale";
+import { dateLocale, formatAge, useLocale } from "@/lib/i18n/locale";
 import type { MessageKey } from "@/lib/i18n/messages";
 
 /** Company-wide read-access log (Settings > Privacy), admins only: who
@@ -30,8 +30,21 @@ function actorName(row: AccessLogRow, t: T): string {
 const selectCls =
   "h-8 rounded-md border border-edge bg-surface px-2 text-[13px] text-g700 disabled:opacity-50";
 
+/** Exact date and time ("8 Dec 2026, 14:05"), so repeated opens of one
+ * candidate stay distinguishable as evidence. */
+function exactTime(iso: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(iso));
+}
+
 export function AccessLogSection({ now }: { now: Date }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const intlLocale = dateLocale(locale);
   const [teammates, setTeammates] = useState<TeamUser[]>([]);
   const [actor, setActor] = useState("");
   const [action, setAction] = useState("");
@@ -77,11 +90,23 @@ export function AccessLogSection({ now }: { now: Date }) {
 
   if (hidden) return null;
 
-  function changeFilter(setter: (value: string) => void, value: string) {
+  // An unchanged value fires no fetch, so it must not set busy either:
+  // the selects would stay disabled for good.
+  function changeFilter(setter: (value: string) => void, current: string, value: string) {
+    if (value === current) return;
     setBusy(true);
     setter(value);
     setOffset(0);
   }
+
+  function clearFilters() {
+    setBusy(true);
+    setActor("");
+    setAction("");
+    setOffset(0);
+  }
+
+  const filtered = actor !== "" || action !== "";
 
   return (
     <div className="card space-y-3 p-4">
@@ -94,7 +119,7 @@ export function AccessLogSection({ now }: { now: Date }) {
           aria-label={t("accessLog.teammate")}
           value={actor}
           disabled={busy}
-          onChange={(event) => changeFilter(setActor, event.target.value)}
+          onChange={(event) => changeFilter(setActor, actor, event.target.value)}
           className={selectCls}
         >
           <option value="">{t("accessLog.everyone")}</option>
@@ -108,7 +133,7 @@ export function AccessLogSection({ now }: { now: Date }) {
           aria-label={t("accessLog.action")}
           value={action}
           disabled={busy}
-          onChange={(event) => changeFilter(setAction, event.target.value)}
+          onChange={(event) => changeFilter(setAction, action, event.target.value)}
           className={selectCls}
         >
           <option value="">{t("accessLog.anyAction")}</option>
@@ -131,11 +156,25 @@ export function AccessLogSection({ now }: { now: Date }) {
             <div key={i} className="h-6 animate-pulse rounded-sm bg-muted-fill" />
           ))}
         </div>
+      ) : rows.length === 0 && filtered ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-[13px] text-g500">{t("accessLog.noMatch")}</p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={clearFilters}
+            className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50"
+          >
+            {t("accessLog.clearFilters")}
+          </button>
+        </div>
       ) : rows.length === 0 ? (
         <p className="text-[13px] text-g500">{t("accessLog.empty")}</p>
       ) : (
-        <table className="w-full text-[13px]">
-          <thead>
+        // Below md each row stacks into three lines: who and what, candidate
+        // and job, then when; from md up it is a five-column table.
+        <table className="block w-full text-[13px] md:table">
+          <thead className="hidden md:table-header-group">
             <tr className="text-left font-mono text-[11px] tracking-[0.08em] text-g500 uppercase">
               <th className="py-1 pr-3 font-medium">{t("accessLog.who")}</th>
               <th className="py-1 pr-3 font-medium">{t("accessLog.what")}</th>
@@ -144,15 +183,25 @@ export function AccessLogSection({ now }: { now: Date }) {
               <th className="py-1 text-right font-medium">{t("accessLog.when")}</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="block md:table-row-group">
             {rows.map((row) => (
-              <tr key={row.id} className="border-t border-divider">
-                <td className="py-1.5 pr-3 text-g700">{actorName(row, t)}</td>
-                <td className="py-1.5 pr-3 text-g600">{ACTION_LABELS[row.action] ? t(ACTION_LABELS[row.action]) : row.action}</td>
-                <td className="py-1.5 pr-3 text-g700">{row.candidate_name}</td>
-                <td className="py-1.5 pr-3 text-g600">{row.job_title}</td>
-                <td className="py-1.5 text-right font-mono text-[11px] text-g500">
-                  {formatAge(t, row.created_at, now)}
+              <tr
+                key={row.id}
+                className="grid grid-cols-[auto_1fr] gap-x-1.5 border-t border-divider py-1.5 md:table-row md:py-0"
+              >
+                <td className="text-g700 md:table-cell md:py-1.5 md:pr-3">{actorName(row, t)}</td>
+                <td className="text-g600 md:table-cell md:py-1.5 md:pr-3">
+                  {ACTION_LABELS[row.action] ? t(ACTION_LABELS[row.action]) : row.action}
+                </td>
+                <td className="text-g700 md:table-cell md:py-1.5 md:pr-3">{row.candidate_name}</td>
+                <td className="text-g600 md:table-cell md:py-1.5 md:pr-3">{row.job_title}</td>
+                <td className="col-span-2 whitespace-nowrap md:table-cell md:py-1.5 md:text-right">
+                  <time dateTime={row.created_at} className="font-mono text-[11px] text-g600">
+                    {exactTime(row.created_at, intlLocale)}
+                  </time>
+                  <span className="ml-2 text-[11px] text-g500 md:ml-0 md:block">
+                    {formatAge(t, row.created_at, now)}
+                  </span>
                 </td>
               </tr>
             ))}

@@ -94,6 +94,46 @@ describe("AccessLogSection", () => {
     expect(link).toHaveAttribute("download");
   });
 
+  it("says no entries match when a filter finds nothing, and clears the filters", async () => {
+    mocked.list.mockImplementation(async (params) =>
+      params?.action ? { items: [], total: 0 } : { items: [row({})], total: 1 },
+    );
+    render(<AccessLogSection now={NOW} />);
+    await screen.findAllByRole("row");
+    await userEvent.selectOptions(screen.getByLabelText("Action"), "dsar_export");
+    expect(await screen.findByText("No entries match these filters.")).toBeInTheDocument();
+    expect(screen.queryByText("Nobody has opened a candidate yet.")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(await screen.findAllByRole("row")).toHaveLength(2);
+    expect(screen.getByLabelText("Action")).toHaveValue("");
+    expect(mocked.list).toHaveBeenLastCalledWith({ limit: 50, offset: 0 });
+  });
+
+  it("keeps the filters enabled when the current value is picked again", async () => {
+    mocked.list.mockResolvedValue({ items: [row({})], total: 1 });
+    render(<AccessLogSection now={NOW} />);
+    await screen.findAllByRole("row");
+    await waitFor(() => expect(screen.getByLabelText("Teammate")).toBeEnabled());
+    await userEvent.selectOptions(screen.getByLabelText("Teammate"), "");
+    await userEvent.selectOptions(screen.getByLabelText("Action"), "");
+    expect(screen.getByLabelText("Teammate")).toBeEnabled();
+    expect(screen.getByLabelText("Action")).toBeEnabled();
+    expect(mocked.list).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the exact date and time in a time element beside the age", async () => {
+    mocked.list.mockResolvedValue({
+      items: [row({ created_at: "2026-10-24T11:55:00Z" })],
+      total: 1,
+    });
+    const { container } = render(<AccessLogSection now={NOW} />);
+    await screen.findAllByRole("row");
+    const time = container.querySelector("time");
+    expect(time).toHaveAttribute("dateTime", "2026-10-24T11:55:00Z");
+    expect(time?.textContent).toMatch(/24 Oct 2026, \d{2}:\d{2}/);
+    expect(screen.getByText("5m ago")).toBeInTheDocument();
+  });
+
   it("loads the next page on Show more", async () => {
     const firstPage = Array.from({ length: 50 }, (_, i) => row({ id: `r${i}` }));
     mocked.list.mockResolvedValue({ items: firstPage, total: 60 });
