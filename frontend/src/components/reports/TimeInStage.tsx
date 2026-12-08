@@ -1,5 +1,7 @@
 import type { ApplicationStage, StageTime } from "@/lib/api";
 
+import { TermsHelp } from "./TermsHelp";
+
 const LABEL: Partial<Record<ApplicationStage, string>> = {
   new: "New",
   screening: "Screening",
@@ -7,6 +9,21 @@ const LABEL: Partial<Record<ApplicationStage, string>> = {
   offer: "Offer",
 };
 const label = (stage: ApplicationStage) => LABEL[stage] ?? stage;
+
+const TERMS = [
+  {
+    term: "Median days",
+    text: "The middle value of days spent in the step, over completed stays only. Shown as - below n = 3, because a median of one or two cases says nothing.",
+  },
+  {
+    term: "Completed stays",
+    text: "A stay in the step that has ended: the candidate moved on, was rejected or withdrew. Candidates still in the step are not in the median.",
+  },
+  {
+    term: "Oldest live candidate",
+    text: "The longest current stay in the step, so the slowest open case is visible and not just the count.",
+  },
+];
 
 function summary(row: StageTime): string {
   return row.median_days === null
@@ -57,8 +74,9 @@ export function TimeInStage({ rows }: { rows: StageTime[] }) {
           </div>
         ))}
       </div>
-      <details className="mt-3">
-        <summary className="cursor-pointer text-[11px] text-accent-text">View as table</summary>
+      <div className="mt-3 flex items-start gap-2">
+        <details className="min-w-0 flex-1">
+          <summary className="cursor-pointer text-[11px] text-accent-text">View as table</summary>
         <table className="mt-2 w-full border-collapse text-[11.5px] text-g600">
           <thead>
             <tr className="text-g500">
@@ -78,8 +96,10 @@ export function TimeInStage({ rows }: { rows: StageTime[] }) {
               </tr>
             ))}
           </tbody>
-        </table>
-      </details>
+          </table>
+        </details>
+        <TermsHelp label="What the time in stage terms mean" entries={TERMS} />
+      </div>
     </section>
   );
 }

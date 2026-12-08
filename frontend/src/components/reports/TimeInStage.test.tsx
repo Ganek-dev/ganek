@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { reportsFixture } from "./reportsFixture";
@@ -35,5 +36,16 @@ describe("TimeInStage", () => {
   it("has a table under the chart", () => {
     render(<TimeInStage rows={reportsFixture.time_in_stage} />);
     expect(screen.getByRole("row", { name: "Screening 9 78 18" })).toBeInTheDocument();
+  });
+
+  it("explains median days, completed stays and the oldest live candidate beside the table", async () => {
+    const user = userEvent.setup();
+    render(<TimeInStage rows={reportsFixture.time_in_stage} />);
+    await user.click(screen.getByRole("button", { name: "What the time in stage terms mean" }));
+    const panel = screen.getByRole("group", { name: "What the time in stage terms mean" });
+    for (const term of ["Median days", "Completed stays", "Oldest live candidate"]) {
+      expect(within(panel).getByText(term, { selector: "dt" })).toBeInTheDocument();
+    }
+    expect(panel).toHaveTextContent("Candidates still in the step are not in the median");
   });
 });
