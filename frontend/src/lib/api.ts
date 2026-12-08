@@ -855,6 +855,12 @@ export interface EmailPreview {
   body: string;
 }
 
+/** The settings editor's sample preview: also what every placeholder of
+ * the kind turned into, so the chip examples match the preview. */
+export interface EmailTemplatePreview extends EmailPreview {
+  sample: Record<string, string>;
+}
+
 /** One outbox row as the cancel endpoint answers it. */
 export interface EmailDelivery {
   id: string;
@@ -2139,7 +2145,7 @@ export const emailTemplates = {
     }),
   /** The editor's live preview: unsaved text rendered for a sample candidate. */
   preview: (payload: { kind: TemplateKind; subject: string; body: string }) =>
-    request<EmailPreview>("/api/v1/company/email-templates/preview", {
+    request<EmailTemplatePreview>("/api/v1/company/email-templates/preview", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

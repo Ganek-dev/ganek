@@ -5,6 +5,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.applications import EmailPreviewOut
+
 
 class EmailTemplateOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -40,6 +42,13 @@ class EmailTemplatePreviewIn(BaseModel):
     kind: str = Field(max_length=40)
     subject: str = Field(max_length=200)
     body: str = Field(max_length=20_000)
+
+
+class EmailTemplatePreviewOut(EmailPreviewOut):
+    """The editor's sample preview plus the sample value of every
+    placeholder of the kind, for the chip examples."""
+
+    sample: dict[str, str]
 
 
 class BuiltinTemplateOut(BaseModel):

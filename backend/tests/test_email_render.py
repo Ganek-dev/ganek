@@ -18,6 +18,7 @@ from app.services.email_render import (
     TemplateError,
     assessment_duration,
     assessment_minutes,
+    placeholder_values,
     render,
     render_message,
     validate,
@@ -391,3 +392,20 @@ def test_application_received_takes_only_the_common_placeholders() -> None:
     with pytest.raises(TemplateError) as info:
         validate("application_received", "Hi", "{{quiz_url}} {{assessment_thanks}}")
     assert info.value.placeholders == ["assessment_thanks", "quiz_url"]
+
+
+def test_placeholder_values_match_what_the_render_substitutes() -> None:
+    """The editor's chip examples come from here: every placeholder of the
+    kind, with the value the rendered email shows."""
+    values = placeholder_values("quiz_invite", INVITE_CTX)
+    assert set(values) == set(PLACEHOLDERS["quiz_invite"])
+    assert values["candidate_first_name"] == "Marta"
+    assert values["question_count"] == "12"
+    assert values["time_per_question"] == "25s"
+    assert values["valid_until"] == "Fri, Jul 31"
+    tokens = " ".join(f"{{{{{name}}}}}" for name in PLACEHOLDERS["quiz_invite"])
+    rendered = render("quiz_invite", Template(subject="s", body=tokens), INVITE_CTX)
+    assert rendered.body == " ".join(values[name] for name in PLACEHOLDERS["quiz_invite"])
+    assert set(placeholder_values("rejection", REJECTION_CTX)) == set(PLACEHOLDERS["rejection"])
+    with pytest.raises(ValueError, match="unknown email kind"):
+        placeholder_values("nope", REJECTION_CTX)

@@ -219,6 +219,16 @@ def _values(kind: str, context: dict[str, Any]) -> dict[str, str]:
     return values
 
 
+def placeholder_values(kind: str, context: dict[str, Any]) -> dict[str, str]:
+    """What each placeholder of ``kind`` turns into for ``context``: the
+    settings editor shows these as the chip examples, so a chip and the
+    preview beside it never disagree."""
+    if kind not in PLACEHOLDERS:
+        raise ValueError(f"unknown email kind {kind!r}")
+    values = _values(kind, context)
+    return {name: values.get(name, "") for name in PLACEHOLDERS[kind]}
+
+
 _BOLD = '<b style="font-weight: 600;">'
 
 

@@ -229,6 +229,22 @@ async def test_sample_preview_renders_unsaved_text(client: AsyncClient) -> None:
     assert body["text"].startswith("8 questions, 25s each")
     assert "Start the assessment" in body["html"]
     assert "personal-link" in body["html"]
+    # the chip examples: the same sample values the preview used, one per
+    # placeholder of the kind
+    assert body["sample"]["candidate_first_name"] == "Alex"
+    assert body["sample"]["question_count"] == "8"
+    assert body["sample"]["time_per_question"] == "25s"
+    assert body["sample"]["job_title"] == "Backend Engineer"
+    assert set(body["sample"]) == {
+        "candidate_name",
+        "candidate_first_name",
+        "job_title",
+        "company_name",
+        "question_count",
+        "time_per_question",
+        "assessment_duration",
+        "valid_until",
+    }
     resp = await client.post(
         f"{BASE}/preview", json={"kind": "rejection", "subject": "x", "body": "{{quiz_url}}"}
     )
