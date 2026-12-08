@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   questionnaires,
@@ -137,7 +137,7 @@ describe("QuestionsPage", () => {
 
   it("lists company questions and retires one", async () => {
     render(<QuestionsPage />);
-    await userEvent.click(screen.getByRole("button", { name: "Company questions" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Company questions" }));
     expect(await screen.findByText("What does our deploy script do?")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Retire" }));
     await waitFor(() => expect(mocked.retire).toHaveBeenCalledWith("co-abc"));
@@ -227,7 +227,7 @@ describe("QuestionsPage", () => {
 
   it("creates a question with normalized tags", async () => {
     render(<QuestionsPage />);
-    await userEvent.click(screen.getByRole("button", { name: "Company questions" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Company questions" }));
     await userEvent.click(await screen.findByRole("button", { name: "New question" }));
     await userEvent.type(
       screen.getByLabelText(/Question \(markdown/),
@@ -252,5 +252,93 @@ describe("QuestionsPage", () => {
         }),
       ),
     );
+  });
+
+  it("exposes the source switch as tabs, arrows move and select", async () => {
+    render(<QuestionsPage />);
+    const tabs = within(screen.getByRole("tablist", { name: "Question source" })).getAllByRole(
+      "tab",
+    );
+    expect(tabs.map((t) => t.textContent)).toEqual(["Open bank", "Company questions"]);
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+    expect(tabs[1]).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("tabpanel", { name: "Open bank" })).toBeInTheDocument();
+
+    await userEvent.click(tabs[1]);
+    expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+    expect(tabs[0]).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("tabpanel", { name: "Company questions" })).toBeInTheDocument();
+    expect(await screen.findByText("What does our deploy script do?")).toBeInTheDocument();
+
+    tabs[1].focus();
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(tabs[0]).toHaveFocus();
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByText("What does the GIL prevent?")).toBeInTheDocument();
+  });
+
+  describe("on a phone", () => {
+    function stubViewport(narrow: boolean) {
+      vi.stubGlobal(
+        "matchMedia",
+        vi.fn((query: string) => ({
+          matches: narrow,
+          media: query,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        })),
+      );
+    }
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("stacks bank rows as cards that keep select, meta and Block reachable", async () => {
+      stubViewport(true);
+      mocked.usage.mockResolvedValue({ "py-gil-1": 3 });
+      render(<QuestionsPage />);
+      await screen.findByText("What does the GIL prevent?");
+
+      expect(window.matchMedia).toHaveBeenCalledWith("(max-width: 639.98px)");
+      expect(screen.queryByRole("table")).not.toBeInTheDocument();
+      const cards = within(
+        screen.getByRole("list", { name: "Open bank questions" }),
+      ).getAllByRole("listitem");
+      expect(cards).toHaveLength(1);
+      const card = within(cards[0]);
+      expect(card.getByRole("checkbox", { name: "Select py-gil-1" })).toBeInTheDocument();
+      expect(card.getByRole("img", { name: "Difficulty 3 of 5" })).toBeInTheDocument();
+      expect(card.getByText("open bank")).toBeInTheDocument();
+      expect(card.getByText("python · 15s")).toBeInTheDocument();
+      await waitFor(() => expect(cards[0]).toHaveTextContent("in 3 questionnaires"));
+
+      await userEvent.click(card.getByRole("button", { name: "Block" }));
+      await waitFor(() => expect(mocked.block).toHaveBeenCalledWith("py-gil-1"));
+    });
+
+    it("stacks company rows as cards with Retire reachable", async () => {
+      stubViewport(true);
+      render(<QuestionsPage />);
+      await userEvent.click(screen.getByRole("tab", { name: "Company questions" }));
+      await screen.findByText("What does our deploy script do?");
+
+      expect(screen.queryByRole("table")).not.toBeInTheDocument();
+      const cards = within(screen.getByRole("list", { name: "Company questions" })).getAllByRole(
+        "listitem",
+      );
+      expect(cards).toHaveLength(1);
+      const card = within(cards[0]);
+      expect(card.getByText("company")).toBeInTheDocument();
+      expect(card.getByRole("checkbox", { name: "Select co-abc" })).toBeInTheDocument();
+      await userEvent.click(card.getByRole("button", { name: "Retire" }));
+      await waitFor(() => expect(mocked.retire).toHaveBeenCalledWith("co-abc"));
+    });
+
+    it("keeps the table on a wide screen", async () => {
+      stubViewport(false);
+      render(<QuestionsPage />);
+      await screen.findByText("What does the GIL prevent?");
+      expect(screen.getByRole("table")).toBeInTheDocument();
+      expect(screen.queryByRole("list", { name: "Open bank questions" })).not.toBeInTheDocument();
+    });
   });
 });

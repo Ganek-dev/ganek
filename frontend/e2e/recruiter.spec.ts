@@ -215,6 +215,47 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
     if (desktop) await page.setViewportSize(desktop);
   });
 
+  await test.step("on a phone the question library and questionnaires are stacked cards", async () => {
+    const desktop = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const pageWidth = () => page.evaluate(() => document.documentElement.scrollWidth);
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.goto("/admin/questions");
+      const bank = page.getByRole("list", { name: "Open bank questions" });
+      await expect(bank.getByRole("listitem").first()).toBeVisible();
+      await expect(page.getByRole("table")).toHaveCount(0);
+      const action = bank.getByRole("button", { name: /^(Block|Unblock)$/ }).first();
+      const box = (await action.boundingBox())!;
+      expect(box.height, `row action height, ${colorScheme}`).toBeGreaterThanOrEqual(40);
+      expect(box.x + box.width, `row action inside the phone, ${colorScheme}`).toBeLessThanOrEqual(
+        390,
+      );
+      expect(await pageWidth(), `library width, ${colorScheme}`).toBeLessThanOrEqual(390);
+
+      const companyTab = page.getByRole("tab", { name: "Company questions" });
+      await companyTab.click();
+      await expect(companyTab).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("tabpanel", { name: "Company questions" })).toBeVisible();
+      await expect(page.getByRole("table")).toHaveCount(0);
+      expect(await pageWidth(), `company tab width, ${colorScheme}`).toBeLessThanOrEqual(390);
+
+      await page.goto("/admin/questionnaires");
+      await expect(page.getByRole("heading", { name: "Questionnaires" })).toBeVisible();
+      await expect(page.getByRole("table")).toHaveCount(0);
+      const sets = page.getByRole("list", { name: "Questionnaires" });
+      if ((await sets.count()) > 0) {
+        const link = sets.getByRole("link").first();
+        await expect(link).toBeVisible();
+        const linkBox = (await link.boundingBox())!;
+        expect(linkBox.height, `questionnaire link height, ${colorScheme}`).toBeGreaterThanOrEqual(40);
+      }
+      expect(await pageWidth(), `questionnaires width, ${colorScheme}`).toBeLessThanOrEqual(390);
+    }
+    await page.emulateMedia({ colorScheme: null });
+    if (desktop) await page.setViewportSize(desktop);
+  });
+
   await test.step("sign out lands on the login page", async () => {
     await page.getByRole("button", { name: /^Account menu/ }).click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();
