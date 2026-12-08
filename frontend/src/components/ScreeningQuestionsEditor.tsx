@@ -23,8 +23,13 @@ const TYPE_LABELS: Record<ScreeningQuestionType, string> = {
 
 const inputCls =
   "h-9 w-full rounded-md border border-edge bg-transparent px-3 text-sm text-foreground focus:border-accent";
+/** Two rows to start and grows with the text (field-sizing: content); where
+ * the browser lacks that, it stays a scrolling two-row box. Prompts can be
+ * 300 characters, so a one-line input hid most of them. */
+const promptCls =
+  "block w-full min-h-[60px] resize-none rounded-md border border-edge bg-transparent px-3 py-2 text-sm leading-[20px] text-foreground field-sizing-content focus:border-accent";
 const selectCls =
-  "h-9 rounded-md border border-edge bg-surface px-2.5 text-sm text-foreground focus:border-accent";
+  "h-9 w-full rounded-md border border-edge bg-surface px-2.5 text-sm text-foreground focus:border-accent sm:w-auto";
 const iconBtnCls =
   "inline-flex h-7 w-7 items-center justify-center rounded-md text-g500 hover:bg-hover-fill hover:text-foreground disabled:opacity-40";
 
@@ -117,44 +122,11 @@ export function ScreeningQuestionsEditor({
           aria-invalid={problem ? true : undefined}
           className={`rounded-md border p-3.5 ${problem ? "border-red-600 dark:border-red-400" : "border-edge"}`}
         >
-          <p aria-hidden className="mb-2 text-xs font-semibold text-g600">
-            Question {index + 1}
-          </p>
-          <div className="flex items-start gap-2">
-            <label className="block flex-1 space-y-1.5">
-              <span className="text-xs font-medium text-g600">Prompt</span>
-              <input
-                aria-label="Prompt"
-                value={question.prompt}
-                maxLength={300}
-                onChange={(event) => update(index, { prompt: event.currentTarget.value })}
-                className={inputCls}
-              />
-            </label>
-            <label className="block space-y-1.5">
-              <span className="text-xs font-medium text-g600">Type</span>
-              <select
-                aria-label="Type"
-                value={question.type}
-                onChange={(event) =>
-                  onChange(
-                    value.map((q, i) =>
-                      i === index
-                        ? retype(q, event.currentTarget.value as ScreeningQuestionType)
-                        : q,
-                    ),
-                  )
-                }
-                className={selectCls}
-              >
-                {(Object.keys(TYPE_LABELS) as ScreeningQuestionType[]).map((type) => (
-                  <option key={type} value={type}>
-                    {TYPE_LABELS[type]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="mt-6 flex items-center gap-0.5">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p aria-hidden className="text-xs font-semibold text-g600">
+              Question {index + 1}
+            </p>
+            <div className="flex items-center gap-0.5">
               <button
                 type="button"
                 aria-label={`Move question ${index + 1} up`}
@@ -182,6 +154,42 @@ export function ScreeningQuestionsEditor({
                 <Trash2 aria-hidden className="h-3.5 w-3.5" />
               </button>
             </div>
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-2">
+            <label className="block min-w-0 flex-1 space-y-1.5">
+              <span className="text-xs font-medium text-g600">Prompt</span>
+              <textarea
+                aria-label="Prompt"
+                value={question.prompt}
+                maxLength={300}
+                rows={2}
+                onChange={(event) => update(index, { prompt: event.currentTarget.value })}
+                className={promptCls}
+              />
+            </label>
+            <label className="block space-y-1.5 sm:shrink-0">
+              <span className="text-xs font-medium text-g600">Type</span>
+              <select
+                aria-label="Type"
+                value={question.type}
+                onChange={(event) =>
+                  onChange(
+                    value.map((q, i) =>
+                      i === index
+                        ? retype(q, event.currentTarget.value as ScreeningQuestionType)
+                        : q,
+                    ),
+                  )
+                }
+                className={selectCls}
+              >
+                {(Object.keys(TYPE_LABELS) as ScreeningQuestionType[]).map((type) => (
+                  <option key={type} value={type}>
+                    {TYPE_LABELS[type]}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
 
           {question.type === "single_choice" ? (
