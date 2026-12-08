@@ -188,6 +188,26 @@ describe("QuestionnaireBuilderPage", () => {
     expect(legend.querySelectorAll(".bg-g300, .bg-g500, .bg-g700")).toHaveLength(3);
   });
 
+  it("focuses and selects the name of a set made a moment ago, then drops the flag", async () => {
+    window.history.replaceState(null, "", "/admin/questionnaires/q1?new=1");
+    try {
+      render(<QuestionnaireBuilderPage />);
+      const field = (await screen.findByLabelText("Questionnaire name")) as HTMLTextAreaElement;
+      await waitFor(() => expect(field).toHaveFocus());
+      expect(field.selectionStart).toBe(0);
+      expect(field.selectionEnd).toBe("Frontend basics v2".length);
+      expect(window.location.search).toBe("");
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
+  it("leaves focus alone when opening an existing set", async () => {
+    render(<QuestionnaireBuilderPage />);
+    const field = await screen.findByLabelText("Questionnaire name");
+    expect(field).not.toHaveFocus();
+  });
+
   it("adds a library question, removes an existing one, and PATCHes debounced", async () => {
     render(<QuestionnaireBuilderPage />);
     await screen.findAllByText("What does the GIL prevent?");

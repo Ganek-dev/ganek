@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { questionnaires, type QuestionnaireListOut } from "@/lib/api";
+import { ApiError, questionnaires, type QuestionnaireListOut } from "@/lib/api";
 
 import QuestionnairesIndexPage from "./page";
 
@@ -123,13 +123,135 @@ describe("QuestionnairesIndexPage", () => {
     await userEvent.click(screen.getByRole("button", { name: /New questionnaire/ }));
     await waitFor(() => expect(mocked.create).toHaveBeenCalledTimes(1));
     expect(mocked.create.mock.calls[0][0].name).toMatch(/Untitled /);
-    expect(push).toHaveBeenCalledWith("/admin/questionnaires/new-q");
+    // the builder opens with the placeholder name focused and selected
+    expect(push).toHaveBeenCalledWith("/admin/questionnaires/new-q?new=1");
   });
 
-  it("surfaces API errors as an alert", async () => {
-    mocked.list.mockRejectedValueOnce(new Error("boom"));
+  it("keeps the button label and marks it busy while creating", async () => {
+    mocked.create.mockReturnValue(new Promise(() => {}));
     render(<QuestionnairesIndexPage />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("boom");
+    await screen.findByText("Frontend basics v2");
+    const button = screen.getByRole("button", { name: /New questionnaire/ });
+    await userEvent.click(button);
+    expect(button).toHaveTextContent("New questionnaire");
+    expect(button).toHaveAttribute("aria-busy", "true");
+    expect(button).toBeDisabled();
+  });
+
+  it("shows the full description on hover", async () => {
+    render(<QuestionnairesIndexPage />);
+    const description = await screen.findByText(/12-question sweep/);
+    expect(description).toHaveAttribute(
+      "title",
+      "12-question sweep across HTML, CSS and React.",
+    );
+  });
+
+  it("replaces the skeleton with a retry when the list fails to load", async () => {
+    mocked.list.mockRejectedValueOnce(new Error("boom"));
+    const { container } = render(<QuestionnairesIndexPage />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't load questionnaires.");
+    // the raw API message never reaches the page, and nothing keeps pulsing
+    expect(alert).not.toHaveTextContent("boom");
+    expect(container.querySelector(".animate-pulse")).toBeNull();
+
+    await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Frontend basics v2")).toBeInTheDocument();
+    expect(mocked.list).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("opens the builder from anywhere on the row", async () => {
+    render(<QuestionnairesIndexPage />);
+    const contents = await screen.findByText("3 questions · ~4 min");
+    await userEvent.click(contents.closest("td")!);
+    expect(push).toHaveBeenCalledWith("/admin/questionnaires/q1");
+  });
+
+  it("does not open the row when a job link inside it is clicked", async () => {
+    mocked.list.mockResolvedValue([
+      makeRow({ used_by: [{ id: "job-1", title: "SRE", status: "published" }] }),
+    ]);
+    render(<QuestionnairesIndexPage />);
+    const link = await screen.findByRole("link", { name: "SRE" });
+    link.addEventListener("click", (event) => event.preventDefault());
+    await userEvent.click(link);
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("duplicates a set from the row menu with its refs and opens the copy", async () => {
+    mocked.list.mockResolvedValue([makeRow({ shuffle: true })]);
+    mocked.create.mockResolvedValue(makeRow({ id: "copy-q", name: "Frontend basics v2 (copy)" }));
+    render(<QuestionnairesIndexPage />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Actions for Frontend basics v2" }),
+    );
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Duplicate" }));
+    await waitFor(() => expect(mocked.create).toHaveBeenCalledTimes(1));
+    expect(mocked.create).toHaveBeenCalledWith({
+      name: "Frontend basics v2 (copy)",
+      description: "12-question sweep across HTML, CSS and React.",
+      shuffle: true,
+      question_refs: ["a", "b", "c"],
+    });
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(push).toHaveBeenCalledWith("/admin/questionnaires/copy-q?new=1");
+  });
+
+  it("deletes an unused set after the confirm step", async () => {
+    mocked.delete.mockResolvedValue(undefined);
+    render(<QuestionnairesIndexPage />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Actions for Frontend basics v2" }),
+    );
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Delete Frontend basics v2?");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete questionnaire" }));
+    await waitFor(() => expect(mocked.delete).toHaveBeenCalledWith("q1"));
+    await waitFor(() => expect(screen.queryByText("Frontend basics v2")).not.toBeInTheDocument());
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("refuses to delete a set jobs use and names them", async () => {
+    mocked.list.mockResolvedValue([
+      makeRow({ used_by: [{ id: "job-1", title: "SRE", status: "published" }] }),
+    ]);
+    render(<QuestionnairesIndexPage />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Actions for Frontend basics v2" }),
+    );
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Frontend basics v2 is in use");
+    expect(within(dialog).getByRole("link", { name: "SRE" })).toHaveAttribute(
+      "href",
+      "/admin/jobs/job-1",
+    );
+    expect(
+      within(dialog).queryByRole("button", { name: "Delete questionnaire" }),
+    ).not.toBeInTheDocument();
+    expect(mocked.delete).not.toHaveBeenCalled();
+  });
+
+  it("names the jobs when the API refuses a delete attached since load", async () => {
+    mocked.delete.mockRejectedValue(
+      new ApiError(409, "in use", {
+        code: "questionnaire_in_use",
+        jobs: [{ id: "job-9", title: "Platform engineer", status: "draft" }],
+      }),
+    );
+    render(<QuestionnairesIndexPage />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Actions for Frontend basics v2" }),
+    );
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete questionnaire" }));
+    expect(await within(dialog).findByText("Platform engineer")).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("Frontend basics v2 is in use");
+    expect(screen.getByText("Frontend basics v2")).toBeInTheDocument();
   });
 
   describe("on a phone", () => {
