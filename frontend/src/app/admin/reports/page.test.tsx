@@ -158,7 +158,7 @@ describe("ReportsPage", () => {
   it("renders the funnel bars, pass-through text, split counts and the table", async () => {
     render(<ReportsPage />);
     await screen.findByRole("heading", { name: "Funnel" });
-    expect(screen.getByRole("img", { name: /^Funnel: Applied 142, 62 percent move on/ })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /^Funnel: Applied 142, 67 percent of decided move on, 38 rejected/ })).toBeInTheDocument();
     expect(screen.getAllByText("View as table", { selector: "summary" }).length).toBeGreaterThan(0);
     expect(screen.getByText("Quiz: 120 invited, 97 completed (81 percent), 14 expired")).toBeInTheDocument();
     expect(screen.getByText("Candidates wait longest in Screening: median 9 days (n = 78).")).toBeInTheDocument();
