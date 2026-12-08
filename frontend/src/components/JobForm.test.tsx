@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,7 +9,7 @@ import {
   team,
   type JobInput,
   type JobOut,
-  type QuestionnaireOut,
+  type QuestionnaireListOut,
   type QuizMatch,
   type ResolvedQuestion,
 } from "@/lib/api";
@@ -31,7 +31,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 const mockedQnr = vi.mocked(questionnaires);
 const mockedQ = vi.mocked(questions);
 
-const SAMPLE_QUESTIONNAIRE: QuestionnaireOut = {
+const SAMPLE_QUESTIONNAIRE: QuestionnaireListOut = {
   id: "qnr-1",
   name: "Frontend basics v2",
   description: "",
@@ -39,6 +39,12 @@ const SAMPLE_QUESTIONNAIRE: QuestionnaireOut = {
   question_refs: ["py-gil-1", "js-closure-3", "css-box-2"],
   created_at: "2026-07-25T10:00:00Z",
   updated_at: "2026-07-25T10:00:00Z",
+  active_count: 3,
+  easy_count: 1,
+  medium_count: 1,
+  hard_count: 1,
+  total_seconds: 60,
+  used_by: [],
 };
 
 const SAMPLE_RESOLVED: ResolvedQuestion[] = [
@@ -322,6 +328,32 @@ describe("JobForm", () => {
         quiz_config: expect.objectContaining({ questionnaire_id: "qnr-1" }),
       }),
     );
+  });
+
+  it("disables a set with no active questions in the picker and says why", async () => {
+    mockedQnr.list.mockResolvedValue([
+      SAMPLE_QUESTIONNAIRE,
+      {
+        ...SAMPLE_QUESTIONNAIRE,
+        id: "qnr-empty",
+        name: "Empty set",
+        question_refs: ["retired-1"],
+        active_count: 0,
+        easy_count: 0,
+        medium_count: 0,
+        hard_count: 0,
+        total_seconds: 0,
+      },
+    ]);
+    render(<JobForm submitLabel="Create job" onSubmit={vi.fn()} />);
+    await userEvent.click(screen.getByRole("switch", { name: "Skills assessment" }));
+
+    const picker = await screen.findByLabelText("Attach questionnaire");
+    const empty = within(picker).getByRole("option", {
+      name: "Empty set (empty - add questions first)",
+    });
+    expect(empty).toBeDisabled();
+    expect(within(picker).getByRole("option", { name: "Frontend basics v2 (3q)" })).toBeEnabled();
   });
 
   it("detach clears the attach and brings the pick-by-tags controls back", async () => {
