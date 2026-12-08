@@ -129,8 +129,28 @@ function totalTimeLabel(seconds: number): string {
 /** Difficulty mix: a 7px track plus one 16px line (two below lg, where the
  * summary wraps), the same height in every state (loading, empty, filled),
  * so the shuffle label and the list card below never move while the set
- * resolves. The empty set reads as a plain
- * zero summary: the list card carries the one empty state. */
+ * resolves. The segments use the neutral gray ramp (g300 easy, g500 medium,
+ * g700 hard: darker = harder, no red for hard). Below the track: the count
+ * and total time, and the legend (a swatch and the count per level). Two
+ * 16px lines below lg, one row at lg, each short enough for a 202px card (a
+ * 390 viewport with a classic scrollbar): a wrapped third line would move the
+ * cards below once the set lands. The empty set reads as a plain zero
+ * summary: the list card carries the one empty state. */
+const MIX_TONES = {
+  easy: "bg-g300",
+  medium: "bg-g500",
+  hard: "bg-g700",
+} as const;
+
+function MixSwatch({ tone }: { tone: keyof typeof MIX_TONES }) {
+  return (
+    <span
+      aria-hidden
+      className={`mr-1 inline-block h-1.5 w-1.5 shrink-0 rounded-full ${MIX_TONES[tone]}`}
+    />
+  );
+}
+
 function MixBar({ items, pending }: { items: ResolvedQuestion[]; pending: boolean }) {
   if (pending) {
     return (
@@ -149,23 +169,33 @@ function MixBar({ items, pending }: { items: ResolvedQuestion[]; pending: boolea
   return (
     <div>
       <div className="flex h-[7px] overflow-hidden rounded-full bg-muted-fill">
+        <span className={`block ${MIX_TONES.easy}`} style={{ width: `${(easy / total) * 100}%` }} />
         <span
-          className="block bg-emerald-200 dark:bg-emerald-900"
-          style={{ width: `${(easy / total) * 100}%` }}
-        />
-        <span
-          className="block bg-amber-200 dark:bg-amber-900"
+          className={`block ${MIX_TONES.medium}`}
           style={{ width: `${(medium / total) * 100}%` }}
         />
-        <span
-          className="block bg-red-200 dark:bg-red-900"
-          style={{ width: `${(hard / total) * 100}%` }}
-        />
+        <span className={`block ${MIX_TONES.hard}`} style={{ width: `${(hard / total) * 100}%` }} />
       </div>
-      <p className="mt-2 font-mono text-[11px] leading-4 text-g500">
-        {total} question{total === 1 ? "" : "s"} · {easy} easy · {medium} medium · {hard} hard
-        {total > 0 ? ` · ${totalTimeLabel(totalSeconds)} total` : ""}
-      </p>
+      <div className="mt-2 font-mono text-[11px] leading-4 text-g500 lg:flex lg:items-center lg:gap-3">
+        <p className="whitespace-nowrap">
+          {total} question{total === 1 ? "" : "s"}
+          {total > 0 ? ` · ${totalTimeLabel(totalSeconds)} total` : ""}
+        </p>
+        <p aria-label="Difficulty mix" className="flex flex-wrap items-center gap-x-2">
+          <span className="inline-flex items-center whitespace-nowrap">
+            <MixSwatch tone="easy" />
+            {easy} easy
+          </span>
+          <span className="inline-flex items-center whitespace-nowrap">
+            <MixSwatch tone="medium" />
+            {medium} medium
+          </span>
+          <span className="inline-flex items-center whitespace-nowrap">
+            <MixSwatch tone="hard" />
+            {hard} hard
+          </span>
+        </p>
+      </div>
     </div>
   );
 }
@@ -189,9 +219,8 @@ function LibraryRow({
           <PromptPreview prompt={question.prompt_md} />
         </p>
         <p className="mt-0.5 truncate font-mono text-[11px] leading-4 text-g500">
-          {[...question.tags, `d${question.difficulty}`, question.source === "seed" ? "bank" : "company"].join(
-            " · ",
-          )}
+          {question.tags.join(" · ")} · <DifficultyDots level={question.difficulty} /> ·{" "}
+          {question.source === "seed" ? "bank" : "company"}
         </p>
       </div>
       {/* the same element before and after Add: focus stays on it */}

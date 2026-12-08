@@ -1,20 +1,10 @@
-/** 5-dot difficulty scale from the design handoff (screen 09):
- *  filled dots = level; green ≤2, amber 3, red ≥4. */
-
-const BAND_TONES = {
-  green: "bg-green-600 dark:bg-green-400",
-  amber: "bg-amber-500 dark:bg-amber-400",
-  red: "bg-red-600 dark:bg-red-400",
-};
-
-function band(level: number): keyof typeof BAND_TONES {
-  if (level <= 2) return "green";
-  if (level === 3) return "amber";
-  return "red";
-}
+/** 5-dot difficulty scale from the design handoff (screen 09): filled dots =
+ *  level. One neutral ramp from the design tokens (g600 on g300), the same
+ *  in every surface that shows a level: no green / amber / red, so a hard
+ *  question never reads as a bad one and dark mode keeps medium and hard
+ *  apart. The level itself is screen-reader text, not a visible "d3". */
 
 export function DifficultyDots({ level }: { level: number }) {
-  const tone = BAND_TONES[band(level)];
   return (
     <span
       role="img"
@@ -25,9 +15,7 @@ export function DifficultyDots({ level }: { level: number }) {
       {[1, 2, 3, 4, 5].map((dot) => (
         <span
           key={dot}
-          className={`h-1.5 w-1.5 rounded-full ${
-            dot <= level ? tone : "bg-zinc-200 dark:bg-zinc-700"
-          }`}
+          className={`h-1.5 w-1.5 rounded-full ${dot <= level ? "bg-g600" : "bg-g300"}`}
         />
       ))}
     </span>
