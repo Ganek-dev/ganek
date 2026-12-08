@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  AA_NON_TEXT,
   AA_TEXT,
   brandForeground,
   brandStyle,
@@ -71,6 +72,14 @@ describe("brand", () => {
     const fallback = brandStyle(undefined);
     expect(fallback["--brand-primary" as keyof typeof fallback]).toBe("#18181b");
     expect(brandStyle("javascript:alert(1)")).toEqual(brandStyle(undefined));
+  });
+
+  it("exposes the WCAG floors the branding readout compares against", () => {
+    expect(AA_TEXT).toBe(4.5);
+    expect(AA_NON_TEXT).toBe(3);
+    // the indigo from the critique: fine as a button with white text, lost on the dark card
+    expect(contrastRatio("#1e1b4b", SURFACE_DARK)!).toBeLessThan(AA_NON_TEXT);
+    expect(contrastRatio("#1e1b4b", SURFACE_LIGHT)!).toBeGreaterThan(AA_NON_TEXT);
   });
 
   it("contrastRatio is symmetric, WCAG-scaled, null on bad input", () => {

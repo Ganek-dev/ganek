@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
-import { Check } from "lucide-react";
+import { Check, TriangleAlert } from "lucide-react";
 
 import { BrandingPreview, BrandingPreviewCompact } from "@/components/BrandingPreview";
 import { CopyButton } from "@/components/CopyButton";
@@ -10,17 +10,24 @@ import { CustomDomainCard } from "@/components/CustomDomainCard";
 import { HERO_STATEMENT_CHAR_LIMIT } from "@/components/careers";
 import { companyApi, type CompanyAdmin } from "@/lib/api";
 import { careersDisplay, careersUrl } from "@/lib/careers";
-import { useLocale } from "@/lib/i18n/locale";
+import { dateLocale, richText, useLocale } from "@/lib/i18n/locale";
 import type { MessageKey } from "@/lib/i18n/messages";
 import {
+  AA_NON_TEXT,
+  AA_TEXT,
   DEFAULT_BRAND,
+  SURFACE_DARK,
+  SURFACE_LIGHT,
   brandForeground,
   contrastRatio,
   parseHex,
+  readableOn,
   type BrandRadius,
 } from "@/lib/brand";
 
-/** Branding settings, handoff screen 10: brand color with AA check, corner
+/** Branding settings, handoff screen 10: brand color with a contrast readout
+ * that tests what candidates see (button text, brand as link text per theme,
+ * button fill against the card surface at the 3:1 non-text rule), corner
  * radius picker, careers domain, and a live candidate-surface preview built
  * from the real careers pieces (components/BrandingPreview.tsx): sticky in
  * the side column on desktop, a compact light / dark strip under the colour
@@ -40,8 +47,45 @@ const RADIUS_OPTIONS: { value: BrandRadius; label: MessageKey }[] = [
 const labelCls = "text-[13.5px] font-semibold";
 const hintCls = "text-[12.5px] leading-[18px] text-g500";
 
+/** "7.1:1", floored to one decimal so a value never reads as passing a
+ * threshold it misses (4.48 prints 4.4:1, not 4.5:1). */
+function formatRatio(ratio: number, intlLocale: string): string {
+  const floored = Math.floor(ratio * 10) / 10;
+  return `${floored.toLocaleString(intlLocale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}:1`;
+}
+
+function Swatch({ hex }: { hex: string }) {
+  return (
+    <span className="inline-flex items-center gap-1 align-middle font-mono">
+      <span
+        aria-hidden
+        className="inline-block h-3 w-3 rounded-sm border border-edge"
+        style={{ background: hex }}
+      />
+      {hex}
+    </span>
+  );
+}
+
+function ReadoutRow({ ok, children }: { ok: boolean; children: ReactNode }) {
+  return (
+    <li
+      className={`flex items-start gap-1.5 ${
+        ok ? "text-g700" : "text-amber-700 dark:text-amber-300"
+      }`}
+    >
+      {ok ? (
+        <Check aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
+      ) : (
+        <TriangleAlert aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+      )}
+      <span>{children}</span>
+    </li>
+  );
+}
+
 export default function BrandingPage() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [company, setCompany] = useState<CompanyAdmin | null>(null);
   const [color, setColor] = useState<string>(DEFAULT_BRAND);
   const [radius, setRadius] = useState<BrandRadius>("default");
@@ -68,9 +112,19 @@ export default function BrandingPage() {
   const validColor = parseHex(color) !== null;
   const previewColor = validColor ? color : DEFAULT_BRAND;
   const foreground = brandForeground(previewColor);
-  const contrast = contrastRatio(previewColor, foreground);
-  const aaOk = contrast !== null && contrast >= 4.5;
-  const textName = t(foreground === "#ffffff" ? "branding.textWhite" : "branding.textDark");
+  // the same helpers brandStyle() feeds to candidate pages, so the readout
+  // reports what candidates get, not a check of the fill alone
+  const textContrast = contrastRatio(previewColor, foreground) ?? 0;
+  const textOk = textContrast >= AA_TEXT;
+  const linkLight = readableOn(previewColor, SURFACE_LIGHT);
+  const linkDark = readableOn(previewColor, SURFACE_DARK);
+  const fillLight = contrastRatio(previewColor, SURFACE_LIGHT) ?? 0;
+  const fillDark = contrastRatio(previewColor, SURFACE_DARK) ?? 0;
+  const intlLocale = dateLocale(locale);
+  const fillLabel = (ratio: number) =>
+    ratio >= AA_NON_TEXT
+      ? formatRatio(ratio, intlLocale)
+      : `${formatRatio(ratio, intlLocale)} - ${t("branding.tooLow")}`;
 
   async function save() {
     setError(null);
@@ -232,23 +286,31 @@ export default function BrandingPage() {
                 spellCheck={false}
                 className="h-9 w-28 rounded-md border border-edge bg-transparent px-3 font-mono text-[13px] outline-none focus:border-g400"
               />
-              {validColor ? (
-                aaOk ? (
-                  <span className="inline-flex h-6 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 text-[11.5px] font-medium text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">
-                    <Check aria-hidden className="h-3 w-3" />
-                    {t("branding.contrastOk", { text: textName })}
-                  </span>
-                ) : (
-                  <span className="inline-flex h-6 items-center rounded-full border border-amber-200 bg-amber-50 px-2 text-[11.5px] font-medium text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
-                    {t("branding.contrastLow", { text: textName })}
-                  </span>
-                )
-              ) : (
+              {validColor ? null : (
                 <span className="inline-flex h-6 items-center rounded-full border border-edge bg-muted-fill px-2 text-[11.5px] font-medium text-g500">
                   {t("branding.enterHex")}
                 </span>
               )}
             </div>
+            <ul aria-label={t("branding.readout")} className="space-y-1.5 text-[12.5px] leading-[18px]">
+              <ReadoutRow ok={textOk}>
+                {t(textOk ? "branding.buttonTextOk" : "branding.buttonTextLow", {
+                  ratio: formatRatio(textContrast, intlLocale),
+                })}
+              </ReadoutRow>
+              <ReadoutRow ok>
+                {richText(t("branding.linkColours"), {
+                  light: <Swatch hex={linkLight} />,
+                  dark: <Swatch hex={linkDark} />,
+                })}
+              </ReadoutRow>
+              <ReadoutRow ok={fillLight >= AA_NON_TEXT && fillDark >= AA_NON_TEXT}>
+                {t("branding.buttonStandsOut", {
+                  light: fillLabel(fillLight),
+                  dark: fillLabel(fillDark),
+                })}
+              </ReadoutRow>
+            </ul>
             <div className="lg:hidden">
               <BrandingPreviewCompact color={previewColor} radius={radius} />
             </div>

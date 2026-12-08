@@ -25,6 +25,10 @@ export const SURFACE_DARK = "#1b1b1f";
 /** WCAG AA for normal-size text. */
 export const AA_TEXT = 4.5;
 
+/** WCAG 1.4.11 non-text contrast: a control's fill against the page it sits
+ * on (the apply button on the card surface). */
+export const AA_NON_TEXT = 3;
+
 /** Parse #rgb / #rrggbb into [r, g, b] (0-255). Null when malformed. */
 export function parseHex(color: string): [number, number, number] | null {
   const match = /^#(?:([0-9a-f]{3})|([0-9a-f]{6}))$/i.exec(color.trim());

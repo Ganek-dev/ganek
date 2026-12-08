@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { companyApi, type CompanyAdmin } from "@/lib/api";
+import { SURFACE_DARK, SURFACE_LIGHT, readableOn } from "@/lib/brand";
 import { LocaleProvider } from "@/lib/i18n/locale";
 
 import BrandingPage from "./page";
@@ -30,6 +31,12 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 
 const mocked = vi.mocked(companyApi);
+
+/** jsdom serialises an inline `background: #rrggbb` as rgb(r, g, b). */
+function hexToCssRgb(hex: string): string {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return `rgb(${(value >> 16) & 0xff}, ${(value >> 8) & 0xff}, ${value & 0xff})`;
+}
 
 function makeCompany(overrides: Partial<CompanyAdmin> = {}): CompanyAdmin {
   return {
@@ -72,9 +79,10 @@ describe("BrandingPage", () => {
     ).toBeInTheDocument();
     // the preview is the real careers hero with the company's own data
     expect(screen.getByText("Careers at ACME Ganek")).toBeInTheDocument();
-    expect(screen.getByText("AA contrast ok: white text")).toBeInTheDocument();
+    // near-black default: white text 17.7:1
+    expect(screen.getByText("Button text is readable (17.7:1)")).toBeInTheDocument();
     expect(screen.getByLabelText("Brand color hex")).toHaveValue("#18181b");
-    expect(screen.getByRole("radio", { name: "default" })).toHaveAttribute(
+    expect(screen.getByRole("radio", { name: "Default" })).toHaveAttribute(
       "aria-checked",
       "true",
     );
@@ -86,7 +94,7 @@ describe("BrandingPage", () => {
     );
     render(<BrandingPage />);
     expect(await screen.findByLabelText("Brand color hex")).toHaveValue("#E4572E");
-    expect(screen.getByRole("radio", { name: "round" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "Round" })).toHaveAttribute("aria-checked", "true");
   });
 
   it("saves color and radius, sending null for defaults", async () => {
@@ -94,7 +102,7 @@ describe("BrandingPage", () => {
     const hex = await screen.findByLabelText("Brand color hex");
     await userEvent.clear(hex);
     await userEvent.type(hex, "#7E14FF");
-    await userEvent.click(screen.getByRole("radio", { name: "round" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Round" }));
     await userEvent.click(screen.getByRole("button", { name: "Save branding" }));
     await waitFor(() =>
       expect(mocked.updateBranding).toHaveBeenCalledWith({
@@ -113,7 +121,7 @@ describe("BrandingPage", () => {
     const hex = await screen.findByLabelText("Brand color hex");
     await userEvent.clear(hex);
     await userEvent.type(hex, "#18181b");
-    await userEvent.click(screen.getByRole("radio", { name: "default" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Default" }));
     await userEvent.click(screen.getByRole("button", { name: "Save branding" }));
     await waitFor(() =>
       expect(mocked.updateBranding).toHaveBeenCalledWith({
@@ -128,23 +136,75 @@ describe("BrandingPage", () => {
     const hex = await screen.findByLabelText("Brand color hex");
     await userEvent.clear(hex);
     await userEvent.type(hex, "#zzz");
-    expect(screen.getByText("enter #rrggbb")).toBeInTheDocument();
+    expect(screen.getByText("Enter #rrggbb")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save branding" })).toBeDisabled();
   });
 
-  it("warns when the brand color misses AA contrast", async () => {
-    // mid gray: white text 3.9:1, black text 4.48:1 - neither reaches 4.5
+  it("warns when the button text misses AA, with the ratio floored", async () => {
+    // mid gray: white text 3.9:1, black text 4.48:1 - neither reaches 4.5, and
+    // 4.48 must not print as 4.5:1 next to "hard to read"
     mocked.get.mockResolvedValue(makeCompany({ theme: { primary_color: "#808080" } }));
     render(<BrandingPage />);
-    expect(await screen.findByText("contrast below AA: black text")).toBeInTheDocument();
-    expect(screen.queryByText(/AA contrast ok/)).not.toBeInTheDocument();
+    expect(await screen.findByText("Button text is hard to read (4.4:1)")).toBeInTheDocument();
+    expect(screen.queryByText(/Button text is readable/)).not.toBeInTheDocument();
   });
 
-  it("says the page uses black text on a mid-tone brand", async () => {
+  it("reports the button text ratio on a mid-tone brand", async () => {
     // green #22c55e: white text would be 2.3:1, black 7.8:1
     mocked.get.mockResolvedValue(makeCompany({ theme: { primary_color: "#22c55e" } }));
     render(<BrandingPage />);
-    expect(await screen.findByText("AA contrast ok: black text")).toBeInTheDocument();
+    expect(await screen.findByText("Button text is readable (7.7:1)")).toBeInTheDocument();
+  });
+
+  it("says when the button fill is lost against the dark page", async () => {
+    // indigo: readable white text, 15.9:1 on the light surface, 1.0:1 on #1b1b1f
+    mocked.get.mockResolvedValue(makeCompany({ theme: { primary_color: "#1e1b4b" } }));
+    render(<BrandingPage />);
+    const readout = await screen.findByRole("list", { name: "Contrast check" });
+    expect(readout).toHaveTextContent("Button text is readable (15.9:1)");
+    expect(readout).toHaveTextContent(
+      "Button stands out from the page: light 15.9:1, dark 1.0:1 - too low",
+    );
+    expect(readout.textContent).not.toMatch(/[\u2013\u2014]/);
+  });
+
+  it("passes the button fill row when the brand clears 3:1 on both themes", async () => {
+    // #888888: 3.5:1 on white, 4.8:1 on the dark surface
+    mocked.get.mockResolvedValue(makeCompany({ theme: { primary_color: "#888888" } }));
+    render(<BrandingPage />);
+    expect(
+      await screen.findByText("Button stands out from the page: light 3.5:1, dark 4.8:1"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/too low/)).not.toBeInTheDocument();
+  });
+
+  it("shows the adjusted link colours brand.ts gives candidate pages", async () => {
+    // ganek purple passes as text on white and is lifted on the dark surface
+    mocked.get.mockResolvedValue(makeCompany({ theme: { primary_color: "#6d28d9" } }));
+    render(<BrandingPage />);
+    const readout = await screen.findByRole("list", { name: "Contrast check" });
+    const light = readableOn("#6d28d9", SURFACE_LIGHT);
+    const dark = readableOn("#6d28d9", SURFACE_DARK);
+    expect(light).toBe("#6d28d9");
+    expect(dark).not.toBe("#6d28d9");
+    expect(readout).toHaveTextContent(`Links and timer: we use ${light} on light and ${dark} on dark`);
+    // one swatch per colour, painted with that colour
+    const swatches = readout.querySelectorAll("span[aria-hidden]");
+    expect([...swatches].map((el) => (el as HTMLElement).style.background)).toEqual(
+      [light, dark].map((hex) => hexToCssRgb(hex)),
+    );
+  });
+
+  it("recomputes the readout as the hex is typed", async () => {
+    render(<BrandingPage />);
+    const hex = await screen.findByLabelText("Brand color hex");
+    await userEvent.clear(hex);
+    await userEvent.type(hex, "#facc15");
+    // yellow: black text 11.5:1; 1.5:1 on white is too low, 11.2:1 on dark
+    expect(screen.getByText("Button text is readable (11.5:1)")).toBeInTheDocument();
+    expect(
+      screen.getByText("Button stands out from the page: light 1.5:1 - too low, dark 11.2:1"),
+    ).toBeInTheDocument();
   });
 
   it("uploads a logo from the Upload control and shows it", async () => {
@@ -213,11 +273,15 @@ describe("BrandingPage in German", () => {
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
     expect(screen.getByText("Hochladen")).toBeInTheDocument();
     expect(screen.getByText(/^PNG, JPG oder SVG/)).toBeInTheDocument();
-    expect(screen.getByText("AA-Kontrast ok: weiße Schrift")).toBeInTheDocument();
+    // the readout in German, with a decimal comma
+    const readout = screen.getByRole("list", { name: "Kontrastprüfung" });
+    expect(readout).toHaveTextContent("Schaltflächentext ist lesbar (17,7:1)");
+    expect(readout).toHaveTextContent("Links und Timer: wir verwenden #18181b auf Hell und");
+    expect(readout).toHaveTextContent("Dunkel 1,0:1 - zu niedrig");
     expect(screen.getByRole("radiogroup", { name: "Eckenradius" })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Standard" })).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByRole("radio", { name: "eckig" })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "rund" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Eckig" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Rund" })).toBeInTheDocument();
     expect(screen.getByText("Karriereseite")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "URL der Karriereseite kopieren" })).toBeInTheDocument();
     expect(screen.getByRole("complementary", { name: "Live-Vorschau" })).toBeInTheDocument();
