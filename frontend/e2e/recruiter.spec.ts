@@ -366,11 +366,11 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
       locator.evaluate((el) => getComputedStyle(el).borderRadius);
     await expect(previewApply).toBeVisible();
     const radiusGroup = page.getByRole("radiogroup", { name: "Corner radius" });
-    await radiusGroup.getByRole("radio", { name: "sharp" }).click();
+    await radiusGroup.getByRole("radio", { name: "Sharp" }).click();
     await expect.poll(() => radiusOf(previewApply), "sharp preview").toBe("4px");
-    await radiusGroup.getByRole("radio", { name: "round" }).click();
+    await radiusGroup.getByRole("radio", { name: "Round" }).click();
     await expect.poll(() => radiusOf(previewApply), "round preview").toBe("14px");
-    await radiusGroup.getByRole("radio", { name: "default" }).click();
+    await radiusGroup.getByRole("radio", { name: "Default" }).click();
     await expect.poll(() => radiusOf(previewApply), "default preview").toBe("10px");
     // the preview is forced into one theme at a time; the switch never
     // touches the admin page's own theme
