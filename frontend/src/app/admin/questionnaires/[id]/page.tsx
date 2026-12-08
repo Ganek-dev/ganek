@@ -4,7 +4,16 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { GripVertical, Search, Trash2, X } from "lucide-react";
+import {
+  Check,
+  CircleAlert,
+  CircleDashed,
+  GripVertical,
+  Loader2,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
 
 import { DifficultyDots } from "@/components/DifficultyDots";
 import { Switch } from "@/components/ui/switch";
@@ -26,7 +35,38 @@ import {
 const LIBRARY_PAGE_SIZE = 25;
 const SAVE_DEBOUNCE_MS = 600;
 
-type SavingState = "clean" | "dirty" | "saving" | "saved" | "error";
+/** saving = a PATCH is in flight; error = the last PATCH failed and the
+ * edits are kept for Retry. Whether edits are waiting ("Not saved") is not
+ * stored: it is the current snapshot compared with the last saved one. */
+type SavingState = "idle" | "saving" | "error";
+
+/** What the server holds (or should hold): the name is compared trimmed so
+ * a trailing space or an empty field can never start a save loop. */
+interface Snapshot {
+  name: string;
+  shuffle: boolean;
+  refs: string[];
+}
+
+function snapshotOf(name: string, shuffle: boolean, refs: string[]): Snapshot {
+  return { name: name.trim(), shuffle, refs };
+}
+
+function sameSnapshot(a: Snapshot, b: Snapshot): boolean {
+  return (
+    a.name === b.name &&
+    a.shuffle === b.shuffle &&
+    a.refs.length === b.refs.length &&
+    a.refs.every((ref, i) => ref === b.refs[i])
+  );
+}
+
+/** 24h wall clock for the "Saved 14:02" status (locale-free: fixed width). */
+function clockLabel(date: Date): string {
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  return `${hh}:${mm}`;
+}
 
 function stemFor(prompt: string): string {
   const oneLine = prompt.replace(/\s+/g, " ").trim();
@@ -206,11 +246,20 @@ export default function QuestionnaireBuilderPage() {
   const [resolved, setResolved] = useState<Record<string, ResolvedQuestion | null>>({});
   const [libraryQuery, setLibraryQuery] = useState("");
   const [library, setLibrary] = useState<BankPage | null>(null);
-  const [saving, setSaving] = useState<SavingState>("clean");
+  const [saving, setSaving] = useState<SavingState>("idle");
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  // what the server holds: the loaded row, then each snapshot sent
+  const [lastSaved, setLastSaved] = useState<Snapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastSavedRef = useRef<{ name: string; shuffle: boolean; refs: string[] } | null>(null);
+  // the edits not yet sent; null while the server is up to date (or while
+  // the name is empty, which is never sent)
+  const pendingRef = useRef<Snapshot | null>(null);
+  const idRef = useRef<string | null>(null);
+  const saveSeq = useRef(0);
+  const settledSeq = useRef(0);
+  const inFlight = useRef(0);
 
   useEffect(() => {
     questionnaires
@@ -220,11 +269,8 @@ export default function QuestionnaireBuilderPage() {
         setName(row.name);
         setShuffle(row.shuffle);
         setRefs(row.question_refs);
-        lastSavedRef.current = {
-          name: row.name,
-          shuffle: row.shuffle,
-          refs: [...row.question_refs],
-        };
+        idRef.current = row.id;
+        setLastSaved(snapshotOf(row.name, row.shuffle, [...row.question_refs]));
       })
       .catch((err: unknown) =>
         setError(err instanceof Error ? err.message : "Failed to load questionnaire"),
@@ -277,45 +323,98 @@ export default function QuestionnaireBuilderPage() {
   }, [libraryQuery]);
   useEffect(reloadLibrary, [reloadLibrary]);
 
-  // Debounced save - snapshot the last committed state so we don't PATCH
-  // no-op updates. Runs whenever name/shuffle/refs change post-load.
+  function clearSaveTimer() {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+  }
+
+  /** Sends the pending edits now. `keepalive` is for the moment the page is
+   * left: the request outlives the tab. The snapshot sent (not the server
+   * echo) becomes the saved state, so a normalising server cannot start a
+   * loop; a late response from an older save never overwrites a newer one. */
+  const flush = useCallback((keepalive: boolean) => {
+    const pending = pendingRef.current;
+    const id = idRef.current;
+    if (pending === null || id === null) return;
+    clearSaveTimer();
+    pendingRef.current = null;
+    const seq = ++saveSeq.current;
+    inFlight.current += 1;
+    setSaving("saving");
+    questionnaires
+      .update(
+        id,
+        { name: pending.name, shuffle: pending.shuffle, question_refs: pending.refs },
+        { keepalive },
+      )
+      .then((updated) => {
+        if (seq < settledSeq.current) return;
+        settledSeq.current = seq;
+        setLastSaved(pending);
+        if (seq !== saveSeq.current) return; // a newer save reports instead
+        setQuestionnaire(updated);
+        setSavedAt(clockLabel(new Date()));
+        setSaving("idle");
+      })
+      .catch(() => {
+        if (seq !== saveSeq.current) return;
+        // keep the edits: Retry or the next change sends them again
+        if (pendingRef.current === null) pendingRef.current = pending;
+        setSaving("error");
+      })
+      .finally(() => {
+        inFlight.current -= 1;
+      });
+  }, []);
+
+  const snapshot = snapshotOf(name, shuffle, refs);
+  const nameMissing = questionnaire !== null && snapshot.name === "";
+  const dirty =
+    questionnaire !== null && (lastSaved === null || !sameSnapshot(lastSaved, snapshot));
+
+  // Debounced save. Only the timer lives here: no PATCH for a no-op (the
+  // normalised snapshot equals what the server holds), none at all while
+  // the name is empty.
   useEffect(() => {
     if (questionnaire === null) return;
-    const snapshot = { name, shuffle, refs };
-    const last = lastSavedRef.current;
-    const dirty =
-      last === null ||
-      last.name !== snapshot.name ||
-      last.shuffle !== snapshot.shuffle ||
-      last.refs.length !== snapshot.refs.length ||
-      last.refs.some((ref, i) => ref !== snapshot.refs[i]);
-    if (!dirty) return;
-    setSaving("dirty");
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      setSaving("saving");
-      try {
-        const updated = await questionnaires.update(questionnaire.id, {
-          name: snapshot.name.trim() || "Untitled",
-          shuffle: snapshot.shuffle,
-          question_refs: snapshot.refs,
-        });
-        setQuestionnaire(updated);
-        lastSavedRef.current = {
-          name: updated.name,
-          shuffle: updated.shuffle,
-          refs: [...updated.question_refs],
-        };
-        setSaving("saved");
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Save failed");
-        setSaving("error");
-      }
-    }, SAVE_DEBOUNCE_MS);
+    const next = snapshotOf(name, shuffle, refs);
+    const unchanged = lastSaved !== null && sameSnapshot(lastSaved, next);
+    clearSaveTimer();
+    if (next.name === "" || unchanged) {
+      pendingRef.current = null;
+      return;
+    }
+    pendingRef.current = next;
+    saveTimer.current = setTimeout(() => flush(false), SAVE_DEBOUNCE_MS);
+  }, [name, shuffle, refs, questionnaire, lastSaved, flush]);
+
+  // Leaving must not drop the last edits: a pending save goes out at once
+  // when the tab is hidden or the page unloads (keepalive) and when the
+  // builder unmounts (in-app navigation). The browser prompt covers the
+  // window between a change and the server's answer.
+  useEffect(() => {
+    function onVisibilityChange() {
+      if (document.visibilityState === "hidden") flush(true);
+    }
+    function onPageHide() {
+      flush(true);
+    }
+    function onBeforeUnload(event: BeforeUnloadEvent) {
+      if (pendingRef.current === null && inFlight.current === 0) return;
+      event.preventDefault();
+      // older browsers only prompt when returnValue is set
+      event.returnValue = "";
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("beforeunload", onBeforeUnload);
     return () => {
-      if (saveTimer.current) clearTimeout(saveTimer.current);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      flush(true);
     };
-  }, [name, shuffle, refs, questionnaire]);
+  }, [flush]);
 
   const attachedRows = useMemo(
     () => refs.map((ref) => resolved[ref] ?? undefined),
@@ -337,6 +436,9 @@ export default function QuestionnaireBuilderPage() {
   async function handleDelete() {
     if (!questionnaire) return;
     if (!window.confirm(`Delete questionnaire "${questionnaire.name}"?`)) return;
+    // nothing left to save into a row that is about to go
+    clearSaveTimer();
+    pendingRef.current = null;
     try {
       await questionnaires.delete(questionnaire.id);
       router.push("/admin/questionnaires");
@@ -381,44 +483,85 @@ export default function QuestionnaireBuilderPage() {
     );
   }
 
-  const savingLabel: Record<SavingState, string> = {
-    clean: "",
-    dirty: "unsaved changes…",
-    saving: "saving…",
-    saved: "saved",
-    error: "save failed",
-  };
+  const liveName = snapshot.name || questionnaire.name;
+  const failed = saving === "error" && dirty;
+  const status: { label: string; icon: React.ReactNode; tone: string } =
+    saving === "saving"
+      ? {
+          label: "Saving",
+          icon: <Loader2 aria-hidden className="h-3 w-3 animate-spin" />,
+          tone: "text-g500",
+        }
+      : failed
+        ? {
+            label: "Save failed",
+            icon: <CircleAlert aria-hidden className="h-3 w-3" />,
+            tone: "text-red-600 dark:text-red-400",
+          }
+        : dirty
+          ? {
+              label: "Not saved",
+              icon: <CircleDashed aria-hidden className="h-3 w-3" />,
+              tone: "text-g500",
+            }
+          : savedAt !== null
+            ? {
+                label: `Saved ${savedAt}`,
+                icon: <Check aria-hidden className="h-3 w-3" />,
+                tone: "text-emerald-700 dark:text-emerald-400",
+              }
+            : { label: "", icon: null, tone: "text-g500" };
 
   return (
     <section className="space-y-5">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
-          <p className="font-mono text-[11.5px] text-g500">
+          <p className="truncate font-mono text-[11.5px] text-g500">
             <Link href="/admin/questionnaires" className="hover:text-accent-text">
               Questionnaires
             </Link>{" "}
-            / {questionnaire.name}
+            / {liveName}
           </p>
           <div className="mt-1.5 flex items-center gap-3">
             <input
               aria-label="Questionnaire name"
               value={name}
               onChange={(event) => setName(event.target.value)}
-              className="min-w-0 flex-1 border-b-[1.5px] border-dashed border-edge bg-transparent pb-0.5 font-heading text-[22px] font-semibold tracking-[-0.01em] outline-none focus:border-accent"
-            />
-            <span
-              aria-live="polite"
-              className={`font-mono text-[11px] ${
-                saving === "error"
-                  ? "text-red-600 dark:text-red-400"
-                  : saving === "saved"
-                    ? "text-emerald-700 dark:text-emerald-400"
-                    : "text-g500"
+              aria-invalid={nameMissing || undefined}
+              aria-describedby={nameMissing ? "questionnaire-name-error" : undefined}
+              className={`min-w-0 flex-1 border-b-[1.5px] border-dashed bg-transparent pb-0.5 font-heading text-[22px] font-semibold tracking-[-0.01em] outline-none focus:border-accent ${
+                nameMissing ? "border-red-600 dark:border-red-400" : "border-edge"
               }`}
-            >
-              {savingLabel[saving]}
-            </span>
+            />
+            {/* fixed width: the label changes, the title row never reflows */}
+            <div className="flex w-[172px] shrink-0 items-center gap-2">
+              <span
+                aria-live="polite"
+                className={`inline-flex h-5 w-[108px] items-center gap-1 font-mono text-[11px] tabular-nums ${status.tone}`}
+              >
+                {status.icon}
+                <span className="truncate">{status.label}</span>
+              </span>
+              {failed ? (
+                <button
+                  type="button"
+                  onClick={() => flush(false)}
+                  className="inline-flex h-6 items-center rounded-md border border-edge bg-surface px-2 text-[11.5px] font-medium text-g700 hover:bg-muted-fill"
+                >
+                  Retry
+                </button>
+              ) : null}
+            </div>
           </div>
+          {nameMissing ? (
+            <p
+              id="questionnaire-name-error"
+              role="alert"
+              className="mt-1 text-[12px] text-red-600 dark:text-red-400"
+            >
+              Name required - changes are not saved until the questionnaire has a name.
+            </p>
+          ) : null}
         </div>
         <button
           type="button"
