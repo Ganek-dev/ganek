@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ScorecardTemplateEditor, hasBlankLabel } from "@/components/ScorecardTemplateEditor";
+import { UnsavedChangesGuard } from "@/components/UnsavedChangesGuard";
 import {
   ScreeningQuestionsEditor,
   firstScreeningProblem,
@@ -11,7 +12,12 @@ import { companyApi, type ScorecardCriterion, type ScreeningQuestion } from "@/l
 
 /** Hiring behavior settings (D6): what happens when a candidate's expired
  * assessment link asks for a re-issue (27c). Companion to the branding tab;
- * more hiring settings land here as they ship. */
+ * more hiring settings land here as they ship.
+ *
+ * One save model: every card holds its edits until its own Save, shows
+ * "Unsaved changes" with a Discard while it differs from what is stored, and
+ * reports Saving / Saved / the error next to that Save, never at the top of
+ * the page. Leaving with any dirty card asks first. */
 
 const DEFAULT_STAGE_LIMIT = 7;
 // the decision date the candidate status page promises, in days after applying
@@ -34,33 +40,119 @@ const OPTIONS: { value: ReissueMode; title: string; description: string }[] = [
   },
 ];
 
+type SaveStatus = { kind: "saving" } | { kind: "saved" } | { kind: "error"; message: string } | null;
+
+const SAVE_BUTTON =
+  "inline-flex h-8 items-center justify-center rounded-md bg-inverse px-3 text-[13.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50";
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : "Failed to save";
+}
+
+/** The card title row: the heading, and "Unsaved changes" while the card
+ * differs from what is stored. */
+function CardHeader({ id, title, dirty }: { id: string; title: string; dirty: boolean }) {
+  return (
+    <div className="flex min-h-5 flex-wrap items-center justify-between gap-2">
+      <h2 id={id} className="text-[13.5px] font-semibold">
+        {title}
+      </h2>
+      {dirty ? (
+        <span className="text-[12.5px] font-medium text-amber-700 dark:text-amber-300">
+          Unsaved changes
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/** Save, Discard and the card's own status, on one row that never changes
+ * height. Save is enabled only while there is something to save. */
+function CardFooter({
+  saveLabel,
+  saveName,
+  dirty,
+  ready,
+  status,
+  onSave,
+  onDiscard,
+}: {
+  saveLabel: string;
+  saveName: string;
+  dirty: boolean;
+  ready: boolean;
+  status: SaveStatus;
+  onSave: () => void;
+  onDiscard: () => void;
+}) {
+  const saving = status?.kind === "saving";
+  return (
+    <div className="mt-3 flex min-h-8 flex-wrap items-center gap-3">
+      <button
+        type="button"
+        aria-label={saveName}
+        disabled={!ready || !dirty || saving}
+        onClick={onSave}
+        className={SAVE_BUTTON}
+      >
+        {saveLabel}
+      </button>
+      {dirty && !saving ? (
+        <button
+          type="button"
+          aria-label={`Discard ${saveName.replace(/^Save /, "")} changes`}
+          onClick={onDiscard}
+          className="text-[12.5px] font-medium text-g700 underline underline-offset-2 hover:text-foreground"
+        >
+          Discard
+        </button>
+      ) : null}
+      <span role="status" className="text-[12.5px] text-emerald-700 dark:text-emerald-400">
+        {status?.kind === "saving" ? "Saving..." : status?.kind === "saved" ? "Saved" : ""}
+      </span>
+      {status?.kind === "error" ? (
+        <span role="alert" className="text-[12.5px] text-red-600 dark:text-red-400">
+          {status.message}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 export default function HiringSettingsPage() {
+  const [loadError, setLoadError] = useState<string | null>(null);
+  // expired-link re-issue: picked option and the stored one
   const [mode, setMode] = useState<ReissueMode | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [savedMode, setSavedMode] = useState<ReissueMode | null>(null);
+  const [modeStatus, setModeStatus] = useState<SaveStatus>(null);
   // the company default screening questions: new jobs start with a copy
   const [defaults, setDefaults] = useState<ScreeningQuestion[] | null>(null);
-  const [savingDefaults, setSavingDefaults] = useState(false);
+  const [savedDefaults, setSavedDefaults] = useState<ScreeningQuestion[] | null>(null);
+  const [defaultsStatus, setDefaultsStatus] = useState<SaveStatus>(null);
   const [showScreeningProblems, setShowScreeningProblems] = useState(false);
   // the company default scorecard: new jobs copy it
   const [scorecard, setScorecard] = useState<ScorecardCriterion[] | null>(null);
-  const [savingScorecard, setSavingScorecard] = useState(false);
+  const [savedScorecard, setSavedScorecard] = useState<ScorecardCriterion[] | null>(null);
+  const [scorecardStatus, setScorecardStatus] = useState<SaveStatus>(null);
   const [showBlank, setShowBlank] = useState(false);
   // the overdue threshold: typed text, last saved value, inline range error
-  const [limit, setLimit] = useState("7");
-  const [savedLimit, setSavedLimit] = useState(7);
+  const [limit, setLimit] = useState(String(DEFAULT_STAGE_LIMIT));
+  const [savedLimit, setSavedLimit] = useState<number | null>(null);
   const [limitError, setLimitError] = useState<string | null>(null);
+  const [limitStatus, setLimitStatus] = useState<SaveStatus>(null);
   // the decision window: same typed / saved / inline-error trio
   const [decisionWindow, setDecisionWindow] = useState(String(DEFAULT_DECISION_WINDOW));
   const [savedWindow, setSavedWindow] = useState(DEFAULT_DECISION_WINDOW);
   const [windowError, setWindowError] = useState<string | null>(null);
-  const [savingWindow, setSavingWindow] = useState(false);
+  const [windowStatus, setWindowStatus] = useState<SaveStatus>(null);
 
   useEffect(() => {
     companyApi
       .get()
       .then((company) => {
-        setMode(company.settings.quiz_expired_reissue ?? "manual");
+        const storedMode = company.settings.quiz_expired_reissue ?? "manual";
+        setMode(storedMode);
+        setSavedMode(storedMode);
         const stored = company.settings.stage_limit_days ?? DEFAULT_STAGE_LIMIT;
         setSavedLimit(stored);
         setLimit(String(stored));
@@ -68,93 +160,143 @@ export default function HiringSettingsPage() {
         setSavedWindow(storedWindow);
         setDecisionWindow(String(storedWindow));
         setDefaults(company.screening_questions);
+        setSavedDefaults(company.screening_questions);
         setScorecard(company.scorecard_template ?? []);
+        setSavedScorecard(company.scorecard_template ?? []);
       })
       .catch((err: unknown) =>
-        setError(err instanceof Error ? err.message : "Failed to load settings"),
+        setLoadError(err instanceof Error ? err.message : "Failed to load settings"),
       );
   }, []);
 
-  async function pick(next: ReissueMode) {
-    const previous = mode;
-    setError(null);
-    setNotice(null);
-    setMode(next);
+  const limitDirty = savedLimit !== null && limit !== String(savedLimit);
+  const modeDirty = savedMode !== null && mode !== savedMode;
+  const defaultsDirty =
+    savedDefaults !== null && JSON.stringify(defaults) !== JSON.stringify(savedDefaults);
+  const scorecardDirty =
+    savedScorecard !== null && JSON.stringify(scorecard) !== JSON.stringify(savedScorecard);
+  const windowDirty = decisionWindow !== String(savedWindow);
+  const anyDirty = limitDirty || modeDirty || defaultsDirty || scorecardDirty || windowDirty;
+
+  // read at the moment of leaving, so cards put back to their saved values
+  // never prompt
+  const dirtyRef = useRef(false);
+  useEffect(() => {
+    dirtyRef.current = anyDirty;
+  }, [anyDirty]);
+  const isDirty = useCallback(() => dirtyRef.current, []);
+
+  async function saveMode() {
+    if (mode === null) return;
+    setModeStatus({ kind: "saving" });
     try {
       await companyApi.updateSettings({
-        quiz_expired_reissue: next === "manual" ? null : next,
+        quiz_expired_reissue: mode === "manual" ? null : mode,
       });
-      setNotice("Saved");
+      setSavedMode(mode);
+      setModeStatus({ kind: "saved" });
     } catch (err) {
-      setMode(previous);
-      setError(err instanceof Error ? err.message : "Failed to save");
+      setModeStatus({ kind: "error", message: errorMessage(err) });
     }
   }
 
   async function saveLimit() {
     const value = Number(limit);
-    setError(null);
-    setNotice(null);
     if (limit.trim() === "" || !Number.isInteger(value) || value < 1 || value > 60) {
+      setLimitStatus(null);
       setLimitError("Enter a whole number from 1 to 60.");
       return;
     }
     setLimitError(null);
     if (value === savedLimit) return;
+    setLimitStatus({ kind: "saving" });
     try {
       await companyApi.updateSettings({ stage_limit_days: value });
       setSavedLimit(value);
-      setNotice("Saved");
+      setLimit(String(value));
+      setLimitStatus({ kind: "saved" });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save");
+      setLimitStatus({ kind: "error", message: errorMessage(err) });
     }
   }
 
   async function saveWindow() {
     const value = Number(decisionWindow);
-    setError(null);
-    setNotice(null);
     if (
       decisionWindow.trim() === "" ||
       !Number.isInteger(value) ||
       value < 1 ||
       value > 90
     ) {
+      setWindowStatus(null);
       setWindowError("Enter a whole number from 1 to 90.");
       return;
     }
     setWindowError(null);
     if (value === savedWindow) return;
-    setSavingWindow(true);
+    setWindowStatus({ kind: "saving" });
     try {
       // the default goes back as null so a later default change reaches it
       await companyApi.updateSettings({
         decision_window_days: value === DEFAULT_DECISION_WINDOW ? null : value,
       });
       setSavedWindow(value);
-      setNotice("Saved");
+      setDecisionWindow(String(value));
+      setWindowStatus({ kind: "saved" });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save");
-    } finally {
-      setSavingWindow(false);
+      setWindowStatus({ kind: "error", message: errorMessage(err) });
+    }
+  }
+
+  async function saveDefaults() {
+    if (defaults === null) return;
+    const problem = firstScreeningProblem(defaults);
+    if (problem) {
+      setShowScreeningProblems(true);
+      setDefaultsStatus({ kind: "error", message: problem });
+      return;
+    }
+    setDefaultsStatus({ kind: "saving" });
+    try {
+      const saved = await companyApi.updateSettings({ screening_questions: defaults });
+      setDefaults(saved.screening_questions);
+      setSavedDefaults(saved.screening_questions);
+      setDefaultsStatus({ kind: "saved" });
+    } catch (err) {
+      setDefaultsStatus({ kind: "error", message: errorMessage(err) });
+    }
+  }
+
+  async function saveScorecard() {
+    if (scorecard === null) return;
+    if (hasBlankLabel(scorecard)) {
+      setShowBlank(true);
+      setScorecardStatus(null);
+      return;
+    }
+    setScorecardStatus({ kind: "saving" });
+    try {
+      const saved = await companyApi.updateSettings({ scorecard_template: scorecard });
+      const next = saved.scorecard_template ?? scorecard;
+      setScorecard(next);
+      setSavedScorecard(next);
+      setScorecardStatus({ kind: "saved" });
+    } catch (err) {
+      setScorecardStatus({ kind: "error", message: errorMessage(err) });
     }
   }
 
   return (
     <section className="max-w-[680px] space-y-4">
-      {error ? (
+      <UnsavedChangesGuard isDirty={isDirty} />
+      {loadError ? (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-          {error}
-        </p>
-      ) : null}
-      {notice ? (
-        <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">
-          {notice}
+          {loadError}
         </p>
       ) : null}
 
-      <div className="card p-4">
-        <h2 className="text-[13.5px] font-semibold">Pipeline</h2>
+      <section aria-labelledby="hiring-pipeline-title" className="card p-4">
+        <CardHeader id="hiring-pipeline-title" title="Pipeline" dirty={limitDirty} />
         <label htmlFor="stage-limit" className="mt-3 block text-[13px] font-medium">
           Flag a candidate as overdue after
         </label>
@@ -165,10 +307,17 @@ export default function HiringSettingsPage() {
             min={1}
             max={60}
             value={limit}
+            disabled={savedLimit === null}
             aria-invalid={limitError !== null}
-            aria-describedby={limitError ? "stage-limit-error stage-limit-help" : "stage-limit-help"}
-            onChange={(event) => setLimit(event.target.value)}
-            onBlur={saveLimit}
+            aria-describedby={
+              limitError
+                ? "stage-limit-error stage-limit-scope stage-limit-help"
+                : "stage-limit-scope stage-limit-help"
+            }
+            onChange={(event) => {
+              setLimit(event.target.value);
+              setLimitStatus(null);
+            }}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
                 event.preventDefault();
@@ -184,13 +333,33 @@ export default function HiringSettingsPage() {
             {limitError}
           </p>
         ) : null}
-        <p id="stage-limit-help" className="mt-2 text-[12.5px] leading-[18px] text-g500">
+        <p id="stage-limit-scope" className="mt-2 text-[12.5px] leading-[18px] text-g600">
+          Applies right away to all jobs and current applicants.
+        </p>
+        <p id="stage-limit-help" className="mt-1 text-[12.5px] leading-[18px] text-g500">
           Used for the Overdue tile, the Needs attention chip and the stalled-role queue item.
         </p>
-      </div>
+        <CardFooter
+          saveLabel="Save"
+          saveName="Save overdue threshold"
+          dirty={limitDirty}
+          ready={savedLimit !== null}
+          status={limitStatus}
+          onSave={() => void saveLimit()}
+          onDiscard={() => {
+            if (savedLimit !== null) setLimit(String(savedLimit));
+            setLimitError(null);
+            setLimitStatus(null);
+          }}
+        />
+      </section>
 
-      <div className="card p-4">
-        <h2 className="text-[13.5px] font-semibold">What candidates are promised</h2>
+      <section aria-labelledby="hiring-promise-title" className="card p-4">
+        <CardHeader
+          id="hiring-promise-title"
+          title="What candidates are promised"
+          dirty={windowDirty}
+        />
         <label htmlFor="decision-window" className="mt-3 block text-[13px] font-medium">
           Decision expected within
         </label>
@@ -207,7 +376,10 @@ export default function HiringSettingsPage() {
                 ? "decision-window-error decision-window-scope decision-window-help"
                 : "decision-window-scope decision-window-help"
             }
-            onChange={(event) => setDecisionWindow(event.target.value)}
+            onChange={(event) => {
+              setDecisionWindow(event.target.value);
+              setWindowStatus(null);
+            }}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
                 event.preventDefault();
@@ -221,13 +393,20 @@ export default function HiringSettingsPage() {
               new applicants, so changing it is a deliberate step */}
           <button
             type="button"
-            disabled={savingWindow}
+            disabled={windowStatus?.kind === "saving"}
             aria-label="Save decision window"
             onClick={() => void saveWindow()}
-            className="ml-1 inline-flex h-8 items-center justify-center rounded-md bg-inverse px-3 text-[13.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
+            className={`ml-1 ${SAVE_BUTTON}`}
           >
             Save
           </button>
+          <span role="status" className="text-[12.5px] text-emerald-700 dark:text-emerald-400">
+            {windowStatus?.kind === "saving"
+              ? "Saving..."
+              : windowStatus?.kind === "saved"
+                ? "Saved"
+                : ""}
+          </span>
         </div>
         {windowError ? (
           <p
@@ -235,6 +414,11 @@ export default function HiringSettingsPage() {
             className="mt-1.5 text-[12.5px] text-red-600 dark:text-red-400"
           >
             {windowError}
+          </p>
+        ) : null}
+        {windowStatus?.kind === "error" ? (
+          <p role="alert" className="mt-1.5 text-[12.5px] text-red-600 dark:text-red-400">
+            {windowStatus.message}
           </p>
         ) : null}
         <p id="decision-window-scope" className="mt-2 text-[12.5px] leading-[18px] text-g600">
@@ -249,10 +433,14 @@ export default function HiringSettingsPage() {
           Extra-time requests from the assessment intro always go to the team first: they show
           up in your queue and on the applicant, and you grant them from the review page.
         </p>
-      </div>
+      </section>
 
-      <div className="card p-4">
-        <p className="text-[13.5px] font-semibold">Default screening questions</p>
+      <section aria-labelledby="hiring-screening-title" className="card p-4">
+        <CardHeader
+          id="hiring-screening-title"
+          title="Default screening questions"
+          dirty={defaultsDirty}
+        />
         <p className="mt-1 text-[12.5px] leading-[18px] text-g500">
           New jobs start with these. Existing jobs keep their own list.
         </p>
@@ -262,42 +450,35 @@ export default function HiringSettingsPage() {
           <div className="mt-3">
             <ScreeningQuestionsEditor
               value={defaults}
-              onChange={setDefaults}
+              onChange={(next) => {
+                setDefaults(next);
+                setDefaultsStatus(null);
+              }}
               showProblems={showScreeningProblems}
             />
-            <button
-              type="button"
-              disabled={savingDefaults}
-              onClick={async () => {
-                setError(null);
-                setNotice(null);
-                const problem = firstScreeningProblem(defaults);
-                if (problem) {
-                  setShowScreeningProblems(true);
-                  setError(problem);
-                  return;
-                }
-                setSavingDefaults(true);
-                try {
-                  const saved = await companyApi.updateSettings({ screening_questions: defaults });
-                  setDefaults(saved.screening_questions);
-                  setNotice("Saved");
-                } catch (err) {
-                  setError(err instanceof Error ? err.message : "Failed to save");
-                } finally {
-                  setSavingDefaults(false);
-                }
-              }}
-              className="mt-3 inline-flex h-8 items-center justify-center rounded-md bg-inverse px-3 text-[13.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
-            >
-              Save default questions
-            </button>
           </div>
         )}
-      </div>
+        <CardFooter
+          saveLabel="Save default questions"
+          saveName="Save default questions"
+          dirty={defaultsDirty}
+          ready={defaults !== null}
+          status={defaultsStatus}
+          onSave={() => void saveDefaults()}
+          onDiscard={() => {
+            setDefaults(savedDefaults);
+            setShowScreeningProblems(false);
+            setDefaultsStatus(null);
+          }}
+        />
+      </section>
 
-      <div className="card p-4">
-        <h2 className="text-[13.5px] font-semibold">Default scorecard</h2>
+      <section aria-labelledby="hiring-scorecard-title" className="card p-4">
+        <CardHeader
+          id="hiring-scorecard-title"
+          title="Default scorecard"
+          dirty={scorecardDirty}
+        />
         <p className="mt-1 text-[12.5px] leading-[18px] text-g500">
           The criteria reviewers rate. Existing jobs keep their own list.
         </p>
@@ -307,74 +488,89 @@ export default function HiringSettingsPage() {
           <div className="mt-3">
             <ScorecardTemplateEditor
               value={scorecard}
-              onChange={setScorecard}
+              onChange={(next) => {
+                setScorecard(next);
+                setScorecardStatus(null);
+              }}
               showBlank={showBlank}
               emptyHint="New jobs copy these criteria."
             />
-            <button
-              type="button"
-              disabled={savingScorecard}
-              onClick={async () => {
-                setError(null);
-                setNotice(null);
-                if (hasBlankLabel(scorecard)) {
-                  setShowBlank(true);
-                  return;
-                }
-                setSavingScorecard(true);
-                try {
-                  const saved = await companyApi.updateSettings({ scorecard_template: scorecard });
-                  setScorecard(saved.scorecard_template ?? scorecard);
-                  setNotice("Saved");
-                } catch (err) {
-                  setError(err instanceof Error ? err.message : "Failed to save");
-                } finally {
-                  setSavingScorecard(false);
-                }
-              }}
-              className="mt-3 inline-flex h-8 items-center justify-center rounded-md bg-inverse px-3 text-[13.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
-            >
-              Save default scorecard
-            </button>
           </div>
         )}
-      </div>
+        <CardFooter
+          saveLabel="Save default scorecard"
+          saveName="Save default scorecard"
+          dirty={scorecardDirty}
+          ready={scorecard !== null}
+          status={scorecardStatus}
+          onSave={() => void saveScorecard()}
+          onDiscard={() => {
+            setScorecard(savedScorecard);
+            setShowBlank(false);
+            setScorecardStatus(null);
+          }}
+        />
+      </section>
 
-      <div className="card p-4">
-        <p className="text-[13.5px] font-semibold">Expired assessment links</p>
+      <section aria-labelledby="hiring-reissue-title" className="card p-4">
+        <CardHeader
+          id="hiring-reissue-title"
+          title="Expired assessment links"
+          dirty={modeDirty}
+        />
         <p className="mt-1 text-[12.5px] leading-[18px] text-g500">
           When a candidate&apos;s link runs out and they ask for a new one from the expired
           screen.
         </p>
-        {mode === null ? (
-          <div aria-busy="true" className="mt-3 space-y-2">
-            <div className="h-16 animate-pulse rounded-md bg-muted-fill" />
-            <div className="h-16 animate-pulse rounded-md bg-muted-fill" />
-          </div>
-        ) : (
-          <div role="radiogroup" aria-label="Expired-link re-issue" className="mt-3 space-y-2">
-            {OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={mode === option.value}
-                onClick={() => pick(option.value)}
-                className={`block w-full rounded-md border p-3 text-left ${
-                  mode === option.value
-                    ? "border-accent bg-accent/5"
-                    : "border-edge hover:bg-muted-fill"
-                }`}
-              >
-                <span className="block text-[13.5px] font-medium">{option.title}</span>
-                <span className="mt-0.5 block text-[12.5px] leading-[18px] text-g500">
-                  {option.description}
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+        {/* the options render while loading too (none picked, disabled), so
+            the card keeps its height when the stored choice arrives */}
+        <div
+          role="radiogroup"
+          aria-label="Expired-link re-issue"
+          aria-describedby="reissue-scope"
+          aria-busy={mode === null ? true : undefined}
+          className="mt-3 space-y-2"
+        >
+          {OPTIONS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={mode === option.value}
+              disabled={mode === null}
+              onClick={() => {
+                setMode(option.value);
+                setModeStatus(null);
+              }}
+              className={`block w-full rounded-md border p-3 text-left disabled:opacity-60 ${
+                mode === option.value
+                  ? "border-accent bg-accent/5"
+                  : "border-edge hover:bg-muted-fill"
+              }`}
+            >
+              <span className="block text-[13.5px] font-medium">{option.title}</span>
+              <span className="mt-0.5 block text-[12.5px] leading-[18px] text-g500">
+                {option.description}
+              </span>
+            </button>
+          ))}
+        </div>
+        <p id="reissue-scope" className="mt-2 text-[12.5px] leading-[18px] text-g600">
+          Applies to every job from the next expired link.
+        </p>
+        <CardFooter
+          saveLabel="Save"
+          saveName="Save link re-issue"
+          dirty={modeDirty}
+          ready={mode !== null}
+          status={modeStatus}
+          onSave={() => void saveMode()}
+          onDiscard={() => {
+            setMode(savedMode);
+            setModeStatus(null);
+          }}
+        />
+      </section>
     </section>
   );
 }

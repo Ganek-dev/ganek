@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,8 +6,10 @@ import { companyApi, type CompanyAdmin } from "@/lib/api";
 
 import HiringSettingsPage from "./page";
 
+const push = vi.fn();
 vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/hiring",
+  useRouter: () => ({ push }),
 }));
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -19,6 +21,10 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 
 const mocked = vi.mocked(companyApi);
+
+function card(name: string) {
+  return within(screen.getByRole("region", { name }));
+}
 
 function makeCompany(settings: CompanyAdmin["settings"] = {}): CompanyAdmin {
   return {
@@ -59,27 +65,68 @@ describe("HiringSettingsPage", () => {
     ).toHaveAttribute("aria-checked", "true");
   });
 
-  it("saves auto, and manual as null (reset to default)", async () => {
+  it("picks without saving, then saves auto, and manual as null (reset to default)", async () => {
     render(<HiringSettingsPage />);
-    await userEvent.click(await screen.findByRole("radio", { name: /Re-issue automatically/ }));
+    await screen.findByRole("radio", { name: /Ask the team first/, checked: true });
+    await userEvent.click(screen.getByRole("radio", { name: /Re-issue automatically/ }));
+    expect(mocked.updateSettings).not.toHaveBeenCalled();
+    const links = card("Expired assessment links");
+    expect(links.getByText("Unsaved changes")).toBeInTheDocument();
+    await userEvent.click(links.getByRole("button", { name: "Save link re-issue" }));
     await waitFor(() =>
       expect(mocked.updateSettings).toHaveBeenCalledWith({ quiz_expired_reissue: "auto" }),
     );
+    expect(await links.findByRole("status")).toHaveTextContent("Saved");
+    expect(links.getByRole("button", { name: "Save link re-issue" })).toBeDisabled();
     await userEvent.click(screen.getByRole("radio", { name: /Ask the team first/ }));
+    await userEvent.click(links.getByRole("button", { name: "Save link re-issue" }));
     await waitFor(() =>
       expect(mocked.updateSettings).toHaveBeenCalledWith({ quiz_expired_reissue: null }),
     );
   });
 
-  it("rolls the selection back when saving fails", async () => {
+  it("keeps the pick and shows the error in its card when saving fails", async () => {
     mocked.updateSettings.mockRejectedValue(new Error("boom"));
     render(<HiringSettingsPage />);
-    await userEvent.click(await screen.findByRole("radio", { name: /Re-issue automatically/ }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("boom");
+    await screen.findByRole("radio", { name: /Ask the team first/, checked: true });
+    await userEvent.click(screen.getByRole("radio", { name: /Re-issue automatically/ }));
+    const links = card("Expired assessment links");
+    await userEvent.click(links.getByRole("button", { name: "Save link re-issue" }));
+    expect(await links.findByRole("alert")).toHaveTextContent("boom");
+    expect(screen.getByRole("radio", { name: /Re-issue automatically/ })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(links.getByText("Unsaved changes")).toBeInTheDocument();
+  });
+
+  it("Discard puts the stored choice back", async () => {
+    render(<HiringSettingsPage />);
+    await screen.findByRole("radio", { name: /Ask the team first/, checked: true });
+    await userEvent.click(screen.getByRole("radio", { name: /Re-issue automatically/ }));
+    const links = card("Expired assessment links");
+    await userEvent.click(links.getByRole("button", { name: "Discard link re-issue changes" }));
     expect(screen.getByRole("radio", { name: /Ask the team first/ })).toHaveAttribute(
       "aria-checked",
       "true",
     );
+    expect(links.queryByText("Unsaved changes")).not.toBeInTheDocument();
+  });
+
+  it("says the re-issue choice applies to every job", async () => {
+    render(<HiringSettingsPage />);
+    expect(await screen.findByRole("radiogroup")).toHaveAccessibleDescription(
+      "Applies to every job from the next expired link.",
+    );
+  });
+
+  it("renders both options while loading, so the card keeps its height", () => {
+    mocked.get.mockReturnValue(new Promise(() => {}));
+    render(<HiringSettingsPage />);
+    const radios = screen.getAllByRole("radio");
+    expect(radios).toHaveLength(2);
+    for (const radio of radios) expect(radio).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save default scorecard" })).toBeDisabled();
   });
 });
 
@@ -110,12 +157,28 @@ describe("HiringSettingsPage default screening questions", () => {
   it("saves the edited set as the whole list", async () => {
     render(<HiringSettingsPage />);
     await screen.findByLabelText("Prompt");
+    const questions = card("Default screening questions");
+    expect(questions.getByRole("button", { name: "Save default questions" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "Remove question 1" }));
+    expect(questions.getByText("Unsaved changes")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Save default questions" }));
     await waitFor(() =>
       expect(mocked.updateSettings).toHaveBeenCalledWith({ screening_questions: [] }),
     );
-    expect(await screen.findByRole("status")).toHaveTextContent("Saved");
+    expect(await questions.findByRole("status")).toHaveTextContent("Saved");
+    expect(questions.queryByText("Unsaved changes")).not.toBeInTheDocument();
+  });
+
+  it("Discard restores the stored list", async () => {
+    render(<HiringSettingsPage />);
+    await screen.findByLabelText("Prompt");
+    await userEvent.click(screen.getByRole("button", { name: "Remove question 1" }));
+    expect(screen.queryByLabelText("Prompt")).not.toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Discard default questions changes" }),
+    );
+    expect(screen.getByLabelText("Prompt")).toHaveValue("Can you work in Germany?");
+    expect(screen.getByRole("button", { name: "Save default questions" })).toBeDisabled();
   });
 
   it("does not send a set the server would refuse", async () => {
@@ -124,7 +187,9 @@ describe("HiringSettingsPage default screening questions", () => {
     await userEvent.clear(prompt);
     await userEvent.click(screen.getByRole("button", { name: "Save default questions" }));
     expect(mocked.updateSettings).not.toHaveBeenCalled();
-    expect(screen.getByText("Question 1: Add a prompt")).toBeInTheDocument();
+    expect(
+      card("Default screening questions").getByText("Question 1: Add a prompt"),
+    ).toBeInTheDocument();
   });
 });
 
@@ -148,6 +213,38 @@ describe("HiringSettingsPage default scorecard", () => {
         scorecard_template: [CRIT, { id: "", label: "Design", hint: "" }],
       }),
     );
+    expect(await card("Default scorecard").findByRole("status")).toHaveTextContent("Saved");
+  });
+
+  it("asks before leaving the page with an unsaved card", async () => {
+    render(
+      <>
+        <a href="/admin/branding">Branding</a>
+        <HiringSettingsPage />
+      </>,
+    );
+    await screen.findByLabelText("Criterion label");
+    await userEvent.click(screen.getByRole("button", { name: "Add criterion" }));
+    await userEvent.click(screen.getByRole("link", { name: "Branding" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Leave without saving?");
+    await userEvent.click(screen.getByRole("button", { name: "Leave without saving" }));
+    expect(push).toHaveBeenCalledWith("/admin/branding");
+  });
+
+  it("lets a clean page go without asking", async () => {
+    render(
+      <>
+        <a href="/admin/branding">Branding</a>
+        <HiringSettingsPage />
+      </>,
+    );
+    await screen.findByLabelText("Criterion label");
+    const reached = vi.fn((event: MouseEvent) => event.preventDefault());
+    document.addEventListener("click", reached);
+    await userEvent.click(screen.getByRole("link", { name: "Branding" }));
+    document.removeEventListener("click", reached);
+    expect(reached).toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("explains the copy rule and shows the empty hint", async () => {
@@ -246,24 +343,47 @@ describe("HiringSettingsPage pipeline", () => {
     render(<HiringSettingsPage />);
     const input = await screen.findByLabelText("Flag a candidate as overdue after");
     expect(input).toHaveValue(7);
+    await waitFor(() => expect(input).toBeEnabled());
     await user.clear(input);
     await user.type(input, "14");
     await user.tab();
+    expect(mocked.updateSettings).not.toHaveBeenCalled();
+    const pipeline = card("Pipeline");
+    expect(pipeline.getByText("Unsaved changes")).toBeInTheDocument();
+    await user.click(pipeline.getByRole("button", { name: "Save overdue threshold" }));
     await waitFor(() =>
       expect(mocked.updateSettings).toHaveBeenCalledWith({ stage_limit_days: 14 }),
     );
-    expect(await screen.findByRole("status")).toHaveTextContent("Saved");
+    expect(await pipeline.findByRole("status")).toHaveTextContent("Saved");
+    expect(pipeline.getByRole("button", { name: "Save overdue threshold" })).toBeDisabled();
   });
 
-  it("hydrates a stored stage limit and sends nothing when it did not change", async () => {
+  it("says the overdue threshold applies at once to every job", async () => {
+    render(<HiringSettingsPage />);
+    expect(await screen.findByLabelText("Flag a candidate as overdue after")).toHaveAccessibleDescription(
+      expect.stringContaining("Applies right away to all jobs and current applicants."),
+    );
+  });
+
+  it("Discard puts the stored threshold back", async () => {
     const user = userEvent.setup();
     mocked.get.mockResolvedValue(makeCompany({ stage_limit_days: 10 }));
     render(<HiringSettingsPage />);
     const input = await screen.findByLabelText("Flag a candidate as overdue after");
     await waitFor(() => expect(input).toHaveValue(10));
-    await user.click(input);
-    await user.tab();
-    expect(mocked.updateSettings).not.toHaveBeenCalled();
+    await user.clear(input);
+    await user.type(input, "3");
+    await user.click(screen.getByRole("button", { name: "Discard overdue threshold changes" }));
+    expect(input).toHaveValue(10);
+    expect(card("Pipeline").queryByText("Unsaved changes")).not.toBeInTheDocument();
+  });
+
+  it("hydrates a stored stage limit and keeps Save off while nothing changed", async () => {
+    mocked.get.mockResolvedValue(makeCompany({ stage_limit_days: 10 }));
+    render(<HiringSettingsPage />);
+    const input = await screen.findByLabelText("Flag a candidate as overdue after");
+    await waitFor(() => expect(input).toHaveValue(10));
+    expect(screen.getByRole("button", { name: "Save overdue threshold" })).toBeDisabled();
   });
 
   it("saves on Enter", async () => {
@@ -271,6 +391,7 @@ describe("HiringSettingsPage pipeline", () => {
     mocked.updateSettings.mockResolvedValue(makeCompany({ stage_limit_days: 3 }));
     render(<HiringSettingsPage />);
     const input = await screen.findByLabelText("Flag a candidate as overdue after");
+    await waitFor(() => expect(input).toBeEnabled());
     await user.clear(input);
     await user.type(input, "3{Enter}");
     await waitFor(() =>
@@ -282,13 +403,15 @@ describe("HiringSettingsPage pipeline", () => {
     const user = userEvent.setup();
     render(<HiringSettingsPage />);
     const input = await screen.findByLabelText("Flag a candidate as overdue after");
+    await waitFor(() => expect(input).toBeEnabled());
+    const save = screen.getByRole("button", { name: "Save overdue threshold" });
     await user.clear(input);
     await user.type(input, "0");
-    await user.tab();
+    await user.click(save);
     expect(await screen.findByText("Enter a whole number from 1 to 60.")).toBeInTheDocument();
     await user.clear(input);
     await user.type(input, "61");
-    await user.tab();
+    await user.click(save);
     expect(screen.getByText("Enter a whole number from 1 to 60.")).toBeInTheDocument();
     expect(mocked.updateSettings).not.toHaveBeenCalled();
   });
@@ -298,10 +421,10 @@ describe("HiringSettingsPage pipeline", () => {
     mocked.updateSettings.mockRejectedValue(new Error("Boom"));
     render(<HiringSettingsPage />);
     const input = await screen.findByLabelText("Flag a candidate as overdue after");
+    await waitFor(() => expect(input).toBeEnabled());
     await user.clear(input);
-    await user.type(input, "20");
-    await user.tab();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Boom");
+    await user.type(input, "20{Enter}");
+    expect(await card("Pipeline").findByRole("alert")).toHaveTextContent("Boom");
     expect(input).toHaveValue(20);
   });
 
@@ -310,13 +433,12 @@ describe("HiringSettingsPage pipeline", () => {
     mocked.updateSettings.mockRejectedValue(new Error("Boom"));
     render(<HiringSettingsPage />);
     const input = await screen.findByLabelText("Flag a candidate as overdue after");
+    await waitFor(() => expect(input).toBeEnabled());
     await user.clear(input);
-    await user.type(input, "20");
-    await user.tab();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Boom");
+    await user.type(input, "20{Enter}");
+    expect(await card("Pipeline").findByRole("alert")).toHaveTextContent("Boom");
     await user.clear(input);
-    await user.type(input, "0");
-    await user.tab();
+    await user.type(input, "0{Enter}");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(input).toHaveAccessibleDescription(/Enter a whole number from 1 to 60\./);
   });
