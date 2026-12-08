@@ -394,6 +394,10 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
       await setRadius(null);
     }
     expect(await candidateApply(), "default apply button").toBe("10px");
+    // back in the admin shell for the sign-out step (the public job page has
+    // no account menu)
+    await page.goto("/admin/branding");
+    await expect(page.getByRole("radiogroup", { name: "Corner radius" })).toBeVisible();
   });
 
   await test.step("sign out lands on the login page", async () => {
