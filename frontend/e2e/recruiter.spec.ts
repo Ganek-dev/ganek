@@ -358,7 +358,7 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
 
   await test.step("the corner radius setting reaches candidates and the preview", async () => {
     // Branding preview: picking a radius re-styles the sample apply button
-    // (rounded-lg: 12px by default) without saving anything
+    // (rounded-md like the real one: 10px by default) without saving anything
     await page.goto("/admin/branding");
     const preview = page.getByTestId("branding-preview");
     const previewApply = preview.getByText("Apply for this position");
@@ -367,11 +367,20 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
     await expect(previewApply).toBeVisible();
     const radiusGroup = page.getByRole("radiogroup", { name: "Corner radius" });
     await radiusGroup.getByRole("radio", { name: "sharp" }).click();
-    await expect.poll(() => radiusOf(previewApply), "sharp preview").toBe("6px");
+    await expect.poll(() => radiusOf(previewApply), "sharp preview").toBe("4px");
     await radiusGroup.getByRole("radio", { name: "round" }).click();
-    await expect.poll(() => radiusOf(previewApply), "round preview").toBe("18px");
+    await expect.poll(() => radiusOf(previewApply), "round preview").toBe("14px");
     await radiusGroup.getByRole("radio", { name: "default" }).click();
-    await expect.poll(() => radiusOf(previewApply), "default preview").toBe("12px");
+    await expect.poll(() => radiusOf(previewApply), "default preview").toBe("10px");
+    // the preview is forced into one theme at a time; the switch never
+    // touches the admin page's own theme
+    await page.getByRole("radio", { name: "Dark" }).check();
+    await expect(preview).toHaveClass(/theme-dark/);
+    await expect
+      .poll(() => preview.evaluate((el) => getComputedStyle(el).backgroundColor), "dark surface")
+      .toBe("rgb(27, 27, 31)");
+    await page.getByRole("radio", { name: "Light" }).check();
+    await expect(preview).toHaveClass(/theme-light/);
 
     // Candidate job page: the saved radius changes the apply button
     // (rounded-md: 10px by default); the public API is fetched per request

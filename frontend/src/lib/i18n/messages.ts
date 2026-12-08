@@ -385,6 +385,11 @@ const en = {
   "branding.previewLabel": "Live preview",
   "branding.previewCaption": "Live preview - what candidates see",
   "branding.previewTimer": "quiz timer inherits the brand",
+  "branding.previewTheme": "Preview theme",
+  "branding.previewLight": "Light",
+  "branding.previewDark": "Dark",
+  "branding.previewThemeHint":
+    "Candidates see the theme their device uses, so both have to work. The admin theme stays as it is.",
   "customDomain.title": "Custom domain",
   "customDomain.loadFailed": "Could not load the custom domain settings.",
   "customDomain.loading": "Loading custom domain",
@@ -784,6 +789,11 @@ const de: Messages = {
   "branding.previewLabel": "Live-Vorschau",
   "branding.previewCaption": "Live-Vorschau - so sehen es Bewerberinnen und Bewerber",
   "branding.previewTimer": "der Quiz-Timer übernimmt die Markenfarbe",
+  "branding.previewTheme": "Design der Vorschau",
+  "branding.previewLight": "Hell",
+  "branding.previewDark": "Dunkel",
+  "branding.previewThemeHint":
+    "Bewerberinnen und Bewerber sehen das Design ihres Geräts, beide müssen also funktionieren. Das Admin-Design bleibt unverändert.",
   "customDomain.title": "Eigene Domain",
   "customDomain.loadFailed": "Die Einstellungen zur eigenen Domain konnten nicht geladen werden.",
   "customDomain.loading": "Eigene Domain wird geladen",
