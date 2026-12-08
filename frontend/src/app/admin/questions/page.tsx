@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 
 import { Check, ChevronDown, Plus, Search } from "lucide-react";
 
@@ -14,6 +21,7 @@ import {
   type QuestionStats,
   type QuestionnaireOut,
 } from "@/lib/api";
+import { useMediaQuery } from "@/lib/use-media-query";
 
 /** Question library, handoff screen 09: card table with the 5-dot difficulty
  * scale, Source pill, handoff-styled search + filters, and the D4 bulk-select
@@ -31,6 +39,18 @@ const filterCls =
 const labelCls = "text-[13.5px] font-medium";
 const rowActionCls =
   "inline-flex h-7 items-center rounded-sm border border-edge bg-surface px-2.5 text-[12px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50";
+/** Below `sm` both tables become stacked cards: a 945px table in a 358px card
+ * hid Difficulty, Source, Used in and the row action behind `overflow-hidden`. */
+const NARROW_QUERY = "(max-width: 639.98px)";
+/** the row action as a phone tap target: 40px tall */
+const cardActionCls =
+  "inline-flex h-10 shrink-0 items-center rounded-md border border-edge bg-surface px-3.5 text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50";
+
+const TABS = [
+  { id: "bank", label: "Open bank" },
+  { id: "company", label: "Company questions" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
 
 function SourcePill({ label }: { label: "open bank" | "company" | "retired" }) {
   const cls =
@@ -52,13 +72,16 @@ function BulkSelectCheckbox({
   checked,
   onChange,
   label,
+  className = "",
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label: string;
+  /** extra classes on the label, the tap target around the 15px box */
+  className?: string;
 }) {
   return (
-    <label className="inline-flex items-center justify-center">
+    <label className={`inline-flex items-center justify-center ${className}`}>
       <input
         type="checkbox"
         aria-label={label}
@@ -276,6 +299,60 @@ function CalibrationNote({ stats, difficulty }: { stats?: QuestionStats; difficu
   );
 }
 
+/** One question as a stacked card for phones: checkbox and prompt first, then
+ * a meta line (difficulty, source, where it is used), then the row action as
+ * a 40px target. The desktop table above `sm` is untouched. */
+function QuestionCard({
+  question,
+  source,
+  usage,
+  stats,
+  selected,
+  onSelect,
+  action,
+  dimmed = false,
+}: {
+  question: Pick<QuestionOut, "id" | "prompt_md" | "tags" | "difficulty" | "time_limit_seconds">;
+  source: "open bank" | "company" | "retired";
+  usage: number | undefined;
+  stats: QuestionStats | undefined;
+  selected: boolean;
+  onSelect: (checked: boolean) => void;
+  action: ReactNode;
+  dimmed?: boolean;
+}) {
+  return (
+    <li className={`card flex items-start gap-2 py-3 pr-3 pl-2 ${dimmed ? "opacity-60" : ""}`}>
+      <BulkSelectCheckbox
+        checked={selected}
+        onChange={onSelect}
+        label={`Select ${question.id}`}
+        className="h-10 w-10 shrink-0"
+      />
+      <div className="min-w-0 flex-1 py-1">
+        <p className="text-sm font-medium [overflow-wrap:anywhere]">{question.prompt_md}</p>
+        <p className="mt-1 font-mono text-[11px] text-g500 [overflow-wrap:anywhere]">
+          {[...question.tags, `${question.time_limit_seconds}s`].join(" · ")}
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <span className="inline-flex items-center gap-2">
+            <DifficultyDots level={question.difficulty} />
+            <span className="font-mono text-[11px] text-g500">d{question.difficulty}</span>
+          </span>
+          <SourcePill label={source} />
+          {usage ? (
+            <span className="font-mono text-[11.5px] text-g500">
+              {`in ${usage} questionnaire${usage === 1 ? "" : "s"}`}
+            </span>
+          ) : null}
+        </div>
+        <CalibrationNote stats={stats} difficulty={question.difficulty} />
+      </div>
+      {action}
+    </li>
+  );
+}
+
 function BankBrowser() {
   const [page, setPage] = useState<BankPage | null>(null);
   const [tag, setTag] = useState("");
@@ -303,6 +380,8 @@ function BankBrowser() {
       );
   }, [tag, difficulty, search, offset]);
   useEffect(reload, [reload]);
+
+  const narrow = useMediaQuery(NARROW_QUERY);
 
   const filtersActive = tag !== "" || difficulty !== "" || search !== "";
 
@@ -429,71 +508,98 @@ function BankBrowser() {
         <p className="text-sm text-g500">No questions match.</p>
       ) : (
         <>
-          <div className="card overflow-hidden">
-            <table className="w-full text-[13.5px]">
-              <thead>
-                <tr className="border-b border-divider text-left text-[12.5px] font-medium text-g500">
-                  <th className="h-10 w-10 px-3" />
-                  <th className="h-10 px-3 font-medium">Question</th>
-                  <th className="h-10 px-3 font-medium">Difficulty</th>
-                  <th className="h-10 px-3 font-medium">Source</th>
-                  <th className="h-10 px-3 font-medium">Used in</th>
-                  <th className="h-10 px-3" />
-                </tr>
-              </thead>
-              <tbody>
-                {page.items.map((question) => (
-                  <tr
-                    key={question.id}
-                    className={`border-b border-divider last:border-b-0 hover:bg-hover-fill ${
-                      question.blocked ? "opacity-60" : ""
-                    }`}
-                  >
-                    <td className="px-3 py-3 align-middle">
-                      <BulkSelectCheckbox
-                        checked={selected.has(question.id)}
-                        onChange={(checked) => toggle(question.id, checked)}
-                        label={`Select ${question.id}`}
-                      />
-                    </td>
-                    <td className="max-w-[520px] px-3 py-3 align-middle">
-                      <p className="truncate font-medium">{question.prompt_md}</p>
-                      <p className="mt-1 truncate font-mono text-[11px] text-g500">
-                        {[...question.tags, `${question.time_limit_seconds}s`].join(" · ")}
-                      </p>
-                    </td>
-                    <td className="px-3 py-3 align-middle whitespace-nowrap">
-                      <span className="inline-flex items-center gap-2">
-                        <DifficultyDots level={question.difficulty} />
-                        <span className="font-mono text-[11px] text-g500">
-                          d{question.difficulty}
-                        </span>
-                      </span>
-                      <CalibrationNote stats={stats[question.id]} difficulty={question.difficulty} />
-                    </td>
-                    <td className="px-3 py-3 align-middle whitespace-nowrap">
-                      <SourcePill label="open bank" />
-                    </td>
-                    <td className="px-3 py-3 align-middle whitespace-nowrap font-mono text-[11.5px] text-g500">
-                      {usage[question.id]
-                        ? `${usage[question.id]} questionnaire${usage[question.id] === 1 ? "" : "s"}`
-                        : "-"}
-                    </td>
-                    <td className="px-3 py-3 text-right align-middle">
-                      <button
-                        type="button"
-                        disabled={busyId === question.id}
-                        onClick={() => toggleBlock(question.id, question.blocked)}
-                        className={rowActionCls}
-                      >
-                        {question.blocked ? "Unblock" : "Block"}
-                      </button>
-                    </td>
+          {narrow ? (
+            <ul aria-label="Open bank questions" className="space-y-2">
+              {page.items.map((question) => (
+                <QuestionCard
+                  key={question.id}
+                  question={question}
+                  source="open bank"
+                  usage={usage[question.id]}
+                  stats={stats[question.id]}
+                  selected={selected.has(question.id)}
+                  onSelect={(checked) => toggle(question.id, checked)}
+                  dimmed={question.blocked}
+                  action={
+                    <button
+                      type="button"
+                      disabled={busyId === question.id}
+                      onClick={() => toggleBlock(question.id, question.blocked)}
+                      className={cardActionCls}
+                    >
+                      {question.blocked ? "Unblock" : "Block"}
+                    </button>
+                  }
+                />
+              ))}
+            </ul>
+          ) : (
+            <div className="card overflow-hidden">
+              <table className="w-full text-[13.5px]">
+                <thead>
+                  <tr className="border-b border-divider text-left text-[12.5px] font-medium text-g500">
+                    <th className="h-10 w-10 px-3" />
+                    <th className="h-10 px-3 font-medium">Question</th>
+                    <th className="h-10 px-3 font-medium">Difficulty</th>
+                    <th className="h-10 px-3 font-medium">Source</th>
+                    <th className="h-10 px-3 font-medium">Used in</th>
+                    <th className="h-10 px-3" />
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {page.items.map((question) => (
+                    <tr
+                      key={question.id}
+                      className={`border-b border-divider last:border-b-0 hover:bg-hover-fill ${
+                        question.blocked ? "opacity-60" : ""
+                      }`}
+                    >
+                      <td className="px-3 py-3 align-middle">
+                        <BulkSelectCheckbox
+                          checked={selected.has(question.id)}
+                          onChange={(checked) => toggle(question.id, checked)}
+                          label={`Select ${question.id}`}
+                        />
+                      </td>
+                      <td className="max-w-[520px] px-3 py-3 align-middle">
+                        <p className="truncate font-medium">{question.prompt_md}</p>
+                        <p className="mt-1 truncate font-mono text-[11px] text-g500">
+                          {[...question.tags, `${question.time_limit_seconds}s`].join(" · ")}
+                        </p>
+                      </td>
+                      <td className="px-3 py-3 align-middle whitespace-nowrap">
+                        <span className="inline-flex items-center gap-2">
+                          <DifficultyDots level={question.difficulty} />
+                          <span className="font-mono text-[11px] text-g500">
+                            d{question.difficulty}
+                          </span>
+                        </span>
+                        <CalibrationNote stats={stats[question.id]} difficulty={question.difficulty} />
+                      </td>
+                      <td className="px-3 py-3 align-middle whitespace-nowrap">
+                        <SourcePill label="open bank" />
+                      </td>
+                      <td className="px-3 py-3 align-middle whitespace-nowrap font-mono text-[11.5px] text-g500">
+                        {usage[question.id]
+                          ? `${usage[question.id]} questionnaire${usage[question.id] === 1 ? "" : "s"}`
+                          : "-"}
+                      </td>
+                      <td className="px-3 py-3 text-right align-middle">
+                        <button
+                          type="button"
+                          disabled={busyId === question.id}
+                          onClick={() => toggleBlock(question.id, question.blocked)}
+                          className={rowActionCls}
+                        >
+                          {question.blocked ? "Unblock" : "Block"}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           <div className="flex items-center justify-between text-sm text-g500">
             <span className="font-mono text-[11.5px]">
               {`${offset + 1}-${offset + page.items.length} of ${page.total}`}
@@ -531,6 +637,7 @@ function CompanyQuestions() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const usage = useUsageCounts(items?.map((q) => q.id) ?? []);
   const stats = useAnswerStats(items?.map((q) => q.id) ?? []);
+  const narrow = useMediaQuery(NARROW_QUERY);
 
   const reload = useCallback(() => {
     questions
@@ -702,6 +809,31 @@ function CompanyQuestions() {
         </div>
       ) : items.length === 0 ? (
         <p className="text-sm text-g500">No company questions yet.</p>
+      ) : narrow ? (
+        <ul aria-label="Company questions" className="space-y-2">
+          {items.map((question) => (
+            <QuestionCard
+              key={question.id}
+              question={question}
+              source={question.status === "retired" ? "retired" : "company"}
+              usage={usage[question.id]}
+              stats={stats[question.id]}
+              selected={selected.has(question.id)}
+              onSelect={(checked) => toggle(question.id, checked)}
+              action={
+                question.status === "active" ? (
+                  <button
+                    type="button"
+                    onClick={() => retire(question.id)}
+                    className={cardActionCls}
+                  >
+                    Retire
+                  </button>
+                ) : null
+              }
+            />
+          ))}
+        </ul>
       ) : (
         <div className="card overflow-hidden">
           <table className="w-full text-[13.5px]">
@@ -773,35 +905,62 @@ function CompanyQuestions() {
 }
 
 export default function QuestionsPage() {
-  const [tab, setTab] = useState<"bank" | "company">("bank");
+  const [tab, setTab] = useState<Tab>("bank");
+  const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({ bank: null, company: null });
 
   const tabCls = (active: boolean) =>
-    `inline-flex h-7 items-center rounded-full px-[11px] text-[12.5px] font-medium ${
+    `inline-flex h-7 items-center rounded-full px-[11px] text-[12.5px] font-medium whitespace-nowrap ${
       active
         ? "bg-inverse text-inverse-foreground"
         : "border border-edge bg-surface text-g700 hover:border-g400"
     }`;
 
+  /** roving tabindex: arrows move between the pills and select as they go */
+  function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const index = TABS.findIndex((t) => t.id === tab);
+    const step = event.key === "ArrowRight" ? 1 : TABS.length - 1;
+    const next = TABS[(index + step) % TABS.length].id;
+    setTab(next);
+    tabRefs.current[next]?.focus();
+  }
+
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-heading text-[22px] font-semibold tracking-[-0.01em]">
           Question library
         </h1>
-        <div className="flex gap-1.5">
-          <button type="button" onClick={() => setTab("bank")} className={tabCls(tab === "bank")}>
-            Open bank
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("company")}
-            className={tabCls(tab === "company")}
-          >
-            Company questions
-          </button>
+        <div role="tablist" aria-label="Question source" className="flex gap-1.5">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              ref={(el) => {
+                tabRefs.current[t.id] = el;
+              }}
+              type="button"
+              role="tab"
+              id={`questions-tab-${t.id}`}
+              aria-selected={tab === t.id}
+              aria-controls={`questions-panel-${t.id}`}
+              tabIndex={tab === t.id ? 0 : -1}
+              onClick={() => setTab(t.id)}
+              onKeyDown={onTabKeyDown}
+              className={tabCls(tab === t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
       </div>
-      {tab === "bank" ? <BankBrowser /> : <CompanyQuestions />}
+      <div
+        role="tabpanel"
+        id={`questions-panel-${tab}`}
+        aria-labelledby={`questions-tab-${tab}`}
+      >
+        {tab === "bank" ? <BankBrowser /> : <CompanyQuestions />}
+      </div>
     </section>
   );
 }

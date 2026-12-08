@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { questionnaires, type QuestionnaireOut } from "@/lib/api";
 
@@ -71,5 +71,56 @@ describe("QuestionnairesIndexPage", () => {
     mocked.list.mockRejectedValueOnce(new Error("boom"));
     render(<QuestionnairesIndexPage />);
     expect(await screen.findByRole("alert")).toHaveTextContent("boom");
+  });
+
+  describe("on a phone", () => {
+    function stubViewport(narrow: boolean) {
+      vi.stubGlobal(
+        "matchMedia",
+        vi.fn((query: string) => ({
+          matches: narrow,
+          media: query,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        })),
+      );
+    }
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("lists one card per questionnaire with its contents on a meta line", async () => {
+      stubViewport(true);
+      mocked.list.mockResolvedValue([makeRow({}), makeRow({ id: "q2", name: "Solo", question_refs: ["a"], shuffle: true, description: "" })]);
+      render(<QuestionnairesIndexPage />);
+      await screen.findByText("Frontend basics v2");
+
+      expect(window.matchMedia).toHaveBeenCalledWith("(max-width: 639.98px)");
+      expect(screen.queryByRole("table")).not.toBeInTheDocument();
+      const cards = within(screen.getByRole("list", { name: "Questionnaires" })).getAllByRole(
+        "listitem",
+      );
+      expect(cards).toHaveLength(2);
+
+      const first = within(cards[0]);
+      expect(first.getByRole("link", { name: "Frontend basics v2" })).toHaveAttribute(
+        "href",
+        "/admin/questionnaires/q1",
+      );
+      expect(first.getByText(/12-question sweep/)).toBeInTheDocument();
+      expect(cards[0]).toHaveTextContent("3 questions");
+      expect(cards[0]).toHaveTextContent("fixed order");
+      expect(cards[0]).toHaveTextContent(/updated 3h ago/);
+
+      expect(cards[1]).toHaveTextContent("1 question");
+      expect(cards[1]).toHaveTextContent("shuffled");
+    });
+
+    it("keeps the table on a wide screen", async () => {
+      stubViewport(false);
+      render(<QuestionnairesIndexPage />);
+      await screen.findByText("Frontend basics v2");
+      expect(screen.getByRole("table")).toBeInTheDocument();
+      expect(screen.queryByRole("list", { name: "Questionnaires" })).not.toBeInTheDocument();
+    });
   });
 });

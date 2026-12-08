@@ -8,11 +8,14 @@ import { ClipboardList, Plus } from "lucide-react";
 
 import { questionnaires, type QuestionnaireOut } from "@/lib/api";
 import { relativeTime } from "@/lib/time";
+import { useMediaQuery } from "@/lib/use-media-query";
 
 /** Questionnaire index - the D4 companion to the question library. Rows link
  * into the builder (screen 16). Row-level actions are intentionally minimal
- * here; edit lives in the builder itself. */
+ * here; edit lives in the builder itself. Below `sm` the table becomes
+ * stacked cards, since a 481px table clipped Shuffle and Updated on phones. */
 
+const NARROW_QUERY = "(max-width: 639.98px)";
 
 export default function QuestionnairesIndexPage() {
   const router = useRouter();
@@ -20,6 +23,7 @@ export default function QuestionnairesIndexPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => new Date());
+  const narrow = useMediaQuery(NARROW_QUERY);
 
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 60_000);
@@ -102,6 +106,32 @@ export default function QuestionnairesIndexPage() {
             {busy ? "…" : "Create the first"}
           </button>
         </div>
+      ) : narrow ? (
+        <ul aria-label="Questionnaires" className="space-y-2">
+          {items.map((item) => (
+            <li key={item.id} className="card px-4 py-2">
+              <Link
+                href={`/admin/questionnaires/${item.id}`}
+                className="inline-flex min-h-10 items-center text-sm font-semibold [overflow-wrap:anywhere] hover:text-accent-text"
+              >
+                {item.name}
+              </Link>
+              {item.description ? (
+                <p className="line-clamp-2 text-xs text-g500">{item.description}</p>
+              ) : null}
+              <p className="mt-1.5 flex flex-wrap gap-x-2 pb-1 font-mono text-[11.5px] text-g500">
+                <span>
+                  {item.question_refs.length}{" "}
+                  {item.question_refs.length === 1 ? "question" : "questions"}
+                </span>
+                <span aria-hidden>·</span>
+                <span>{item.shuffle ? "shuffled" : "fixed order"}</span>
+                <span aria-hidden>·</span>
+                <span>updated {relativeTime(item.updated_at, now)}</span>
+              </p>
+            </li>
+          ))}
+        </ul>
       ) : (
         <div className="card overflow-hidden">
           <table className="w-full text-[13.5px]">
