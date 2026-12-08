@@ -4,7 +4,6 @@ from fastapi import APIRouter, HTTPException, status
 
 from app.api.deps import AdminUser, DbSession, StaffCompany
 from app.models import EmailTemplate
-from app.schemas.applications import EmailPreviewOut
 from app.schemas.email_templates import (
     BuiltinTemplateOut,
     EmailKindIn,
@@ -12,6 +11,7 @@ from app.schemas.email_templates import (
     EmailTemplateCreate,
     EmailTemplateOut,
     EmailTemplatePreviewIn,
+    EmailTemplatePreviewOut,
     EmailTemplatesOut,
     EmailTemplateUpdate,
 )
@@ -72,10 +72,10 @@ async def create_email_template(
         ) from None
 
 
-@router.post("/preview", response_model=EmailPreviewOut)
+@router.post("/preview", response_model=EmailTemplatePreviewOut)
 async def preview_email_template(
     payload: EmailTemplatePreviewIn, db: DbSession, company: StaffCompany, _admin: AdminUser
-) -> EmailPreviewOut:
+) -> EmailTemplatePreviewOut:
     """The editor's live preview: unsaved text rendered with a sample
     candidate and the workspace's own values. Nothing is stored."""
     # literal path, declared before /{template_id} routes
@@ -88,12 +88,13 @@ async def preview_email_template(
     job_title = await templates_service.newest_published_job_title(db, company)
     context = templates_service.sample_context(company, job_title, payload.kind)
     rendered = email_render.render(payload.kind, email_render.Template(subject, body), context)
-    return EmailPreviewOut(
+    return EmailTemplatePreviewOut(
         kind=payload.kind,
         subject=rendered.subject,
         text=rendered.text,
         html=rendered.html,
         body=rendered.body,
+        sample=email_render.placeholder_values(payload.kind, context),
     )
 
 

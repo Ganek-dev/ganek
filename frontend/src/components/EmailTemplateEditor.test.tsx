@@ -47,7 +47,13 @@ describe("EmailTemplateEditor", () => {
       subject: subject.replace("{{candidate_first_name}}", "Alex"),
       text: body.replace("{{candidate_first_name}}", "Alex") + "\n\nSee open positions",
       body: body.replace("{{candidate_first_name}}", "Alex"),
-      html: "<p>x</p>",
+      html: '<div style="background: #3d5afe"></div><h1>' + body + "</h1>",
+      sample: {
+        candidate_name: "Alex Example",
+        candidate_first_name: "Alex",
+        job_title: "Platform Engineer",
+        company_name: "Mail Co",
+      },
     }));
     mocked.create.mockResolvedValue({
       id: "t-new",
@@ -79,6 +85,7 @@ describe("EmailTemplateEditor", () => {
     await userEvent.paste("Hi {{candidate_first_name}}");
     await userEvent.type(screen.getByLabelText("Body"), "Thanks for applying.");
     await waitFor(() => expect(screen.getByText("Hi Alex")).toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "Plain text" }));
     expect(screen.getByTestId("template-preview-text")).toHaveTextContent("Thanks for applying.");
     expect(screen.getByText("The link and the privacy footer are always added by Ganek.")).toBeInTheDocument();
     const save = screen.getByRole("button", { name: "Save" });
@@ -93,6 +100,44 @@ describe("EmailTemplateEditor", () => {
       }),
     );
     expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the branded HTML in a sandboxed frame and toggles to the plain text", async () => {
+    renderEditor({ name: "A", subject: "Hi", body: "Thanks for applying." });
+    const frame = await screen.findByTitle("Email preview");
+    expect(frame.tagName).toBe("IFRAME");
+    // an empty sandbox: no scripts, no same-origin access
+    expect(frame).toHaveAttribute("sandbox", "");
+    expect(frame.getAttribute("srcdoc")).toBe(
+      '<div style="background: #3d5afe"></div><h1>Thanks for applying.</h1>',
+    );
+    expect(screen.queryByTestId("template-preview-text")).not.toBeInTheDocument();
+    const email = screen.getByRole("button", { name: "Email" });
+    const plain = screen.getByRole("button", { name: "Plain text" });
+    expect(email).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(plain);
+    expect(plain).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTitle("Email preview")).not.toBeInTheDocument();
+    expect(screen.getByTestId("template-preview-text")).toHaveTextContent("See open positions");
+    await userEvent.click(email);
+    expect(screen.getByTitle("Email preview")).toBeInTheDocument();
+  });
+
+  it("lists what Ganek adds for the kind", () => {
+    renderEditor();
+    expect(
+      screen.getByText(
+        "Added by Ganek: the header, the See open positions button, the sign-off and the privacy footer.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("takes the chip examples from the server sample once the preview arrived", async () => {
+    renderEditor({ name: "A", subject: "Hi", body: "Thanks" });
+    const chip = screen.getByRole("button", { name: "{{job_title}}" });
+    expect(chip).toHaveAttribute("title", "Job title: Backend Engineer");
+    await screen.findByTitle("Email preview");
+    expect(chip).toHaveAttribute("title", "Job title: Platform Engineer");
   });
 
   it("names the unknown placeholder and disables Save until it is fixed", async () => {

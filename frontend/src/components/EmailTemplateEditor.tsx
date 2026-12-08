@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { ApiError, emailTemplates, type EmailPreview, type TemplateKind } from "@/lib/api";
+import { ApiError, emailTemplates, type EmailTemplatePreview, type TemplateKind } from "@/lib/api";
 import { placeholderHelp } from "@/lib/email-placeholders";
 
 /** The template editor (card "Candidate emails", PR 3): name, subject, a
@@ -11,13 +11,30 @@ import { placeholderHelp } from "@/lib/email-placeholders";
  * live sample preview rendered by the server (debounced), so the text the
  * admin reads is what the renderer produces. Save stays disabled while the
  * server reports an unknown placeholder or a field is blank. The parent
- * re-keys the editor per opening so it mounts with `initial`. */
+ * re-keys the editor per opening so it mounts with `initial`. The preview
+ * shows the branded HTML candidates receive in a sandboxed srcdoc frame (no
+ * scripts, opaque origin), with the plain-text part one toggle away. */
 
 export const EXPLAINER = "The link and the privacy footer are always added by Ganek.";
 const DEBOUNCE_MS = 400;
 
+/** The fixed parts the renderer wraps around the template, per kind
+ * (backend email_render._action_block + email_frame.card_html). */
+export const ADDED_BY_GANEK: Record<TemplateKind, string> = {
+  application_received: "the header, the sign-off and the privacy footer",
+  quiz_invite:
+    "the brand bar, the quiz details, the Start the assessment button with the link validity and the privacy footer",
+  quiz_reminder:
+    "the brand bar, the link expiry notice, the Take it now button and the privacy footer",
+  stage_advance:
+    "the brand bar, the sign-off, the application status link and the privacy footer",
+  rejection: "the header, the See open positions button, the sign-off and the privacy footer",
+};
+
+type PreviewFormat = "html" | "text";
+
 type PreviewResult =
-  | { kind: "ready"; preview: EmailPreview }
+  | { kind: "ready"; preview: EmailTemplatePreview }
   | { kind: "invalid"; message: string }
   | { kind: "error" };
 
@@ -55,6 +72,7 @@ export function EmailTemplateEditor({
   const [fetched, setFetched] = useState<Fetched | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [format, setFormat] = useState<PreviewFormat>("html");
   const subjectRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const lastFocused = useRef<Field>("body");
@@ -101,6 +119,9 @@ export function EmailTemplateEditor({
     : fetched !== null && fetched.subject === subject && fetched.body === body
       ? fetched.result
       : { kind: "loading" };
+
+  // the chip examples: the server's sample values once a preview arrived
+  const sample = preview.kind === "ready" ? preview.preview.sample : undefined;
 
   const blank = !name.trim() || textBlank;
   const canSave = !blank && preview.kind !== "invalid" && preview.kind !== "loading" && !saving;
@@ -185,11 +206,12 @@ export function EmailTemplateEditor({
             <div className="flex flex-wrap gap-1.5" aria-label="Placeholders">
               {placeholders.map((placeholder) => {
                 const help = placeholderHelp(placeholder);
+                const example = sample?.[placeholder] || help.example;
                 return (
                   <button
                     key={placeholder}
                     type="button"
-                    title={help.example ? `${help.label}: ${help.example}` : help.label}
+                    title={example ? `${help.label}: ${example}` : help.label}
                     onClick={() => insert(placeholder)}
                     className="inline-flex h-6 items-center rounded-sm border border-edge bg-muted-fill px-1.5 font-mono text-[11px] text-g700 hover:border-g400"
                   >
@@ -203,7 +225,33 @@ export function EmailTemplateEditor({
             </p>
           </div>
           <div>
-            <p className="text-[13px] font-medium text-g700">Preview</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[13px] font-medium text-g700">Preview</p>
+              <div
+                role="group"
+                aria-label="Preview format"
+                className="inline-flex rounded-md border border-edge p-0.5"
+              >
+                {(
+                  [
+                    ["html", "Email"],
+                    ["text", "Plain text"],
+                  ] as const
+                ).map(([value, text]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={format === value}
+                    onClick={() => setFormat(value)}
+                    className={`inline-flex h-6 items-center rounded-sm px-2 text-[12px] font-medium ${
+                      format === value ? "bg-muted-fill text-foreground" : "text-g600 hover:text-foreground"
+                    }`}
+                  >
+                    {text}
+                  </button>
+                ))}
+              </div>
+            </div>
             {preview.kind === "invalid" ? (
               <p role="alert" className="mt-1 text-[12.5px] text-red-600 dark:text-red-400">
                 {preview.message}
@@ -215,7 +263,7 @@ export function EmailTemplateEditor({
             {preview.kind === "loading" ? (
               <div aria-busy="true" aria-label="Loading preview" className="mt-1 space-y-2">
                 <div className="h-5 w-48 animate-pulse rounded-sm bg-muted-fill" />
-                <div className="h-40 animate-pulse rounded-md bg-muted-fill" />
+                <div className="h-72 animate-pulse rounded-md bg-muted-fill" />
               </div>
             ) : null}
             {preview.kind === "ready" ? (
@@ -224,12 +272,23 @@ export function EmailTemplateEditor({
                   Subject:{" "}
                   <span className="font-medium text-foreground">{preview.preview.subject}</span>
                 </p>
-                <pre
-                  data-testid="template-preview-text"
-                  className="mt-2 max-h-72 overflow-auto rounded-md border border-edge bg-muted-fill p-3 font-mono text-[12px] leading-[18px] whitespace-pre-wrap text-g700"
-                >
-                  {preview.preview.text}
-                </pre>
+                {format === "html" ? (
+                  // empty sandbox: no scripts, no forms, no top navigation,
+                  // an opaque origin; srcdoc inherits the page CSP
+                  <iframe
+                    title="Email preview"
+                    sandbox=""
+                    srcDoc={preview.preview.html}
+                    className="mt-2 block h-72 w-full rounded-md border border-edge bg-white"
+                  />
+                ) : (
+                  <pre
+                    data-testid="template-preview-text"
+                    className="mt-2 h-72 overflow-auto rounded-md border border-edge bg-muted-fill p-3 font-mono text-[12px] leading-[18px] whitespace-pre-wrap text-g700"
+                  >
+                    {preview.preview.text}
+                  </pre>
+                )}
               </>
             ) : null}
             {preview.kind === "idle" ? (
@@ -237,6 +296,9 @@ export function EmailTemplateEditor({
                 Type a subject and a body to see the sample email.
               </p>
             ) : null}
+            <p className="mt-2 text-[11.5px] leading-[16px] text-g500">
+              Added by Ganek: {ADDED_BY_GANEK[kind]}.
+            </p>
           </div>
         </div>
         {saveError ? (
