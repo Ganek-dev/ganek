@@ -1,13 +1,15 @@
 """The decision date a candidate is promised on the status page.
 
 A company sets its decision window in days (``decision_window_days``,
-Hiring settings; default 14). Every application inherits applied + window
-unless the team set a date on that application (``decision_expected_on``).
+Hiring settings; default 14). Every application is promised applied +
+window when it is created (``promised_on``), so a later window change only
+applies to new applicants. The team's own date on one application
+(``decision_expected_on``) wins over the promise.
 Dates, not timestamps: a promise is a day, and a day must not shift with
 the reader's time zone.
 """
 
-from datetime import UTC, date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from app.models import Application, Company
 
@@ -38,11 +40,21 @@ def default_decision_date(application: Application, company: Company) -> date:
     return applied_on(application) + timedelta(days=window_days(company))
 
 
+def promise_for_new_application(company: Company, today: date | None = None) -> date:
+    """The date stamped on an application when it is created: today + the
+    company window as it stands now."""
+    start = today if today is not None else datetime.now(UTC).date()
+    return start + timedelta(days=window_days(company))
+
+
 def decision_expected_on(application: Application, company: Company) -> date:
-    """The date the status page shows: the team's own date when set,
-    otherwise applied + the company window."""
+    """The date the status page shows: the team's own date when set, then
+    the date promised at application time, then applied + the current
+    window for rows that were never stamped."""
     if application.decision_expected_on is not None:
         return application.decision_expected_on
+    if application.promised_on is not None:
+        return application.promised_on
     return default_decision_date(application, company)
 
 

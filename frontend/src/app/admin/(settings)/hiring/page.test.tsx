@@ -197,9 +197,34 @@ describe("HiringSettingsPage pipeline", () => {
     );
     await user.clear(input);
     await user.type(input, "14");
-    await user.tab();
+    await user.click(screen.getByRole("button", { name: "Save decision window" }));
     await waitFor(() =>
       expect(mocked.updateSettings).toHaveBeenLastCalledWith({ decision_window_days: null }),
+    );
+  });
+
+  it("does not save the decision window on blur, only on Save", async () => {
+    const user = userEvent.setup();
+    render(<HiringSettingsPage />);
+    const input = await screen.findByLabelText("Decision expected within");
+    await waitFor(() => expect(input).toHaveValue(14));
+    await user.clear(input);
+    await user.type(input, "5");
+    await user.tab();
+    expect(mocked.updateSettings).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Save decision window" }));
+    await waitFor(() =>
+      expect(mocked.updateSettings).toHaveBeenCalledWith({ decision_window_days: 5 }),
+    );
+  });
+
+  it("says a new window applies to new applicants only", async () => {
+    render(<HiringSettingsPage />);
+    const input = await screen.findByLabelText("Decision expected within");
+    expect(input).toHaveAccessibleDescription(
+      expect.stringContaining(
+        "Applies to people who apply from now on. Applicants already waiting keep their date.",
+      ),
     );
   });
 
@@ -210,7 +235,7 @@ describe("HiringSettingsPage pipeline", () => {
     await waitFor(() => expect(input).toHaveValue(14));
     await user.clear(input);
     await user.type(input, "91");
-    await user.tab();
+    await user.click(screen.getByRole("button", { name: "Save decision window" }));
     expect(await screen.findByText("Enter a whole number from 1 to 90.")).toBeInTheDocument();
     expect(mocked.updateSettings).not.toHaveBeenCalled();
   });

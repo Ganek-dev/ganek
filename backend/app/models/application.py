@@ -117,6 +117,10 @@ class Application(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # the decision date the team promised this candidate (0047); NULL =
     # applied + the company's decision window (services.decision_dates)
     decision_expected_on: Mapped[date | None] = mapped_column(Date)
+    # the decision date promised when the candidate applied (0059): applied
+    # + the window at that moment, so a later window change only applies to
+    # new applicants; NULL = not stamped, fall back to the current window
+    promised_on: Mapped[date | None] = mapped_column(Date)
 
     candidate: Mapped["Candidate"] = relationship(back_populates="applications")
     job: Mapped["Job"] = relationship()

@@ -25,7 +25,7 @@ from app.models import (
 )
 from app.models.quiz import AttemptStatus, QuizAttempt
 from app.schemas.public import ApplicationSubmit
-from app.services import activity, cv_scan, rejection_reasons, storage, webhooks
+from app.services import activity, cv_scan, decision_dates, rejection_reasons, storage, webhooks
 from app.services.names import split_name
 
 logger = logging.getLogger(__name__)
@@ -177,6 +177,7 @@ async def submit_application(
         message=payload.message,
         source=normalize_source(payload.source),
         screening_answers=screening_answers or [],
+        promised_on=decision_dates.promise_for_new_application(company),
     )
     db.add(application)
     try:
