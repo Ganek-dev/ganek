@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import {
+  ArrowDown,
+  ArrowUp,
   Check,
   ChevronDown,
   CircleAlert,
@@ -30,9 +32,12 @@ import {
 import { dominantTag, filterCompanyQuestions } from "@/lib/questionnaire-library";
 
 /** Questionnaire builder, handoff screen 16: editable title, difficulty-mix
- * summary, shuffle toggle, drag-to-reorder rows on the left; the library on
- * the right with +Add / added indicators (below the list on phones, where
- * every target is 40px and stems wrap to two lines). The library is the
+ * summary, shuffle toggle and the ordered rows on the left: Move up / Move
+ * down per row (keyboard and touch), mouse drag as a shortcut, a polite live
+ * region that says where a row went, and focus that stays put after Add,
+ * Remove and Move. The library on the right has +Add / Added buttons (below
+ * the list on phones, where every target is 40px and stems wrap to two
+ * lines). The library is the
  * union of this company's own questions and the open bank: a Yours / Bank /
  * All chip, tag and difficulty filters (the tag defaults to the set's most
  * common one), a debounced search, a "shown of total" line and Load more
@@ -55,6 +60,16 @@ const filterSelectCls =
   "h-10 w-full appearance-none rounded-md border border-edge bg-transparent pr-8 pl-3 text-[12.5px] text-g700 outline-none focus:border-g400 lg:h-8";
 
 const SAVE_DEBOUNCE_MS = 600;
+
+const rowIconBtnCls =
+  "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-sm text-g500 hover:bg-muted-fill hover:text-foreground disabled:opacity-40 disabled:hover:bg-transparent lg:h-7 lg:w-7";
+
+/** Where focus goes once the list has re-rendered after a keyboard edit:
+ * the moved row's own button (the other arrow when that one is disabled at
+ * an end), or the Remove of the row that took the removed row's place. */
+type FocusTarget =
+  | { kind: "row"; refId: string; action: "move-up" | "move-down" }
+  | { kind: "remove"; index: number };
 /** Skeleton rows while the set is still loading (its length is unknown then). */
 const LOADING_ROW_COUNT = 3;
 /** Skeleton rows while the library's first page loads; the real page is up to
@@ -173,19 +188,20 @@ function LibraryRow({
           )}
         </p>
       </div>
-      {added ? (
-        <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] text-emerald-700 dark:text-emerald-400">
+      {/* the same element before and after Add: focus stays on it */}
+      <button
+        type="button"
+        aria-disabled={added || undefined}
+        onClick={added ? undefined : onAdd}
+        className={`inline-flex h-10 shrink-0 items-center gap-1 rounded-md border px-3 text-[11.5px] font-semibold lg:h-[26px] lg:px-2.5 ${
           added
-        </span>
-      ) : (
-        <button
-          type="button"
-          onClick={onAdd}
-          className="inline-flex h-10 shrink-0 items-center rounded-md border border-edge bg-surface px-3 text-[11.5px] font-semibold text-accent-text hover:border-accent lg:h-[26px] lg:px-2.5"
-        >
-          + Add
-        </button>
-      )}
+            ? "cursor-default border-transparent text-emerald-700 dark:text-emerald-400"
+            : "border-edge bg-surface text-accent-text hover:border-accent"
+        }`}
+      >
+        {added ? <Check aria-hidden className="h-3 w-3" /> : null}
+        {added ? "Added" : "+ Add"}
+      </button>
     </div>
   );
 }
@@ -212,6 +228,8 @@ interface BuilderRowProps {
   /** still resolving: the row keeps its box and shows a skeleton stem */
   pending: boolean;
   refId: string;
+  count: number;
+  onMove: (delta: -1 | 1) => void;
   onRemove: () => void;
   isDragging: boolean;
   onDragStart: () => void;
@@ -220,14 +238,18 @@ interface BuilderRowProps {
   onDrop: () => void;
 }
 
-/** Row box: 12px padding, a 20px stem line (two below lg, where a stem has
- * about 210px) and a 16px meta line. The pending skeleton uses the same box,
- * so resolving the set swaps content in place. */
+/** Row box: 12px padding, a 20px stem line (two below lg) and a 16px meta
+ * line. Below lg the three controls wrap to their own 40px line under the
+ * stem, right-aligned, so the stem keeps the card's width (three 40px
+ * targets beside it would leave it 154px on a 390 phone). The pending
+ * skeleton uses the same box, so resolving the set swaps content in place. */
 function BuilderRow({
   index,
   question,
   pending,
   refId,
+  count,
+  onMove,
   onRemove,
   isDragging,
   onDragStart,
@@ -237,18 +259,19 @@ function BuilderRow({
 }: BuilderRowProps) {
   return (
     <li
+      data-ref={refId}
       draggable
       onDragStart={onDragStart}
       onDragOver={onDragOver}
       onDrop={onDrop}
       onDragEnd={onDragEnd}
-      className={`flex items-center gap-3 border-b border-divider px-4 py-3 last:border-b-0 hover:bg-hover-fill ${
+      className={`flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-divider px-4 py-3 last:border-b-0 hover:bg-hover-fill lg:flex-nowrap lg:gap-3 ${
         isDragging ? "opacity-40" : ""
       }`}
     >
       <GripVertical
         aria-hidden
-        className="h-3.5 w-3.5 shrink-0 cursor-grab text-g500"
+        className="hidden h-3.5 w-3.5 shrink-0 cursor-grab text-g500 lg:block"
       />
       <span className="w-6 shrink-0 font-mono text-[11px] text-g500">{index + 1}</span>
       {pending ? (
@@ -262,13 +285,15 @@ function BuilderRow({
             {question ? stemFor(question.prompt_md) : `Missing question ${refId}`}
           </p>
           {question ? (
-            <div className="mt-1 flex flex-wrap items-center gap-2.5 font-mono text-[11px] leading-4 text-g500">
-              <span>{question.source === "seed" ? "bank" : "company"}</span>
+            /* one 16px line in every width: the tags give way, so the row
+               keeps the skeleton's height when the question lands */
+            <div className="mt-1 flex flex-nowrap items-center gap-2.5 font-mono text-[11px] leading-4 text-g500">
+              <span className="shrink-0">{question.source === "seed" ? "bank" : "company"}</span>
               <DifficultyDots level={question.difficulty} />
-              <span className="truncate">{question.tags.slice(0, 3).join(" · ")}</span>
-              <span className="lg:hidden">{question.time_limit_seconds}s</span>
+              <span className="min-w-0 truncate">{question.tags.slice(0, 3).join(" · ")}</span>
+              <span className="shrink-0 lg:hidden">{question.time_limit_seconds}s</span>
               {question.status === "retired" ? (
-                <span className="text-amber-700 dark:text-amber-400">retired</span>
+                <span className="shrink-0 text-amber-700 dark:text-amber-400">retired</span>
               ) : null}
             </div>
           ) : (
@@ -283,29 +308,59 @@ function BuilderRow({
           {question.time_limit_seconds}s
         </span>
       ) : null}
-      <button
-        type="button"
-        aria-label="Remove from questionnaire"
-        onClick={onRemove}
-        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-sm text-g500 hover:bg-muted-fill hover:text-red-600 lg:h-7 lg:w-7 dark:hover:text-red-400"
-      >
-        <X aria-hidden className="h-3.5 w-3.5" />
-      </button>
+      <div className="flex basis-full items-center justify-end gap-0.5 lg:basis-auto lg:shrink-0">
+        <button
+          type="button"
+          data-action="move-up"
+          aria-label={`Move question ${index + 1} up`}
+          disabled={index === 0}
+          onClick={() => onMove(-1)}
+          className={rowIconBtnCls}
+        >
+          <ArrowUp aria-hidden className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          data-action="move-down"
+          aria-label={`Move question ${index + 1} down`}
+          disabled={index === count - 1}
+          onClick={() => onMove(1)}
+          className={rowIconBtnCls}
+        >
+          <ArrowDown aria-hidden className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          data-action="remove"
+          aria-label="Remove from questionnaire"
+          onClick={onRemove}
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-sm text-g500 hover:bg-muted-fill hover:text-red-600 lg:h-7 lg:w-7 dark:hover:text-red-400"
+        >
+          <X aria-hidden className="h-3.5 w-3.5" />
+        </button>
+      </div>
     </li>
   );
 }
 
-/** The list card before the set is known: the same row box without a row's
- * controls. Its length cannot match the real set, so nothing is placed below
- * the list until the set has loaded (the library card comes then). */
+/** The list card before the set is known: the same row box with the grip
+ * and the three controls as blank footprints, so the stem column already
+ * has its final width and nothing slides when the rows land. Its length
+ * cannot match the real set, so nothing is placed below the list until the
+ * set has loaded (the library card comes then). */
 function BuilderRowSkeleton({ index }: { index: number }) {
   return (
-    <li className="flex items-center gap-3 border-b border-divider px-4 py-3 last:border-b-0">
-      <span aria-hidden className="h-3.5 w-3.5 shrink-0" />
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-divider px-4 py-3 last:border-b-0 lg:flex-nowrap lg:gap-3">
+      <span aria-hidden className="hidden h-3.5 w-3.5 shrink-0 lg:block" />
       <span className="w-6 shrink-0 font-mono text-[11px] text-g500">{index + 1}</span>
       <div className="min-w-0 flex-1">
         <div className="h-10 w-3/4 animate-pulse rounded-sm bg-muted-fill lg:h-5" />
         <div className="mt-1 h-4 w-2/5 animate-pulse rounded-sm bg-muted-fill" />
+      </div>
+      <div aria-hidden className="flex basis-full items-center justify-end gap-0.5 lg:basis-auto lg:shrink-0">
+        <span className="h-10 w-10 lg:h-7 lg:w-7" />
+        <span className="h-10 w-10 lg:h-7 lg:w-7" />
+        <span className="h-10 w-10 lg:h-7 lg:w-7" />
       </div>
     </li>
   );
@@ -342,6 +397,10 @@ export default function QuestionnaireBuilderPage() {
   const [lastSaved, setLastSaved] = useState<Snapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
+  // what the live region says after Add, Remove or Move
+  const [announcement, setAnnouncement] = useState("");
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const focusAfterRender = useRef<FocusTarget | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const nameRef = useRef<HTMLTextAreaElement | null>(null);
   const librarySearchRef = useRef<HTMLInputElement | null>(null);
@@ -669,13 +728,64 @@ export default function QuestionnaireBuilderPage() {
     return [...all].sort();
   }, [bank, companyQuestions, effectiveTag]);
 
+  // Focus never drops to <body>: once the rows have re-rendered, it lands
+  // where the edit left off (the moved row, the next Remove, or the search).
+  useLayoutEffect(() => {
+    const target = focusAfterRender.current;
+    if (target === null) return;
+    focusAfterRender.current = null;
+    const list = listRef.current;
+    if (target.kind === "row") {
+      const row = list
+        ? Array.from(list.querySelectorAll<HTMLLIElement>("li[data-ref]")).find(
+            (li) => li.dataset.ref === target.refId,
+          )
+        : undefined;
+      const other = target.action === "move-up" ? "move-down" : "move-up";
+      const candidates = [target.action, other].map((action) =>
+        row?.querySelector<HTMLButtonElement>(`button[data-action="${action}"]`),
+      );
+      candidates.find((el) => el && !el.disabled)?.focus();
+      return;
+    }
+    const removes = list
+      ? Array.from(list.querySelectorAll<HTMLButtonElement>('button[data-action="remove"]'))
+      : [];
+    const next = removes[Math.min(target.index, removes.length - 1)];
+    if (next) next.focus();
+    else librarySearchRef.current?.focus();
+  }, [refs]);
+
   function addRef(refId: string) {
     if (refs.includes(refId)) return;
-    setRefs((current) => [...current, refId]);
+    const next = [...refs, refId];
+    setRefs(next);
+    setAnnouncement(`Added as question ${next.length} of ${next.length}`);
   }
 
-  function removeRef(refId: string) {
-    setRefs((current) => current.filter((ref) => ref !== refId));
+  function removeRef(index: number) {
+    const refId = refs[index];
+    if (refId === undefined) return;
+    const next = refs.filter((ref) => ref !== refId);
+    focusAfterRender.current = { kind: "remove", index };
+    setRefs(next);
+    setAnnouncement(`Removed. ${next.length} ${next.length === 1 ? "question" : "questions"} left`);
+  }
+
+  /** Move up / Move down: the keyboard and touch way to reorder. */
+  function moveRef(index: number, delta: -1 | 1) {
+    const target = index + delta;
+    const refId = refs[index];
+    if (refId === undefined || target < 0 || target >= refs.length) return;
+    const next = [...refs];
+    [next[index], next[target]] = [next[target]!, next[index]!];
+    focusAfterRender.current = {
+      kind: "row",
+      refId,
+      action: delta < 0 ? "move-up" : "move-down",
+    };
+    setRefs(next);
+    setAnnouncement(`Moved to position ${target + 1} of ${next.length}`);
   }
 
   /** The empty state's one action: the library search, wherever the library
@@ -862,6 +972,9 @@ export default function QuestionnaireBuilderPage() {
           </div>
 
           <div className="card mt-3.5 overflow-hidden">
+            <p aria-live="polite" aria-atomic="true" className="sr-only">
+              {announcement}
+            </p>
             {loading ? (
               <ul aria-label="Loading questions">
                 {Array.from({ length: LOADING_ROW_COUNT }, (_, i) => (
@@ -887,7 +1000,7 @@ export default function QuestionnaireBuilderPage() {
                 </button>
               </div>
             ) : (
-              <ul>
+              <ul ref={listRef}>
                 {refs.map((refId, index) => (
                   <BuilderRow
                     key={refId}
@@ -895,7 +1008,9 @@ export default function QuestionnaireBuilderPage() {
                     question={resolved[refId] ?? null}
                     pending={!(refId in resolved)}
                     refId={refId}
-                    onRemove={() => removeRef(refId)}
+                    count={refs.length}
+                    onMove={(delta) => moveRef(index, delta)}
+                    onRemove={() => removeRef(index)}
                     isDragging={dragIndex === index}
                     onDragStart={() => onDragStart(index)}
                     onDragOver={(event) => onDragOver(index, event)}
@@ -907,7 +1022,9 @@ export default function QuestionnaireBuilderPage() {
             )}
             {refs.length > 0 ? (
               <p className="border-t border-divider py-3 text-center font-mono text-[11px] text-g500">
-                drag to reorder - order is what candidates see unless shuffled
+                <span className="lg:hidden">reorder with the arrows</span>
+                <span className="hidden lg:inline">reorder with the arrows or by dragging</span>
+                {" "}- order is what candidates see unless shuffled
               </p>
             ) : null}
           </div>

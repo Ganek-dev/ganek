@@ -219,7 +219,7 @@ describe("QuestionnaireBuilderPage", () => {
       expect(screen.getByText("1 question")).toBeInTheDocument();
 
       await userEvent.click(screen.getByRole("button", { name: "+ Add" }));
-      expect(screen.getByText("added")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Added" })).toHaveAttribute("aria-disabled", "true");
       vi.advanceTimersByTime(700);
       await waitFor(() => expect(mockedQnr.update).toHaveBeenCalledTimes(1));
       expect(mockedQnr.update.mock.calls[0][1]).toEqual(
@@ -309,6 +309,81 @@ describe("QuestionnaireBuilderPage", () => {
       await userEvent.click(screen.getByRole("button", { name: "Retry" }));
       expect(await screen.findByText("Aliasing pitfall")).toBeInTheDocument();
       expect(screen.queryByText("Could not load the library.")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("reorder and focus", () => {
+    it("Move down on row 1 swaps the first two refs, announces the position and keeps focus on the row", async () => {
+      render(<QuestionnaireBuilderPage />);
+      await screen.findAllByText("What does the GIL prevent?");
+      // the ends are closed: nothing above row 1, nothing below the last row
+      expect(screen.getByRole("button", { name: "Move question 1 up" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Move question 2 down" })).toBeDisabled();
+
+      await userEvent.click(screen.getByRole("button", { name: "Move question 1 down" }));
+      expect(screen.getByText("Moved to position 2 of 2")).toBeInTheDocument();
+      // the GIL row is now row 2; its Move down is disabled at the end, so
+      // focus rests on its Move up rather than falling to <body>
+      const rows = screen.getAllByRole("listitem");
+      expect(rows[1]).toHaveTextContent("What does the GIL prevent?");
+      expect(screen.getByRole("button", { name: "Move question 2 up" })).toHaveFocus();
+
+      vi.advanceTimersByTime(700);
+      await waitFor(() => expect(mockedQnr.update).toHaveBeenCalledTimes(1));
+      expect(mockedQnr.update.mock.calls[0][1]).toEqual(
+        expect.objectContaining({ question_refs: ["js-closure-3", "py-gil-1"] }),
+      );
+    });
+
+    it("Move up by keyboard keeps focus on the moved row's Move up", async () => {
+      render(<QuestionnaireBuilderPage />);
+      await screen.findAllByText("What does the GIL prevent?");
+      const moveUp = screen.getByRole("button", { name: "Move question 2 up" });
+      moveUp.focus();
+      await userEvent.keyboard("{Enter}");
+      expect(screen.getByText("Moved to position 1 of 2")).toBeInTheDocument();
+      expect(screen.getAllByRole("listitem")[0]).toHaveTextContent(/Which of these captures/);
+      // at the top Move up is disabled, so the row's Move down holds focus
+      expect(screen.getByRole("button", { name: "Move question 1 down" })).toHaveFocus();
+    });
+
+    it("after Remove, focus moves to the next row's Remove, then to the library search", async () => {
+      render(<QuestionnaireBuilderPage />);
+      await screen.findAllByText("What does the GIL prevent?");
+      await screen.findByLabelText("Search library");
+
+      const removes = screen.getAllByRole("button", { name: "Remove from questionnaire" });
+      removes[0]!.focus();
+      await userEvent.keyboard("{Enter}");
+      expect(screen.getByText("Removed. 1 question left")).toBeInTheDocument();
+      const remaining = screen.getAllByRole("button", { name: "Remove from questionnaire" });
+      expect(remaining).toHaveLength(1);
+      expect(remaining[0]).toHaveFocus();
+      expect(document.activeElement?.closest("li")).toHaveTextContent(/Which of these captures/);
+
+      await userEvent.keyboard("{Enter}");
+      expect(screen.getByText("Removed. 0 questions left")).toBeInTheDocument();
+      expect(screen.getByText("No questions yet")).toBeInTheDocument();
+      expect(screen.getByLabelText("Search library")).toHaveFocus();
+    });
+
+    it("after Add the button stays as a disabled Added and keeps focus", async () => {
+      render(<QuestionnaireBuilderPage />);
+      await screen.findAllByText("What does the GIL prevent?");
+      const add = await screen.findByRole("button", { name: "+ Add" });
+      add.focus();
+      await userEvent.keyboard("{Enter}");
+      expect(add).toHaveFocus();
+      expect(add).toHaveTextContent("Added");
+      expect(add).toHaveAttribute("aria-disabled", "true");
+      expect(screen.getByText("Added as question 3 of 3")).toBeInTheDocument();
+      // a second Enter on the Added button is a no-op
+      await userEvent.keyboard("{Enter}");
+      vi.advanceTimersByTime(700);
+      await waitFor(() => expect(mockedQnr.update).toHaveBeenCalledTimes(1));
+      expect(mockedQnr.update.mock.calls[0][1]).toEqual(
+        expect.objectContaining({ question_refs: ["py-gil-1", "js-closure-3", "py-list-alias-1"] }),
+      );
     });
   });
 
@@ -485,7 +560,11 @@ describe("QuestionnaireBuilderPage", () => {
       );
       render(<QuestionnaireBuilderPage />);
       // the header, mix card and list card are in place before the set is known
-      expect(screen.getByRole("list", { name: "Loading questions" }).children).toHaveLength(3);
+      const skeletonRows = screen.getByRole("list", { name: "Loading questions" }).children;
+      expect(skeletonRows).toHaveLength(3);
+      // the three controls' footprint is already there, so the stem column
+      // has its final width before the rows land
+      expect(skeletonRows[0]!.lastElementChild!.children).toHaveLength(3);
       expect(screen.getByLabelText("Loading difficulty mix")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /Delete/ })).toBeDisabled();
       // the library would move on phones when the list takes its final length
