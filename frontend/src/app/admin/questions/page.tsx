@@ -37,7 +37,12 @@ import { useMediaQuery } from "@/lib/use-media-query";
  * The three writes here are guarded the same way: a change you can undo gets
  * an Undo (bulk add, block), the one that touches live quizzes for other
  * people asks first (retire) and can be taken back (unretire). Nothing writes
- * on a select's onChange. */
+ * on a select's onChange.
+ *
+ * Company questions can be edited in place until a candidate has answered
+ * them (owner decision 2026-12-08). After that the action reads "Duplicate and
+ * edit": the copy takes the changes, the old question is retired with its
+ * results kept and questionnaires switch to the copy. */
 
 const OPTION_KEYS = ["a", "b", "c", "d"] as const;
 const PAGE_SIZE = 25;
@@ -1136,6 +1141,9 @@ function CompanyQuestions() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   /** the question Retire was clicked on; the dialog asks before anything is written */
   const [retiring, setRetiring] = useState<QuestionOut | null>(null);
+  /** the question Edit was clicked on; the form opens prefilled with it */
+  const [editing, setEditing] = useState<QuestionOut | null>(null);
+  const formOpen = showForm || editing !== null;
   const usage = useUsageCounts(items?.map((q) => q.id) ?? []);
   const stats = useAnswerStats(items?.map((q) => q.id) ?? []);
   const { expanded, toggle: toggleExpanded, questionnaireList } = useExpandedRows();
@@ -1160,34 +1168,56 @@ function CompanyQuestions() {
     });
   }
 
-  async function handleCreate(event: React.FormEvent<HTMLFormElement>) {
+  function openForm(question: QuestionOut | null) {
+    setError(null);
+    setEditing(question);
+    setShowForm(question === null);
+  }
+
+  function closeForm() {
+    setShowForm(false);
+    setEditing(null);
+  }
+
+  /** New question, edit in place, or (once answered) duplicate and edit: the
+   * same form, the target decided by the row it was opened from. */
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
     setBusy(true);
     const data = new FormData(event.currentTarget);
     const str = (name: string) => String(data.get(name) ?? "").trim();
+    const payload = {
+      prompt_md: str("prompt_md"),
+      options: {
+        a: str("option_a"),
+        b: str("option_b"),
+        c: str("option_c"),
+        d: str("option_d"),
+      },
+      correct_key: str("correct_key"),
+      explanation_md: str("explanation_md"),
+      tags: str("tags")
+        .split(",")
+        .map((tag) => tag.trim().toLowerCase())
+        .filter(Boolean),
+      difficulty: Number(str("difficulty") || "3"),
+      time_limit_seconds: Number(str("time_limit_seconds") || "15"),
+    };
     try {
-      await questions.create({
-        prompt_md: str("prompt_md"),
-        options: {
-          a: str("option_a"),
-          b: str("option_b"),
-          c: str("option_c"),
-          d: str("option_d"),
-        },
-        correct_key: str("correct_key"),
-        explanation_md: str("explanation_md"),
-        tags: str("tags")
-          .split(",")
-          .map((tag) => tag.trim().toLowerCase())
-          .filter(Boolean),
-        difficulty: Number(str("difficulty") || "3"),
-        time_limit_seconds: Number(str("time_limit_seconds") || "15"),
-      });
-      setShowForm(false);
+      if (editing && editing.answered) await questions.duplicate(editing.id, payload);
+      else if (editing) await questions.update(editing.id, payload);
+      else await questions.create(payload);
+      closeForm();
       reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create question");
+      setError(
+        err instanceof Error
+          ? err.message
+          : editing
+            ? "Failed to save question"
+            : "Failed to create question",
+      );
     } finally {
       setBusy(false);
     }
@@ -1215,16 +1245,34 @@ function CompanyQuestions() {
     }
   }
 
-  /** Retire on an active row, Unretire on a retired one. */
-  function rowAction(question: QuestionOut, className: string) {
-    return question.status === "active" ? (
-      <button type="button" onClick={() => setRetiring(question)} className={className}>
-        Retire
-      </button>
-    ) : (
-      <button type="button" onClick={() => void unretire(question.id)} className={className}>
-        Unretire
-      </button>
+  /** Edit (or Duplicate and edit, once a candidate has answered) and Retire on
+   * an active row, Unretire on a retired one. */
+  function rowAction(question: QuestionOut, className: string, groupClassName: string) {
+    if (question.status !== "active") {
+      return (
+        <button type="button" onClick={() => void unretire(question.id)} className={className}>
+          Unretire
+        </button>
+      );
+    }
+    return (
+      <span className={groupClassName}>
+        <button
+          type="button"
+          onClick={() => openForm(question)}
+          className={className}
+          title={
+            question.answered
+              ? "Candidates have answered this question: your changes go to a copy and this one is retired."
+              : undefined
+          }
+        >
+          {question.answered ? "Duplicate and edit" : "Edit"}
+        </button>
+        <button type="button" onClick={() => setRetiring(question)} className={className}>
+          Retire
+        </button>
+      </span>
     );
   }
 
@@ -1237,11 +1285,11 @@ function CompanyQuestions() {
         </p>
         <button
           type="button"
-          onClick={() => setShowForm((v) => !v)}
+          onClick={() => (formOpen ? closeForm() : openForm(null))}
           className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-inverse pr-3 pl-2 text-[13.5px] font-medium text-inverse-foreground hover:brightness-[0.94]"
         >
           <Plus aria-hidden className="h-[15px] w-[15px]" />
-          {showForm ? "Cancel" : "New question"}
+          {formOpen ? "Cancel" : "New question"}
         </button>
       </div>
 
@@ -1253,8 +1301,21 @@ function CompanyQuestions() {
         </p>
       ) : null}
 
-      {showForm ? (
-        <form onSubmit={handleCreate} className="card space-y-4 p-5">
+      {formOpen ? (
+        <form
+          /* remount per target so the uncontrolled fields take their defaults */
+          key={editing?.id ?? "new"}
+          onSubmit={handleSubmit}
+          aria-label={editing ? "Edit question" : "New question"}
+          className="card space-y-4 p-5"
+        >
+          {editing?.answered ? (
+            <p className="rounded-md border border-edge bg-muted-fill px-3 py-2 text-[13px] text-g700">
+              Candidates have answered this question, so it cannot change in place. Saving
+              creates a new question with your changes and retires this one; past results keep
+              the original. Questionnaires that use it switch to the new question.
+            </p>
+          ) : null}
           <label className="flex flex-col gap-2">
             <span className={labelCls}>Question (markdown, answerable in ~15s)</span>
             <textarea
@@ -1262,6 +1323,7 @@ function CompanyQuestions() {
               required
               minLength={10}
               rows={2}
+              defaultValue={editing?.prompt_md ?? ""}
               className="w-full rounded-md border border-edge bg-transparent px-3 py-2 text-sm outline-none focus:border-g400"
             />
           </label>
@@ -1269,14 +1331,19 @@ function CompanyQuestions() {
             {OPTION_KEYS.map((key) => (
               <label key={key} className="flex flex-col gap-2">
                 <span className={labelCls}>Option {key.toUpperCase()}</span>
-                <input name={`option_${key}`} required className={inputCls} />
+                <input
+                  name={`option_${key}`}
+                  required
+                  defaultValue={editing?.options[key] ?? ""}
+                  className={inputCls}
+                />
               </label>
             ))}
           </div>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             <label className="flex flex-col gap-2">
               <span className={labelCls}>Correct</span>
-              <select name="correct_key" className={inputCls} defaultValue="a">
+              <select name="correct_key" className={inputCls} defaultValue={editing?.correct_key ?? "a"}>
                 {OPTION_KEYS.map((key) => (
                   <option key={key} value={key}>
                     {key.toUpperCase()}
@@ -1286,7 +1353,11 @@ function CompanyQuestions() {
             </label>
             <label className="flex flex-col gap-2">
               <span className={labelCls}>Difficulty</span>
-              <select name="difficulty" className={inputCls} defaultValue="3">
+              <select
+                name="difficulty"
+                className={inputCls}
+                defaultValue={String(editing?.difficulty ?? 3)}
+              >
                 {[1, 2, 3, 4, 5].map((level) => (
                   <option key={level} value={level}>
                     {level}
@@ -1301,13 +1372,19 @@ function CompanyQuestions() {
                 type="number"
                 min={10}
                 max={60}
-                defaultValue={15}
+                defaultValue={editing?.time_limit_seconds ?? 15}
                 className={inputCls}
               />
             </label>
             <label className="flex flex-col gap-2">
               <span className={labelCls}>Tags</span>
-              <input name="tags" required placeholder="python, internal" className={inputCls} />
+              <input
+                name="tags"
+                required
+                placeholder="python, internal"
+                defaultValue={editing?.tags.join(", ") ?? ""}
+                className={inputCls}
+              />
             </label>
           </div>
           <label className="flex flex-col gap-2">
@@ -1315,6 +1392,7 @@ function CompanyQuestions() {
             <textarea
               name="explanation_md"
               rows={2}
+              defaultValue={editing?.explanation_md ?? ""}
               className="w-full rounded-md border border-edge bg-transparent px-3 py-2 text-sm outline-none focus:border-g400"
             />
           </label>
@@ -1323,7 +1401,13 @@ function CompanyQuestions() {
             disabled={busy}
             className="inline-flex h-8 items-center justify-center rounded-md bg-inverse px-3 text-[13.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
           >
-            {busy ? "…" : "Create question"}
+            {busy
+              ? "…"
+              : editing?.answered
+                ? "Save as a new question"
+                : editing
+                  ? "Save changes"
+                  : "Create question"}
           </button>
         </form>
       ) : null}
@@ -1357,7 +1441,7 @@ function CompanyQuestions() {
                   usedIn={questionnaireList}
                 />
               }
-              action={rowAction(question, cardActionCls)}
+              action={rowAction(question, cardActionCls, "flex shrink-0 flex-col gap-1.5")}
             />
           ))}
         </ul>
@@ -1418,7 +1502,7 @@ function CompanyQuestions() {
                       : "-"}
                   </td>
                   <td className="px-3 py-3 text-right align-middle">
-                    {rowAction(question, rowActionCls)}
+                    {rowAction(question, rowActionCls, "inline-flex gap-1.5")}
                   </td>
                 </tr>
                 {expanded.has(question.id) ? (

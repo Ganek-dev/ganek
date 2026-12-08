@@ -1476,6 +1476,8 @@ export interface QuestionOut {
   time_limit_seconds: number;
   status: "active" | "retired";
   created_at: string;
+  /** a candidate has been served it: Edit becomes Duplicate and edit */
+  answered: boolean;
 }
 
 export interface QuestionInput {
@@ -1533,6 +1535,20 @@ export const questions = {
   list: () => request<QuestionOut[]>("/api/v1/questions"),
   create: (payload: QuestionInput) =>
     request<QuestionOut>("/api/v1/questions", { method: "POST", body: JSON.stringify(payload) }),
+  /** Edit in place; the server answers 409 once a candidate has answered the
+   * question (owner decision 2026-12-08), then `duplicate` is the way. */
+  update: (id: string, payload: QuestionInput) =>
+    request<QuestionOut>(`/api/v1/questions/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  /** Duplicate and edit: a new question with this content, the old one retired
+   * with its results kept, questionnaires swapped to the new id in position. */
+  duplicate: (id: string, payload: QuestionInput) =>
+    request<QuestionOut>(`/api/v1/questions/${id}/duplicate`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   retire: (id: string) => request<QuestionOut>(`/api/v1/questions/${id}`, { method: "DELETE" }),
   /** The undo for Retire: the question is served again, nothing else changes. */
   unretire: (id: string) =>
