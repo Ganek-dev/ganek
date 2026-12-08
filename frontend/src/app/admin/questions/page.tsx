@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import {
+  Fragment,
   useCallback,
   useEffect,
   useRef,
@@ -8,6 +10,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import ReactMarkdown from "react-markdown";
 
 import { Check, ChevronDown, Plus, Search } from "lucide-react";
 
@@ -21,6 +24,7 @@ import {
   type QuestionStats,
   type QuestionnaireOut,
 } from "@/lib/api";
+import { inlineMd } from "@/lib/inline-md";
 import { useMediaQuery } from "@/lib/use-media-query";
 
 /** Question library, handoff screen 09: card table with the 5-dot difficulty
@@ -31,6 +35,12 @@ import { useMediaQuery } from "@/lib/use-media-query";
 const OPTION_KEYS = ["a", "b", "c", "d"] as const;
 const PAGE_SIZE = 25;
 const FLASH_MS = 3500;
+/** Mirrors CALIBRATION_MIN_SAMPLE in the questions service: below it the
+ * percentage is noise, so the UI says so instead of printing it. */
+const CALIBRATION_MIN_SAMPLE = 20;
+/** The open bank lives in the repo as questions/{domain}/{tag}.yaml; a rating
+ * change is a questions: PR there. */
+const BANK_REPO_URL = "https://github.com/Ganek-dev/ganek/tree/main/questions";
 
 const inputCls =
   "h-9 w-full rounded-md border border-edge bg-transparent px-3 text-sm outline-none focus:border-g400";
@@ -267,21 +277,40 @@ const CALIBRATION_BANDS: Record<number, [number, number]> = {
   5: [0, 30],
 };
 
-function CalibrationNote({ stats, difficulty }: { stats?: QuestionStats; difficulty: number }) {
-  if (!stats) return null;
+/** The calibration report in plain words: what candidates did, what the
+ * rating usually scores, and the verdict when the fixed rule fired. No
+ * percentage below the sample floor. */
+function calibrationSentences(stats: QuestionStats, difficulty: number): string[] {
+  if (stats.served < CALIBRATION_MIN_SAMPLE) {
+    return [
+      "Too few answers yet.",
+      `${stats.served} answer${stats.served === 1 ? "" : "s"} so far; the report starts at ${CALIBRATION_MIN_SAMPLE}.`,
+    ];
+  }
   const pct = Math.round(stats.correct_rate * 100);
   const timeout = Math.round(stats.timeout_rate * 100);
   const seconds = stats.avg_response_ms === null ? null : Math.round(stats.avg_response_ms / 1000);
   const [low, high] = CALIBRATION_BANDS[difficulty] ?? [0, 100];
-  const title =
+  const lines = [
     `${pct}% of ${stats.served} candidates answered correctly, ${timeout}% timed out` +
-    (seconds === null ? "" : `, ${seconds}s on average`) +
-    `. Rated ${difficulty}; a ${difficulty} usually lands between ${low}% and ${high}%.` +
-    (stats.hint === "easier"
-      ? " Consider a lower rating in a questions: PR."
-      : stats.hint === "harder"
-        ? " Consider a higher rating in a questions: PR."
-        : "");
+      (seconds === null ? "." : `, ${seconds}s on average.`),
+    `A difficulty ${difficulty} usually lands between ${low}% and ${high}%.`,
+  ];
+  if (stats.hint) lines.push(`Candidates found this ${stats.hint} than its rating.`);
+  return lines;
+}
+
+function CalibrationNote({ stats, difficulty }: { stats?: QuestionStats; difficulty: number }) {
+  if (!stats) return null;
+  const title = calibrationSentences(stats, difficulty).join(" ");
+  if (stats.served < CALIBRATION_MIN_SAMPLE) {
+    return (
+      <span title={title} className="mt-1 block font-mono text-[11px] text-g500">
+        Too few answers yet
+      </span>
+    );
+  }
+  const pct = Math.round(stats.correct_rate * 100);
   return (
     <span className="mt-1 flex items-center gap-1.5 font-mono text-[11px] text-g500">
       <span title={title}>
@@ -299,6 +328,215 @@ function CalibrationNote({ stats, difficulty }: { stats?: QuestionStats; difficu
   );
 }
 
+type QuestionnaireList = QuestionnaireOut[] | "error" | null;
+
+/** The workspace's questionnaires, fetched once the first row opens (the read
+ * panel names the ones that use a question). null = not loaded yet. */
+function useQuestionnaireList(enabled: boolean): QuestionnaireList {
+  const [list, setList] = useState<QuestionnaireList>(null);
+  useEffect(() => {
+    if (!enabled || list !== null) return;
+    let cancelled = false;
+    questionnaires
+      .list()
+      .then((result) => {
+        if (!cancelled) setList(result);
+      })
+      .catch(() => {
+        if (!cancelled) setList("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, list]);
+  return list;
+}
+
+function detailId(questionId: string) {
+  return `question-detail-${questionId}`;
+}
+
+/** The row's prompt as the disclosure for its read panel. */
+function PromptToggle({
+  question,
+  expanded,
+  onToggle,
+  className = "",
+}: {
+  question: Pick<QuestionOut, "id" | "prompt_md">;
+  expanded: boolean;
+  onToggle: () => void;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={expanded}
+      aria-controls={detailId(question.id)}
+      onClick={onToggle}
+      className={`block w-full max-w-full rounded-sm text-left font-medium hover:underline focus-visible:ring-2 focus-visible:ring-g400 focus-visible:outline-none ${className}`}
+    >
+      {question.prompt_md}
+    </button>
+  );
+}
+
+type ReadableQuestion = Pick<
+  QuestionOut,
+  | "id"
+  | "prompt_md"
+  | "options"
+  | "correct_key"
+  | "explanation_md"
+  | "tags"
+  | "difficulty"
+  | "time_limit_seconds"
+>;
+
+/** Everything a recruiter needs to judge a question before adding, blocking
+ * or retiring it: the rendered prompt, the options with the correct one
+ * marked, the explanation, tags and time, the calibration report in plain
+ * words, and the questionnaires that use it. Admin surface only. */
+function QuestionDetail({
+  question,
+  source,
+  domain,
+  stats,
+  usedIn,
+}: {
+  question: ReadableQuestion;
+  source: "bank" | "company";
+  /** bank questions: the questions/{domain} folder the YAML lives in */
+  domain?: string;
+  stats: QuestionStats | undefined;
+  usedIn: QuestionnaireList;
+}) {
+  const keys = Object.keys(question.options).sort();
+  const users =
+    usedIn === null || usedIn === "error"
+      ? usedIn
+      : usedIn.filter((q) => q.question_refs.includes(question.id));
+  const dtCls = "text-[12px] font-medium text-g500";
+  return (
+    <div id={detailId(question.id)} className="space-y-3 text-sm">
+      <p className="[overflow-wrap:anywhere]">
+        <ReactMarkdown components={inlineMd}>{question.prompt_md}</ReactMarkdown>
+      </p>
+      <ol aria-label="Options" className="space-y-1.5">
+        {keys.map((key) => {
+          const correct = key === question.correct_key;
+          return (
+            <li
+              key={key}
+              className={`flex items-start gap-2.5 rounded-md border px-3 py-2 ${
+                correct
+                  ? "border-emerald-300 bg-emerald-50 dark:border-emerald-500/40 dark:bg-emerald-500/10"
+                  : "border-edge"
+              }`}
+            >
+              <span className="w-4 shrink-0 pt-px font-mono text-[11.5px] text-g500">
+                {key.toUpperCase()}
+              </span>
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                <ReactMarkdown components={inlineMd}>{question.options[key]}</ReactMarkdown>
+              </span>
+              {correct ? (
+                <span className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-emerald-700 dark:text-emerald-300">
+                  <Check aria-hidden className="h-3.5 w-3.5" />
+                  Correct
+                </span>
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
+      <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+        <div className="space-y-1">
+          <dt className={dtCls}>Explanation</dt>
+          <dd className="[overflow-wrap:anywhere]">
+            {question.explanation_md.trim() ? (
+              <ReactMarkdown components={inlineMd}>{question.explanation_md}</ReactMarkdown>
+            ) : (
+              <span className="text-g500">No explanation given.</span>
+            )}
+          </dd>
+        </div>
+        <div className="space-y-1">
+          <dt className={dtCls}>Tags and time</dt>
+          <dd className="flex flex-wrap items-center gap-1.5">
+            {question.tags.map((tag) => (
+              <span
+                key={tag}
+                className="inline-flex h-[22px] items-center rounded-full border border-edge px-2 font-mono text-[11.5px] text-g700"
+              >
+                {tag}
+              </span>
+            ))}
+            <span className="font-mono text-[11.5px] text-g500">{question.time_limit_seconds}s</span>
+            <span className="inline-flex items-center gap-1.5 pl-1">
+              <DifficultyDots level={question.difficulty} />
+              <span className="font-mono text-[11px] text-g500">d{question.difficulty}</span>
+            </span>
+          </dd>
+        </div>
+        <div className="space-y-1">
+          <dt className={dtCls}>Calibration</dt>
+          <dd className="space-y-1">
+            {stats ? (
+              <>
+                <p>{calibrationSentences(stats, question.difficulty).join(" ")}</p>
+                {stats.hint && stats.served >= CALIBRATION_MIN_SAMPLE ? (
+                  source === "bank" ? (
+                    <a
+                      href={domain ? `${BANK_REPO_URL}/${domain}` : BANK_REPO_URL}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[12.5px] font-medium text-accent-text hover:underline"
+                    >
+                      Suggest a change on GitHub
+                    </a>
+                  ) : (
+                    <p className="text-g500">
+                      Consider a {stats.hint === "easier" ? "lower" : "higher"} rating.
+                    </p>
+                  )
+                ) : null}
+              </>
+            ) : (
+              <p className="text-g500">No candidate has answered this question yet.</p>
+            )}
+          </dd>
+        </div>
+        <div className="space-y-1">
+          <dt className={dtCls}>Used in</dt>
+          <dd>
+            {users === null ? (
+              <span className="text-g500">Loading questionnaires…</span>
+            ) : users === "error" ? (
+              <span className="text-g500">Could not load questionnaires.</span>
+            ) : users.length === 0 ? (
+              <span className="text-g500">No questionnaire uses this question.</span>
+            ) : (
+              <ul className="space-y-0.5">
+                {users.map((q) => (
+                  <li key={q.id}>
+                    <Link
+                      href={`/admin/questionnaires/${q.id}`}
+                      className="font-medium text-accent-text hover:underline"
+                    >
+                      {q.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
 /** One question as a stacked card for phones: checkbox and prompt first, then
  * a meta line (difficulty, source, where it is used), then the row action as
  * a 40px target. The desktop table above `sm` is untouched. */
@@ -311,6 +549,9 @@ function QuestionCard({
   onSelect,
   action,
   dimmed = false,
+  expanded,
+  onToggle,
+  detail,
 }: {
   question: Pick<QuestionOut, "id" | "prompt_md" | "tags" | "difficulty" | "time_limit_seconds">;
   source: "open bank" | "company" | "retired";
@@ -320,6 +561,10 @@ function QuestionCard({
   onSelect: (checked: boolean) => void;
   action: ReactNode;
   dimmed?: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+  /** the read panel, rendered under the meta while expanded */
+  detail: ReactNode;
 }) {
   return (
     <li className={`card flex items-start gap-2 py-3 pr-3 pl-2 ${dimmed ? "opacity-60" : ""}`}>
@@ -330,7 +575,12 @@ function QuestionCard({
         className="h-10 w-10 shrink-0"
       />
       <div className="min-w-0 flex-1 py-1">
-        <p className="text-sm font-medium [overflow-wrap:anywhere]">{question.prompt_md}</p>
+        <PromptToggle
+          question={question}
+          expanded={expanded}
+          onToggle={onToggle}
+          className="min-h-8 py-1 text-sm whitespace-normal [overflow-wrap:anywhere]"
+        />
         <p className="mt-1 font-mono text-[11px] text-g500 [overflow-wrap:anywhere]">
           {[...question.tags, `${question.time_limit_seconds}s`].join(" · ")}
         </p>
@@ -347,10 +597,27 @@ function QuestionCard({
           ) : null}
         </div>
         <CalibrationNote stats={stats} difficulty={question.difficulty} />
+        {expanded ? <div className="mt-3 border-t border-divider pt-3">{detail}</div> : null}
       </div>
       {action}
     </li>
   );
+}
+
+/** Which rows are open. Rows toggle independently so two questions can be
+ * compared; the questionnaire list loads once the first one opens. */
+function useExpandedRows() {
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const toggle = useCallback((id: string) => {
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+  const questionnaireList = useQuestionnaireList(expanded.size > 0);
+  return { expanded, toggle, questionnaireList };
 }
 
 function BankBrowser() {
@@ -364,6 +631,7 @@ function BankBrowser() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const usage = useUsageCounts(page?.items.map((q) => q.id) ?? []);
   const stats = useAnswerStats(page?.items.map((q) => q.id) ?? []);
+  const { expanded, toggle: toggleExpanded, questionnaireList } = useExpandedRows();
 
   const reload = useCallback(() => {
     questions
@@ -520,6 +788,17 @@ function BankBrowser() {
                   selected={selected.has(question.id)}
                   onSelect={(checked) => toggle(question.id, checked)}
                   dimmed={question.blocked}
+                  expanded={expanded.has(question.id)}
+                  onToggle={() => toggleExpanded(question.id)}
+                  detail={
+                    <QuestionDetail
+                      question={question}
+                      source="bank"
+                      domain={question.domain}
+                      stats={stats[question.id]}
+                      usedIn={questionnaireList}
+                    />
+                  }
                   action={
                     <button
                       type="button"
@@ -548,11 +827,11 @@ function BankBrowser() {
                 </thead>
                 <tbody>
                   {page.items.map((question) => (
+                    <Fragment key={question.id}>
                     <tr
-                      key={question.id}
-                      className={`border-b border-divider last:border-b-0 hover:bg-hover-fill ${
-                        question.blocked ? "opacity-60" : ""
-                      }`}
+                      className={`border-b border-divider hover:bg-hover-fill ${
+                        expanded.has(question.id) ? "border-b-0" : "last:border-b-0"
+                      } ${question.blocked ? "opacity-60" : ""}`}
                     >
                       <td className="px-3 py-3 align-middle">
                         <BulkSelectCheckbox
@@ -562,7 +841,12 @@ function BankBrowser() {
                         />
                       </td>
                       <td className="max-w-[520px] px-3 py-3 align-middle">
-                        <p className="truncate font-medium">{question.prompt_md}</p>
+                        <PromptToggle
+                          question={question}
+                          expanded={expanded.has(question.id)}
+                          onToggle={() => toggleExpanded(question.id)}
+                          className="truncate"
+                        />
                         <p className="mt-1 truncate font-mono text-[11px] text-g500">
                           {[...question.tags, `${question.time_limit_seconds}s`].join(" · ")}
                         </p>
@@ -595,6 +879,20 @@ function BankBrowser() {
                         </button>
                       </td>
                     </tr>
+                    {expanded.has(question.id) ? (
+                      <tr className="border-b border-divider last:border-b-0">
+                        <td colSpan={6} className="px-3 pt-1 pb-4 pl-[52px]">
+                          <QuestionDetail
+                            question={question}
+                            source="bank"
+                            domain={question.domain}
+                            stats={stats[question.id]}
+                            usedIn={questionnaireList}
+                          />
+                        </td>
+                      </tr>
+                    ) : null}
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
@@ -637,6 +935,7 @@ function CompanyQuestions() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const usage = useUsageCounts(items?.map((q) => q.id) ?? []);
   const stats = useAnswerStats(items?.map((q) => q.id) ?? []);
+  const { expanded, toggle: toggleExpanded, questionnaireList } = useExpandedRows();
   const narrow = useMediaQuery(NARROW_QUERY);
 
   const reload = useCallback(() => {
@@ -820,6 +1119,16 @@ function CompanyQuestions() {
               stats={stats[question.id]}
               selected={selected.has(question.id)}
               onSelect={(checked) => toggle(question.id, checked)}
+              expanded={expanded.has(question.id)}
+              onToggle={() => toggleExpanded(question.id)}
+              detail={
+                <QuestionDetail
+                  question={question}
+                  source="company"
+                  stats={stats[question.id]}
+                  usedIn={questionnaireList}
+                />
+              }
               action={
                 question.status === "active" ? (
                   <button
@@ -849,9 +1158,11 @@ function CompanyQuestions() {
             </thead>
             <tbody>
               {items.map((question) => (
+                <Fragment key={question.id}>
                 <tr
-                  key={question.id}
-                  className="border-b border-divider last:border-b-0 hover:bg-hover-fill"
+                  className={`border-b border-divider hover:bg-hover-fill ${
+                    expanded.has(question.id) ? "border-b-0" : "last:border-b-0"
+                  }`}
                 >
                   <td className="px-3 py-3 align-middle">
                     <BulkSelectCheckbox
@@ -861,7 +1172,12 @@ function CompanyQuestions() {
                     />
                   </td>
                   <td className="max-w-[520px] px-3 py-3 align-middle">
-                    <p className="truncate font-medium">{question.prompt_md}</p>
+                    <PromptToggle
+                      question={question}
+                      expanded={expanded.has(question.id)}
+                      onToggle={() => toggleExpanded(question.id)}
+                      className="truncate"
+                    />
                     <p className="mt-1 truncate font-mono text-[11px] text-g500">
                       {[...question.tags, `${question.time_limit_seconds}s`].join(" · ")}
                     </p>
@@ -895,6 +1211,19 @@ function CompanyQuestions() {
                     ) : null}
                   </td>
                 </tr>
+                {expanded.has(question.id) ? (
+                  <tr className="border-b border-divider last:border-b-0">
+                    <td colSpan={6} className="px-3 pt-1 pb-4 pl-[52px]">
+                      <QuestionDetail
+                        question={question}
+                        source="company"
+                        stats={stats[question.id]}
+                        usedIn={questionnaireList}
+                      />
+                    </td>
+                  </tr>
+                ) : null}
+                </Fragment>
               ))}
             </tbody>
           </table>
