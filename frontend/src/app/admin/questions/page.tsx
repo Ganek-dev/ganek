@@ -28,6 +28,7 @@ import {
   type QuestionOut,
   type QuestionStats,
   type QuestionnaireOut,
+  type TagCoverage,
 } from "@/lib/api";
 import { inlineMd } from "@/lib/inline-md";
 import { PromptPreview, promptPreviewText } from "@/lib/prompt-preview";
@@ -61,6 +62,9 @@ const UNDO_FLASH_MS = 8000;
 /** Mirrors CALIBRATION_MIN_SAMPLE in the questions service: below it the
  * percentage is noise, so the UI says so instead of printing it. */
 const CALIBRATION_MIN_SAMPLE = 20;
+/** A level with fewer bank questions than this is thin: a quiz that allows
+ * only that level repeats the same few across candidates. */
+const THIN_LEVEL_COUNT = 3;
 /** The open bank lives in the repo as questions/{domain}/{tag}.yaml; a rating
  * change is a questions: PR there. */
 const BANK_REPO_URL = "https://github.com/Ganek-dev/ganek/tree/main/questions";
@@ -784,6 +788,44 @@ function useExpandedRows() {
   return { expanded, toggle, questionnaireList };
 }
 
+/** "38 questions · d1 6 · d2 11 · d3 12 · d4 8 · d5 1" under the filters once
+ * a tag is picked: does the bank cover this role, and at which levels? Thin
+ * levels are named, not only coloured. Blocked questions stay in the count
+ * and are said beside it, so the number matches the open bank in the repo. */
+function CoverageStrip({ coverage }: { coverage: TagCoverage }) {
+  const levels = [1, 2, 3, 4, 5].map((level) => ({
+    level,
+    count: coverage.by_difficulty[String(level)] ?? 0,
+  }));
+  return (
+    <p className="font-mono text-[11px] text-g500">
+      <span>
+        {coverage.total} {coverage.total === 1 ? "question" : "questions"}
+      </span>
+      {levels.map(({ level, count }) => (
+        <Fragment key={level}>
+          <span aria-hidden> · </span>
+          {count < THIN_LEVEL_COUNT ? (
+            <span className="font-medium text-warn">
+              d{level} {count} (thin)
+            </span>
+          ) : (
+            <span>
+              d{level} {count}
+            </span>
+          )}
+        </Fragment>
+      ))}
+      {coverage.blocked > 0 ? (
+        <>
+          <span aria-hidden> · </span>
+          <span>{coverage.blocked} blocked by you</span>
+        </>
+      ) : null}
+    </p>
+  );
+}
+
 function BankBrowser() {
   const [page, setPage] = useState<BankPage | null>(null);
   const [tag, setTag] = useState("");
@@ -820,6 +862,7 @@ function BankBrowser() {
   const narrow = useMediaQuery(NARROW_QUERY);
 
   const filtersActive = tag !== "" || difficulty !== "" || search !== "" || show !== "all";
+  const tagCoverage = tag ? (page?.coverage.find((row) => row.tag === tag) ?? null) : null;
 
   function announce(text: string, action?: ToastMessage["action"]) {
     toastSeq.current += 1;
@@ -901,9 +944,9 @@ function BankBrowser() {
             className={`${filterCls} appearance-none pr-8`}
           >
             <option value="">Tag: all</option>
-            {(page?.tags ?? []).map((t) => (
-              <option key={t} value={t}>
-                Tag: {t}
+            {(page?.coverage ?? []).map((row) => (
+              <option key={row.tag} value={row.tag}>
+                Tag: {row.tag} ({row.total})
               </option>
             ))}
           </select>
@@ -971,6 +1014,8 @@ function BankBrowser() {
           </button>
         ) : null}
       </div>
+
+      {tagCoverage ? <CoverageStrip coverage={tagCoverage} /> : null}
 
       <BulkActionBar selected={selected} onClear={() => setSelected(new Set())} />
 

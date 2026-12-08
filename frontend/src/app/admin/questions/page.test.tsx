@@ -129,6 +129,15 @@ const bankPage: BankPage = {
   ],
   total: 42,
   tags: ["asyncio", "python"],
+  coverage: [
+    { tag: "asyncio", total: 4, by_difficulty: { "2": 1, "3": 3 }, blocked: 0 },
+    {
+      tag: "python",
+      total: 38,
+      by_difficulty: { "1": 6, "2": 11, "3": 12, "4": 8, "5": 1 },
+      blocked: 0,
+    },
+  ],
 };
 
 describe("QuestionsPage", () => {
@@ -210,6 +219,44 @@ describe("QuestionsPage", () => {
     await waitFor(() =>
       expect(mocked.bank).toHaveBeenLastCalledWith(expect.objectContaining({ blocked: undefined })),
     );
+  });
+
+  it("shows bank coverage per tag: counts in the select, a strip once a tag is picked", async () => {
+    render(<QuestionsPage />);
+    await screen.findByText("What does the GIL prevent?");
+    const select = screen.getByRole("combobox", { name: "Filter by tag" });
+    expect(within(select).getByRole("option", { name: "Tag: python (38)" })).toBeInTheDocument();
+    expect(within(select).getByRole("option", { name: "Tag: asyncio (4)" })).toBeInTheDocument();
+    // nothing to read before a tag is picked
+    expect(screen.queryByText(/^\d+ questions$/)).not.toBeInTheDocument();
+
+    await userEvent.selectOptions(select, "python");
+    const total = await screen.findByText("38 questions");
+    const strip = total.parentElement!;
+    const levels = [1, 2, 3, 4, 5].map((level) =>
+      within(strip).getByText(new RegExp(`^d${level} \\d+`)).textContent!,
+    );
+    const counts = levels.map((text) => Number(text.match(/^d\d (\d+)/)![1]));
+    expect(counts).toEqual([6, 11, 12, 8, 1]);
+    expect(counts.reduce((sum, count) => sum + count, 0)).toBe(38);
+    // the thin level is named, not only coloured
+    expect(within(strip).getByText("d5 1 (thin)").className).toMatch(/text-warn/);
+    expect(within(strip).getByText("d1 6").className).not.toMatch(/text-warn/);
+    expect(within(strip).queryByText(/blocked by you/)).not.toBeInTheDocument();
+
+    // a level with no questions reads as thin too, blocked ones are said beside the count
+    mocked.bank.mockResolvedValue({
+      ...bankPage,
+      coverage: [
+        bankPage.coverage[0],
+        { tag: "python", total: 3, by_difficulty: { "2": 1, "3": 2 }, blocked: 2 },
+      ],
+    });
+    await userEvent.selectOptions(select, "asyncio");
+    await userEvent.selectOptions(select, "python");
+    expect(await screen.findByText("3 questions")).toBeInTheDocument();
+    expect(screen.getByText("d1 0 (thin)")).toBeInTheDocument();
+    expect(screen.getByText("2 blocked by you")).toBeInTheDocument();
   });
 
   it("clears active filters via the Clear link", async () => {

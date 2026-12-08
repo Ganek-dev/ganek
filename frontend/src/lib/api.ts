@@ -1503,10 +1503,23 @@ export interface BankQuestion {
   blocked: boolean;
 }
 
+/** How deep the open bank goes for one tag, level by level. The whole active
+ * bank, so the numbers say whether it covers a role; `blocked` says how many
+ * of them this company has turned off. */
+export interface TagCoverage {
+  tag: string;
+  total: number;
+  /** level "1".."5" -> questions at that level; absent = 0 */
+  by_difficulty: Record<string, number>;
+  blocked: number;
+}
+
 export interface BankPage {
   items: BankQuestion[];
   total: number;
   tags: string[];
+  /** one row per tag, same order as `tags` */
+  coverage: TagCoverage[];
 }
 
 export interface ResolvedQuestion {

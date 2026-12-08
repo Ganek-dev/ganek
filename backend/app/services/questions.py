@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Literal
 from uuid import uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
@@ -77,16 +77,45 @@ async def list_bank_questions(
     return list((await db.execute(query)).scalars().all()), total
 
 
-async def list_bank_tags(db: AsyncSession) -> list[str]:
-    """Distinct tags across active bank questions, sorted."""
+@dataclass(frozen=True)
+class TagCoverage:
+    """How deep the active open bank goes for one tag, level by level."""
+
+    tag: str
+    total: int
+    by_difficulty: dict[int, int]  # level 1-5 -> questions at that level; absent = 0
+    blocked: int  # of these, on this company's blocklist
+
+
+async def bank_tag_coverage(
+    db: AsyncSession, *, blocked_ids: list[str] | None = None
+) -> list[TagCoverage]:
+    """Active bank questions per tag and difficulty, sorted by tag.
+
+    Counts the whole bank, blocklist ignored, so the numbers answer "does the
+    bank cover this role?"; ``blocked`` says how many of them this company has
+    turned off. One grouped query, not one count per tag and level."""
     tag_col = func.unnest(Question.tags).label("tag")
+    blocked_col = (
+        func.count().filter(Question.id.in_(blocked_ids)) if blocked_ids else literal(0)
+    ).label("blocked")
     query = (
-        select(tag_col)
+        select(tag_col, Question.difficulty, func.count().label("total"), blocked_col)
         .where(Question.company_id.is_(None), Question.status == QuestionStatus.ACTIVE)
-        .distinct()
-        .order_by("tag")
+        .group_by("tag", Question.difficulty)
+        .order_by("tag", Question.difficulty)
     )
-    return list((await db.execute(query)).scalars().all())
+    totals: dict[str, int] = {}
+    levels: dict[str, dict[int, int]] = {}
+    blocked: dict[str, int] = {}
+    for tag, difficulty, total, blocked_count in (await db.execute(query)).all():
+        totals[tag] = totals.get(tag, 0) + total
+        levels.setdefault(tag, {})[difficulty] = total
+        blocked[tag] = blocked.get(tag, 0) + blocked_count
+    return [
+        TagCoverage(tag=tag, total=totals[tag], by_difficulty=levels[tag], blocked=blocked[tag])
+        for tag in totals
+    ]
 
 
 async def set_bank_block(
