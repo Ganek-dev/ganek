@@ -16,6 +16,16 @@ import { contrastRatio } from "@/lib/brand";
 
 import QuestionsPage from "./page";
 
+/** what the address bar holds when the page mounts; tests set it per case */
+let search = new URLSearchParams();
+const replace = vi.fn();
+const push = vi.fn();
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/admin/questions",
+  useRouter: () => ({ push, replace }),
+  useSearchParams: () => search,
+}));
+
 vi.mock("@/lib/api", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/api")>();
   return {
@@ -143,6 +153,7 @@ const bankPage: BankPage = {
 describe("QuestionsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    search = new URLSearchParams();
     mocked.list.mockResolvedValue([existing]);
     mocked.create.mockResolvedValue({ ...existing, id: "co-new" });
     mocked.update.mockResolvedValue(existing);
@@ -834,6 +845,193 @@ describe("QuestionsPage", () => {
     expect(tabs[0]).toHaveFocus();
     expect(tabs[0]).toHaveAttribute("aria-selected", "true");
     expect(await screen.findByText("What does the GIL prevent?")).toBeInTheDocument();
+  });
+
+  describe("filters and selection that hold", () => {
+    const second = {
+      ...bankPage.items[0],
+      id: "py-async-2",
+      prompt_md: "What does `await` yield to?",
+      tags: ["asyncio"],
+    };
+    const retired: QuestionOut = {
+      ...existing,
+      id: "co-old",
+      prompt_md: "Which office printer is on the third floor?",
+      status: "retired",
+    };
+
+    it("asks once for a search after the pause and writes it to the URL", async () => {
+      render(<QuestionsPage />);
+      await screen.findByText("What does the GIL prevent?");
+      expect(mocked.bank).toHaveBeenCalledTimes(1);
+
+      await userEvent.type(screen.getByLabelText("Search questions"), "pyt");
+      await waitFor(() =>
+        expect(mocked.bank).toHaveBeenLastCalledWith(expect.objectContaining({ q: "pyt" })),
+      );
+      // one request for the word, none for "p" or "py"
+      const searched = mocked.bank.mock.calls.map(([filters]) => filters?.q).filter(Boolean);
+      expect(searched).toEqual(["pyt"]);
+      expect(replace).toHaveBeenLastCalledWith("/admin/questions?q=pyt", { scroll: false });
+    });
+
+    it("reads the filters from the URL on load and keeps them across a reload", async () => {
+      search = new URLSearchParams("tag=python&difficulty=4&page=2");
+      render(<QuestionsPage />);
+      await waitFor(() =>
+        expect(mocked.bank).toHaveBeenCalledWith(
+          expect.objectContaining({ tag: "python", difficulty: 4, offset: 25 }),
+        ),
+      );
+      expect(screen.getByLabelText("Filter by tag")).toHaveValue("python");
+      expect(screen.getByLabelText("Filter by difficulty")).toHaveValue("4");
+      expect(await screen.findByText(/38 questions/)).toBeInTheDocument();
+      // what the URL already says is not written again
+      expect(replace).not.toHaveBeenCalled();
+    });
+
+    it("ignores bogus URL values and writes a page change", async () => {
+      search = new URLSearchParams("difficulty=9&show=maybe&page=0");
+      render(<QuestionsPage />);
+      await screen.findByText("What does the GIL prevent?");
+      expect(mocked.bank).toHaveBeenLastCalledWith(
+        expect.objectContaining({ difficulty: undefined, blocked: undefined, offset: 0 }),
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: "Next" }));
+      await waitFor(() =>
+        expect(mocked.bank).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 25 })),
+      );
+      expect(replace).toHaveBeenLastCalledWith("/admin/questions?page=2", { scroll: false });
+    });
+
+    it("drops a slow answer that arrives after a newer filter", async () => {
+      mocked.bank.mockImplementation((filters) => {
+        if (filters?.tag === "asyncio") {
+          return new Promise((resolve) =>
+            setTimeout(() => resolve({ ...bankPage, total: 4 }), 60),
+          );
+        }
+        return Promise.resolve(filters?.tag === "python" ? { ...bankPage, total: 38 } : bankPage);
+      });
+      render(<QuestionsPage />);
+      await screen.findByText("1-1 of 42");
+      const tagSelect = screen.getByLabelText("Filter by tag");
+      await userEvent.selectOptions(tagSelect, "asyncio");
+      await userEvent.selectOptions(tagSelect, "python");
+      expect(await screen.findByText("1-1 of 38")).toBeInTheDocument();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(screen.getByText("1-1 of 38")).toBeInTheDocument();
+      expect(screen.queryByText("1-1 of 4")).not.toBeInTheDocument();
+    });
+
+    it("keeps the selection across tabs and says how many picked rows are not shown", async () => {
+      render(<QuestionsPage />);
+      await userEvent.click(
+        await screen.findByRole("checkbox", { name: "Select: What does the GIL prevent?" }),
+      );
+      expect(screen.getByRole("region", { name: "Bulk actions" })).toHaveTextContent(
+        /^1 selected(?! \()/,
+      );
+
+      await userEvent.click(screen.getByRole("tab", { name: "Company questions" }));
+      const bar = await screen.findByRole("region", { name: "Bulk actions" });
+      expect(bar).toHaveTextContent("1 selected (1 not shown)");
+      await userEvent.click(
+        await screen.findByRole("checkbox", { name: "Select: What does our deploy script do?" }),
+      );
+      expect(bar).toHaveTextContent("2 selected (1 not shown)");
+
+      await userEvent.click(screen.getByRole("tab", { name: "Open bank" }));
+      await screen.findByText("What does the GIL prevent?");
+      expect(screen.getByRole("region", { name: "Bulk actions" })).toHaveTextContent(
+        "2 selected (1 not shown)",
+      );
+      expect(screen.getByRole("checkbox", { name: "Select: What does the GIL prevent?" })).toBeChecked();
+    });
+
+    it("selects the page from the header checkbox and shows a mixed state", async () => {
+      mocked.bank.mockResolvedValue({ ...bankPage, items: [bankPage.items[0], second] });
+      render(<QuestionsPage />);
+      await screen.findByText("What does the GIL prevent?");
+      // the slot holds the bar's place before anything is picked
+      expect(screen.getByText("Tick questions to add them to a questionnaire.")).toBeInTheDocument();
+
+      const header = screen.getByRole("checkbox", { name: "Select all on this page" });
+      expect(header).not.toBeChecked();
+      await userEvent.click(header);
+      expect(header).toBeChecked();
+      expect(screen.getByRole("region", { name: "Bulk actions" })).toHaveTextContent("2 selected");
+      expect(
+        screen.queryByText("Tick questions to add them to a questionnaire."),
+      ).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole("checkbox", { name: "Select: What does the GIL prevent?" }));
+      expect(header).toBePartiallyChecked();
+      expect(header).not.toBeChecked();
+
+      await userEvent.click(header);
+      expect(header).toBeChecked();
+      expect(header).not.toBePartiallyChecked();
+      await userEvent.click(header);
+      expect(header).not.toBeChecked();
+      expect(screen.queryByRole("region", { name: "Bulk actions" })).not.toBeInTheDocument();
+    });
+
+    it("lists retired company questions last, without a checkbox", async () => {
+      mocked.list.mockResolvedValue([retired, existing]);
+      render(<QuestionsPage />);
+      await userEvent.click(screen.getByRole("tab", { name: "Company questions" }));
+      const rows = (await screen.findAllByRole("row")).slice(1);
+      expect(rows[0]).toHaveTextContent("What does our deploy script do?");
+      expect(rows[1]).toHaveTextContent("Which office printer is on the third floor?");
+      expect(within(rows[0]).getByRole("checkbox")).toBeInTheDocument();
+      expect(within(rows[1]).queryByRole("checkbox")).not.toBeInTheDocument();
+
+      // the header picks only the active row
+      await userEvent.click(screen.getByRole("checkbox", { name: "Select all on this page" }));
+      expect(screen.getByRole("region", { name: "Bulk actions" })).toHaveTextContent(/^1 selected/);
+    });
+
+    it("filters company questions with the shared bar", async () => {
+      mocked.list.mockResolvedValue([
+        existing,
+        { ...existing, id: "co-py", prompt_md: "Which Python version runs in prod?", tags: ["python"] },
+      ]);
+      render(<QuestionsPage />);
+      await userEvent.selectOptions(await screen.findByLabelText("Filter by tag"), "python");
+      await userEvent.click(screen.getByRole("tab", { name: "Company questions" }));
+      // the tag chosen on the bank tab still applies; the bank's Show select does not
+      expect(await screen.findByText("Which Python version runs in prod?")).toBeInTheDocument();
+      expect(screen.queryByText("What does our deploy script do?")).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Filter by tag")).toHaveValue("python");
+      expect(screen.queryByLabelText("Show")).not.toBeInTheDocument();
+
+      await userEvent.selectOptions(screen.getByLabelText("Filter by difficulty"), "5");
+      expect(await screen.findByText("No questions match these filters.")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+      expect(await screen.findByText("What does our deploy script do?")).toBeInTheDocument();
+      expect(replace).toHaveBeenLastCalledWith("/admin/questions?tab=company", { scroll: false });
+    });
+
+    it("offers a next step on an empty bank result and an empty company list", async () => {
+      mocked.bank.mockResolvedValue({ ...bankPage, items: [], total: 0 });
+      mocked.list.mockResolvedValue([]);
+      search = new URLSearchParams("q=nothing");
+      render(<QuestionsPage />);
+      expect(await screen.findByText("No questions match these filters.")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+      await waitFor(() =>
+        expect(mocked.bank).toHaveBeenLastCalledWith(expect.objectContaining({ q: undefined })),
+      );
+      expect(screen.getByLabelText("Search questions")).toHaveValue("");
+
+      await userEvent.click(screen.getByRole("tab", { name: "Company questions" }));
+      expect(await screen.findByText(/Add questions about your own stack/)).toBeInTheDocument();
+      await userEvent.click(screen.getAllByRole("button", { name: "New question" })[0]);
+      expect(screen.getByRole("form", { name: "New question" })).toBeInTheDocument();
+    });
   });
 
   describe("on a phone", () => {
