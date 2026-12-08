@@ -95,6 +95,19 @@ class BankQuestionPage(BaseModel):
     tags: list[str]  # all distinct bank tags, for filter UIs
 
 
+class QuizMatchOut(BaseModel):
+    """How many questions a tag-auto quiz could draw from right now.
+
+    Mirrors the pool query a real attempt uses (active, tag overlap, allowed
+    levels, this company's private questions, company blocklist applied). A
+    count for the job form only; nothing is persisted and no sample is drawn.
+    """
+
+    total: int
+    by_difficulty: dict[int, int]  # level 1-5 -> matching questions at that level
+    time_limit_seconds_total: int  # sum of the pool's own per-question limits
+
+
 class QuestionStatsOut(BaseModel):
     """Calibration report for one question over this workspace's completed
     quizzes. ``hint`` is the fixed rule from the questions service; nothing

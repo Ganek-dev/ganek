@@ -10,6 +10,7 @@ import {
   type JobInput,
   type JobOut,
   type QuestionnaireOut,
+  type QuizMatch,
   type ResolvedQuestion,
 } from "@/lib/api";
 
@@ -22,7 +23,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return {
     ...original,
     questionnaires: { ...original.questionnaires, list: vi.fn() },
-    questions: { ...original.questions, resolve: vi.fn() },
+    questions: { ...original.questions, resolve: vi.fn(), match: vi.fn() },
     team: { ...original.team, list: vi.fn() },
   };
 });
@@ -73,6 +74,12 @@ const SAMPLE_RESOLVED: ResolvedQuestion[] = [
   },
 ];
 
+const BIG_POOL: QuizMatch = {
+  total: 14,
+  by_difficulty: { "1": 2, "2": 4, "3": 5, "4": 2, "5": 1 },
+  time_limit_seconds_total: 14 * 20,
+};
+
 function makeJob(overrides: Partial<JobOut>): JobOut {
   return {
     screening_questions: [],
@@ -113,6 +120,7 @@ describe("JobForm", () => {
     vi.clearAllMocks();
     mockedQnr.list.mockResolvedValue([]);
     mockedQ.resolve.mockResolvedValue([]);
+    mockedQ.match.mockResolvedValue(BIG_POOL);
     vi.mocked(team.list).mockResolvedValue([]);
   });
 
@@ -226,8 +234,8 @@ describe("JobForm", () => {
     await userEvent.type(screen.getByLabelText("Job title"), "Backend Dev");
     await userEvent.click(screen.getByRole("switch", { name: "Skills assessment" }));
     await userEvent.click(screen.getByRole("button", { name: "25s" }));
-    await userEvent.click(screen.getByRole("button", { name: "Difficulty 3" }));
-    await userEvent.click(screen.getByRole("button", { name: "Difficulty 2" }));
+    await userEvent.click(screen.getByRole("button", { name: "Difficulty 3 of 5" }));
+    await userEvent.click(screen.getByRole("button", { name: "Difficulty 2 of 5" }));
     await userEvent.click(screen.getByRole("button", { name: "Create job" }));
 
     expect(onSubmit).toHaveBeenCalledWith(
@@ -459,6 +467,7 @@ describe("JobForm job fields", () => {
     vi.clearAllMocks();
     mockedQnr.list.mockResolvedValue([]);
     mockedQ.resolve.mockResolvedValue([]);
+    mockedQ.match.mockResolvedValue(BIG_POOL);
     vi.mocked(team.list).mockResolvedValue([
       {
         id: "user-ana",
@@ -660,6 +669,7 @@ describe("JobForm field checks", () => {
     vi.clearAllMocks();
     mockedQnr.list.mockResolvedValue([]);
     mockedQ.resolve.mockResolvedValue([]);
+    mockedQ.match.mockResolvedValue(BIG_POOL);
     vi.mocked(team.list).mockResolvedValue([]);
   });
 
@@ -802,5 +812,127 @@ describe("JobForm field checks", () => {
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute("aria-busy", "true");
     finish();
+  });
+});
+
+describe("JobForm quiz match line", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockedQnr.list.mockResolvedValue([]);
+    mockedQ.resolve.mockResolvedValue([]);
+    mockedQ.match.mockResolvedValue(BIG_POOL);
+    vi.mocked(team.list).mockResolvedValue([]);
+  });
+
+  async function enableQuiz() {
+    await userEvent.click(screen.getByRole("switch", { name: "Skills assessment" }));
+  }
+
+  it("asks for tags first, then counts once the job has tags", async () => {
+    render(<JobForm submitLabel="Create job" onSubmit={vi.fn()} />);
+    await enableQuiz();
+    expect(screen.getByText("Add tags to see how many questions match.")).toBeInTheDocument();
+    expect(mockedQ.match).not.toHaveBeenCalled();
+
+    await userEvent.type(screen.getByLabelText("Tags"), "python{Enter}");
+    expect(
+      await screen.findByText(
+        /6 of 14 matching questions · about 2 min · mix 6 easy · 5 medium · 3 hard/,
+      ),
+    ).toBeInTheDocument();
+    expect(mockedQ.match).toHaveBeenLastCalledWith({ tags: ["python"], difficulties: [] });
+    expect(screen.getByText("Using job tags: python")).toBeInTheDocument();
+  });
+
+  it("re-counts with the quiz's own tags and the chosen levels", async () => {
+    render(
+      <JobForm initial={makeJob({ tags: ["react"] })} submitLabel="Save" onSubmit={vi.fn()} />,
+    );
+    await screen.findByText(/of 14 matching questions/);
+    expect(mockedQ.match).toHaveBeenLastCalledWith({ tags: ["react"], difficulties: [2, 3] });
+
+    mockedQ.match.mockResolvedValue({ ...BIG_POOL, total: 20 });
+    await userEvent.type(screen.getByLabelText("Question tags"), "sql,");
+    await screen.findByText(/of 20 matching questions/);
+    expect(mockedQ.match).toHaveBeenLastCalledWith({ tags: ["sql"], difficulties: [2, 3] });
+    expect(
+      screen.getByText("Used instead of the job tags for the quiz only."),
+    ).toBeInTheDocument();
+
+    mockedQ.match.mockResolvedValue({ ...BIG_POOL, total: 30 });
+    await userEvent.click(screen.getByRole("button", { name: "All levels" }));
+    await screen.findByText(/of 30 matching questions/);
+    expect(mockedQ.match).toHaveBeenLastCalledWith({ tags: ["sql"], difficulties: [] });
+  });
+
+  it("warns in amber when fewer questions match than the Questions count", async () => {
+    mockedQ.match.mockResolvedValue({
+      total: 3,
+      by_difficulty: { "2": 1, "3": 2 },
+      time_limit_seconds_total: 60,
+    });
+    render(<JobForm initial={makeJob({})} submitLabel="Save" onSubmit={vi.fn()} />);
+    expect(await screen.findByText(/3 of 3 matching questions · about 1 min/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Only 3 match, fewer than the 12 asked for: every candidate gets the same 3/),
+    ).toBeInTheDocument();
+  });
+
+  it("says when nothing matches and when the count failed", async () => {
+    mockedQ.match.mockResolvedValue({ total: 0, by_difficulty: {}, time_limit_seconds_total: 0 });
+    const { unmount } = render(
+      <JobForm initial={makeJob({})} submitLabel="Save" onSubmit={vi.fn()} />,
+    );
+    expect(await screen.findByText(/No questions match these tags and levels/)).toBeInTheDocument();
+    unmount();
+
+    mockedQ.match.mockRejectedValue(new Error("boom"));
+    render(<JobForm initial={makeJob({})} submitLabel="Save" onSubmit={vi.fn()} />);
+    expect(
+      await screen.findByText("Could not count matching questions right now."),
+    ).toBeInTheDocument();
+  });
+
+  it("submits the quiz's own tags as chips, lower-cased", async () => {
+    const onSubmit = vi.fn<(values: JobInput) => Promise<void>>().mockResolvedValue();
+    render(<JobForm submitLabel="Create job" onSubmit={onSubmit} />);
+    await userEvent.type(screen.getByLabelText("Job title"), "Data Dev");
+    await enableQuiz();
+    await userEvent.type(screen.getByLabelText("Question tags"), "SQL{Enter}pandas,");
+    await userEvent.click(screen.getByRole("button", { name: "Remove question tag pandas" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create job" }));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ quiz_config: expect.objectContaining({ tags: ["sql"] }) }),
+    );
+  });
+
+  it("starts on All levels, which clears any picked level", async () => {
+    render(<JobForm submitLabel="Create job" onSubmit={vi.fn()} />);
+    await enableQuiz();
+    const all = screen.getByRole("button", { name: "All levels" });
+    expect(all).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("1 basic")).toBeInTheDocument();
+    expect(screen.getByText("5 expert")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Difficulty 4 of 5" }));
+    expect(all).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(all);
+    expect(all).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Difficulty 4 of 5" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+
+  it("explains the attempt and shows the switch-off hint only while the quiz is on", async () => {
+    render(<JobForm submitLabel="Create job" onSubmit={vi.fn()} />);
+    expect(
+      screen.getByText(
+        "Candidates take it right after applying (one attempt, timed per question).",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Switch off to accept CV-only/)).not.toBeInTheDocument();
+    await enableQuiz();
+    expect(screen.getByText(/Switch off to accept CV-only/)).toBeInTheDocument();
   });
 });

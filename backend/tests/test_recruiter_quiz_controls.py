@@ -185,6 +185,61 @@ async def test_bank_browse_filters_and_tenancy(client: AsyncClient) -> None:
 
 
 @pytest.mark.usefixtures("migrated_db", "seeded_bank", "multi_mode")
+async def test_quiz_match_counts_by_tags_levels_and_tenant(client: AsyncClient) -> None:
+    """The job form's match line: same pool a real attempt draws from."""
+    await _register(client)
+
+    empty = (await client.get("/api/v1/questions/match")).json()
+    assert empty == {"total": 0, "by_difficulty": {}, "time_limit_seconds_total": 0}
+
+    bank_python = (await client.get("/api/v1/questions/bank?tag=python")).json()["total"]
+    match = (await client.get("/api/v1/questions/match", params={"tags": "python"})).json()
+    assert match["total"] == bank_python > 0
+    assert sum(match["by_difficulty"].values()) == match["total"]
+    assert match["time_limit_seconds_total"] >= 10 * match["total"]
+
+    # several tags widen the pool (overlap, like create_attempt); a level narrows it
+    both = (await client.get("/api/v1/questions/match", params={"tags": "python,sql"})).json()
+    assert both["total"] >= match["total"]
+    level_two = (await client.get("/api/v1/questions/bank?tag=python&difficulty=2")).json()["total"]
+    narrowed = (
+        await client.get("/api/v1/questions/match", params={"tags": "python", "difficulties": "2"})
+    ).json()
+    assert narrowed["total"] == level_two
+    assert narrowed["by_difficulty"] == {"2": level_two}
+    # tags are normalised the way the tag input stores them
+    shouted = (await client.get("/api/v1/questions/match", params={"tags": " Python ,"})).json()
+    assert shouted["total"] == match["total"]
+
+    # a private question counts for its own company only
+    resp = await client.post(
+        "/api/v1/questions",
+        json={
+            "prompt_md": "Private match-line question about our python stack?",
+            "options": {"a": "1", "b": "2", "c": "3", "d": "4"},
+            "correct_key": "a",
+            "tags": ["python"],
+            "difficulty": 2,
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    mine = (await client.get("/api/v1/questions/match", params={"tags": "python"})).json()
+    assert mine["total"] == match["total"] + 1
+    assert mine["by_difficulty"]["2"] == narrowed["total"] + 1
+
+    # the company blocklist shrinks the pool, as it does for candidates
+    first = (await client.get("/api/v1/questions/bank?tag=python&limit=1")).json()["items"][0]
+    assert (await client.put(f"/api/v1/questions/bank/{first['id']}/block")).status_code == 204
+    blocked = (await client.get("/api/v1/questions/match", params={"tags": "python"})).json()
+    assert blocked["total"] == mine["total"] - 1
+
+    await client.post("/api/v1/auth/logout")
+    await _register(client)
+    theirs = (await client.get("/api/v1/questions/match", params={"tags": "python"})).json()
+    assert theirs["total"] == match["total"]
+
+
+@pytest.mark.usefixtures("migrated_db", "seeded_bank", "multi_mode")
 async def test_bank_search_treats_wildcards_literally(client: AsyncClient) -> None:
     """`%`/`_` are ilike wildcards - unescaped, `q=%%%%%%%` matched the whole
     bank. Searches must only ever match the literal characters typed."""
