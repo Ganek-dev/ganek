@@ -130,9 +130,12 @@ function totalTimeLabel(seconds: number): string {
  * summary wraps), the same height in every state (loading, empty, filled),
  * so the shuffle label and the list card below never move while the set
  * resolves. The segments use the neutral gray ramp (g300 easy, g500 medium,
- * g700 hard: darker = harder, no red for hard) and the summary line doubles
- * as the legend, one swatch before each word. The empty set reads as a plain
- * zero summary: the list card carries the one empty state. */
+ * g700 hard: darker = harder, no red for hard). Below the track: the count
+ * and total time, and the legend (a swatch and the count per level). Two
+ * 16px lines below lg, one row at lg, each short enough for a 202px card (a
+ * 390 viewport with a classic scrollbar): a wrapped third line would move the
+ * cards below once the set lands. The empty set reads as a plain zero
+ * summary: the list card carries the one empty state. */
 const MIX_TONES = {
   easy: "bg-g300",
   medium: "bg-g500",
@@ -143,7 +146,7 @@ function MixSwatch({ tone }: { tone: keyof typeof MIX_TONES }) {
   return (
     <span
       aria-hidden
-      className={`mr-1 inline-block h-2 w-2 rounded-full align-[-1px] ${MIX_TONES[tone]}`}
+      className={`mr-1 inline-block h-1.5 w-1.5 shrink-0 rounded-full ${MIX_TONES[tone]}`}
     />
   );
 }
@@ -173,12 +176,26 @@ function MixBar({ items, pending }: { items: ResolvedQuestion[]; pending: boolea
         />
         <span className={`block ${MIX_TONES.hard}`} style={{ width: `${(hard / total) * 100}%` }} />
       </div>
-      <p className="mt-2 font-mono text-[11px] leading-4 text-g500">
-        {total} question{total === 1 ? "" : "s"} · {easy} <MixSwatch tone="easy" />
-        easy · {medium} <MixSwatch tone="medium" />
-        medium · {hard} <MixSwatch tone="hard" />
-        hard{total > 0 ? ` · ${totalTimeLabel(totalSeconds)} total` : ""}
-      </p>
+      <div className="mt-2 font-mono text-[11px] leading-4 text-g500 lg:flex lg:items-center lg:gap-3">
+        <p className="whitespace-nowrap">
+          {total} question{total === 1 ? "" : "s"}
+          {total > 0 ? ` · ${totalTimeLabel(totalSeconds)} total` : ""}
+        </p>
+        <p aria-label="Difficulty mix" className="flex flex-wrap items-center gap-x-2">
+          <span className="inline-flex items-center whitespace-nowrap">
+            <MixSwatch tone="easy" />
+            {easy} easy
+          </span>
+          <span className="inline-flex items-center whitespace-nowrap">
+            <MixSwatch tone="medium" />
+            {medium} medium
+          </span>
+          <span className="inline-flex items-center whitespace-nowrap">
+            <MixSwatch tone="hard" />
+            {hard} hard
+          </span>
+        </p>
+      </div>
     </div>
   );
 }

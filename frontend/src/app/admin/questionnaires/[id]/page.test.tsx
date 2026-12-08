@@ -178,8 +178,10 @@ describe("QuestionnaireBuilderPage", () => {
     expect(await screen.findByText("What does the GIL prevent?")).toBeInTheDocument();
     expect(screen.getByText(/Which of these captures/)).toBeInTheDocument();
     // difficulty-mix summary: 1 easy (d2), 1 medium (d3), 0 hard, 35s total
-    expect(screen.getByText(/2 questions · 1 easy · 1 medium · 0 hard · 35s total/))
-      .toBeInTheDocument();
+    expect(screen.getByText("2 questions · 35s total")).toBeInTheDocument();
+    const legend = screen.getByLabelText("Difficulty mix");
+    expect(legend).toHaveTextContent(/^1 easy1 medium0 hard$/);
+    expect(legend.querySelectorAll(".bg-g300, .bg-g500, .bg-g700")).toHaveLength(3);
   });
 
   it("adds a library question, removes an existing one, and PATCHes debounced", async () => {
@@ -621,8 +623,8 @@ describe("QuestionnaireBuilderPage", () => {
       });
       expect(await screen.findAllByText("What does the GIL prevent?")).not.toHaveLength(0);
       expect(screen.queryByLabelText("Loading question")).not.toBeInTheDocument();
-      expect(screen.getByText(/2 questions · 1 easy · 1 medium · 0 hard · 35s total/))
-        .toBeInTheDocument();
+      expect(screen.getByText("2 questions · 35s total")).toBeInTheDocument();
+      expect(screen.getByLabelText("Difficulty mix")).toHaveTextContent("1 easy1 medium0 hard");
     });
 
     it("the left column can shrink below a stem's width", async () => {
@@ -638,7 +640,8 @@ describe("QuestionnaireBuilderPage", () => {
       render(<QuestionnaireBuilderPage />);
       expect(await screen.findByText("No questions yet")).toBeInTheDocument();
       // the mix card is a plain zero summary, not a second message
-      expect(screen.getByText(/^0 questions · 0 easy · 0 medium · 0 hard$/)).toBeInTheDocument();
+      expect(screen.getByText("0 questions")).toBeInTheDocument();
+      expect(screen.getByLabelText("Difficulty mix")).toHaveTextContent("0 easy0 medium0 hard");
       expect(screen.queryByText(/on the right/)).not.toBeInTheDocument();
       expect(screen.getByRole("link", { name: "question library" })).toBeInTheDocument();
 
