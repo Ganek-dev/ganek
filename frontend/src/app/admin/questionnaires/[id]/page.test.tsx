@@ -7,6 +7,7 @@ import {
   questions,
   type BankPage,
   type QuestionnaireOut,
+  type QuestionOut,
   type ResolvedQuestion,
 } from "@/lib/api";
 
@@ -32,6 +33,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     questions: {
       ...original.questions,
       bank: vi.fn(),
+      list: vi.fn(),
       resolve: vi.fn(),
     },
   };
@@ -107,6 +109,36 @@ const BANK: BankPage = {
   tags: ["javascript", "python"],
 };
 
+const OWN_ID = "3f0a1b2c-4d5e-4f60-8a7b-9c0d1e2f3a4b";
+const COMPANY: QuestionOut[] = [
+  {
+    id: OWN_ID,
+    prompt_md: "Our deploy checklist: which step comes first?",
+    options: { a: "A", b: "B", c: "C", d: "D" },
+    correct_key: "a",
+    explanation_md: "",
+    tags: ["python", "devops"],
+    difficulty: 3,
+    time_limit_seconds: 30,
+    status: "active",
+    created_at: "2026-07-25T10:00:00Z",
+    answered: false,
+  },
+  {
+    id: "5b6c7d8e-9f00-4a11-b222-333444555666",
+    prompt_md: "Retired question nobody should see",
+    options: { a: "A", b: "B", c: "C", d: "D" },
+    correct_key: "a",
+    explanation_md: "",
+    tags: ["python"],
+    difficulty: 2,
+    time_limit_seconds: 20,
+    status: "retired",
+    created_at: "2026-07-25T10:00:00Z",
+    answered: true,
+  },
+];
+
 describe("QuestionnaireBuilderPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -122,6 +154,7 @@ describe("QuestionnaireBuilderPage", () => {
     mockedQnr.delete.mockResolvedValue();
     mockedQ.resolve.mockResolvedValue(RESOLVED);
     mockedQ.bank.mockResolvedValue(BANK);
+    mockedQ.list.mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -145,7 +178,8 @@ describe("QuestionnaireBuilderPage", () => {
     await screen.findAllByText("What does the GIL prevent?");
 
     // second library row (py-list-alias-1) is not yet in refs -> shows +Add
-    await userEvent.click(screen.getByRole("button", { name: "+ Add" }));
+    // (the library loads once the set has resolved, so its tag can lead)
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add" }));
 
     // remove the first attached row by targeting its Remove button directly
     const removeButtons = screen.getAllByRole("button", {
@@ -161,6 +195,121 @@ describe("QuestionnaireBuilderPage", () => {
         question_refs: ["js-closure-3", "py-list-alias-1"],
       }),
     );
+  });
+
+  describe("library", () => {
+    it("a company question appears under Yours and adds with its UUID ref", async () => {
+      mockedQ.list.mockResolvedValue(COMPANY);
+      render(<QuestionnaireBuilderPage />);
+      await screen.findAllByText("What does the GIL prevent?");
+      await screen.findByText("Our deploy checklist: which step comes first?");
+
+      // All: own questions first, then the bank, with their real source
+      const metaLines = screen.getAllByText(/python ·/);
+      expect(metaLines[0]).toHaveTextContent("company");
+      expect(screen.queryByText("Retired question nobody should see")).not.toBeInTheDocument();
+      // the bank is asked only for what is still served, 25 at a time
+      expect(mockedQ.bank).toHaveBeenLastCalledWith(
+        expect.objectContaining({ blocked: false, limit: 25, offset: 0 }),
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: "Yours" }));
+      expect(screen.getByRole("button", { name: "Yours" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.queryByText("Aliasing pitfall")).not.toBeInTheDocument();
+      expect(screen.getByText("1 question")).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole("button", { name: "+ Add" }));
+      expect(screen.getByText("added")).toBeInTheDocument();
+      vi.advanceTimersByTime(700);
+      await waitFor(() => expect(mockedQnr.update).toHaveBeenCalledTimes(1));
+      expect(mockedQnr.update.mock.calls[0][1]).toEqual(
+        expect.objectContaining({ question_refs: ["py-gil-1", "js-closure-3", OWN_ID] }),
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: "Bank" }));
+      expect(screen.queryByText("Our deploy checklist: which step comes first?")).not.toBeInTheDocument();
+      expect(screen.getByText("Aliasing pitfall")).toBeInTheDocument();
+    });
+
+    it("shows shown-of-total and Load more fetches the next offset", async () => {
+      mockedQ.bank.mockResolvedValue({ ...BANK, total: 40 });
+      render(<QuestionnaireBuilderPage />);
+      await screen.findAllByText("What does the GIL prevent?");
+      expect(await screen.findByText("2 of 40")).toBeInTheDocument();
+
+      mockedQ.bank.mockResolvedValueOnce({
+        ...BANK,
+        total: 40,
+        items: [{ ...BANK.items[1], id: "py-decorator-2", prompt_md: "Decorator order" }],
+      });
+      await userEvent.click(screen.getByRole("button", { name: "Load more" }));
+      await waitFor(() =>
+        expect(mockedQ.bank).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 2 })),
+      );
+      expect(await screen.findByText("Decorator order")).toBeInTheDocument();
+      // the first page is still there, appended to, not replaced
+      expect(screen.getByText("Aliasing pitfall")).toBeInTheDocument();
+      expect(screen.getByText("3 of 40")).toBeInTheDocument();
+    });
+
+    it("starts on the set's dominant tag and searches after a 250ms debounce", async () => {
+      mockedQnr.get.mockResolvedValueOnce(
+        baseQuestionnaire({ question_refs: ["py-gil-1", "js-closure-3", "py-list-alias-1"] }),
+      );
+      mockedQ.resolve.mockResolvedValueOnce([
+        ...RESOLVED,
+        { ...RESOLVED[0], id: "py-list-alias-1", prompt_md: "Aliasing pitfall" },
+      ]);
+      render(<QuestionnaireBuilderPage />);
+      await screen.findAllByText("Aliasing pitfall");
+      await waitFor(() => expect(screen.getByLabelText("Filter by tag")).toHaveValue("python"));
+      await waitFor(() =>
+        expect(mockedQ.bank).toHaveBeenLastCalledWith(expect.objectContaining({ tag: "python" })),
+      );
+      const callsBefore = mockedQ.bank.mock.calls.length;
+
+      const search = screen.getByLabelText("Search library");
+      await userEvent.type(search, "gil");
+      // nothing yet: typing is not a request per keystroke
+      expect(mockedQ.bank).toHaveBeenCalledTimes(callsBefore);
+      vi.advanceTimersByTime(300);
+      await waitFor(() => expect(mockedQ.bank).toHaveBeenCalledTimes(callsBefore + 1));
+      expect(mockedQ.bank).toHaveBeenLastCalledWith(
+        expect.objectContaining({ q: "gil", tag: "python", offset: 0 }),
+      );
+
+      // a tag the user picks replaces the default
+      await userEvent.selectOptions(screen.getByLabelText("Filter by tag"), "");
+      await waitFor(() =>
+        expect(mockedQ.bank).toHaveBeenLastCalledWith(expect.objectContaining({ tag: undefined })),
+      );
+    });
+
+    it("an empty filtered result offers Clear filters", async () => {
+      mockedQ.bank.mockResolvedValue({ items: [], total: 0, tags: [] });
+      render(<QuestionnaireBuilderPage />);
+      await screen.findAllByText("What does the GIL prevent?");
+      expect(await screen.findByText("No questions match.")).toBeInTheDocument();
+      // the default tag counts as an active filter
+      await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+      expect(screen.getByLabelText("Filter by tag")).toHaveValue("");
+      expect(screen.getByText("0 questions")).toBeInTheDocument();
+    });
+
+    it("a failed load says so and Retry loads the library", async () => {
+      mockedQ.bank.mockRejectedValue(new Error("boom"));
+      mockedQ.list.mockRejectedValue(new Error("boom"));
+      render(<QuestionnaireBuilderPage />);
+      await screen.findAllByText("What does the GIL prevent?");
+      expect(await screen.findByText("Could not load the library.")).toBeInTheDocument();
+      expect(screen.queryByLabelText("Loading library")).not.toBeInTheDocument();
+
+      mockedQ.bank.mockResolvedValue(BANK);
+      mockedQ.list.mockResolvedValue([]);
+      await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+      expect(await screen.findByText("Aliasing pitfall")).toBeInTheDocument();
+      expect(screen.queryByText("Could not load the library.")).not.toBeInTheDocument();
+    });
   });
 
   it("toggling shuffle triggers a PATCH with shuffle:true", async () => {

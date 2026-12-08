@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   Check,
+  ChevronDown,
   CircleAlert,
   CircleDashed,
   GripVertical,
@@ -21,19 +22,38 @@ import {
   questionnaires,
   questions,
   type BankPage,
+  type Difficulty,
   type QuestionnaireOut,
+  type QuestionOut,
   type ResolvedQuestion,
 } from "@/lib/api";
+import { dominantTag, filterCompanyQuestions } from "@/lib/questionnaire-library";
 
 /** Questionnaire builder, handoff screen 16: editable title, difficulty-mix
- * summary, shuffle toggle, drag-to-reorder rows on the left; live library
- * search on the right with +Add / added indicators (below the list on
- * phones, where every target is 40px and stems wrap to two lines). Timing is deferred to
- * the attached job's quiz_config (there is no per-questionnaire time field
- * in the model), so the segmented control from the mock is intentionally
- * omitted here - the job form still owns it. */
+ * summary, shuffle toggle, drag-to-reorder rows on the left; the library on
+ * the right with +Add / added indicators (below the list on phones, where
+ * every target is 40px and stems wrap to two lines). The library is the
+ * union of this company's own questions and the open bank: a Yours / Bank /
+ * All chip, tag and difficulty filters (the tag defaults to the set's most
+ * common one), a debounced search, a "shown of total" line and Load more
+ * for the bank's next page. Retired and blocked questions are never
+ * offered. Timing is deferred to the attached job's quiz_config (there is
+ * no per-questionnaire time field in the model), so the segmented control
+ * from the mock is intentionally omitted here - the job form still owns it. */
 
 const LIBRARY_PAGE_SIZE = 25;
+const LIBRARY_SEARCH_DEBOUNCE_MS = 250;
+
+type LibrarySource = "all" | "company" | "bank";
+const LIBRARY_SOURCES: { id: LibrarySource; label: string }[] = [
+  { id: "company", label: "Yours" },
+  { id: "bank", label: "Bank" },
+  { id: "all", label: "All" },
+];
+
+const filterSelectCls =
+  "h-10 w-full appearance-none rounded-md border border-edge bg-transparent pr-8 pl-3 text-[12.5px] text-g700 outline-none focus:border-g400 lg:h-8";
+
 const SAVE_DEBOUNCE_MS = 600;
 /** Skeleton rows while the set is still loading (its length is unknown then). */
 const LOADING_ROW_COUNT = 3;
@@ -301,8 +321,21 @@ export default function QuestionnaireBuilderPage() {
   // null = we asked and the workspace can't see it (the builder shows a
   // "missing" warning row); undefined = we haven't asked yet.
   const [resolved, setResolved] = useState<Record<string, ResolvedQuestion | null>>({});
+  const [librarySource, setLibrarySource] = useState<LibrarySource>("all");
+  // what is typed, and what the lists are filtered by (250ms behind)
+  const [libraryDraft, setLibraryDraft] = useState("");
   const [libraryQuery, setLibraryQuery] = useState("");
-  const [library, setLibrary] = useState<BankPage | null>(null);
+  // null until the user picks a tag: the set's most common tag applies then
+  const [libraryTag, setLibraryTag] = useState<string | null>(null);
+  const [libraryDifficulty, setLibraryDifficulty] = useState<Difficulty | "">("");
+  // the bank pages loaded so far (items accumulate under one filters key);
+  // a key other than the current filters' means a fresh page is on its way
+  const [bank, setBank] = useState<{ key: string; page: BankPage } | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [companyQuestions, setCompanyQuestions] = useState<QuestionOut[] | null>(null);
+  const [companyError, setCompanyError] = useState<string | null>(null);
+  const [bankError, setBankError] = useState<string | null>(null);
+  const bankSeq = useRef(0);
   const [saving, setSaving] = useState<SavingState>("idle");
   const [savedAt, setSavedAt] = useState<string | null>(null);
   // what the server holds: the loaded row, then each snapshot sent
@@ -374,13 +407,39 @@ export default function QuestionnaireBuilderPage() {
     };
   }, [refs, resolved]);
 
-  const reloadLibrary = useCallback(() => {
+  // Typing leads, the filter follows after the debounce.
+  useEffect(() => {
+    if (libraryDraft === libraryQuery) return;
+    const id = setTimeout(() => setLibraryQuery(libraryDraft), LIBRARY_SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(id);
+  }, [libraryDraft, libraryQuery]);
+
+  const loadCompanyQuestions = useCallback(() => {
+    let cancelled = false;
     questions
-      .bank({ q: libraryQuery || undefined, limit: LIBRARY_PAGE_SIZE })
-      .then(setLibrary)
-      .catch(() => setLibrary(null));
-  }, [libraryQuery]);
-  useEffect(reloadLibrary, [reloadLibrary]);
+      .list()
+      .then((rows) => {
+        if (cancelled) return;
+        setCompanyQuestions(rows);
+        setCompanyError(null);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setCompanyError("Could not load the library.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  useEffect(loadCompanyQuestions, [loadCompanyQuestions]);
+
+  function clearLibraryFilters() {
+    setLibrarySource("all");
+    setLibraryDraft("");
+    setLibraryQuery("");
+    setLibraryTag("");
+    setLibraryDifficulty("");
+  }
 
   // The name is a one-row textarea that grows with its text (field-sizing:
   // content). Browsers without it get the height from scrollHeight.
@@ -492,6 +551,123 @@ export default function QuestionnaireBuilderPage() {
     [refs, resolved],
   );
   const resolving = refs.some((ref) => !(ref in resolved));
+
+  // The library starts on the set's most common tag until the user picks one.
+  const defaultTag = useMemo(() => dominantTag(attachedResolved) ?? "", [attachedResolved]);
+  const effectiveTag = libraryTag ?? defaultTag;
+  const filtersKey = `${effectiveTag}\u0000${libraryDifficulty}\u0000${libraryQuery.trim()}`;
+
+  /** One bank page for the current filters; offset > 0 appends (Load more).
+   * A reply for filters that have since changed is dropped. */
+  const loadBank = useCallback(
+    (offset: number) => {
+      const seq = ++bankSeq.current;
+      const key = filtersKey;
+      questions
+        .bank({
+          tag: effectiveTag || undefined,
+          difficulty: libraryDifficulty === "" ? undefined : libraryDifficulty,
+          q: libraryQuery.trim() || undefined,
+          blocked: false,
+          limit: LIBRARY_PAGE_SIZE,
+          offset,
+        })
+        .then((page) => {
+          if (seq !== bankSeq.current) return;
+          setBank((prev) =>
+            offset > 0 && prev && prev.key === key
+              ? { key, page: { ...page, items: [...prev.page.items, ...page.items] } }
+              : { key, page },
+          );
+          setBankError(null);
+          setLoadingMore(false);
+        })
+        .catch(() => {
+          if (seq !== bankSeq.current) return;
+          setBankError("Could not load the library.");
+          setLoadingMore(false);
+        });
+    },
+    [filtersKey, effectiveTag, libraryDifficulty, libraryQuery],
+  );
+  // The first page follows the filters; until the set and its questions are
+  // known, with no tag picked, wait for the default tag instead of fetching twice.
+  const awaitingDefaultTag = libraryTag === null && (questionnaire === null || resolving);
+  useEffect(() => {
+    if (awaitingDefaultTag) return;
+    loadBank(0);
+  }, [loadBank, awaitingDefaultTag]);
+
+  function retryLibrary() {
+    if (companyQuestions === null) {
+      setCompanyError(null);
+      loadCompanyQuestions();
+    }
+    setBankError(null);
+    loadBank(0);
+  }
+
+  const companyMatches = useMemo(
+    () =>
+      filterCompanyQuestions(companyQuestions ?? [], {
+        tag: effectiveTag,
+        difficulty: libraryDifficulty,
+        q: libraryQuery,
+      }),
+    [companyQuestions, effectiveTag, libraryDifficulty, libraryQuery],
+  );
+  const libraryRows = useMemo<ResolvedQuestion[]>(() => {
+    const own: ResolvedQuestion[] =
+      librarySource === "bank"
+        ? []
+        : companyMatches.map((row) => ({
+            id: row.id,
+            prompt_md: row.prompt_md,
+            tags: row.tags,
+            difficulty: row.difficulty,
+            time_limit_seconds: row.time_limit_seconds,
+            source: "company",
+            status: row.status,
+            blocked: false,
+          }));
+    const open: ResolvedQuestion[] =
+      librarySource === "company"
+        ? []
+        : (bank?.page.items ?? []).map((row) => ({
+            id: row.id,
+            prompt_md: row.prompt_md,
+            tags: row.tags,
+            difficulty: row.difficulty,
+            time_limit_seconds: row.time_limit_seconds,
+            source: "seed",
+            status: "active",
+            blocked: row.blocked,
+          }));
+    return [...own, ...open];
+  }, [librarySource, companyMatches, bank]);
+  const libraryTotal =
+    (librarySource === "bank" ? 0 : companyMatches.length) +
+    (librarySource === "company" ? 0 : (bank?.page.total ?? 0));
+  const bankHasMore = bank !== null && bank.page.items.length < bank.page.total;
+  const libraryHasMore = librarySource !== "company" && bankHasMore;
+  const libraryReady = bank !== null && companyQuestions !== null;
+  // a page for other filters is on screen until the current one lands
+  const bankStale = bank === null || bank.key !== filtersKey;
+  const bankLoading = (bankStale && bankError === null) || loadingMore;
+  const libraryError = companyError ?? bankError;
+  const libraryFiltersActive =
+    effectiveTag !== "" ||
+    libraryDifficulty !== "" ||
+    libraryDraft !== "" ||
+    librarySource !== "all";
+  const libraryTags = useMemo(() => {
+    const all = new Set<string>(bank?.page.tags ?? []);
+    for (const row of companyQuestions ?? []) {
+      if (row.status === "active") for (const tag of row.tags) all.add(tag);
+    }
+    if (effectiveTag) all.add(effectiveTag);
+    return [...all].sort();
+  }, [bank, companyQuestions, effectiveTag]);
 
   function addRef(refId: string) {
     if (refs.includes(refId)) return;
@@ -742,6 +918,26 @@ export default function QuestionnaireBuilderPage() {
         {loading ? null : (
           <div className="card px-[18px] py-4">
             <div className="font-heading text-[15px] font-semibold">Add from library</div>
+            <div role="group" aria-label="Question source" className="mt-3 flex flex-wrap gap-1.5">
+              {LIBRARY_SOURCES.map((option) => {
+                const active = librarySource === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setLibrarySource(option.id)}
+                    className={`inline-flex h-10 items-center rounded-full px-3 text-[12.5px] font-medium whitespace-nowrap lg:h-7 lg:px-[11px] ${
+                      active
+                        ? "bg-inverse text-inverse-foreground"
+                        : "border border-edge bg-surface text-g700 hover:border-g400"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
             <div className="relative mt-3">
               <Search
                 aria-hidden
@@ -749,44 +945,151 @@ export default function QuestionnaireBuilderPage() {
               />
               <input
                 ref={librarySearchRef}
+                type="search"
                 aria-label="Search library"
                 placeholder="Search questions…"
-                value={libraryQuery}
-                onChange={(event) => setLibraryQuery(event.target.value)}
+                value={libraryDraft}
+                onChange={(event) => setLibraryDraft(event.target.value)}
                 className="h-10 w-full rounded-md border border-edge bg-transparent pr-3 pl-8 text-[13px] outline-none focus:border-g400 lg:h-8"
               />
             </div>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <div className="relative">
+                <select
+                  aria-label="Filter by tag"
+                  value={effectiveTag}
+                  onChange={(event) => setLibraryTag(event.target.value)}
+                  className={filterSelectCls}
+                >
+                  <option value="">Tag: all</option>
+                  {libraryTags.map((tag) => (
+                    <option key={tag} value={tag}>
+                      Tag: {tag}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  aria-hidden
+                  className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-g500"
+                />
+              </div>
+              <div className="relative">
+                <select
+                  aria-label="Filter by difficulty"
+                  value={libraryDifficulty}
+                  onChange={(event) =>
+                    setLibraryDifficulty(
+                      event.target.value === "" ? "" : Number(event.target.value),
+                    )
+                  }
+                  className={filterSelectCls}
+                >
+                  <option value="">Difficulty: any</option>
+                  {[1, 2, 3, 4, 5].map((level) => (
+                    <option key={level} value={level}>
+                      Difficulty: {level}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  aria-hidden
+                  className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-g500"
+                />
+              </div>
+            </div>
             <div className="mt-3 flex flex-col">
-              {library === null ? (
+              {libraryError !== null && !libraryReady ? (
+                <div role="alert" className="py-6 text-center text-sm text-g500">
+                  <p>{libraryError}</p>
+                  <button
+                    type="button"
+                    onClick={retryLibrary}
+                    className="mt-2 inline-flex h-10 items-center rounded-md border border-edge bg-surface px-3 text-[12px] font-semibold text-accent-text hover:border-accent lg:h-[30px]"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : !libraryReady ? (
                 <div aria-busy="true" aria-label="Loading library">
                   {Array.from({ length: LIBRARY_SKELETON_ROWS }, (_, i) => (
                     <LibraryRowSkeleton key={i} />
                   ))}
                 </div>
-              ) : library.items.length === 0 ? (
-                <p className="py-6 text-center text-sm text-g500">No questions match.</p>
+              ) : libraryRows.length === 0 ? (
+                <div className="py-6 text-center text-sm text-g500">
+                  <p>
+                    {librarySource === "company" && companyMatches.length === 0 && !libraryFiltersActive
+                      ? "You have no questions of your own yet."
+                      : "No questions match."}
+                  </p>
+                  {libraryFiltersActive ? (
+                    <button
+                      type="button"
+                      onClick={clearLibraryFilters}
+                      className="mt-2 inline-flex h-10 items-center rounded-md border border-edge bg-surface px-3 text-[12px] font-semibold text-accent-text hover:border-accent lg:h-[30px]"
+                    >
+                      Clear filters
+                    </button>
+                  ) : null}
+                </div>
               ) : (
-                library.items.map((row) => (
-                  <LibraryRow
-                    key={row.id}
-                    question={{
-                      id: row.id,
-                      prompt_md: row.prompt_md,
-                      tags: row.tags,
-                      difficulty: row.difficulty,
-                      time_limit_seconds: row.time_limit_seconds,
-                      source: "seed",
-                      status: "active",
-                      blocked: row.blocked,
-                    }}
-                    added={attachedSet.has(row.id)}
-                    onAdd={() => addRef(row.id)}
-                  />
-                ))
+                <div aria-busy={bankLoading || undefined}>
+                  {libraryRows.map((row) => (
+                    <LibraryRow
+                      key={row.id}
+                      question={row}
+                      added={attachedSet.has(row.id)}
+                      onAdd={() => addRef(row.id)}
+                    />
+                  ))}
+                </div>
               )}
+              {libraryReady && libraryError !== null ? (
+                <p role="alert" className="mt-2 text-center text-[12px] text-red-600 dark:text-red-400">
+                  {libraryError}{" "}
+                  <button
+                    type="button"
+                    onClick={retryLibrary}
+                    className="font-semibold text-accent-text underline-offset-2 hover:underline"
+                  >
+                    Retry
+                  </button>
+                </p>
+              ) : null}
+              {/* one fixed-height footer line, there from the first paint:
+                  the count and Load more never push the link below them */}
+              <div className="mt-3 flex h-10 items-center justify-between gap-3 font-mono text-[11px] text-g500 lg:h-[30px]">
+                {libraryReady ? (
+                  <span aria-live="polite">
+                    {libraryTotal === 0
+                      ? "0 questions"
+                      : libraryRows.length < libraryTotal
+                        ? `${libraryRows.length} of ${libraryTotal}`
+                        : `${libraryTotal} ${libraryTotal === 1 ? "question" : "questions"}`}
+                  </span>
+                ) : (
+                  <span aria-hidden className="h-3 w-24 animate-pulse rounded-sm bg-muted-fill" />
+                )}
+                {libraryReady && libraryHasMore ? (
+                  <button
+                    type="button"
+                    disabled={bankLoading}
+                    onClick={() => {
+                      setLoadingMore(true);
+                      loadBank(bank?.page.items.length ?? 0);
+                    }}
+                    className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md border border-edge bg-surface px-3 text-[11.5px] font-semibold text-accent-text hover:border-accent disabled:opacity-60 lg:h-[26px] lg:px-2.5"
+                  >
+                    {bankLoading ? (
+                      <Loader2 aria-hidden className="h-3.5 w-3.5 animate-spin" />
+                    ) : null}
+                    Load more
+                  </button>
+                ) : null}
+              </div>
               <Link
                 href="/admin/questions"
-                className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-md border border-dashed border-edge text-[12px] font-medium text-g500 hover:border-accent hover:text-accent-text lg:h-[30px]"
+                className="mt-2 inline-flex h-10 w-full items-center justify-center rounded-md border border-dashed border-edge text-[12px] font-medium text-g500 hover:border-accent hover:text-accent-text lg:h-[30px]"
               >
                 + Write a new question
               </Link>
