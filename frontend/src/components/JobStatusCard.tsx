@@ -11,8 +11,10 @@ import { type PlanLimit, planLimitOf } from "@/lib/plan-limit";
 
 /** Status card (screen 08 rail): current status, Publish / Close, live
  * since, and for a job that is not live the candidate view through a 7-day
- * preview link (spec job posts v2 5.3). A live job's public link lives in
- * the Share card alone. Shared by the editor and the job overview. */
+ * preview link (spec job posts v2 5.3). On the job overview a live job's
+ * public link lives in the Share card alone; the editor has no Share card,
+ * so it passes `publicUrl` and the card links the live posting itself.
+ * Shared by the editor and the job overview. */
 
 const actionCls =
   "inline-flex h-7 items-center gap-1 rounded-sm border border-edge px-2.5 text-[12.5px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50";
@@ -120,6 +122,7 @@ export function JobStatusCard({
   applicantCount = null,
   showAction = true,
   unsaved = false,
+  publicUrl = null,
   onError,
   onChanged,
 }: {
@@ -133,6 +136,9 @@ export function JobStatusCard({
    * Close would act on the stored job, not on what is on screen, so they
    * wait for Save */
   unsaved?: boolean;
+  /** the live posting's public URL: a live job then offers "View as
+   * candidate" as a plain link. Pages with a Share card leave it out. */
+  publicUrl?: string | null;
   onError: (message: string) => void;
   onChanged: () => void;
 }) {
@@ -188,6 +194,14 @@ export function JobStatusCard({
       ) : null}
       {statusLine(job) ? (
         <p className="mt-2.5 font-mono text-[11px] text-g500">{statusLine(job)}</p>
+      ) : null}
+      {live && publicUrl ? (
+        <div className="mt-3">
+          <a href={publicUrl} target="_blank" rel="noopener noreferrer" className={actionCls}>
+            View as candidate
+            <ExternalLink aria-hidden className="h-3 w-3" />
+          </a>
+        </div>
       ) : null}
       {!live ? (
         <div className="mt-3 flex flex-wrap items-center gap-2">

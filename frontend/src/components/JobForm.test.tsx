@@ -664,6 +664,72 @@ describe("JobForm job fields", () => {
   });
 });
 
+describe("JobForm layout", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockedQnr.list.mockResolvedValue([]);
+    mockedQ.resolve.mockResolvedValue([]);
+    mockedQ.match.mockResolvedValue(BIG_POOL);
+    vi.mocked(team.list).mockResolvedValue([]);
+  });
+
+  function precedes(first: HTMLElement, second: HTMLElement): boolean {
+    return (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  }
+
+  it("reads top-down: the role, then headed Pay and Posting details, then a folded Team only group", () => {
+    render(<JobForm submitLabel="Create job" onSubmit={vi.fn()} />);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+      "Pay",
+      "Posting details",
+      "Team only",
+    ]);
+    const description = screen.getByLabelText("Description");
+    expect(precedes(screen.getByLabelText("Employment type"), description)).toBe(true);
+    expect(precedes(description, screen.getByLabelText("Tags"))).toBe(true);
+    expect(precedes(screen.getByLabelText("Tags"), screen.getByLabelText("Salary min"))).toBe(true);
+    expect(precedes(screen.getByLabelText("Period"), screen.getByLabelText("Department"))).toBe(
+      true,
+    );
+    expect(
+      precedes(screen.getByLabelText("Posting language"), screen.getByLabelText(/^Owner/)),
+    ).toBe(true);
+
+    const teamOnly = screen.getByRole("heading", { name: "Team only" }).closest("details");
+    expect(teamOnly).not.toBeNull();
+    expect(teamOnly!.open).toBe(false);
+    expect(teamOnly).toContainElement(screen.getByLabelText(/^Owner/));
+    expect(teamOnly).toContainElement(screen.getByLabelText(/^Internal note/));
+    expect(teamOnly).toHaveTextContent("Owner and internal note. Never shown to candidates.");
+  });
+
+  it("says what the folded Team only group holds and follows edits", async () => {
+    render(
+      <JobForm
+        initial={makeJob({ owner_user_id: "user-x", internal_note: "Budget approved" })}
+        submitLabel="Save changes"
+        onSubmit={vi.fn()}
+      />,
+    );
+    const summary = screen.getByRole("heading", { name: "Team only" }).parentElement!;
+    expect(summary).toHaveTextContent("Owner set, has a note. Never shown to candidates.");
+    await userEvent.clear(screen.getByLabelText(/^Internal note/));
+    expect(summary).toHaveTextContent("Owner set. Never shown to candidates.");
+    await userEvent.selectOptions(screen.getByLabelText(/^Owner/), "");
+    expect(summary).toHaveTextContent("Owner and internal note. Never shown to candidates.");
+  });
+
+  it("says where the currency and the posting language show up", () => {
+    render(<JobForm submitLabel="Create job" onSubmit={vi.fn()} />);
+    expect(screen.getByLabelText("Currency (ISO)")).toHaveAccessibleDescription(
+      "Shown on the job page and to Google Jobs.",
+    );
+    expect(screen.getByLabelText("Posting language")).toHaveAccessibleDescription(
+      "Shown on the job page and to Google Jobs.",
+    );
+  });
+});
+
 describe("JobForm field checks", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -699,7 +765,7 @@ describe("JobForm field checks", () => {
     expect(max).toHaveAccessibleDescription("Salary max must be at least the min.");
     expect(max).toHaveFocus();
     expect(screen.getByLabelText("Currency (ISO)")).toHaveAccessibleDescription(
-      "Use a 3-letter currency code, like EUR or USD.",
+      "Use a 3-letter currency code, like EUR or USD. Shown on the job page and to Google Jobs.",
     );
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Check 2 fields before saving: Salary max, Currency.",

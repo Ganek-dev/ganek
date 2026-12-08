@@ -7,22 +7,24 @@ import { useCallback, useEffect, useState } from "react";
 import { JobForm } from "@/components/JobForm";
 import { StatusPill } from "@/components/JobStatus";
 import { JobStatusCard } from "@/components/JobStatusCard";
-import { api, companyApi, type JobOut, type ScreeningQuestion } from "@/lib/api";
+import { api, companyApi, type CompanySummary, type JobOut } from "@/lib/api";
+import { careersUrl } from "@/lib/careers";
 
 export default function EditJobPage() {
   const router = useRouter();
   const params = useParams<{ id: string }>();
   const [job, setJob] = useState<JobOut | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // for "Reset to company defaults" in the screening editor; a failed fetch
-  // only hides that button
-  const [defaults, setDefaults] = useState<ScreeningQuestion[] | undefined>(undefined);
+  // for "Reset to company defaults" in the screening editor and the public
+  // link of a live job in the status card; a failed fetch only hides both
+  const [company, setCompany] = useState<CompanySummary | null>(null);
   useEffect(() => {
     companyApi
       .summary()
-      .then((summary) => setDefaults(summary.screening_questions))
-      .catch(() => setDefaults(undefined));
+      .then(setCompany)
+      .catch(() => setCompany(null));
   }, []);
+  const defaults = company?.screening_questions;
 
   const reload = useCallback(() => {
     api.jobs
@@ -50,6 +52,11 @@ export default function EditJobPage() {
       </section>
     );
   }
+
+  // the overview builds the same URL for its Share card
+  const publicUrl = company
+    ? `${careersUrl(company.mode, company.slug, company.careers_domain)}/jobs/${job.slug}`
+    : null;
 
   return (
     <section className="space-y-5">
@@ -88,7 +95,13 @@ export default function EditJobPage() {
         }}
         cancelHref={`/admin/jobs/${job.id}`}
         rail={({ dirty }) => (
-          <JobStatusCard job={job} unsaved={dirty} onError={setError} onChanged={reload} />
+          <JobStatusCard
+            job={job}
+            unsaved={dirty}
+            publicUrl={publicUrl}
+            onError={setError}
+            onChanged={reload}
+          />
         )}
       />
     </section>

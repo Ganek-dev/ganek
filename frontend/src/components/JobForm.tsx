@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { Bold, ExternalLink, Heading2, Italic, Link2, List, X } from "lucide-react";
+import { Bold, ChevronRight, ExternalLink, Heading2, Italic, Link2, List, X } from "lucide-react";
 
 import { ApiError, questionnaires, questions, team } from "@/lib/api";
 import { locationPolicyHint } from "@/lib/location-policy";
@@ -43,7 +43,10 @@ import type {
 
 /** Job form, handoff screen 08: two-column layout with a fields card and a
  * right rail holding the Skills assessment card (toggle, difficulty chips,
- * segmented per-question timer). Questionnaire attach lands with D4. */
+ * segmented per-question timer). The fields card reads top-down the way a
+ * candidate does (title, place, description, tags), then the headed Pay and
+ * Posting details groups, then a folded Team only group (owner, internal
+ * note). Questionnaire attach lands with D4. */
 
 const DIFFICULTIES: Difficulty[] = [1, 2, 3, 4, 5];
 const TIMER_PRESETS = [20, 25, 30, 45, 60];
@@ -223,6 +226,17 @@ const SALARY_PERIODS: { value: SalaryPeriod; label: string }[] = [
   { value: "hour", label: "per hour" },
 ];
 
+/** What the folded "Team only" group holds, so a saved owner or note is not
+ * hidden by the fold. Candidates never see either field. */
+export function teamOnlySummary(ownerSet: boolean, noteSet: boolean): string {
+  const parts = [ownerSet ? "owner set" : null, noteSet ? "has a note" : null].filter(
+    (part): part is string => part !== null,
+  );
+  if (parts.length === 0) return "Owner and internal note. Never shown to candidates.";
+  const joined = parts.join(", ");
+  return `${joined[0].toUpperCase()}${joined.slice(1)}. Never shown to candidates.`;
+}
+
 const inputCls =
   "h-9 w-full rounded-md border border-edge bg-transparent px-3 text-sm focus:border-g400";
 const labelCls = "text-[13.5px] font-medium";
@@ -300,6 +314,10 @@ export function JobForm({
   const policyHint = locationPolicyHint(location, remotePolicy);
   const [closesOn, setClosesOn] = useState(initial?.closes_at?.slice(0, 10) ?? "");
   const [teammates, setTeammates] = useState<TeamUser[]>([]);
+  // only for the folded "Team only" summary; the submit still reads FormData
+  const [ownerSet, setOwnerSet] = useState(Boolean(initial?.owner_user_id));
+  const [noteSet, setNoteSet] = useState(Boolean(initial?.internal_note?.trim()));
+  const teamOnlyHint = teamOnlySummary(ownerSet, noteSet);
   const languageOptions =
     initial?.language && !LANGUAGES.some((l) => l.value === initial.language)
       ? [...LANGUAGES, { value: initial.language, label: initial.language }]
@@ -624,6 +642,8 @@ export function JobForm({
       className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_340px]"
     >
       <div className="card flex flex-col gap-5 p-6">
+        {/* The role first, in the order a candidate reads it; then the headed
+            Pay and Posting details groups; team-only fields fold away last. */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-2">
             <span className="flex items-baseline justify-between gap-2">
@@ -696,235 +716,6 @@ export function JobForm({
           </p>
         )}
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <label className="flex flex-col gap-2">
-            <span className={labelCls}>Department</span>
-            <input
-              name="department"
-              maxLength={100}
-              placeholder="Engineering"
-              defaultValue={initial?.department ?? ""}
-              className={inputCls}
-            />
-          </label>
-          <label className="flex flex-col gap-2">
-            <span className={labelCls}>Seniority</span>
-            <select name="seniority" defaultValue={initial?.seniority ?? ""} className={inputCls}>
-              <option value="">Not set</option>
-              {SENIORITIES.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-          <div className="flex flex-col gap-2">
-            <label className="flex flex-col gap-2">
-              <span className={labelCls}>Salary min</span>
-              <input
-                name="salary_min"
-                type="number"
-                inputMode="numeric"
-                min={0}
-                step={1}
-                defaultValue={initial?.salary_min ?? ""}
-                {...invalidProps("salary_min")}
-                className={inputCls + (fieldErrors.salary_min ? invalidCls : "")}
-              />
-            </label>
-            {fieldError("salary_min")}
-          </div>
-          <div className="flex flex-col gap-2">
-            <label className="flex flex-col gap-2">
-              <span className={labelCls}>Salary max</span>
-              <input
-                name="salary_max"
-                type="number"
-                inputMode="numeric"
-                min={0}
-                step={1}
-                defaultValue={initial?.salary_max ?? ""}
-                {...invalidProps("salary_max")}
-                className={inputCls + (fieldErrors.salary_max ? invalidCls : "")}
-              />
-            </label>
-            {fieldError("salary_max")}
-          </div>
-          <div className="flex flex-col gap-2">
-            <label className="flex flex-col gap-2">
-              <span className={labelCls}>Currency (ISO)</span>
-              <input
-                name="salary_currency"
-                maxLength={3}
-                placeholder="EUR"
-                list="currency-options"
-                autoCapitalize="characters"
-                autoComplete="off"
-                spellCheck={false}
-                defaultValue={initial?.salary_currency ?? ""}
-                {...invalidProps("salary_currency")}
-                className={
-                  inputCls + " uppercase" + (fieldErrors.salary_currency ? invalidCls : "")
-                }
-              />
-              <datalist id="currency-options">
-                {COMMON_CURRENCIES.map((code) => (
-                  <option key={code} value={code} />
-                ))}
-              </datalist>
-            </label>
-            {fieldError("salary_currency")}
-          </div>
-          <label className="flex flex-col gap-2">
-            <span className={labelCls}>Period</span>
-            <select
-              name="salary_period"
-              defaultValue={initial?.salary_period ?? "year"}
-              className={inputCls}
-            >
-              {SALARY_PERIODS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-2">
-            <label className="flex flex-col gap-2">
-              <span className={labelCls}>Closes on</span>
-              <input
-                name="closes_at"
-                type="date"
-                value={closesOn}
-                onChange={(e) => setClosesOn(e.target.value)}
-                {...invalidProps("closes_at", closesInPast ? "closes-past-hint" : "closes-hint")}
-                className={inputCls + (fieldErrors.closes_at ? invalidCls : "")}
-              />
-            </label>
-            {fieldError("closes_at")}
-            {closesInPast ? (
-              <span
-                id="closes-past-hint"
-                role="status"
-                className="text-xs leading-[18px] text-amber-700 dark:text-amber-300"
-              >
-                This day has already passed. Search engines treat the posting as expired, and
-                with automatic close on the job closes within the hour.
-              </span>
-            ) : (
-              <span id="closes-hint" className="text-xs text-g500">
-                Optional. Tells search engines when the posting expires.
-              </span>
-            )}
-          </div>
-          <div className="flex flex-col gap-2 sm:pt-7">
-            <label className="flex items-start gap-2 text-[13.5px]">
-              <input
-                type="checkbox"
-                name="auto_close"
-                defaultChecked={initial?.auto_close ?? false}
-                disabled={closesOn === ""}
-                aria-describedby="auto-close-hint"
-                className="mt-0.5 h-4 w-4"
-              />
-              <span>Close the job automatically after this day</span>
-            </label>
-            <span id="auto-close-hint" className="text-xs text-g500">
-              {closesOn === ""
-                ? "Pick a closes-on date first. Off means the job stays open until you close it."
-                : "Closes when the day is over (UTC). Applicants already in the pipeline stay where they are."}
-            </span>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <label className="flex flex-col gap-2">
-            <span className={labelCls}>Posting language</span>
-            <select name="language" defaultValue={initial?.language ?? ""} className={inputCls}>
-              <option value="">Not set</option>
-              {languageOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-2">
-            <span className={labelCls}>Owner</span>
-            <select
-              key={teammates.length}
-              name="owner_user_id"
-              defaultValue={initial?.owner_user_id ?? ""}
-              className={inputCls}
-            >
-              <option value="">No owner</option>
-              {initial?.owner_user_id &&
-              !teammates.some((user) => user.id === initial.owner_user_id) ? (
-                <option value={initial.owner_user_id}>Current owner</option>
-              ) : null}
-              {teammates.map((user) => (
-                <option key={user.id} value={user.id}>
-                  {user.display_label || user.display_name || user.email}
-                </option>
-              ))}
-            </select>
-            <span className="text-xs text-g500">Team only, never shown to candidates.</span>
-          </label>
-        </div>
-
-        <label className="flex flex-col gap-2">
-          <span className={labelCls}>Internal note</span>
-          <textarea
-            name="internal_note"
-            maxLength={5000}
-            rows={2}
-            defaultValue={initial?.internal_note ?? ""}
-            className="w-full rounded-md border border-edge bg-transparent px-3 py-2 text-sm focus:border-g400"
-          />
-          <span className="text-xs text-g500">
-            Team only: budget, approvals, who to ask. Never shown to candidates.
-          </span>
-        </label>
-
-        {initial ? (
-          <div className="flex flex-col gap-2">
-            <span className={labelCls}>URL slug</span>
-            <div data-field className="flex h-9 items-center overflow-hidden rounded-md border border-edge">
-              <span className="flex h-full items-center border-r border-edge bg-muted-fill px-3 font-mono text-xs text-g500">
-                jobs/
-              </span>
-              <input
-                aria-label="URL slug"
-                readOnly
-                value={initial.slug}
-                className="h-full flex-1 bg-transparent px-3 font-mono text-[12.5px]"
-              />
-            </div>
-          </div>
-        ) : null}
-
-        <div className="flex flex-col gap-2">
-          <span id="tags-label" className={labelCls}>
-            Tags
-          </span>
-          <TagChipInput
-            labelledBy="tags-label"
-            tags={tags}
-            onChange={setTags}
-            placeholder="Add tag…"
-            removeLabel={(tag) => `Remove tag ${tag}`}
-          />
-          <span className="text-xs text-g500">
-            Shown on the careers page and used for quiz matching.
-          </span>
-        </div>
-
         <div className="flex flex-col gap-2">
           <label htmlFor="description_md" className={labelCls}>
             Description
@@ -959,6 +750,271 @@ export function JobForm({
             />
           </div>
         </div>
+
+        <div className="flex flex-col gap-2">
+          <span id="tags-label" className={labelCls}>
+            Tags
+          </span>
+          <TagChipInput
+            labelledBy="tags-label"
+            tags={tags}
+            onChange={setTags}
+            placeholder="Add tag…"
+            removeLabel={(tag) => `Remove tag ${tag}`}
+          />
+          <span className="text-xs text-g500">
+            Shown on the careers page and used for quiz matching.
+          </span>
+        </div>
+
+        <section aria-labelledby="pay-heading" className="flex flex-col gap-4 border-t border-edge pt-5">
+          <h2 id="pay-heading" className="card-title">
+            Pay
+          </h2>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+            <div className="flex flex-col gap-2">
+              <label className="flex flex-col gap-2">
+                <span className={labelCls}>Salary min</span>
+                <input
+                  name="salary_min"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  step={1}
+                  defaultValue={initial?.salary_min ?? ""}
+                  {...invalidProps("salary_min")}
+                  className={inputCls + (fieldErrors.salary_min ? invalidCls : "")}
+                />
+              </label>
+              {fieldError("salary_min")}
+            </div>
+            <div className="flex flex-col gap-2">
+              <label className="flex flex-col gap-2">
+                <span className={labelCls}>Salary max</span>
+                <input
+                  name="salary_max"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  step={1}
+                  defaultValue={initial?.salary_max ?? ""}
+                  {...invalidProps("salary_max")}
+                  className={inputCls + (fieldErrors.salary_max ? invalidCls : "")}
+                />
+              </label>
+              {fieldError("salary_max")}
+            </div>
+            <div className="flex flex-col gap-2">
+              <label className="flex flex-col gap-2">
+                <span className={labelCls}>Currency (ISO)</span>
+                <input
+                  name="salary_currency"
+                  maxLength={3}
+                  placeholder="EUR"
+                  list="currency-options"
+                  autoCapitalize="characters"
+                  autoComplete="off"
+                  spellCheck={false}
+                  defaultValue={initial?.salary_currency ?? ""}
+                  {...invalidProps("salary_currency", "currency-hint")}
+                  className={
+                    inputCls + " uppercase" + (fieldErrors.salary_currency ? invalidCls : "")
+                  }
+                />
+                <datalist id="currency-options">
+                  {COMMON_CURRENCIES.map((code) => (
+                    <option key={code} value={code} />
+                  ))}
+                </datalist>
+              </label>
+              {fieldError("salary_currency")}
+              <span id="currency-hint" className="text-xs text-g500">
+                Shown on the job page and to Google Jobs.
+              </span>
+            </div>
+            <label className="flex flex-col gap-2">
+              <span className={labelCls}>Period</span>
+              <select
+                name="salary_period"
+                defaultValue={initial?.salary_period ?? "year"}
+                className={inputCls}
+              >
+                {SALARY_PERIODS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </section>
+
+        <section
+          aria-labelledby="posting-heading"
+          className="flex flex-col gap-4 border-t border-edge pt-5"
+        >
+          <h2 id="posting-heading" className="card-title">
+            Posting details
+          </h2>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <label className="flex flex-col gap-2">
+              <span className={labelCls}>Department</span>
+              <input
+                name="department"
+                maxLength={100}
+                placeholder="Engineering"
+                defaultValue={initial?.department ?? ""}
+                className={inputCls}
+              />
+            </label>
+            <label className="flex flex-col gap-2">
+              <span className={labelCls}>Seniority</span>
+              <select name="seniority" defaultValue={initial?.seniority ?? ""} className={inputCls}>
+                <option value="">Not set</option>
+                {SENIORITIES.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <label className="flex flex-col gap-2">
+                <span className={labelCls}>Closes on</span>
+                <input
+                  name="closes_at"
+                  type="date"
+                  value={closesOn}
+                  onChange={(e) => setClosesOn(e.target.value)}
+                  {...invalidProps("closes_at", closesInPast ? "closes-past-hint" : "closes-hint")}
+                  className={inputCls + (fieldErrors.closes_at ? invalidCls : "")}
+                />
+              </label>
+              {fieldError("closes_at")}
+              {closesInPast ? (
+                <span
+                  id="closes-past-hint"
+                  role="status"
+                  className="text-xs leading-[18px] text-amber-700 dark:text-amber-300"
+                >
+                  This day has already passed. Search engines treat the posting as expired, and
+                  with automatic close on the job closes within the hour.
+                </span>
+              ) : (
+                <span id="closes-hint" className="text-xs text-g500">
+                  Optional. Tells search engines when the posting expires.
+                </span>
+              )}
+            </div>
+            <div className="flex flex-col gap-2 sm:pt-7">
+              <label className="flex items-start gap-2 text-[13.5px]">
+                <input
+                  type="checkbox"
+                  name="auto_close"
+                  defaultChecked={initial?.auto_close ?? false}
+                  disabled={closesOn === ""}
+                  aria-describedby="auto-close-hint"
+                  className="mt-0.5 h-4 w-4"
+                />
+                <span>Close the job automatically after this day</span>
+              </label>
+              <span id="auto-close-hint" className="text-xs text-g500">
+                {closesOn === ""
+                  ? "Pick a closes-on date first. Off means the job stays open until you close it."
+                  : "Closes when the day is over (UTC). Applicants already in the pipeline stay where they are."}
+              </span>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <label className="flex flex-col gap-2">
+                <span className={labelCls}>Posting language</span>
+                <select
+                  name="language"
+                  defaultValue={initial?.language ?? ""}
+                  aria-describedby="language-hint"
+                  className={inputCls}
+                >
+                  <option value="">Not set</option>
+                  {languageOptions.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span id="language-hint" className="text-xs text-g500">
+                Shown on the job page and to Google Jobs.
+              </span>
+            </div>
+            {initial ? (
+              <div className="flex flex-col gap-2">
+                <span className={labelCls}>URL slug</span>
+                <div data-field className="flex h-9 items-center overflow-hidden rounded-md border border-edge">
+                  <span className="flex h-full items-center border-r border-edge bg-muted-fill px-3 font-mono text-xs text-g500">
+                    jobs/
+                  </span>
+                  <input
+                    aria-label="URL slug"
+                    readOnly
+                    value={initial.slug}
+                    className="h-full flex-1 bg-transparent px-3 font-mono text-[12.5px]"
+                  />
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </section>
+
+        <details className="group border-t border-edge pt-5">
+          <summary className="flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
+            <ChevronRight
+              aria-hidden
+              className="h-4 w-4 shrink-0 text-g500 transition-transform group-open:rotate-90"
+            />
+            <h2 className="card-title">Team only</h2>
+            <span className="text-xs text-g500">{teamOnlyHint}</span>
+          </summary>
+          <div className="mt-4 flex flex-col gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <label className="flex flex-col gap-2">
+                <span className={labelCls}>Owner</span>
+                <select
+                  key={teammates.length}
+                  name="owner_user_id"
+                  defaultValue={initial?.owner_user_id ?? ""}
+                  onChange={(e) => setOwnerSet(e.target.value !== "")}
+                  className={inputCls}
+                >
+                  <option value="">No owner</option>
+                  {initial?.owner_user_id &&
+                  !teammates.some((user) => user.id === initial.owner_user_id) ? (
+                    <option value={initial.owner_user_id}>Current owner</option>
+                  ) : null}
+                  {teammates.map((user) => (
+                    <option key={user.id} value={user.id}>
+                      {user.display_label || user.display_name || user.email}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <label className="flex flex-col gap-2">
+              <span className={labelCls}>Internal note</span>
+              <textarea
+                name="internal_note"
+                maxLength={5000}
+                rows={2}
+                defaultValue={initial?.internal_note ?? ""}
+                onChange={(e) => setNoteSet(e.target.value.trim() !== "")}
+                className="w-full rounded-md border border-edge bg-transparent px-3 py-2 text-sm focus:border-g400"
+              />
+              <span className="text-xs text-g500">Budget, approvals, who to ask.</span>
+            </label>
+          </div>
+        </details>
 
         <div className="card px-5 py-[18px]">
           <span className="font-heading text-[15px] font-semibold">Screening questions</span>
