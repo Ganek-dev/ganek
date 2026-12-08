@@ -19,12 +19,19 @@ import {
 } from "lucide-react";
 
 import { DifficultyDots } from "@/components/DifficultyDots";
+import {
+  QuestionnaireDeleteDialog,
+  usedByLabel,
+  type QuestionnaireDeleteRequest,
+} from "@/components/QuestionnaireDeleteDialog";
 import { Switch } from "@/components/ui/switch";
 import {
+  ApiError,
   questionnaires,
   questions,
   type BankPage,
   type Difficulty,
+  type QuestionnaireJobRef,
   type QuestionnaireOut,
   type QuestionOut,
   type ResolvedQuestion,
@@ -370,6 +377,10 @@ export default function QuestionnaireBuilderPage() {
   const router = useRouter();
   const params = useParams<{ id: string }>();
   const [questionnaire, setQuestionnaire] = useState<QuestionnaireOut | null>(null);
+  // jobs whose quiz points at this set: named in the header, and they block Delete
+  const [usedBy, setUsedBy] = useState<QuestionnaireJobRef[]>([]);
+  const [deleteRequest, setDeleteRequest] = useState<QuestionnaireDeleteRequest | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [name, setName] = useState("");
   const [shuffle, setShuffle] = useState(false);
   const [refs, setRefs] = useState<string[]>([]);
@@ -417,6 +428,7 @@ export default function QuestionnaireBuilderPage() {
       .get(params.id)
       .then((row) => {
         setQuestionnaire(row);
+        setUsedBy(row.used_by);
         setName(row.name);
         setShuffle(row.shuffle);
         setRefs(row.question_refs);
@@ -797,17 +809,40 @@ export default function QuestionnaireBuilderPage() {
     el.focus({ preventScroll: true });
   }
 
-  async function handleDelete() {
+  function askDelete() {
     if (!questionnaire) return;
-    if (!window.confirm(`Delete questionnaire "${questionnaire.name}"?`)) return;
-    // nothing left to save into a row that is about to go
-    clearSaveTimer();
-    pendingRef.current = null;
+    setDeleteRequest({ name: name.trim() || questionnaire.name, jobs: usedBy });
+  }
+
+  /** The jobs the API names when it refuses a delete (409), or null. */
+  function jobsFromRefusal(err: unknown): QuestionnaireJobRef[] | null {
+    if (!(err instanceof ApiError) || err.status !== 409) return null;
+    const body = err.body as { code?: unknown; jobs?: unknown } | undefined;
+    if (body?.code !== "questionnaire_in_use" || !Array.isArray(body.jobs)) return null;
+    return body.jobs as QuestionnaireJobRef[];
+  }
+
+  async function handleDelete() {
+    if (!questionnaire || deleting) return;
+    setDeleting(true);
     try {
       await questionnaires.delete(questionnaire.id);
+      // nothing left to save into a row that is gone
+      clearSaveTimer();
+      pendingRef.current = null;
       router.push("/admin/questionnaires");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Delete failed");
+      const jobs = jobsFromRefusal(err);
+      if (jobs) {
+        // a job was attached since the page loaded: the dialog names it
+        setUsedBy(jobs);
+        setDeleteRequest((current) => (current ? { ...current, jobs } : current));
+      } else {
+        setDeleteRequest(null);
+        setError(err instanceof Error ? err.message : "Delete failed");
+      }
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -933,10 +968,36 @@ export default function QuestionnaireBuilderPage() {
               Name required - changes are not saved until the questionnaire has a name.
             </p>
           ) : null}
+          {/* which jobs screen with this set; fixed line height so the
+              header does not move when the answer lands */}
+          <p className="mt-1.5 min-h-[18px] text-[12.5px] leading-[18px] text-g500">
+            {loading ? null : usedBy.length === 0 ? (
+              "Not attached to any job"
+            ) : (
+              <>
+                {usedByLabel(usedBy.length)}:{" "}
+                {usedBy.map((job, index) => (
+                  <span key={job.id}>
+                    {index > 0 ? ", " : ""}
+                    <Link
+                      href={`/admin/jobs/${job.id}`}
+                      className="text-accent-text hover:underline"
+                    >
+                      {job.title}
+                    </Link>
+                  </span>
+                ))}
+                <span className="text-g500">
+                  {" "}
+                  · Changes apply to candidates who start the quiz from now on
+                </span>
+              </>
+            )}
+          </p>
         </div>
         <button
           type="button"
-          onClick={handleDelete}
+          onClick={askDelete}
           disabled={loading}
           className="inline-flex h-10 items-center gap-1.5 rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50 lg:h-8"
         >
@@ -944,6 +1005,13 @@ export default function QuestionnaireBuilderPage() {
           Delete
         </button>
       </div>
+
+      <QuestionnaireDeleteDialog
+        request={deleteRequest}
+        busy={deleting}
+        onCancel={() => setDeleteRequest(null)}
+        onConfirm={handleDelete}
+      />
 
       {error ? (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">

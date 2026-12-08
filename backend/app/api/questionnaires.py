@@ -6,6 +6,7 @@ from app.api.deps import DbSession, StaffCompany
 from app.models import Questionnaire
 from app.schemas.questionnaires import (
     QuestionnaireCreate,
+    QuestionnaireDetail,
     QuestionnaireListItem,
     QuestionnaireOut,
     QuestionnaireUpdate,
@@ -42,11 +43,15 @@ async def create_questionnaire(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from None
 
 
-@router.get("/{questionnaire_id}", response_model=QuestionnaireOut)
+@router.get("/{questionnaire_id}", response_model=QuestionnaireDetail)
 async def get_questionnaire(
     questionnaire_id: uuid.UUID, db: DbSession, company: StaffCompany
-) -> Questionnaire:
-    return await _get_or_404(db, company, questionnaire_id)
+) -> QuestionnaireDetail:
+    """The set plus ``used_by``: the company's jobs whose quiz points at it."""
+    detail = await questionnaires_service.get_questionnaire_detail(db, company, questionnaire_id)
+    if detail is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Questionnaire not found")
+    return detail
 
 
 @router.patch("/{questionnaire_id}", response_model=QuestionnaireOut)
@@ -67,5 +72,17 @@ async def update_questionnaire(
 async def delete_questionnaire(
     questionnaire_id: uuid.UUID, db: DbSession, company: StaffCompany
 ) -> None:
+    """204 when gone. 409 while any job (draft, open or closed) uses the set:
+    the detail carries ``jobs`` so the builder can name them."""
     questionnaire = await _get_or_404(db, company, questionnaire_id)
-    await questionnaires_service.delete_questionnaire(db, questionnaire)
+    try:
+        await questionnaires_service.delete_questionnaire(db, company, questionnaire)
+    except questionnaires_service.InUseError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "questionnaire_in_use",
+                "message": str(exc),
+                "jobs": [job.model_dump(mode="json") for job in exc.jobs],
+            },
+        ) from None
