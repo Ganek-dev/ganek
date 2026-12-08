@@ -6,7 +6,7 @@ import Link from "next/link";
 
 import { STATUS_LABEL } from "@/components/JobStatus";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import type { QuestionnaireJobRef } from "@/lib/api";
+import { ApiError, type QuestionnaireJobRef } from "@/lib/api";
 
 /** Confirm step for deleting a questionnaire. A set no job uses asks once and
  * deletes; a set that any job (draft, open or closed) still points at cannot
@@ -19,6 +19,14 @@ export interface QuestionnaireDeleteRequest {
   name: string;
   /** jobs whose quiz uses the set; any entry blocks the delete */
   jobs: QuestionnaireJobRef[];
+}
+
+/** The jobs the API names when it refuses a delete (409), or null. */
+export function jobsFromRefusal(err: unknown): QuestionnaireJobRef[] | null {
+  if (!(err instanceof ApiError) || err.status !== 409) return null;
+  const body = err.body as { code?: unknown; jobs?: unknown } | undefined;
+  if (body?.code !== "questionnaire_in_use" || !Array.isArray(body.jobs)) return null;
+  return body.jobs as QuestionnaireJobRef[];
 }
 
 /** "Used by 2 jobs" / "Used by 1 job". */

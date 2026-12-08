@@ -23,10 +23,10 @@ import {
   QuestionnaireDeleteDialog,
   usedByLabel,
   type QuestionnaireDeleteRequest,
+  jobsFromRefusal,
 } from "@/components/QuestionnaireDeleteDialog";
 import { Switch } from "@/components/ui/switch";
 import {
-  ApiError,
   questionnaires,
   questions,
   type BankPage,
@@ -558,6 +558,22 @@ export default function QuestionnaireBuilderPage() {
     if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight}px`;
   }, [name, questionnaire]);
 
+  // A set made a moment ago (New questionnaire, Duplicate) arrives with
+  // ?new=1: its placeholder name is focused and selected, ready to type over.
+  // The flag is dropped from the URL so a reload does not grab focus again.
+  const loaded = questionnaire !== null;
+  useEffect(() => {
+    if (!loaded) return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("new")) return;
+    url.searchParams.delete("new");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    const el = nameRef.current;
+    if (!el) return;
+    el.focus();
+    el.select();
+  }, [loaded]);
+
   function clearSaveTimer() {
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = null;
@@ -849,14 +865,6 @@ export default function QuestionnaireBuilderPage() {
   function askDelete() {
     if (!questionnaire) return;
     setDeleteRequest({ name: name.trim() || questionnaire.name, jobs: usedBy });
-  }
-
-  /** The jobs the API names when it refuses a delete (409), or null. */
-  function jobsFromRefusal(err: unknown): QuestionnaireJobRef[] | null {
-    if (!(err instanceof ApiError) || err.status !== 409) return null;
-    const body = err.body as { code?: unknown; jobs?: unknown } | undefined;
-    if (body?.code !== "questionnaire_in_use" || !Array.isArray(body.jobs)) return null;
-    return body.jobs as QuestionnaireJobRef[];
   }
 
   async function handleDelete() {
