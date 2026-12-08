@@ -560,7 +560,11 @@ describe("QuestionnaireBuilderPage", () => {
       );
       render(<QuestionnaireBuilderPage />);
       // the header, mix card and list card are in place before the set is known
-      expect(screen.getByRole("list", { name: "Loading questions" }).children).toHaveLength(3);
+      const skeletonRows = screen.getByRole("list", { name: "Loading questions" }).children;
+      expect(skeletonRows).toHaveLength(3);
+      // the three controls' footprint is already there, so the stem column
+      // has its final width before the rows land
+      expect(skeletonRows[0]!.lastElementChild!.children).toHaveLength(3);
       expect(screen.getByLabelText("Loading difficulty mix")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /Delete/ })).toBeDisabled();
       // the library would move on phones when the list takes its final length

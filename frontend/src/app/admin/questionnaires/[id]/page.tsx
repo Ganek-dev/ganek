@@ -238,9 +238,11 @@ interface BuilderRowProps {
   onDrop: () => void;
 }
 
-/** Row box: 12px padding, a 20px stem line (two below lg, where a stem has
- * about 210px) and a 16px meta line. The pending skeleton uses the same box,
- * so resolving the set swaps content in place. */
+/** Row box: 12px padding, a 20px stem line (two below lg) and a 16px meta
+ * line. Below lg the three controls wrap to their own 40px line under the
+ * stem, right-aligned, so the stem keeps the card's width (three 40px
+ * targets beside it would leave it 154px on a 390 phone). The pending
+ * skeleton uses the same box, so resolving the set swaps content in place. */
 function BuilderRow({
   index,
   question,
@@ -263,7 +265,7 @@ function BuilderRow({
       onDragOver={onDragOver}
       onDrop={onDrop}
       onDragEnd={onDragEnd}
-      className={`flex items-center gap-3 border-b border-divider px-4 py-3 last:border-b-0 hover:bg-hover-fill ${
+      className={`flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-divider px-4 py-3 last:border-b-0 hover:bg-hover-fill lg:flex-nowrap lg:gap-3 ${
         isDragging ? "opacity-40" : ""
       }`}
     >
@@ -283,13 +285,15 @@ function BuilderRow({
             {question ? stemFor(question.prompt_md) : `Missing question ${refId}`}
           </p>
           {question ? (
-            <div className="mt-1 flex flex-wrap items-center gap-2.5 font-mono text-[11px] leading-4 text-g500">
-              <span>{question.source === "seed" ? "bank" : "company"}</span>
+            /* one 16px line in every width: the tags give way, so the row
+               keeps the skeleton's height when the question lands */
+            <div className="mt-1 flex flex-nowrap items-center gap-2.5 font-mono text-[11px] leading-4 text-g500">
+              <span className="shrink-0">{question.source === "seed" ? "bank" : "company"}</span>
               <DifficultyDots level={question.difficulty} />
-              <span className="truncate">{question.tags.slice(0, 3).join(" · ")}</span>
-              <span className="lg:hidden">{question.time_limit_seconds}s</span>
+              <span className="min-w-0 truncate">{question.tags.slice(0, 3).join(" · ")}</span>
+              <span className="shrink-0 lg:hidden">{question.time_limit_seconds}s</span>
               {question.status === "retired" ? (
-                <span className="text-amber-700 dark:text-amber-400">retired</span>
+                <span className="shrink-0 text-amber-700 dark:text-amber-400">retired</span>
               ) : null}
             </div>
           ) : (
@@ -304,7 +308,7 @@ function BuilderRow({
           {question.time_limit_seconds}s
         </span>
       ) : null}
-      <div className="flex shrink-0 items-center gap-0.5">
+      <div className="flex basis-full items-center justify-end gap-0.5 lg:basis-auto lg:shrink-0">
         <button
           type="button"
           data-action="move-up"
@@ -339,17 +343,24 @@ function BuilderRow({
   );
 }
 
-/** The list card before the set is known: the same row box without a row's
- * controls. Its length cannot match the real set, so nothing is placed below
- * the list until the set has loaded (the library card comes then). */
+/** The list card before the set is known: the same row box with the grip
+ * and the three controls as blank footprints, so the stem column already
+ * has its final width and nothing slides when the rows land. Its length
+ * cannot match the real set, so nothing is placed below the list until the
+ * set has loaded (the library card comes then). */
 function BuilderRowSkeleton({ index }: { index: number }) {
   return (
-    <li className="flex items-center gap-3 border-b border-divider px-4 py-3 last:border-b-0">
-      <span aria-hidden className="h-3.5 w-3.5 shrink-0" />
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-divider px-4 py-3 last:border-b-0 lg:flex-nowrap lg:gap-3">
+      <span aria-hidden className="hidden h-3.5 w-3.5 shrink-0 lg:block" />
       <span className="w-6 shrink-0 font-mono text-[11px] text-g500">{index + 1}</span>
       <div className="min-w-0 flex-1">
         <div className="h-10 w-3/4 animate-pulse rounded-sm bg-muted-fill lg:h-5" />
         <div className="mt-1 h-4 w-2/5 animate-pulse rounded-sm bg-muted-fill" />
+      </div>
+      <div aria-hidden className="flex basis-full items-center justify-end gap-0.5 lg:basis-auto lg:shrink-0">
+        <span className="h-10 w-10 lg:h-7 lg:w-7" />
+        <span className="h-10 w-10 lg:h-7 lg:w-7" />
+        <span className="h-10 w-10 lg:h-7 lg:w-7" />
       </div>
     </li>
   );
@@ -1011,7 +1022,9 @@ export default function QuestionnaireBuilderPage() {
             )}
             {refs.length > 0 ? (
               <p className="border-t border-divider py-3 text-center font-mono text-[11px] text-g500">
-                reorder with the arrows or by dragging - order is what candidates see unless shuffled
+                <span className="lg:hidden">reorder with the arrows</span>
+                <span className="hidden lg:inline">reorder with the arrows or by dragging</span>
+                {" "}- order is what candidates see unless shuffled
               </p>
             ) : null}
           </div>
