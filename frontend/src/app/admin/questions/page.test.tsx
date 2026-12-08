@@ -3,9 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  api,
   questionnaires,
   questions,
   type BankPage,
+  type JobOut,
   type QuestionOut,
   type QuestionnaireOut,
 } from "@/lib/api";
@@ -18,6 +20,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...original,
+    api: { ...original.api, jobs: { ...original.api.jobs, list: vi.fn() } },
     questions: {
       list: vi.fn(),
       create: vi.fn(),
@@ -44,6 +47,40 @@ vi.mock("@/lib/api", async (importOriginal) => {
 
 const mocked = vi.mocked(questions);
 const mockedQnr = vi.mocked(questionnaires);
+const mockedJobs = vi.mocked(api.jobs);
+
+/** One published job whose quiz draws from the "internal" tag. */
+const job: JobOut = {
+  screening_questions: [],
+  id: "11111111-1111-1111-1111-111111111111",
+  slug: "platform-engineer",
+  title: "Platform engineer",
+  description_md: "",
+  location: "",
+  remote_policy: "remote",
+  employment_type: "full_time",
+  salary_min: null,
+  salary_max: null,
+  salary_currency: null,
+  salary_period: "year",
+  closes_at: null,
+  tags: ["python"],
+  status: "published",
+  quiz_config: {
+    enabled: true,
+    tags: ["internal"],
+    question_count: 6,
+    include_company_questions: true,
+    time_limit_seconds: 20,
+    difficulties: null,
+    exclude_ids: [],
+    questionnaire_id: null,
+  },
+  published_at: "2026-07-01T00:00:00Z",
+  closed_at: null,
+  created_at: "2026-07-01T00:00:00Z",
+  updated_at: "2026-07-01T00:00:00Z",
+} as JobOut;
 
 const questionnaire: QuestionnaireOut = {
   id: "qnr-1",
@@ -103,6 +140,7 @@ describe("QuestionsPage", () => {
     mockedQnr.list.mockResolvedValue([questionnaire]);
     mocked.usage.mockResolvedValue({});
     mocked.stats.mockResolvedValue({});
+    mockedJobs.list.mockResolvedValue([job]);
     mockedQnr.update.mockImplementation(async (id, patch) => ({
       ...questionnaire,
       id,
@@ -459,6 +497,7 @@ describe("QuestionsPage", () => {
     await userEvent.type(screen.getByLabelText("Option B"), "Chaos");
     await userEvent.type(screen.getByLabelText("Option C"), "Tabs");
     await userEvent.type(screen.getByLabelText("Option D"), "None");
+    await userEvent.click(screen.getByRole("radio", { name: "A is correct" }));
     await userEvent.type(screen.getByLabelText("Tags"), " Internal, style ");
     await userEvent.click(screen.getByRole("button", { name: "Create question" }));
 
@@ -488,7 +527,8 @@ describe("QuestionsPage", () => {
       const prompt = within(form).getByLabelText(/Question \(markdown/);
       expect(prompt).toHaveValue("What does our deploy script do?");
       expect(within(form).getByLabelText("Option B")).toHaveValue("Builds");
-      expect(within(form).getByLabelText("Tags")).toHaveValue("internal");
+      expect(within(form).getByRole("button", { name: "Remove tag internal" })).toBeInTheDocument();
+      expect(within(form).getByRole("radio", { name: "A is correct" })).toBeChecked();
       expect(within(form).getByLabelText("Difficulty")).toHaveValue("2");
       expect(within(form).queryByText(/cannot change in place/)).toBeNull();
       // the header button now closes the form
@@ -532,7 +572,7 @@ describe("QuestionsPage", () => {
       expect(within(form).getByLabelText(/Question \(markdown/)).toHaveValue(
         "What does our deploy script do?",
       );
-      await userEvent.selectOptions(within(form).getByLabelText("Correct"), "b");
+      await userEvent.click(within(form).getByRole("radio", { name: "B is correct" }));
       await userEvent.click(within(form).getByRole("button", { name: "Save as a new question" }));
 
       await waitFor(() =>
@@ -570,6 +610,150 @@ describe("QuestionsPage", () => {
       for (const name of ["Edit", "Duplicate and edit", "Retire"]) {
         expect(within(row).queryByRole("button", { name })).toBeNull();
       }
+    });
+  });
+
+  describe("create question form", () => {
+    async function openNewForm() {
+      render(<QuestionsPage />);
+      await userEvent.click(screen.getByRole("tab", { name: "Company questions" }));
+      await userEvent.click(await screen.findByRole("button", { name: "New question" }));
+      return screen.getByRole("form", { name: "New question" });
+    }
+
+    async function fillValid(form: HTMLElement) {
+      await userEvent.type(within(form).getByLabelText(/Question \(markdown/), "What is our style guide?");
+      for (const [key, text] of [["A", "PEP8"], ["B", "Chaos"], ["C", "Tabs"], ["D", "None"]]) {
+        await userEvent.type(within(form).getByLabelText(`Option ${key}`), text);
+      }
+      await userEvent.type(within(form).getByLabelText("Tags"), "internal,");
+    }
+
+    it("focuses the question on open, hides the toolbar button and closes on Esc back to it", async () => {
+      const form = await openNewForm();
+      expect(within(form).getByLabelText(/Question \(markdown/)).toHaveFocus();
+      expect(screen.queryByRole("button", { name: "New question" })).toBeNull();
+      expect(within(form).getByText("Seconds (10-60)")).toBeInTheDocument();
+
+      await userEvent.keyboard("{Escape}");
+      expect(screen.queryByRole("form")).toBeNull();
+      expect(screen.getByRole("button", { name: "New question" })).toHaveFocus();
+    });
+
+    it("closes from the Cancel button next to Create question", async () => {
+      const form = await openNewForm();
+      await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByRole("form")).toBeNull();
+      expect(screen.getByRole("button", { name: "New question" })).toHaveFocus();
+    });
+
+    it("refuses to submit without a correct option: message, focus, no request", async () => {
+      const form = await openNewForm();
+      await fillValid(form);
+      for (const key of ["A", "B", "C", "D"]) {
+        expect(within(form).getByRole("radio", { name: `${key} is correct` })).not.toBeChecked();
+      }
+      await userEvent.click(within(form).getByRole("button", { name: "Create question" }));
+
+      const message = within(form).getByText("Mark the correct option.");
+      expect(message).toHaveAttribute("id", "correct_key-error");
+      const first = within(form).getByRole("radio", { name: "A is correct" });
+      expect(first).toHaveFocus();
+      expect(first).toHaveAttribute("aria-describedby", "correct_key-error");
+      expect(mocked.create).not.toHaveBeenCalled();
+      expect(screen.getByRole("form", { name: "New question" })).toBeInTheDocument();
+
+      // marking one clears the message
+      await userEvent.click(first);
+      expect(within(form).queryByText("Mark the correct option.")).toBeNull();
+    });
+
+    it("checks a field when it is left and wires the message to it", async () => {
+      const form = await openNewForm();
+      const seconds = within(form).getByLabelText("Seconds (10-60)");
+      await userEvent.clear(seconds);
+      await userEvent.type(seconds, "5");
+      await userEvent.tab();
+      expect(seconds).toHaveAttribute("aria-invalid", "true");
+      expect(seconds).toHaveAttribute("aria-describedby", "time_limit_seconds-error");
+      expect(within(form).getByText("Seconds must be a whole number from 10 to 60.")).toHaveAttribute(
+        "id",
+        "time_limit_seconds-error",
+      );
+
+      const prompt = within(form).getByLabelText(/Question \(markdown/);
+      await userEvent.type(prompt, "Short");
+      await userEvent.tab();
+      expect(prompt).toHaveAttribute("aria-invalid", "true");
+      expect(within(form).getByText("Write the question (at least 10 characters).")).toBeInTheDocument();
+
+      // typing clears the message until the field is left again
+      await userEvent.type(seconds, "0");
+      expect(seconds).not.toHaveAttribute("aria-invalid");
+    });
+
+    it("warns when no job's quiz draws from a tag, and not for one that is used", async () => {
+      const form = await openNewForm();
+      const tags = within(form).getByRole("combobox", { name: "Tags" });
+      await userEvent.type(tags, "internal,");
+      expect(within(form).getByRole("button", { name: "Remove tag internal" })).toBeInTheDocument();
+      await waitFor(() => expect(mockedJobs.list).toHaveBeenCalled());
+      expect(within(form).queryByText(/No job uses/)).toBeNull();
+
+      await userEvent.type(tags, "Py Thon3,");
+      const note = await within(form).findByRole("note");
+      expect(note).toHaveTextContent("No job uses this tag yet: py thon3.");
+      expect(tags).toHaveAttribute("aria-describedby", expect.stringContaining("tags-warning"));
+
+      await userEvent.click(within(form).getByRole("button", { name: "Remove tag py thon3" }));
+      expect(within(form).queryByRole("note")).toBeNull();
+    });
+
+    it("suggests tags in use and adds the highlighted one with the keyboard", async () => {
+      const form = await openNewForm();
+      const tags = within(form).getByRole("combobox", { name: "Tags" });
+      await waitFor(() => expect(mocked.bank).toHaveBeenCalledWith({ limit: 1 }));
+      await userEvent.type(tags, "py");
+      const list = within(form).getByRole("listbox", { name: "Tag suggestions" });
+      // "python" comes from the bank and the job; "asyncio" does not match the draft
+      expect(within(list).getAllByRole("option").map((o) => o.textContent)).toEqual(["python"]);
+      expect(tags).toHaveAttribute("aria-expanded", "true");
+
+      await userEvent.keyboard("{ArrowDown}{Enter}");
+      expect(within(form).getByRole("button", { name: "Remove tag python" })).toBeInTheDocument();
+      expect(tags).toHaveValue("");
+      expect(mocked.create).not.toHaveBeenCalled();
+
+      // Esc with the list open only closes the list
+      await userEvent.type(tags, "in");
+      expect(within(form).getByRole("listbox")).toBeInTheDocument();
+      await userEvent.keyboard("{Escape}");
+      expect(within(form).queryByRole("listbox")).toBeNull();
+      expect(screen.getByRole("form", { name: "New question" })).toBeInTheDocument();
+    });
+
+    it("announces the creation and lights the new row", async () => {
+      const created = { ...existing, id: "co-new", prompt_md: "What is our style guide?" };
+      mocked.list.mockResolvedValueOnce([existing]).mockResolvedValueOnce([existing, created]);
+      const form = await openNewForm();
+      await fillValid(form);
+      await userEvent.click(within(form).getByRole("radio", { name: "B is correct" }));
+      await userEvent.click(within(form).getByRole("button", { name: "Create question" }));
+
+      await waitFor(() =>
+        expect(mocked.create).toHaveBeenCalledWith(
+          expect.objectContaining({ correct_key: "b", tags: ["internal"], time_limit_seconds: 15 }),
+        ),
+      );
+      const status = await screen.findByText("Question created");
+      expect(status.closest("[role=status]")).not.toBeNull();
+      const row = (await screen.findByText("What is our style guide?")).closest("tr")!;
+      expect(row).toHaveAttribute("data-highlighted", "true");
+      expect(
+        (screen.getByText("What does our deploy script do?").closest("tr") as HTMLElement),
+      ).not.toHaveAttribute("data-highlighted");
+      expect(screen.queryByRole("form")).toBeNull();
+      expect(screen.getByRole("button", { name: "New question" })).toHaveFocus();
     });
   });
 
