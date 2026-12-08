@@ -106,7 +106,7 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
       page
         .locator("div.card", { hasText: "Sources" })
         .first()
-        .getByRole("row", { name: /^linkedin\b/ });
+        .getByRole("row", { name: /^LinkedIn\b/ });
     const linkedinViews = async () =>
       (await sourcesRow().count()) === 0
         ? 0
