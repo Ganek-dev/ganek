@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Bold, ExternalLink, Heading2, Italic, Link2, List, X } from "lucide-react";
 
-import { questionnaires, questions, team } from "@/lib/api";
+import { ApiError, questionnaires, questions, team } from "@/lib/api";
 import { locationPolicyHint } from "@/lib/location-policy";
 import { ScorecardTemplateEditor, hasBlankLabel } from "@/components/ScorecardTemplateEditor";
 import {
@@ -13,6 +13,17 @@ import {
   firstScreeningProblem,
 } from "@/components/ScreeningQuestionsEditor";
 import { UnsavedChangesGuard } from "@/components/UnsavedChangesGuard";
+import {
+  CHECKED_FIELDS,
+  COMMON_CURRENCIES,
+  FIELD_NAMES,
+  fieldErrorsFrom422,
+  jobFieldProblems,
+  plainServerMessage,
+  todayIso,
+  type CheckedField,
+  type FieldErrors,
+} from "@/components/job-form-checks";
 import { Switch } from "@/components/ui/switch";
 import type {
   ScorecardCriterion,
@@ -88,6 +99,8 @@ const SALARY_PERIODS: { value: SalaryPeriod; label: string }[] = [
 const inputCls =
   "h-9 w-full rounded-md border border-edge bg-transparent px-3 text-sm focus:border-g400";
 const labelCls = "text-[13.5px] font-medium";
+const invalidCls = " border-red-500 dark:border-red-400";
+const fieldErrorCls = "text-xs leading-[18px] text-red-600 dark:text-red-400";
 
 /** Every named field of the form as one string, for the unsaved-changes
  * comparison against the values the form started with. */
@@ -140,6 +153,7 @@ export function JobForm({
   defaultScreening?: ScreeningQuestion[];
 }) {
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   // the scorecard is edited on existing jobs only; a new job omits it so the
   // server copies the company default
   const [scorecard, setScorecard] = useState<ScorecardCriterion[]>(
@@ -222,6 +236,51 @@ export function JobForm({
   // read at the moment of leaving, so it never lags behind the last keystroke
   const isDirty = useCallback(() => stateDirtyRef.current || fieldsChanged(), [fieldsChanged]);
   const syncFieldsDirty = () => setFieldsDirty(fieldsChanged());
+
+  /** Shows the inline messages and moves focus to the first field named. */
+  function showFieldErrors(errors: FieldErrors) {
+    setFieldErrors(errors);
+    const first = CHECKED_FIELDS.find((name) => errors[name]);
+    const element = first ? formRef.current?.elements.namedItem(first) : null;
+    if (element instanceof HTMLElement) element.focus();
+  }
+
+  /** An edit to a field clears its message; the rest wait for the next save. */
+  function onFormInput(event: React.FormEvent<HTMLFormElement>) {
+    syncFieldsDirty();
+    const name = (event.target as HTMLInputElement).name as CheckedField;
+    if (fieldErrors[name]) {
+      setFieldErrors((current) => {
+        const next = { ...current };
+        delete next[name];
+        return next;
+      });
+    }
+  }
+
+  /** aria wiring and border for a field that may carry an inline message. */
+  function invalidProps(name: CheckedField, describedBy?: string) {
+    const invalid = Boolean(fieldErrors[name]);
+    const ids = [invalid ? `${name}-error` : null, describedBy].filter(Boolean).join(" ");
+    return {
+      "aria-invalid": invalid || undefined,
+      "aria-describedby": ids === "" ? undefined : ids,
+    };
+  }
+
+  function fieldError(name: CheckedField) {
+    const message = fieldErrors[name];
+    return message ? (
+      <span id={`${name}-error`} className={fieldErrorCls}>
+        {message}
+      </span>
+    ) : null;
+  }
+
+  const closesInPast = closesOn !== "" && closesOn < todayIso();
+  const invalidNames = CHECKED_FIELDS.filter((name) => fieldErrors[name]).map(
+    (name) => FIELD_NAMES[name],
+  );
 
   // Owner picker: active teammates; best-effort, the field stays optional
   useEffect(() => {
@@ -348,8 +407,14 @@ export function JobForm({
       setError(screeningProblem);
       return;
     }
-    setBusy(true);
     const data = new FormData(event.currentTarget);
+    const problems = jobFieldProblems(data);
+    if (Object.keys(problems).length > 0) {
+      showFieldErrors(problems);
+      return;
+    }
+    setFieldErrors({});
+    setBusy(true);
     const str = (name: string) => String(data.get(name) ?? "").trim();
     const num = (name: string) => (str(name) === "" ? null : Number(str(name)));
     try {
@@ -376,7 +441,8 @@ export function JobForm({
         employment_type: str("employment_type") as EmploymentType,
         salary_min: num("salary_min"),
         salary_max: num("salary_max"),
-        salary_currency: str("salary_currency") === "" ? null : str("salary_currency"),
+        salary_currency:
+          str("salary_currency") === "" ? null : str("salary_currency").toUpperCase(),
         salary_period: str("salary_period") as SalaryPeriod,
         closes_at: str("closes_at") === "" ? null : str("closes_at"),
         auto_close: str("closes_at") !== "" && data.get("auto_close") === "on",
@@ -394,7 +460,16 @@ export function JobForm({
         ...(initial ? { scorecard_template: scorecard } : {}),
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      const refused =
+        err instanceof ApiError && err.status === 422 ? fieldErrorsFrom422(err.body) : null;
+      if (refused && Object.keys(refused.fields).length > 0) {
+        showFieldErrors(refused.fields);
+        setError(refused.other.length > 0 ? refused.other.join(" ") : null);
+      } else {
+        setError(
+          err instanceof Error ? plainServerMessage(err.message) : "Something went wrong",
+        );
+      }
       setBusy(false);
     }
   }
@@ -403,16 +478,31 @@ export function JobForm({
     <form
       ref={formRef}
       onSubmit={handleSubmit}
-      onInput={syncFieldsDirty}
+      onInput={onFormInput}
       onChange={syncFieldsDirty}
+      noValidate
+      aria-busy={busy || undefined}
       className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_340px]"
     >
       <div className="card flex flex-col gap-5 p-6">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <label className="flex flex-col gap-2">
-            <span className={labelCls}>Job title</span>
-            <input name="title" required defaultValue={initial?.title} className={inputCls} />
-          </label>
+          <div className="flex flex-col gap-2">
+            <span className="flex items-baseline justify-between gap-2">
+              <label htmlFor="job-title" className={labelCls}>
+                Job title
+              </label>
+              <span className="text-xs text-g500">Required</span>
+            </span>
+            <input
+              id="job-title"
+              name="title"
+              required
+              defaultValue={initial?.title}
+              {...invalidProps("title")}
+              className={inputCls + (fieldErrors.title ? invalidCls : "")}
+            />
+            {fieldError("title")}
+          </div>
           <label className="flex flex-col gap-2">
             <span className={labelCls}>Location</span>
             <input
@@ -492,36 +582,63 @@ export function JobForm({
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-          <label className="flex flex-col gap-2">
-            <span className={labelCls}>Salary min</span>
-            <input
-              name="salary_min"
-              type="number"
-              min={0}
-              defaultValue={initial?.salary_min ?? ""}
-              className={inputCls}
-            />
-          </label>
-          <label className="flex flex-col gap-2">
-            <span className={labelCls}>Salary max</span>
-            <input
-              name="salary_max"
-              type="number"
-              min={0}
-              defaultValue={initial?.salary_max ?? ""}
-              className={inputCls}
-            />
-          </label>
-          <label className="flex flex-col gap-2">
-            <span className={labelCls}>Currency (ISO)</span>
-            <input
-              name="salary_currency"
-              maxLength={3}
-              placeholder="EUR"
-              defaultValue={initial?.salary_currency ?? ""}
-              className={inputCls}
-            />
-          </label>
+          <div className="flex flex-col gap-2">
+            <label className="flex flex-col gap-2">
+              <span className={labelCls}>Salary min</span>
+              <input
+                name="salary_min"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                step={1}
+                defaultValue={initial?.salary_min ?? ""}
+                {...invalidProps("salary_min")}
+                className={inputCls + (fieldErrors.salary_min ? invalidCls : "")}
+              />
+            </label>
+            {fieldError("salary_min")}
+          </div>
+          <div className="flex flex-col gap-2">
+            <label className="flex flex-col gap-2">
+              <span className={labelCls}>Salary max</span>
+              <input
+                name="salary_max"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                step={1}
+                defaultValue={initial?.salary_max ?? ""}
+                {...invalidProps("salary_max")}
+                className={inputCls + (fieldErrors.salary_max ? invalidCls : "")}
+              />
+            </label>
+            {fieldError("salary_max")}
+          </div>
+          <div className="flex flex-col gap-2">
+            <label className="flex flex-col gap-2">
+              <span className={labelCls}>Currency (ISO)</span>
+              <input
+                name="salary_currency"
+                maxLength={3}
+                placeholder="EUR"
+                list="currency-options"
+                autoCapitalize="characters"
+                autoComplete="off"
+                spellCheck={false}
+                defaultValue={initial?.salary_currency ?? ""}
+                {...invalidProps("salary_currency")}
+                className={
+                  inputCls + " uppercase" + (fieldErrors.salary_currency ? invalidCls : "")
+                }
+              />
+              <datalist id="currency-options">
+                {COMMON_CURRENCIES.map((code) => (
+                  <option key={code} value={code} />
+                ))}
+              </datalist>
+            </label>
+            {fieldError("salary_currency")}
+          </div>
           <label className="flex flex-col gap-2">
             <span className={labelCls}>Period</span>
             <select
@@ -539,19 +656,34 @@ export function JobForm({
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <label className="flex flex-col gap-2">
-            <span className={labelCls}>Closes on</span>
-            <input
-              name="closes_at"
-              type="date"
-              value={closesOn}
-              onChange={(e) => setClosesOn(e.target.value)}
-              className={inputCls}
-            />
-            <span className="text-xs text-g500">
-              Optional. Tells search engines when the posting expires.
-            </span>
-          </label>
+          <div className="flex flex-col gap-2">
+            <label className="flex flex-col gap-2">
+              <span className={labelCls}>Closes on</span>
+              <input
+                name="closes_at"
+                type="date"
+                value={closesOn}
+                onChange={(e) => setClosesOn(e.target.value)}
+                {...invalidProps("closes_at", closesInPast ? "closes-past-hint" : "closes-hint")}
+                className={inputCls + (fieldErrors.closes_at ? invalidCls : "")}
+              />
+            </label>
+            {fieldError("closes_at")}
+            {closesInPast ? (
+              <span
+                id="closes-past-hint"
+                role="status"
+                className="text-xs leading-[18px] text-amber-700 dark:text-amber-300"
+              >
+                This day has already passed. Search engines treat the posting as expired, and
+                with automatic close on the job closes within the hour.
+              </span>
+            ) : (
+              <span id="closes-hint" className="text-xs text-g500">
+                Optional. Tells search engines when the posting expires.
+              </span>
+            )}
+          </div>
           <div className="flex flex-col gap-2 sm:pt-7">
             <label className="flex items-start gap-2 text-[13.5px]">
               <input
@@ -742,15 +874,9 @@ export function JobForm({
             />
           </div>
         ) : null}
-
-        {error ? (
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-            {error}
-          </p>
-        ) : null}
       </div>
 
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:p-0.5">
         <div className="card px-5 py-[18px]">
           <div className="flex items-center justify-between">
             <span className="font-heading text-[15px] font-semibold">Skills assessment</span>
@@ -872,17 +998,22 @@ export function JobForm({
 
               {questionnaireId === null ? (
                 <>
-                  <label className="flex flex-col gap-2">
-                    <span className="text-[12.5px] font-medium text-g700">Questions</span>
-                    <input
-                      name="quiz_question_count"
-                      type="number"
-                      min={1}
-                      max={20}
-                      defaultValue={initial?.quiz_config.question_count ?? 6}
-                      className={inputCls}
-                    />
-                  </label>
+                  <div className="flex flex-col gap-2">
+                    <label className="flex flex-col gap-2">
+                      <span className="text-[12.5px] font-medium text-g700">Questions</span>
+                      <input
+                        name="quiz_question_count"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={20}
+                        defaultValue={initial?.quiz_config.question_count ?? 6}
+                        {...invalidProps("quiz_question_count")}
+                        className={inputCls + (fieldErrors.quiz_question_count ? invalidCls : "")}
+                      />
+                    </label>
+                    {fieldError("quiz_question_count")}
+                  </div>
                   <label className="flex flex-col gap-2">
                     <span className="text-[12.5px] font-medium text-g700">
                       Question tags (defaults to job tags)
@@ -962,13 +1093,14 @@ export function JobForm({
                     step={1}
                     placeholder="none"
                     defaultValue={initial?.score_line ?? ""}
-                    aria-describedby="score-line-hint"
-                    className={`${inputCls} w-24 font-mono`}
+                    {...invalidProps("score_line", "score-line-hint")}
+                    className={`${inputCls} w-24 font-mono${fieldErrors.score_line ? invalidCls : ""}`}
                   />
                   <span aria-hidden className="font-mono text-[12.5px] text-g500">
                     %
                   </span>
                 </span>
+                {fieldError("score_line")}
                 <span id="score-line-hint" className="text-xs leading-[18px] text-g500">
                   Your own line for this job, drawn as a marker beside each quiz score. Nothing is
                   filtered, sorted or rejected on it. Leave empty for no line.
@@ -984,6 +1116,19 @@ export function JobForm({
 
         {typeof rail === "function" ? rail({ dirty }) : rail}
 
+        {invalidNames.length > 0 ? (
+          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+            {invalidNames.length === 1
+              ? `Check ${invalidNames[0]} before saving.`
+              : `Check ${invalidNames.length} fields before saving: ${invalidNames.join(", ")}.`}
+          </p>
+        ) : null}
+        {error ? (
+          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+            {error}
+          </p>
+        ) : null}
+
         <div className="flex gap-2">
           {cancelHref ? (
             <Link
@@ -996,9 +1141,10 @@ export function JobForm({
           <button
             type="submit"
             disabled={busy}
+            aria-busy={busy || undefined}
             className="inline-flex h-8 flex-1 items-center justify-center rounded-md bg-inverse px-3 text-[13.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
           >
-            {busy ? "…" : submitLabel}
+            {busy ? (initial ? "Saving…" : "Creating…") : submitLabel}
           </button>
         </div>
       </div>

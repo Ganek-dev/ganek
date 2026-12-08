@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  ApiError,
   questionnaires,
   questions,
   team,
@@ -651,5 +652,155 @@ describe("JobForm job fields", () => {
       />,
     );
     expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute("href", "/admin/jobs");
+  });
+});
+
+describe("JobForm field checks", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockedQnr.list.mockResolvedValue([]);
+    mockedQ.resolve.mockResolvedValue([]);
+    vi.mocked(team.list).mockResolvedValue([]);
+  });
+
+  it("marks the title as required and says so when it is empty", async () => {
+    const onSubmit = vi.fn<(values: JobInput) => Promise<void>>().mockResolvedValue();
+    render(<JobForm submitLabel="Create job" onSubmit={onSubmit} />);
+    expect(screen.getByText("Required")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Create job" }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    const title = screen.getByLabelText("Job title");
+    expect(title).toHaveAttribute("aria-invalid", "true");
+    expect(title).toHaveAccessibleDescription("Add a job title.");
+    expect(title).toHaveFocus();
+    expect(screen.getByRole("alert")).toHaveTextContent("Check Job title before saving.");
+  });
+
+  it("blocks a salary min above the max with an inline message and focuses it", async () => {
+    const onSubmit = vi.fn<(values: JobInput) => Promise<void>>().mockResolvedValue();
+    render(<JobForm submitLabel="Create job" onSubmit={onSubmit} />);
+    await userEvent.type(screen.getByLabelText("Job title"), "Backend Dev");
+    await userEvent.type(screen.getByLabelText("Salary min"), "90000");
+    await userEvent.type(screen.getByLabelText("Salary max"), "60000");
+    await userEvent.type(screen.getByLabelText("Currency (ISO)"), "EU");
+    await userEvent.click(screen.getByRole("button", { name: "Create job" }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    const max = screen.getByLabelText("Salary max");
+    expect(max).toHaveAccessibleDescription("Salary max must be at least the min.");
+    expect(max).toHaveFocus();
+    expect(screen.getByLabelText("Currency (ISO)")).toHaveAccessibleDescription(
+      "Use a 3-letter currency code, like EUR or USD.",
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Check 2 fields before saving: Salary max, Currency.",
+    );
+
+    // fixing a field clears its message; the save then goes through, code uppercased
+    await userEvent.clear(max);
+    await userEvent.type(max, "120000");
+    expect(max).not.toHaveAttribute("aria-invalid");
+    await userEvent.type(screen.getByLabelText("Currency (ISO)"), "r");
+    await userEvent.click(screen.getByRole("button", { name: "Create job" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      salary_min: 90000,
+      salary_max: 120000,
+      salary_currency: "EUR",
+    });
+  });
+
+  it("places a 422 on salary_max beside that field in plain words", async () => {
+    const onSubmit = vi
+      .fn<(values: JobInput) => Promise<void>>()
+      .mockRejectedValue(
+        new ApiError(422, "Input should be greater than or equal to 0", [
+          {
+            loc: ["body", "salary_max"],
+            msg: "Input should be greater than or equal to 0",
+            type: "greater_than_equal",
+          },
+        ]),
+      );
+    render(<JobForm submitLabel="Create job" onSubmit={onSubmit} />);
+    await userEvent.type(screen.getByLabelText("Job title"), "Backend Dev");
+    await userEvent.click(screen.getByRole("button", { name: "Create job" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    const max = await screen.findByLabelText("Salary max");
+    await waitFor(() =>
+      expect(max).toHaveAccessibleDescription("Enter a whole number, 0 or more."),
+    );
+    expect(max).toHaveFocus();
+    expect(screen.queryByText(/greater_than_equal|Input should be/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create job" })).toBeEnabled();
+  });
+
+  it("maps the server's model-level salary check to the max field", async () => {
+    const onSubmit = vi
+      .fn<(values: JobInput) => Promise<void>>()
+      .mockRejectedValue(
+        new ApiError(422, "Value error, salary_min cannot exceed salary_max", [
+          { loc: ["body"], msg: "Value error, salary_min cannot exceed salary_max" },
+        ]),
+      );
+    render(<JobForm submitLabel="Create job" onSubmit={onSubmit} />);
+    await userEvent.type(screen.getByLabelText("Job title"), "Backend Dev");
+    await userEvent.click(screen.getByRole("button", { name: "Create job" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Salary max")).toHaveAccessibleDescription(
+        "Salary max must be at least the min.",
+      ),
+    );
+    expect(screen.queryByText(/Value error/)).not.toBeInTheDocument();
+  });
+
+  it("drops the pydantic prefix from a refusal it cannot place", async () => {
+    const onSubmit = vi
+      .fn<(values: JobInput) => Promise<void>>()
+      .mockRejectedValue(new ApiError(409, "Value error, slug already taken"));
+    render(<JobForm submitLabel="Create job" onSubmit={onSubmit} />);
+    await userEvent.type(screen.getByLabelText("Job title"), "Backend Dev");
+    await userEvent.click(screen.getByRole("button", { name: "Create job" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^slug already taken$/);
+  });
+
+  it("warns in amber when the closes-on day has passed, without blocking", async () => {
+    const onSubmit = vi.fn<(values: JobInput) => Promise<void>>().mockResolvedValue();
+    render(<JobForm submitLabel="Create job" onSubmit={onSubmit} />);
+    await userEvent.type(screen.getByLabelText("Job title"), "Backend Dev");
+    const closes = screen.getByLabelText(/Closes on/);
+    await userEvent.type(closes, "2999-01-01");
+    expect(screen.queryByText(/already passed/)).not.toBeInTheDocument();
+    await userEvent.clear(closes);
+    await userEvent.type(closes, "2020-01-01");
+    expect(closes).toHaveAccessibleDescription(/already passed.*closes within the hour/);
+    await userEvent.click(screen.getByRole("button", { name: "Create job" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+  });
+
+  it("refuses a score line of 150 inline", async () => {
+    const onSubmit = vi.fn<(values: JobInput) => Promise<void>>().mockResolvedValue();
+    render(<JobForm initial={makeJob({})} submitLabel="Save changes" onSubmit={onSubmit} />);
+    const field = screen.getByLabelText("Score line (optional, visual only)");
+    await userEvent.type(field, "150");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field).toHaveAccessibleDescription(
+      /Enter a whole number from 0 to 100, or leave it empty\./,
+    );
+    expect(field).toHaveFocus();
+  });
+
+  it("says Saving while the save is in flight", async () => {
+    let finish: () => void = () => {};
+    const onSubmit = vi
+      .fn<(values: JobInput) => Promise<void>>()
+      .mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+    render(<JobForm initial={makeJob({})} submitLabel="Save changes" onSubmit={onSubmit} />);
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    const button = await screen.findByRole("button", { name: "Saving…" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-busy", "true");
+    finish();
   });
 });
