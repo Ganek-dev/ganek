@@ -637,9 +637,8 @@ function QuestionDetail({
               </span>
             ))}
             <span className="font-mono text-[11.5px] text-g500">{question.time_limit_seconds}s</span>
-            <span className="inline-flex items-center gap-1.5 pl-1">
+            <span className="inline-flex items-center pl-1">
               <DifficultyDots level={question.difficulty} />
-              <span className="font-mono text-[11px] text-g500">d{question.difficulty}</span>
             </span>
           </dd>
         </div>
@@ -753,10 +752,7 @@ function QuestionCard({
           {[...question.tags, `${question.time_limit_seconds}s`].join(" · ")}
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <span className="inline-flex items-center gap-2">
-            <DifficultyDots level={question.difficulty} />
-            <span className="font-mono text-[11px] text-g500">d{question.difficulty}</span>
-          </span>
+          <DifficultyDots level={question.difficulty} />
           <SourcePill label={source} />
           {usage ? (
             <span className="font-mono text-[11.5px] text-g500">
@@ -1074,12 +1070,7 @@ function BankBrowser() {
                         </p>
                       </td>
                       <td className="px-3 py-3 align-middle whitespace-nowrap">
-                        <span className="inline-flex items-center gap-2">
-                          <DifficultyDots level={question.difficulty} />
-                          <span className="font-mono text-[11px] text-g500">
-                            d{question.difficulty}
-                          </span>
-                        </span>
+                        <DifficultyDots level={question.difficulty} />
                         <CalibrationNote stats={stats[question.id]} difficulty={question.difficulty} />
                       </td>
                       <td className="px-3 py-3 align-middle whitespace-nowrap">
@@ -1994,12 +1985,7 @@ function CompanyQuestions() {
                     </p>
                   </td>
                   <td className="px-3 py-3 align-middle whitespace-nowrap">
-                    <span className="inline-flex items-center gap-2">
-                      <DifficultyDots level={question.difficulty} />
-                      <span className="font-mono text-[11px] text-g500">
-                        d{question.difficulty}
-                      </span>
-                    </span>
+                    <DifficultyDots level={question.difficulty} />
                     <CalibrationNote stats={stats[question.id]} difficulty={question.difficulty} />
                   </td>
                   <td className="px-3 py-3 align-middle whitespace-nowrap">

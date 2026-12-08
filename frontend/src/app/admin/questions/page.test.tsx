@@ -161,6 +161,7 @@ describe("QuestionsPage", () => {
 
     // 5-dot scale + Source pill replace the old options list
     expect(screen.getByRole("img", { name: "Difficulty 3 of 5" })).toBeInTheDocument();
+    expect(screen.queryByText("d3")).not.toBeInTheDocument();
     expect(screen.getByText("open bank")).toBeInTheDocument();
     expect(screen.queryByText(/✓ a\)/)).not.toBeInTheDocument();
 
@@ -433,7 +434,9 @@ describe("QuestionsPage", () => {
       );
       expect(within(detail).getByText("Consider a higher rating.")).toBeInTheDocument();
       expect(screen.queryByRole("link", { name: /GitHub/ })).not.toBeInTheDocument();
-      expect(detail).toHaveTextContent("internal15sd2");
+      expect(detail).toHaveTextContent("internal15s");
+      expect(within(detail).getByRole("img", { name: "Difficulty 2 of 5" })).toBeInTheDocument();
+      expect(within(detail).queryByText("d2")).not.toBeInTheDocument();
     });
   });
 

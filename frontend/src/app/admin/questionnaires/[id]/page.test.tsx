@@ -240,6 +240,21 @@ describe("QuestionnaireBuilderPage", () => {
       expect(screen.getByText("Aliasing pitfall")).toBeInTheDocument();
     });
 
+    it("library rows show the level as DifficultyDots, not a d-label", async () => {
+      render(<QuestionnaireBuilderPage />);
+      await screen.findAllByText("What does the GIL prevent?");
+      const aliasRow = (await screen.findByText("Aliasing pitfall")).closest("div.flex");
+      expect(aliasRow).not.toBeNull();
+      expect(
+        within(aliasRow as HTMLElement).getByRole("img", { name: "Difficulty 2 of 5" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/\bd[1-5]\b/)).not.toBeInTheDocument();
+      // every level in the page is the same component: one per set row and library row
+      expect(screen.getAllByRole("img", { name: /^Difficulty [1-5] of 5$/ }).length).toBeGreaterThanOrEqual(
+        4,
+      );
+    });
+
     it("shows shown-of-total and Load more fetches the next offset", async () => {
       mockedQ.bank.mockResolvedValue({ ...BANK, total: 40 });
       render(<QuestionnaireBuilderPage />);
