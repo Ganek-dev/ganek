@@ -3,16 +3,17 @@ import { describe, expect, it } from "vitest";
 import {
   AA_NON_TEXT,
   AA_TEXT,
+  SURFACE_DARK,
+  SURFACE_LIGHT,
   brandForeground,
   brandStyle,
   brandTextValue,
   contrastRatio,
   isBrandRadius,
+  normalizeHex,
   parseHex,
   readableOn,
   relativeLuminance,
-  SURFACE_DARK,
-  SURFACE_LIGHT,
 } from "./brand";
 
 describe("brand", () => {
@@ -89,6 +90,23 @@ describe("brand", () => {
     // near-black brand on white text clears AA comfortably
     expect(contrastRatio("#18181b", brandForeground("#18181b"))!).toBeGreaterThan(4.5);
     expect(contrastRatio("nope", "#ffffff")).toBeNull();
+  });
+
+  describe("normalizeHex (what a hex field accepts)", () => {
+    it("adds the missing #, expands #rgb and lowercases", () => {
+      expect(normalizeHex("facc15")).toBe("#facc15");
+      expect(normalizeHex(" #FACC15 ")).toBe("#facc15");
+      expect(normalizeHex("#abc")).toBe("#aabbcc");
+      expect(normalizeHex("ABC")).toBe("#aabbcc");
+    });
+
+    it("is null for anything that is not a color", () => {
+      expect(normalizeHex("")).toBeNull();
+      expect(normalizeHex("#")).toBeNull();
+      expect(normalizeHex("#zzz")).toBeNull();
+      expect(normalizeHex("facc1")).toBeNull();
+      expect(normalizeHex("##facc15")).toBeNull();
+    });
   });
 
   describe("readableOn (brand as text, AA on each theme surface)", () => {

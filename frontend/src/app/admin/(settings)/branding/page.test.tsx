@@ -1,15 +1,27 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import Link from "next/link";
+
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { companyApi, type CompanyAdmin } from "@/lib/api";
-import { SURFACE_DARK, SURFACE_LIGHT, readableOn } from "@/lib/brand";
+import {
+  AA_NON_TEXT,
+  AA_TEXT,
+  SURFACE_DARK,
+  SURFACE_LIGHT,
+  brandForeground,
+  contrastRatio,
+  readableOn,
+} from "@/lib/brand";
 import { LocaleProvider } from "@/lib/i18n/locale";
 
 import BrandingPage from "./page";
 
+const push = vi.fn();
 vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/branding",
+  useRouter: () => ({ push }),
 }));
 
 vi.mock("@/components/CustomDomainCard", () => ({
@@ -55,6 +67,19 @@ function makeCompany(overrides: Partial<CompanyAdmin> = {}): CompanyAdmin {
   };
 }
 
+/** Clicks a link and reports whether the leave guard held it back. jsdom
+ * cannot navigate, so a bubble listener cancels whatever got through. */
+async function clickThrough(name: string): Promise<boolean> {
+  const reached = vi.fn((event: MouseEvent) => event.preventDefault());
+  document.addEventListener("click", reached);
+  try {
+    await userEvent.click(screen.getByRole("link", { name }));
+  } finally {
+    document.removeEventListener("click", reached);
+  }
+  return reached.mock.calls.length === 0;
+}
+
 describe("BrandingPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -81,7 +106,7 @@ describe("BrandingPage", () => {
     expect(screen.getByText("Careers at ACME Ganek")).toBeInTheDocument();
     // near-black default: white text 17.7:1
     expect(screen.getByText("Button text is readable (17.7:1)")).toBeInTheDocument();
-    expect(screen.getByLabelText("Brand color hex")).toHaveValue("#18181b");
+    expect(screen.getByLabelText("Brand color")).toHaveValue("#18181b");
     expect(screen.getByRole("radio", { name: "Default" })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -93,24 +118,24 @@ describe("BrandingPage", () => {
       makeCompany({ theme: { primary_color: "#E4572E", radius: "round" } }),
     );
     render(<BrandingPage />);
-    expect(await screen.findByLabelText("Brand color hex")).toHaveValue("#E4572E");
+    expect(await screen.findByLabelText("Brand color")).toHaveValue("#E4572E");
     expect(screen.getByRole("radio", { name: "Round" })).toHaveAttribute("aria-checked", "true");
   });
 
   it("saves color and radius, sending null for defaults", async () => {
     render(<BrandingPage />);
-    const hex = await screen.findByLabelText("Brand color hex");
+    const hex = await screen.findByLabelText("Brand color");
     await userEvent.clear(hex);
     await userEvent.type(hex, "#7E14FF");
     await userEvent.click(screen.getByRole("radio", { name: "Round" }));
-    await userEvent.click(screen.getByRole("button", { name: "Save branding" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save theme" }));
     await waitFor(() =>
       expect(mocked.updateBranding).toHaveBeenCalledWith({
-        primary_color: "#7E14FF",
+        primary_color: "#7e14ff",
         radius: "round",
       }),
     );
-    expect(await screen.findByRole("status")).toHaveTextContent("Branding saved");
+    expect(await screen.findByRole("status")).toHaveTextContent("Theme saved");
   });
 
   it("resets to defaults with nulls when saving the default color", async () => {
@@ -118,11 +143,11 @@ describe("BrandingPage", () => {
       makeCompany({ theme: { primary_color: "#E4572E", radius: "round" } }),
     );
     render(<BrandingPage />);
-    const hex = await screen.findByLabelText("Brand color hex");
+    const hex = await screen.findByLabelText("Brand color");
     await userEvent.clear(hex);
     await userEvent.type(hex, "#18181b");
     await userEvent.click(screen.getByRole("radio", { name: "Default" }));
-    await userEvent.click(screen.getByRole("button", { name: "Save branding" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save theme" }));
     await waitFor(() =>
       expect(mocked.updateBranding).toHaveBeenCalledWith({
         primary_color: null,
@@ -133,11 +158,11 @@ describe("BrandingPage", () => {
 
   it("flags invalid hex and disables save", async () => {
     render(<BrandingPage />);
-    const hex = await screen.findByLabelText("Brand color hex");
+    const hex = await screen.findByLabelText("Brand color");
     await userEvent.clear(hex);
     await userEvent.type(hex, "#zzz");
     expect(screen.getByText("Enter #rrggbb")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save branding" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save theme" })).toBeDisabled();
   });
 
   it("warns when the button text misses AA, with the ratio floored", async () => {
@@ -197,7 +222,7 @@ describe("BrandingPage", () => {
 
   it("recomputes the readout as the hex is typed", async () => {
     render(<BrandingPage />);
-    const hex = await screen.findByLabelText("Brand color hex");
+    const hex = await screen.findByLabelText("Brand color");
     await userEvent.clear(hex);
     await userEvent.type(hex, "#facc15");
     // yellow: black text 11.5:1; 1.5:1 on white is too low, 11.2:1 on dark
@@ -237,16 +262,161 @@ describe("BrandingPage", () => {
     expect(mocked.uploadLogo).not.toHaveBeenCalled();
   });
 
-  it("removes the logo", async () => {
+  it("removes the logo after the Undo window, not before", async () => {
     mocked.get.mockResolvedValue(
       makeCompany({ logo_url: "http://localhost/api/v1/public/companies/acme/logo?v=1" }),
     );
     mocked.removeLogo.mockResolvedValue(makeCompany());
     render(<BrandingPage />);
+    await screen.findByRole("button", { name: "Remove" });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      await user.click(screen.getByRole("button", { name: "Remove" }));
+      // off the card at once, with a way back; the server has not heard yet
+      expect(screen.queryByAltText("Company logo")).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent("Logo removed");
+      expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
+      expect(mocked.removeLogo).not.toHaveBeenCalled();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(8000 + 50);
+      });
+      expect(mocked.removeLogo).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+      expect(screen.queryByAltText("Company logo")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("Undo brings the logo back without a request", async () => {
+    mocked.get.mockResolvedValue(
+      makeCompany({ logo_url: "http://localhost/api/v1/public/companies/acme/logo?v=1" }),
+    );
+    render(<BrandingPage />);
     await userEvent.click(await screen.findByRole("button", { name: "Remove" }));
-    await waitFor(() => expect(mocked.removeLogo).toHaveBeenCalled());
-    expect(await screen.findByRole("status")).toHaveTextContent("Logo removed");
-    expect(screen.queryByAltText("Company logo")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getByAltText("Company logo")).toBeInTheDocument();
+    expect(screen.queryByText("Logo removed")).not.toBeInTheDocument();
+    expect(mocked.removeLogo).not.toHaveBeenCalled();
+  });
+
+  it("keeps Save off until the theme changes, and offers Reset", async () => {
+    mocked.get.mockResolvedValue(makeCompany({ theme: { primary_color: "#E4572E" } }));
+    render(<BrandingPage />);
+    const hex = await screen.findByLabelText("Brand color");
+    const save = screen.getByRole("button", { name: "Save theme" });
+    expect(save).toBeDisabled();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+    // a blur that only changes the case is not a change
+    await userEvent.click(hex);
+    await userEvent.tab();
+    expect(hex).toHaveValue("#e4572e");
+    expect(save).toBeDisabled();
+
+    await userEvent.click(screen.getByRole("radio", { name: "Round" }));
+    expect(save).toBeEnabled();
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Reset" }));
+    expect(screen.getByRole("radio", { name: "Default" })).toHaveAttribute("aria-checked", "true");
+    expect(save).toBeDisabled();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+
+    await userEvent.clear(hex);
+    await userEvent.type(hex, "#2563eb");
+    expect(save).toBeEnabled();
+    await userEvent.click(save);
+    await waitFor(() =>
+      expect(mocked.updateBranding).toHaveBeenCalledWith({ primary_color: "#2563eb", radius: null }),
+    );
+    // the result sits next to the button and Save goes quiet again
+    expect(await screen.findByRole("status")).toHaveTextContent("Theme saved");
+    expect(save.parentElement).toContainElement(screen.getByRole("status"));
+    expect(save).toBeDisabled();
+    expect(mocked.updateBranding).toHaveBeenCalledTimes(1);
+  });
+
+  it("accepts a hex without # and saves it normalised", async () => {
+    render(<BrandingPage />);
+    const hex = await screen.findByLabelText("Brand color");
+    await userEvent.clear(hex);
+    await userEvent.type(hex, "FACC15");
+    // valid while typing: no chip, the readout follows the color
+    expect(screen.queryByText("Enter #rrggbb")).not.toBeInTheDocument();
+    expect(screen.getByText("Button text is readable (11.5:1)")).toBeInTheDocument();
+    await userEvent.tab();
+    expect(hex).toHaveValue("#facc15");
+    await userEvent.click(screen.getByRole("button", { name: "Save theme" }));
+    await waitFor(() =>
+      expect(mocked.updateBranding).toHaveBeenCalledWith({ primary_color: "#facc15", radius: null }),
+    );
+  });
+
+  it("offers swatches that pass every readout row and selects one on click", async () => {
+    render(<BrandingPage />);
+    const group = await screen.findByRole("group", { name: "Suggested colors" });
+    const swatches = group.querySelectorAll("button");
+    expect(swatches.length).toBeGreaterThanOrEqual(5);
+    expect(swatches.length).toBeLessThanOrEqual(6);
+    for (const swatch of swatches) {
+      const hex = (swatch.getAttribute("aria-label") ?? "").split(" ").at(-1) ?? "";
+      expect(hex).toMatch(/^#[0-9a-f]{6}$/);
+      expect(contrastRatio(hex, brandForeground(hex)) ?? 0).toBeGreaterThanOrEqual(AA_TEXT);
+      expect(contrastRatio(hex, SURFACE_LIGHT) ?? 0).toBeGreaterThanOrEqual(AA_NON_TEXT);
+      expect(contrastRatio(hex, SURFACE_DARK) ?? 0).toBeGreaterThanOrEqual(AA_NON_TEXT);
+      expect(swatch).toHaveAttribute("aria-pressed", "false");
+    }
+    await userEvent.click(screen.getByRole("button", { name: "Blue #2563eb" }));
+    expect(screen.getByLabelText("Brand color")).toHaveValue("#2563eb");
+    expect(screen.getByRole("button", { name: "Blue #2563eb" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Save theme" })).toBeEnabled();
+    expect(screen.queryByText(/too low/)).not.toBeInTheDocument();
+  });
+
+  it("asks before another settings tab drops an unsaved color", async () => {
+    render(
+      <>
+        <Link href="/admin/hiring">Hiring</Link>
+        <BrandingPage />
+      </>,
+    );
+    const hex = await screen.findByLabelText("Brand color");
+    // clean: the tab link goes through without a word
+    expect(await clickThrough("Hiring")).toBe(false);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await userEvent.clear(hex);
+    await userEvent.type(hex, "#2563eb");
+    expect(await clickThrough("Hiring")).toBe(true);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Leave without saving?");
+    await userEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(hex).toHaveValue("#2563eb");
+    expect(push).not.toHaveBeenCalled();
+
+    // Leave without saving goes where the tab pointed
+    expect(await clickThrough("Hiring")).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "Leave without saving" }));
+    expect(push).toHaveBeenCalledWith("/admin/hiring");
+  });
+
+  it("asks the browser before a reload only while the theme is dirty", async () => {
+    render(<BrandingPage />);
+    const hex = await screen.findByLabelText("Brand color");
+    const clean = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(clean);
+    expect(clean.defaultPrevented).toBe(false);
+    await userEvent.click(screen.getByRole("radio", { name: "Sharp" }));
+    const dirty = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(dirty);
+    expect(dirty.defaultPrevented).toBe(true);
+    // put back: no prompt
+    await userEvent.click(screen.getByRole("radio", { name: "Default" }));
+    const again = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(again);
+    expect(again.defaultPrevented).toBe(false);
+    expect(hex).toHaveValue("#18181b");
   });
 });
 
@@ -268,7 +438,7 @@ describe("BrandingPage in German", () => {
 
   it("renders the cards in German and keeps the candidate preview copy", async () => {
     renderGerman();
-    expect(await screen.findByLabelText("Markenfarbe als Hex-Wert")).toHaveValue("#18181b");
+    expect(await screen.findByLabelText("Markenfarbe")).toHaveValue("#18181b");
     // the h1 and the tab strip belong to the shared settings frame
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
     expect(screen.getByText("Hochladen")).toBeInTheDocument();
@@ -294,15 +464,34 @@ describe("BrandingPage in German", () => {
   it("flags an invalid hex and saves with a German confirmation", async () => {
     const user = userEvent.setup();
     renderGerman();
-    const hex = await screen.findByLabelText("Markenfarbe als Hex-Wert");
+    const hex = await screen.findByLabelText("Markenfarbe");
     await user.clear(hex);
     await user.type(hex, "#12");
     expect(screen.getByText("#rrggbb eingeben")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Branding speichern" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Design speichern" })).toBeDisabled();
     await user.clear(hex);
     await user.type(hex, "#E4572E");
-    await user.click(screen.getByRole("button", { name: "Branding speichern" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Branding gespeichert");
+    await user.click(screen.getByRole("button", { name: "Design speichern" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Design gespeichert");
+  });
+
+  it("asks in German before a tab drops unsaved changes", async () => {
+    render(
+      <LocaleProvider>
+        <Link href="/admin/hiring">Einstellen</Link>
+        <BrandingPage />
+      </LocaleProvider>,
+    );
+    await userEvent.click(await screen.findByRole("radio", { name: "Rund" }));
+    expect(screen.getByText("Ungespeicherte Änderungen")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Zurücksetzen" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Farbvorschläge" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: "Einstellen" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Ohne Speichern verlassen?");
+    expect(dialog.textContent).not.toMatch(/[\u2013\u2014]/);
+    await userEvent.click(screen.getByRole("button", { name: "Weiter bearbeiten" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("says the careers headline is cut when the description is long", async () => {

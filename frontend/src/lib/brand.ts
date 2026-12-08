@@ -38,6 +38,15 @@ export function parseHex(color: string): [number, number, number] | null {
   return [(value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff];
 }
 
+/** "#rrggbb" from what was typed into a hex field: trims, adds a missing
+ * "#", expands #rgb and lowercases. Null when it is not a color. */
+export function normalizeHex(value: string): string | null {
+  const trimmed = value.trim();
+  const rgb = parseHex(trimmed.startsWith("#") ? trimmed : `#${trimmed}`);
+  if (!rgb) return null;
+  return `#${rgb.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
+}
+
 /** WCAG relative luminance, 0 (black) - 1 (white). */
 export function relativeLuminance(color: string): number | null {
   const rgb = parseHex(color);
