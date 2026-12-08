@@ -20,6 +20,28 @@ from app.schemas.questions import QuestionCreate, QuestionUpdate
 COMPANY_QUESTION_DOMAIN = "company"
 
 
+class QuestionAnsweredError(Exception):
+    """A candidate has already seen this question: its text is evidence behind
+    a score now, so it cannot change in place. Duplicate and edit instead."""
+
+
+async def answered_question_ids(db: AsyncSession, ids: list[str]) -> set[str]:
+    """Which of these questions a candidate has already been served. Any
+    attempt answer row counts, answered or still open: a question on a
+    candidate's screen must not change under them either."""
+    unique_ids = [qid for qid in dict.fromkeys(ids) if qid]
+    if not unique_ids:
+        return set()
+    rows = (
+        await db.execute(
+            select(AttemptAnswer.question_id)
+            .where(AttemptAnswer.question_id.in_(unique_ids))
+            .distinct()
+        )
+    ).scalars()
+    return set(rows.all())
+
+
 async def list_bank_questions(
     db: AsyncSession,
     *,
@@ -123,11 +145,49 @@ async def create_company_question(
 async def update_company_question(
     db: AsyncSession, question: Question, payload: QuestionUpdate
 ) -> Question:
+    """Edit in place, allowed only until the first candidate has seen the
+    question (owner decision 2026-12-08); raises QuestionAnsweredError after."""
+    if await answered_question_ids(db, [question.id]):
+        raise QuestionAnsweredError
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(question, field, value)
     await db.commit()
     await db.refresh(question)
     return question
+
+
+async def duplicate_company_question(
+    db: AsyncSession, company: Company, question: Question, payload: QuestionCreate
+) -> Question:
+    """The edit path once candidates have answered: a new question takes the
+    edited content, the old one is retired so past results stay explainable,
+    and every questionnaire of this company that held the old id gets the new
+    id in the same position. One commit."""
+    replacement = Question(
+        id=f"co-{uuid4().hex[:16]}",
+        company_id=company.id,
+        domain=COMPANY_QUESTION_DOMAIN,
+        source=QuestionSource.COMPANY,
+        **payload.model_dump(),
+    )
+    db.add(replacement)
+    question.status = QuestionStatus.RETIRED
+    holders = (
+        await db.execute(
+            select(Questionnaire).where(
+                Questionnaire.company_id == company.id,
+                Questionnaire.question_refs.contains([question.id]),
+            )
+        )
+    ).scalars()
+    for questionnaire in holders.all():
+        # reassign: ARRAY columns are not mutation-tracked
+        questionnaire.question_refs = [
+            replacement.id if ref == question.id else ref for ref in questionnaire.question_refs
+        ]
+    await db.commit()
+    await db.refresh(replacement)
+    return replacement
 
 
 async def retire_company_question(db: AsyncSession, question: Question) -> Question:

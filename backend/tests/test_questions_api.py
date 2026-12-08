@@ -2,12 +2,21 @@ from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from tests.db import database_reachable
+from app.models import Application, AttemptStatus
+from tests.db import database_reachable, s3_reachable
+from tests.test_dashboard_api import _company_with_applicant
+from tests.test_question_stats import _attempt_with_answers
 
 pytestmark = pytest.mark.skipif(
     not database_reachable(), reason="database not reachable (start postgres or use CI)"
+)
+
+s3_required = pytest.mark.skipif(
+    not s3_reachable(), reason="object storage required (start minio or use CI)"
 )
 
 
@@ -74,6 +83,67 @@ async def test_question_crud_and_retire(client: AsyncClient) -> None:
 
     resp = await client.post("/api/v1/questions/co-does-not-exist/unretire")
     assert resp.status_code == 404
+
+
+@s3_required
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_edit_in_place_until_a_candidate_answers_then_duplicate(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """Owner decision 2026-12-08: PATCH edits in place until the first answer,
+    then answers 409 and Duplicate and edit takes over: new id, old one retired,
+    questionnaires swapped in position."""
+    application_id, _, _ = await _company_with_applicant(client)
+    question = (await client.post("/api/v1/questions", json=_question_payload())).json()
+    assert question["answered"] is False
+    qid = question["id"]
+
+    resp = await client.patch(f"/api/v1/questions/{qid}", json={"prompt_md": "What does frob do?"})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["prompt_md"] == "What does frob do?"
+    assert resp.json()["answered"] is False
+
+    questionnaire = (
+        await client.post(
+            "/api/v1/questionnaires",
+            json={"name": "Internal", "question_refs": ["py-gil-1", qid, "js-closure-3"]},
+        )
+    ).json()
+
+    application = (
+        await db_session.execute(select(Application).where(Application.id == application_id))
+    ).scalar_one()
+    await _attempt_with_answers(
+        db_session, application, status=AttemptStatus.COMPLETED, answers=[(qid, True, 8)]
+    )
+
+    listed = {q["id"]: q for q in (await client.get("/api/v1/questions")).json()}
+    assert listed[qid]["answered"] is True
+
+    resp = await client.patch(f"/api/v1/questions/{qid}", json={"prompt_md": "Changed again?"})
+    assert resp.status_code == 409, resp.text
+    assert "Duplicate and edit" in resp.json()["detail"]
+    assert listed[qid]["prompt_md"] == "What does frob do?"  # nothing moved
+
+    resp = await client.post(
+        f"/api/v1/questions/{qid}/duplicate",
+        json=_question_payload(prompt_md="What does the frobnicator do now?", difficulty=4),
+    )
+    assert resp.status_code == 201, resp.text
+    replacement = resp.json()
+    assert replacement["id"] != qid
+    assert replacement["prompt_md"] == "What does the frobnicator do now?"
+    assert replacement["difficulty"] == 4
+    assert replacement["status"] == "active"
+    assert replacement["answered"] is False
+
+    listed = {q["id"]: q for q in (await client.get("/api/v1/questions")).json()}
+    assert listed[qid]["status"] == "retired"
+    assert listed[qid]["prompt_md"] == "What does frob do?"  # past results keep the old text
+    refs = (await client.get(f"/api/v1/questionnaires/{questionnaire['id']}")).json()[
+        "question_refs"
+    ]
+    assert refs == ["py-gil-1", replacement["id"], "js-closure-3"]
 
 
 @pytest.mark.usefixtures("migrated_db", "multi_mode")
@@ -207,5 +277,8 @@ async def test_questions_are_tenant_scoped(client: AsyncClient) -> None:
     assert (await client.get(f"/api/v1/questions/{question['id']}")).status_code == 405
     assert (
         await client.patch(f"/api/v1/questions/{question['id']}", json={"difficulty": 4})
+    ).status_code == 404
+    assert (
+        await client.post(f"/api/v1/questions/{question['id']}/duplicate", json=_question_payload())
     ).status_code == 404
     assert (await client.delete(f"/api/v1/questions/{question['id']}")).status_code == 404

@@ -69,6 +69,9 @@ class QuestionOut(BaseModel):
     time_limit_seconds: int
     status: QuestionStatus
     created_at: datetime
+    # a candidate has been served this question: edits now go to a copy
+    # (Duplicate and edit) and PATCH answers 409
+    answered: bool = False
 
 
 class BankQuestionOut(BaseModel):

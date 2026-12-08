@@ -21,6 +21,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
     questions: {
       list: vi.fn(),
       create: vi.fn(),
+      update: vi.fn(),
+      duplicate: vi.fn(),
       retire: vi.fn(),
       unretire: vi.fn(),
       bank: vi.fn(),
@@ -64,6 +66,7 @@ const existing: QuestionOut = {
   time_limit_seconds: 15,
   status: "active",
   created_at: "2026-07-22T10:00:00Z",
+  answered: false,
 };
 
 const bankPage: BankPage = {
@@ -90,6 +93,8 @@ describe("QuestionsPage", () => {
     vi.clearAllMocks();
     mocked.list.mockResolvedValue([existing]);
     mocked.create.mockResolvedValue({ ...existing, id: "co-new" });
+    mocked.update.mockResolvedValue(existing);
+    mocked.duplicate.mockResolvedValue({ ...existing, id: "co-new" });
     mocked.retire.mockResolvedValue({ ...existing, status: "retired" });
     mocked.unretire.mockResolvedValue({ ...existing, status: "active" });
     mocked.bank.mockResolvedValue(bankPage);
@@ -469,6 +474,103 @@ describe("QuestionsPage", () => {
         }),
       ),
     );
+  });
+
+  describe("edit until the first answer", () => {
+    it("edits an unanswered company question in place from a prefilled form", async () => {
+      render(<QuestionsPage />);
+      await userEvent.click(screen.getByRole("tab", { name: "Company questions" }));
+      const row = (await screen.findByText("What does our deploy script do?")).closest("tr")!;
+      expect(within(row).queryByRole("button", { name: "Duplicate and edit" })).toBeNull();
+      await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+
+      const form = screen.getByRole("form", { name: "Edit question" });
+      const prompt = within(form).getByLabelText(/Question \(markdown/);
+      expect(prompt).toHaveValue("What does our deploy script do?");
+      expect(within(form).getByLabelText("Option B")).toHaveValue("Builds");
+      expect(within(form).getByLabelText("Tags")).toHaveValue("internal");
+      expect(within(form).getByLabelText("Difficulty")).toHaveValue("2");
+      expect(within(form).queryByText(/cannot change in place/)).toBeNull();
+      // the header button now closes the form
+      expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+
+      await userEvent.clear(prompt);
+      await userEvent.type(prompt, "What does our deploy script really do?");
+      await userEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+
+      await waitFor(() =>
+        expect(mocked.update).toHaveBeenCalledWith(
+          "co-abc",
+          expect.objectContaining({
+            prompt_md: "What does our deploy script really do?",
+            options: { a: "Deploys", b: "Builds", c: "Tests", d: "Nothing" },
+            correct_key: "a",
+            tags: ["internal"],
+            difficulty: 2,
+            time_limit_seconds: 15,
+          }),
+        ),
+      );
+      expect(mocked.create).not.toHaveBeenCalled();
+      expect(mocked.duplicate).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.queryByRole("form")).not.toBeInTheDocument());
+      expect(mocked.list).toHaveBeenCalledTimes(2);
+    });
+
+    it("offers Duplicate and edit on an answered question and explains what happens", async () => {
+      mocked.list.mockResolvedValue([{ ...existing, answered: true }]);
+      render(<QuestionsPage />);
+      await userEvent.click(screen.getByRole("tab", { name: "Company questions" }));
+      const row = (await screen.findByText("What does our deploy script do?")).closest("tr")!;
+      expect(within(row).queryByRole("button", { name: "Edit" })).toBeNull();
+      await userEvent.click(within(row).getByRole("button", { name: "Duplicate and edit" }));
+
+      const form = screen.getByRole("form", { name: "Edit question" });
+      expect(form).toHaveTextContent(
+        "Candidates have answered this question, so it cannot change in place. Saving creates a new question with your changes and retires this one; past results keep the original. Questionnaires that use it switch to the new question.",
+      );
+      expect(within(form).getByLabelText(/Question \(markdown/)).toHaveValue(
+        "What does our deploy script do?",
+      );
+      await userEvent.selectOptions(within(form).getByLabelText("Correct"), "b");
+      await userEvent.click(within(form).getByRole("button", { name: "Save as a new question" }));
+
+      await waitFor(() =>
+        expect(mocked.duplicate).toHaveBeenCalledWith(
+          "co-abc",
+          expect.objectContaining({ prompt_md: "What does our deploy script do?", correct_key: "b" }),
+        ),
+      );
+      expect(mocked.update).not.toHaveBeenCalled();
+      expect(mocked.create).not.toHaveBeenCalled();
+    });
+
+    it("shows the server's refusal when the question was answered meanwhile", async () => {
+      mocked.update.mockRejectedValue(
+        new Error("Candidates have already answered this question, so it cannot change in place."),
+      );
+      render(<QuestionsPage />);
+      await userEvent.click(screen.getByRole("tab", { name: "Company questions" }));
+      await screen.findByText("What does our deploy script do?");
+      await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+      await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Candidates have already answered this question",
+      );
+      // the form stays open with the typed values
+      expect(screen.getByRole("form", { name: "Edit question" })).toBeInTheDocument();
+    });
+
+    it("keeps Unretire alone on a retired row", async () => {
+      mocked.list.mockResolvedValue([{ ...existing, status: "retired", answered: true }]);
+      render(<QuestionsPage />);
+      await userEvent.click(screen.getByRole("tab", { name: "Company questions" }));
+      const row = (await screen.findByText("What does our deploy script do?")).closest("tr")!;
+      expect(within(row).getByRole("button", { name: "Unretire" })).toBeInTheDocument();
+      for (const name of ["Edit", "Duplicate and edit", "Retire"]) {
+        expect(within(row).queryByRole("button", { name })).toBeNull();
+      }
+    });
   });
 
   it("exposes the source switch as tabs, arrows move and select", async () => {

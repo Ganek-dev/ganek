@@ -25,9 +25,31 @@ async def _get_or_404(db: DbSession, company: StaffCompany, question_id: str) ->
     return question
 
 
+ANSWERED_DETAIL = (
+    "Candidates have already answered this question, so it cannot change in place. "
+    "Use Duplicate and edit: the copy takes your changes and this one is retired "
+    "with its results kept."
+)
+
+
+async def _serialize(db: DbSession, items: list[Question]) -> list[QuestionOut]:
+    """QuestionOut rows with the answered flag the edit action depends on."""
+    answered = await questions_service.answered_question_ids(db, [q.id for q in items])
+    out: list[QuestionOut] = []
+    for question in items:
+        row = QuestionOut.model_validate(question)
+        row.answered = question.id in answered
+        out.append(row)
+    return out
+
+
+async def _serialize_one(db: DbSession, question: Question) -> QuestionOut:
+    return (await _serialize(db, [question]))[0]
+
+
 @router.get("", response_model=list[QuestionOut])
-async def list_questions(db: DbSession, company: StaffCompany) -> list[Question]:
-    return await questions_service.list_company_questions(db, company)
+async def list_questions(db: DbSession, company: StaffCompany) -> list[QuestionOut]:
+    return await _serialize(db, await questions_service.list_company_questions(db, company))
 
 
 @router.get("/bank", response_model=BankQuestionPage)
@@ -195,8 +217,9 @@ async def unblock_bank_question(
 @router.post("", response_model=QuestionOut, status_code=status.HTTP_201_CREATED)
 async def create_question(
     payload: QuestionCreate, db: DbSession, company: StaffCompany, _admin: AdminUser
-) -> Question:
-    return await questions_service.create_company_question(db, company, payload)
+) -> QuestionOut:
+    question = await questions_service.create_company_question(db, company, payload)
+    return await _serialize_one(db, question)
 
 
 @router.patch("/{question_id}", response_model=QuestionOut)
@@ -206,24 +229,47 @@ async def update_question(
     db: DbSession,
     company: StaffCompany,
     _admin: AdminUser,
-) -> Question:
+) -> QuestionOut:
+    """Edit in place until the first candidate has seen the question; 409 after
+    (owner decision 2026-12-08), when `POST /{id}/duplicate` is the way."""
     question = await _get_or_404(db, company, question_id)
-    return await questions_service.update_company_question(db, question, payload)
+    try:
+        updated = await questions_service.update_company_question(db, question, payload)
+    except questions_service.QuestionAnsweredError:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=ANSWERED_DETAIL) from None
+    return await _serialize_one(db, updated)
+
+
+@router.post(
+    "/{question_id}/duplicate", response_model=QuestionOut, status_code=status.HTTP_201_CREATED
+)
+async def duplicate_question(
+    question_id: str,
+    payload: QuestionCreate,
+    db: DbSession,
+    company: StaffCompany,
+    _admin: AdminUser,
+) -> QuestionOut:
+    """Duplicate and edit: a new question with this content, the old one
+    retired (its results kept), questionnaires swapped to the new id in place."""
+    question = await _get_or_404(db, company, question_id)
+    replacement = await questions_service.duplicate_company_question(db, company, question, payload)
+    return await _serialize_one(db, replacement)
 
 
 @router.delete("/{question_id}", response_model=QuestionOut)
 async def retire_question(
     question_id: str, db: DbSession, company: StaffCompany, _admin: AdminUser
-) -> Question:
+) -> QuestionOut:
     """Retire (never hard-delete): attempts may reference the question."""
     question = await _get_or_404(db, company, question_id)
-    return await questions_service.retire_company_question(db, question)
+    return await _serialize_one(db, await questions_service.retire_company_question(db, question))
 
 
 @router.post("/{question_id}/unretire", response_model=QuestionOut)
 async def unretire_question(
     question_id: str, db: DbSession, company: StaffCompany, _admin: AdminUser
-) -> Question:
+) -> QuestionOut:
     """Undo a retire: the question is served again; nothing else changes."""
     question = await _get_or_404(db, company, question_id)
-    return await questions_service.unretire_company_question(db, question)
+    return await _serialize_one(db, await questions_service.unretire_company_question(db, question))
