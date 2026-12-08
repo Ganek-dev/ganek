@@ -89,8 +89,9 @@ describe("ReportsPage", () => {
     expect(within(tiles).getByText("+18")).toBeInTheDocument();
     expect(within(tiles).getByText("-4")).toBeInTheDocument();
     expect(within(tiles).getByText("+1")).toBeInTheDocument();
-    // previous median is null: no delta, the previous n is shown
-    expect(within(tiles).getByText("n = 3 · previous - (n = 2)")).toBeInTheDocument();
+    // previous median is null: no delta, the previous n is shown, each note its own token
+    expect(within(tiles).getByText("n = 3")).toBeInTheDocument();
+    expect(within(tiles).getByText("previous - (n = 2)")).toBeInTheDocument();
     unmount();
 
     mocked.reports.mockResolvedValue({ ...reportsFixture, period: "all", previous: null });
@@ -114,8 +115,8 @@ describe("ReportsPage", () => {
     });
     render(<ReportsPage />);
     const tiles = await screen.findByRole("group", { name: "Headline numbers" });
-    expect(within(tiles).getAllByText("no earlier data")).toHaveLength(3);
-    expect(within(tiles).getByText("n = 3 · no earlier data")).toBeInTheDocument();
+    expect(within(tiles).getAllByText("no earlier data")).toHaveLength(4);
+    expect(within(tiles).getByText("n = 3")).toBeInTheDocument();
     expect(within(tiles).queryByText("vs previous")).not.toBeInTheDocument();
     expect(within(tiles).queryByText("+142")).not.toBeInTheDocument();
   });
@@ -157,7 +158,8 @@ describe("ReportsPage", () => {
     });
     render(<ReportsPage />);
     const tiles = await screen.findByRole("group", { name: "Headline numbers" });
-    expect(within(tiles).getByText("n = 2 · previous - (n = 2)")).toBeInTheDocument();
+    expect(within(tiles).getByText("n = 2")).toBeInTheDocument();
+    expect(within(tiles).getByText("previous - (n = 2)")).toBeInTheDocument();
     expect(within(tiles).queryByText("days")).not.toBeInTheDocument();
   });
 
@@ -198,14 +200,104 @@ describe("ReportsPage", () => {
     expect(screen.queryByText(/pass rate|pass ≥/i)).not.toBeInTheDocument();
   });
 
-  it("shows a loading skeleton, then an inline error", async () => {
+  it("shows a loading skeleton, then an error card with our sentence, the detail and Retry", async () => {
     let reject!: (e: Error) => void;
     mocked.reports.mockReturnValue(new Promise<ReportsOut>((_, r) => (reject = r)));
     render(<ReportsPage />);
     expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
-    reject(new Error("Could not load reports"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load reports");
+    reject(new Error("502 upstream"));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Could not load this report.");
+    expect(alert).toHaveTextContent("502 upstream");
+    expect(within(alert).getByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+  });
+
+  it("Retry asks again and shows the report", async () => {
+    mocked.reports.mockRejectedValueOnce(new Error("boom")).mockResolvedValue(reportsFixture);
+    render(<ReportsPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    await screen.findByRole("heading", { name: "Funnel" });
+    expect(mocked.reports).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps the previous report dimmed and aria-busy while the next one loads", async () => {
+    let resolveSecond!: (r: ReportsOut) => void;
+    mocked.reports
+      .mockResolvedValueOnce(reportsFixture)
+      .mockReturnValueOnce(new Promise<ReportsOut>((r) => (resolveSecond = r)));
+    const { rerender } = render(<ReportsPage />);
+    const tiles = await screen.findByRole("group", { name: "Headline numbers" });
+    expect(within(tiles).getByText("142")).toBeInTheDocument();
+    search = new URLSearchParams("period=30d");
+    rerender(<ReportsPage />);
+    const busy = document.querySelector('[aria-busy="true"]');
+    expect(busy).not.toBeNull();
+    expect(within(busy as HTMLElement).getByRole("group", { name: "Headline numbers" })).toBe(tiles);
+    expect(busy!.className).toContain("opacity-60");
+    expect(document.querySelector(".animate-pulse")).toBeNull();
+    resolveSecond({ ...reportsFixture, cohort: { ...reportsFixture.cohort, applications: 777 } });
+    await waitFor(() => expect(within(tiles).getByText("777")).toBeInTheDocument());
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+  });
+
+  it("says when the job in the URL is not available and offers all jobs", async () => {
+    search = new URLSearchParams("job=gone");
+    render(<ReportsPage />);
+    const notice = await screen.findByRole("status");
+    expect(notice).toHaveTextContent("This job is not available");
+    expect(screen.queryByRole("heading", { name: "Funnel" })).not.toBeInTheDocument();
+    await userEvent.click(within(notice).getByRole("button", { name: "Show all jobs" }));
+    expect(replace).toHaveBeenCalledWith("/admin/reports", { scroll: false });
+  });
+
+  it("keeps the report for a known job while the overview is unavailable", async () => {
+    mocked.overview.mockRejectedValue(new Error("boom"));
+    search = new URLSearchParams("job=j-1");
+    render(<ReportsPage />);
+    await screen.findByRole("heading", { name: "Funnel" });
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("shows one empty card for a cohort without applications", async () => {
+    mocked.reports.mockResolvedValue({
+      ...reportsFixture,
+      cohort: { ...reportsFixture.cohort, applications: 0, reached_interview: 0, hires: 0 },
+    });
+    render(<ReportsPage />);
+    expect(await screen.findByText("No applications in the last 90 days.")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Headline numbers" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Publish a job")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show all time" }));
+    expect(replace).toHaveBeenCalledWith("/admin/reports?period=all", { scroll: false });
+  });
+
+  it("names the job and offers all jobs when a filtered cohort is empty", async () => {
+    search = new URLSearchParams("period=30d&job=j-1");
+    mocked.reports.mockResolvedValue({
+      ...reportsFixture,
+      cohort: { ...reportsFixture.cohort, applications: 0 },
+    });
+    render(<ReportsPage />);
+    expect(await screen.findByText("No applications for this job in the last 30 days.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show all jobs" }));
+    expect(replace).toHaveBeenCalledWith("/admin/reports?period=30d", { scroll: false });
+  });
+
+  it("points a new workspace at publishing a job, with no Show all time on all time", async () => {
+    search = new URLSearchParams("period=all");
+    mocked.overview.mockResolvedValue({ per_job: [] } as unknown as StatsOverview);
+    mocked.reports.mockResolvedValue({
+      ...reportsFixture,
+      period: "all",
+      previous: null,
+      cohort: { ...reportsFixture.cohort, applications: 0 },
+    });
+    render(<ReportsPage />);
+    expect(await screen.findByText("No applications yet.")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Publish a job" })).toHaveAttribute("href", "/admin/jobs/new");
+    expect(screen.queryByRole("button", { name: "Show all time" })).not.toBeInTheDocument();
   });
 
   it("ignores a stale response after the period changes", async () => {

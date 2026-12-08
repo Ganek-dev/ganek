@@ -167,7 +167,7 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
       await page.goto("/admin/reports");
       const periods = page.getByRole("radiogroup", { name: "Period" }).getByRole("radio");
       await periods.first().focus();
-      await page.keyboard.press("Tab"); // keyboard focus lands on the next period
+      await page.keyboard.press("ArrowRight"); // roving tabindex: the arrow moves focus and selection
       await expect(periods.nth(1)).toBeFocused();
       expect(await ring(), `period control, ${colorScheme}`).toEqual(want);
     }

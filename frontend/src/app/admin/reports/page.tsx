@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 
@@ -101,6 +102,91 @@ function Skeleton() {
   );
 }
 
+/** The job in the URL is not one of this company's jobs (deleted, another
+ * workspace, a mistyped link): say so instead of showing zeros as "All jobs". */
+function UnknownJob({ onShowAll }: { onShowAll: () => void }) {
+  return (
+    <div role="status" className="card px-5 py-6 text-center">
+      <p className="text-sm font-semibold text-strong">This job is not available</p>
+      <p className="mx-auto mt-1 max-w-[420px] text-sm text-g600">
+        It may have been deleted, or the link belongs to another workspace.
+      </p>
+      <button
+        type="button"
+        onClick={onShowAll}
+        className="mt-4 inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill"
+      >
+        Show all jobs
+      </button>
+    </div>
+  );
+}
+
+/** A cohort with nothing in it is one card, not a grid of zeros. Offers the
+ * widest view and, in a workspace without jobs, the first step. */
+function EmptyCohort({
+  period,
+  job,
+  noJobs,
+  onChange,
+}: {
+  period: ReportsPeriod;
+  job: string | null;
+  noJobs: boolean;
+  onChange: (change: { period?: ReportsPeriod; job?: string | null }) => void;
+}) {
+  const scope = job === null ? "" : " for this job";
+  const text =
+    period === "all"
+      ? `No applications${scope} yet.`
+      : `No applications${scope} in the last ${PERIOD_WORDS[period]}.`;
+  const linkClass = "text-[13.5px] font-medium text-accent-text underline-offset-2 hover:underline";
+  return (
+    <div className="card px-5 py-8 text-center">
+      <p className="text-sm font-semibold text-strong">{text}</p>
+      <p className="mx-auto mt-1 max-w-[420px] text-sm text-g600">
+        The report follows applications created in the period, so a quiet stretch shows nothing
+        here.
+      </p>
+      <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+        {period !== "all" ? (
+          <button type="button" onClick={() => onChange({ period: "all" })} className={linkClass}>
+            Show all time
+          </button>
+        ) : null}
+        {job !== null ? (
+          <button type="button" onClick={() => onChange({ job: null })} className={linkClass}>
+            Show all jobs
+          </button>
+        ) : null}
+        {noJobs ? (
+          <Link href="/admin/jobs/new" className={linkClass}>
+            Publish a job
+          </Link>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** The sentence is ours; the API's detail sits underneath in mono for a bug
+ * report, and Retry asks again. */
+function LoadError({ detail, onRetry }: { detail: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="card px-5 py-4 text-sm">
+      <p className="font-medium text-strong">Could not load this report.</p>
+      <p className="mt-1 font-mono text-[11px] break-words text-g500">{detail}</p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="mt-3 inline-flex h-8 items-center rounded-md border border-edge bg-surface px-2.5 text-[12.5px] font-medium text-g700 hover:bg-muted-fill"
+      >
+        Retry
+      </button>
+    </div>
+  );
+}
+
 type Settled = { key: string; report: ReportsOut } | { key: string; error: string };
 
 function ReportsContent() {
@@ -113,7 +199,10 @@ function ReportsContent() {
   const key = `${period}|${job ?? ""}`;
 
   const [settled, setSettled] = useState<Settled | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [jobs, setJobs] = useState<JobOption[]>([]);
+  // true once the overview answered, so an absent job id is known to be stale
+  const [jobsKnown, setJobsKnown] = useState(false);
   // The filtered job's own score line (jobs.score_line), drawn on the
   // score distribution as a visual-only marker. All jobs: no line.
   const [scoreLine, setScoreLine] = useState<{ job: string; line: number | null } | null>(null);
@@ -124,7 +213,9 @@ function ReportsContent() {
     stats
       .overview()
       .then((o) => {
-        if (!cancelled) setJobs(o.per_job.map(({ job_id, title, status }) => ({ job_id, title, status })));
+        if (cancelled) return;
+        setJobs(o.per_job.map(({ job_id, title, status }) => ({ job_id, title, status })));
+        setJobsKnown(true);
       })
       .catch(() => {});
     return () => {
@@ -148,7 +239,8 @@ function ReportsContent() {
     };
   }, [job]);
 
-  // A response for a period or job we have since left is dropped.
+  // A response for a period or job we have since left is dropped. `attempt`
+  // only changes on Retry.
   useEffect(() => {
     let cancelled = false;
     stats
@@ -163,7 +255,12 @@ function ReportsContent() {
     return () => {
       cancelled = true;
     };
-  }, [period, job, key]);
+  }, [period, job, key, attempt]);
+
+  const retry = useCallback(() => {
+    setSettled(null);
+    setAttempt((n) => n + 1);
+  }, []);
 
   const update = useCallback(
     (change: { period?: ReportsPeriod; job?: string | null }) => {
@@ -178,7 +275,12 @@ function ReportsContent() {
     [router, pathname, period, job],
   );
 
-  const current = settled && settled.key === key ? settled : null;
+  // While the next report loads, the previous one stays, dimmed and aria-busy,
+  // instead of a skeleton on every filter change. A stale error is not kept.
+  const fresh = settled !== null && settled.key === key;
+  const shown = settled !== null && (fresh || "report" in settled) ? settled : null;
+  const loading = !fresh;
+  const staleJob = jobsKnown && job !== null && !jobs.some((j) => j.job_id === job);
   const line = job !== null && scoreLine?.job === job ? scoreLine.line : null;
 
   return (
@@ -191,28 +293,37 @@ function ReportsContent() {
         <p className="mt-1.5 text-[11px] text-g500">{caption(period)}</p>
       </div>
 
-      {current === null ? (
+      {staleJob ? (
+        <UnknownJob onShowAll={() => update({ job: null })} />
+      ) : shown === null ? (
         <Skeleton />
-      ) : "error" in current ? (
-        <p role="alert" className="card px-5 py-4 text-sm" style={{ color: "var(--danger)" }}>
-          {current.error}
-        </p>
+      ) : "error" in shown ? (
+        <LoadError detail={shown.error} onRetry={retry} />
       ) : (
-        <>
-          <Tiles cohort={current.report.cohort} previous={current.report.previous} />
-          <Funnel steps={current.report.funnel} quiz={current.report.quiz}>
-            <Diagnosis lines={current.report.diagnosis} />
-          </Funnel>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[7fr_5fr]">
-            <TimeInStage rows={current.report.time_in_stage} job={job} />
-            <TimeToHire cohort={current.report.cohort} />
-          </div>
-          <SourcesTable rows={current.report.sources} />
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <ScoreDistribution quiz={current.report.quiz_scores} scoreLine={line} />
-            <WeeklyChart weekly={current.report.weekly} period={period} />
-          </div>
-        </>
+        <div
+          aria-busy={loading || undefined}
+          className={`space-y-4 transition-opacity ${loading ? "opacity-60" : ""}`}
+        >
+          {shown.report.cohort.applications === 0 ? (
+            <EmptyCohort period={period} job={job} noJobs={jobsKnown && jobs.length === 0} onChange={update} />
+          ) : (
+            <>
+              <Tiles cohort={shown.report.cohort} previous={shown.report.previous} />
+              <Funnel steps={shown.report.funnel} quiz={shown.report.quiz}>
+                <Diagnosis lines={shown.report.diagnosis} />
+              </Funnel>
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-[7fr_5fr]">
+                <TimeInStage rows={shown.report.time_in_stage} job={job} />
+                <TimeToHire cohort={shown.report.cohort} />
+              </div>
+              <SourcesTable rows={shown.report.sources} />
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <ScoreDistribution quiz={shown.report.quiz_scores} scoreLine={line} />
+                <WeeklyChart weekly={shown.report.weekly} period={period} />
+              </div>
+            </>
+          )}
+        </div>
       )}
     </section>
   );
