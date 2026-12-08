@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Fragment,
+  Suspense,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -51,7 +54,13 @@ import { useMediaQuery } from "@/lib/use-media-query";
  * Company questions can be edited in place until a candidate has answered
  * them (owner decision 2026-12-08). After that the action reads "Duplicate and
  * edit": the copy takes the changes, the old question is retired with its
- * results kept and questionnaires switch to the copy. */
+ * results kept and questionnaires switch to the copy.
+ *
+ * Filters (search, tag, difficulty, the bank's Show and page) live in the URL
+ * and are shared by both tabs; search waits for a pause before it asks. The
+ * selection is one set for the page, so it holds across tabs, pages and
+ * filters, with a header checkbox per page and a count of picked rows that
+ * are not on screen. */
 
 const OPTION_KEYS = ["a", "b", "c", "d"] as const;
 const PAGE_SIZE = 25;
@@ -97,6 +106,331 @@ const SHOW_FILTERS = [
   { id: "blocked", label: "Show: blocked" },
 ] as const;
 type ShowFilter = (typeof SHOW_FILTERS)[number]["id"];
+
+/** Search waits this long after the last keystroke before it asks the server:
+ * one request for "pyt", not three. */
+const SEARCH_DEBOUNCE_MS = 250;
+
+/** The library's state lives in the URL (`?tab=&q=&tag=&difficulty=&show=&page=`),
+ * so a reload or a shared link shows the same list and both tabs read the same
+ * filters. Defaults are omitted so the plain `/admin/questions` link stays
+ * clean. `show` and `page` apply to the bank; the company list is short and
+ * filtered in the browser. */
+interface LibraryFilters {
+  tab: Tab;
+  q: string;
+  tag: string;
+  difficulty: Difficulty | "";
+  show: ShowFilter;
+  /** 1-based bank page */
+  page: number;
+}
+
+const DEFAULT_FILTERS: LibraryFilters = {
+  tab: "bank",
+  q: "",
+  tag: "",
+  difficulty: "",
+  show: "all",
+  page: 1,
+};
+
+function filtersFromParams(params: URLSearchParams): LibraryFilters {
+  const difficulty = Number(params.get("difficulty"));
+  const show = params.get("show");
+  const page = Number(params.get("page"));
+  return {
+    tab: params.get("tab") === "company" ? "company" : "bank",
+    q: params.get("q") ?? "",
+    tag: params.get("tag") ?? "",
+    difficulty: Number.isInteger(difficulty) && difficulty >= 1 && difficulty <= 5 ? difficulty : "",
+    show: SHOW_FILTERS.some((option) => option.id === show) ? (show as ShowFilter) : "all",
+    page: Number.isInteger(page) && page > 1 ? page : 1,
+  };
+}
+
+function filtersToSearch(filters: LibraryFilters): string {
+  const params = new URLSearchParams();
+  if (filters.tab !== DEFAULT_FILTERS.tab) params.set("tab", filters.tab);
+  if (filters.q !== "") params.set("q", filters.q);
+  if (filters.tag !== "") params.set("tag", filters.tag);
+  if (filters.difficulty !== "") params.set("difficulty", String(filters.difficulty));
+  if (filters.show !== DEFAULT_FILTERS.show) params.set("show", filters.show);
+  if (filters.page > 1) params.set("page", String(filters.page));
+  return params.toString();
+}
+
+/** The filters a Clear resets: everything but the tab. */
+function filtersActive(filters: LibraryFilters): boolean {
+  return (
+    filters.q !== "" ||
+    filters.tag !== "" ||
+    filters.difficulty !== "" ||
+    filters.show !== DEFAULT_FILTERS.show
+  );
+}
+
+type FilterChange = Partial<Omit<LibraryFilters, "tab">>;
+
+/** The selection is one set for the whole page: it holds across tabs, pages
+ * and filter changes, and the bulk bar says how many picked rows are not on
+ * screen. Only the page owns it; the tabs read and change it. */
+interface Selection {
+  selected: Set<string>;
+  select: (id: string, checked: boolean) => void;
+  selectMany: (ids: string[], checked: boolean) => void;
+  clear: () => void;
+}
+
+function useSelection(): Selection {
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const select = useCallback((id: string, checked: boolean) => {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+  const selectMany = useCallback((ids: string[], checked: boolean) => {
+    setSelected((current) => {
+      const next = new Set(current);
+      for (const id of ids) {
+        if (checked) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  }, []);
+  const clear = useCallback(() => setSelected(new Set()), []);
+  return { selected, select, selectMany, clear };
+}
+
+/** Header checkbox: ticks every selectable row on this page, shows a mixed
+ * state while only some of them are picked, and is inert with nothing to pick. */
+function SelectAllCheckbox({
+  ids,
+  selection,
+  text,
+  className = "",
+}: {
+  /** the selectable rows on screen */
+  ids: string[];
+  selection: Selection;
+  /** visible label; without it the box carries the name itself */
+  text?: string;
+  className?: string;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  const picked = ids.filter((id) => selection.selected.has(id)).length;
+  const all = ids.length > 0 && picked === ids.length;
+  const some = picked > 0 && !all;
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = some;
+  }, [some]);
+  return (
+    <label className={`inline-flex items-center gap-2 ${className}`}>
+      <input
+        ref={ref}
+        type="checkbox"
+        aria-label={text === undefined ? "Select all on this page" : undefined}
+        checked={all}
+        disabled={ids.length === 0}
+        onChange={(event) => selection.selectMany(ids, event.target.checked)}
+        className="h-[15px] w-[15px] cursor-pointer accent-accent disabled:cursor-default"
+      />
+      {text !== undefined ? <span className="text-[12.5px] text-g700">{text}</span> : null}
+    </label>
+  );
+}
+
+interface TagOption {
+  tag: string;
+  count: number;
+}
+
+/** One filter bar for both tabs: search, tag and difficulty read the shared
+ * filters; the bank adds its Show select. Typing updates the box at once and
+ * the filters after the debounce, so one request goes out per pause. */
+function FilterBar({
+  filters,
+  onChange,
+  onClear,
+  tags,
+  withShow,
+}: {
+  filters: LibraryFilters;
+  onChange: (change: FilterChange) => void;
+  onClear: () => void;
+  tags: TagOption[];
+  withShow: boolean;
+}) {
+  const [draft, setDraft] = useState(filters.q);
+  // a change from outside (Clear, a shared link) wins over what the box holds
+  const [seenQ, setSeenQ] = useState(filters.q);
+  if (filters.q !== seenQ) {
+    setSeenQ(filters.q);
+    setDraft(filters.q);
+  }
+
+  useEffect(() => {
+    if (draft === filters.q) return;
+    const id = setTimeout(() => onChange({ q: draft, page: 1 }), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(id);
+  }, [draft, filters.q, onChange]);
+
+  // a tag from the URL that no row on this tab carries still shows as picked
+  const tagOptions =
+    filters.tag !== "" && !tags.some((option) => option.tag === filters.tag)
+      ? [...tags, { tag: filters.tag, count: 0 }]
+      : tags;
+
+  const chevron = (
+    <ChevronDown
+      aria-hidden
+      className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-g500"
+    />
+  );
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <div className="relative w-[260px]">
+        <Search
+          aria-hidden
+          className="pointer-events-none absolute top-1/2 left-[11px] h-[15px] w-[15px] -translate-y-1/2 text-g500"
+        />
+        <input
+          type="search"
+          aria-label="Search questions"
+          placeholder="Search questions…"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          className="h-[34px] w-full rounded-md border border-edge bg-surface pr-3 pl-[34px] text-[13.5px] outline-none focus:border-g400 [&::-webkit-search-cancel-button]:hidden"
+        />
+      </div>
+      <div className="relative">
+        <select
+          aria-label="Filter by tag"
+          value={filters.tag}
+          onChange={(event) => onChange({ tag: event.target.value, page: 1 })}
+          className={`${filterCls} appearance-none pr-8`}
+        >
+          <option value="">Tag: all</option>
+          {tagOptions.map((option) => (
+            <option key={option.tag} value={option.tag}>
+              Tag: {option.tag} ({option.count})
+            </option>
+          ))}
+        </select>
+        {chevron}
+      </div>
+      <div className="relative">
+        <select
+          aria-label="Filter by difficulty"
+          value={filters.difficulty}
+          onChange={(event) =>
+            onChange({
+              difficulty: event.target.value === "" ? "" : Number(event.target.value),
+              page: 1,
+            })
+          }
+          className={`${filterCls} appearance-none pr-8`}
+        >
+          <option value="">Difficulty: any</option>
+          {[1, 2, 3, 4, 5].map((level) => (
+            <option key={level} value={level}>
+              Difficulty: {level}
+            </option>
+          ))}
+        </select>
+        {chevron}
+      </div>
+      {withShow ? (
+        <div className="relative">
+          <select
+            aria-label="Show"
+            value={filters.show}
+            onChange={(event) => onChange({ show: event.target.value as ShowFilter, page: 1 })}
+            className={`${filterCls} appearance-none pr-8`}
+          >
+            {SHOW_FILTERS.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          {chevron}
+        </div>
+      ) : null}
+      {filtersActive(filters) ? (
+        <button
+          type="button"
+          onClick={onClear}
+          className="ml-1 text-[12.5px] font-medium text-accent-text hover:underline"
+        >
+          Clear
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** Nothing matched the filters: say so and offer the way out. */
+function NoMatch({ onClear }: { onClear: () => void }) {
+  return (
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-g500">
+      <span>No questions match these filters.</span>
+      <button
+        type="button"
+        onClick={onClear}
+        className="text-[12.5px] font-medium text-accent-text hover:underline"
+      >
+        Clear filters
+      </button>
+    </p>
+  );
+}
+
+/** Fixed column widths: the Question column takes what is left, so columns
+ * stay put when a filter changes which rows are on screen. */
+function LibraryColumns({ actions }: { actions: number }) {
+  return (
+    <colgroup>
+      <col className="w-10" />
+      <col />
+      <col style={{ width: 176 }} />
+      <col style={{ width: 104 }} />
+      <col style={{ width: 128 }} />
+      <col style={{ width: actions }} />
+    </colgroup>
+  );
+}
+
+/** The bulk bar's place is held while nothing is picked, so the first tick
+ * does not push the rows down under the cursor. */
+function BulkBarSlot({
+  selection,
+  visibleIds,
+}: {
+  selection: Selection;
+  visibleIds: string[];
+}) {
+  return (
+    <div className="min-h-[46px]">
+      {selection.selected.size === 0 ? (
+        <p className="flex min-h-[46px] items-center text-[12.5px] text-g500">
+          Tick questions to add them to a questionnaire.
+        </p>
+      ) : (
+        <BulkActionBar
+          selected={selection.selected}
+          visibleIds={visibleIds}
+          onClear={selection.clear}
+        />
+      )}
+    </div>
+  );
+}
 
 type SourceLabel = "open bank" | "company" | "retired" | "blocked";
 
@@ -219,9 +553,12 @@ function RetireDialog({
 
 function BulkActionBar({
   selected,
+  visibleIds,
   onClear,
 }: {
   selected: Set<string>;
+  /** the rows on screen; picked rows outside them are counted as not shown */
+  visibleIds: string[];
   onClear: () => void;
 }) {
   const [list, setList] = useState<QuestionnaireOut[] | null>(null);
@@ -248,6 +585,9 @@ function BulkActionBar({
   }, [flash]);
 
   if (selected.size === 0) return null;
+
+  const visible = new Set(visibleIds);
+  const hidden = [...selected].filter((id) => !visible.has(id)).length;
 
   function replaceRow(updated: QuestionnaireOut) {
     setList((current) =>
@@ -314,7 +654,12 @@ function BulkActionBar({
       aria-label="Bulk actions"
       className="flex flex-wrap items-center gap-3 rounded-lg border border-accent/25 bg-accent/[0.06] px-3.5 py-2"
     >
-      <span className="text-sm font-semibold text-accent-text">{selected.size} selected</span>
+      <span className="text-sm font-semibold text-accent-text">
+        {selected.size} selected
+        {hidden > 0 ? (
+          <span className="font-normal text-g500"> ({hidden} not shown)</span>
+        ) : null}
+      </span>
       <label className="flex items-center gap-2">
         <span className="text-[12.5px] text-g700">Add to questionnaire</span>
         <span className="relative">
@@ -714,6 +1059,7 @@ function QuestionCard({
   stats,
   selected,
   onSelect,
+  selectable = true,
   action,
   expanded,
   onToggle,
@@ -728,6 +1074,8 @@ function QuestionCard({
   stats: QuestionStats | undefined;
   selected: boolean;
   onSelect: (checked: boolean) => void;
+  /** false on a retired row: the space stays, the box does not */
+  selectable?: boolean;
   action: ReactNode;
   expanded: boolean;
   onToggle: () => void;
@@ -739,12 +1087,16 @@ function QuestionCard({
       data-highlighted={highlighted || undefined}
       className={`card flex items-start gap-2 py-3 pr-3 pl-2 ${highlighted ? "bg-accent-soft" : ""}`}
     >
-      <BulkSelectCheckbox
-        checked={selected}
-        onChange={onSelect}
-        label={`Select: ${promptPreviewText(question.prompt_md)}`}
-        className="h-10 w-10 shrink-0"
-      />
+      {selectable ? (
+        <BulkSelectCheckbox
+          checked={selected}
+          onChange={onSelect}
+          label={`Select: ${promptPreviewText(question.prompt_md)}`}
+          className="h-10 w-10 shrink-0"
+        />
+      ) : (
+        <span aria-hidden className="h-10 w-10 shrink-0" />
+      )}
       <div className="min-w-0 flex-1 py-1">
         <PromptToggle
           question={question}
@@ -826,23 +1178,34 @@ function CoverageStrip({ coverage }: { coverage: TagCoverage }) {
   );
 }
 
-function BankBrowser() {
+function BankBrowser({
+  filters,
+  onFilter,
+  onClear,
+  selection,
+}: {
+  filters: LibraryFilters;
+  onFilter: (change: FilterChange) => void;
+  onClear: () => void;
+  selection: Selection;
+}) {
   const [page, setPage] = useState<BankPage | null>(null);
-  const [tag, setTag] = useState("");
-  const [difficulty, setDifficulty] = useState<Difficulty | "">("");
-  const [search, setSearch] = useState("");
-  const [show, setShow] = useState<ShowFilter>("all");
-  const [offset, setOffset] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastSeq = useRef(0);
+  /** the newest request; an older answer that lands later is dropped */
+  const requestSeq = useRef(0);
   const usage = useUsageCounts(page?.items.map((q) => q.id) ?? []);
   const stats = useAnswerStats(page?.items.map((q) => q.id) ?? []);
   const { expanded, toggle: toggleExpanded, questionnaireList } = useExpandedRows();
 
+  const { tag, difficulty, q: search, show } = filters;
+  const offset = (filters.page - 1) * PAGE_SIZE;
+
   const reload = useCallback(() => {
+    requestSeq.current += 1;
+    const seq = requestSeq.current;
     questions
       .bank({
         tag: tag || undefined,
@@ -852,30 +1215,28 @@ function BankBrowser() {
         limit: PAGE_SIZE,
         offset,
       })
-      .then(setPage)
-      .catch((err: unknown) =>
-        setError(err instanceof Error ? err.message : "Failed to load the question bank"),
-      );
+      .then((result) => {
+        if (seq === requestSeq.current) setPage(result);
+      })
+      .catch((err: unknown) => {
+        if (seq !== requestSeq.current) return;
+        setError(err instanceof Error ? err.message : "Failed to load the question bank");
+      });
   }, [tag, difficulty, search, show, offset]);
   useEffect(reload, [reload]);
 
   const narrow = useMediaQuery(NARROW_QUERY);
 
-  const filtersActive = tag !== "" || difficulty !== "" || search !== "" || show !== "all";
   const tagCoverage = tag ? (page?.coverage.find((row) => row.tag === tag) ?? null) : null;
+  const tagOptions: TagOption[] = (page?.coverage ?? []).map((row) => ({
+    tag: row.tag,
+    count: row.total,
+  }));
+  const visibleIds = page?.items.map((question) => question.id) ?? [];
 
   function announce(text: string, action?: ToastMessage["action"]) {
     toastSeq.current += 1;
     setToast({ id: toastSeq.current, text, action });
-  }
-
-  function toggle(id: string, checked: boolean) {
-    setSelected((current) => {
-      const next = new Set(current);
-      if (checked) next.add(id);
-      else next.delete(id);
-      return next;
-    });
   }
 
   /** Block applies company-wide at once, so the toast says so and offers the
@@ -910,114 +1271,37 @@ function BankBrowser() {
     }
   }
 
+  function blockButton(question: BankPage["items"][number], className: string) {
+    return (
+      <button
+        type="button"
+        disabled={busyId === question.id}
+        onClick={() => toggleBlock(question.id, question.blocked)}
+        aria-label={`${question.blocked ? "Unblock" : "Block"}: ${promptPreviewText(question.prompt_md)}`}
+        className={className}
+      >
+        {question.blocked ? "Unblock" : "Block"}
+      </button>
+    );
+  }
+
   return (
     <div className="space-y-4">
       <p className="text-sm text-g500">
         The open-source bank your quizzes draw from. Blocking a question here removes it from
         every quiz across your company; per-job exclusions live on each job&apos;s quiz preview.
       </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-[260px]">
-          <Search
-            aria-hidden
-            className="pointer-events-none absolute top-1/2 left-[11px] h-[15px] w-[15px] -translate-y-1/2 text-g500"
-          />
-          <input
-            aria-label="Search questions"
-            placeholder="Search questions…"
-            value={search}
-            onChange={(event) => {
-              setOffset(0);
-              setSearch(event.target.value);
-            }}
-            className="h-[34px] w-full rounded-md border border-edge bg-surface pr-3 pl-[34px] text-[13.5px] outline-none focus:border-g400"
-          />
-        </div>
-        <div className="relative">
-          <select
-            aria-label="Filter by tag"
-            value={tag}
-            onChange={(event) => {
-              setOffset(0);
-              setTag(event.target.value);
-            }}
-            className={`${filterCls} appearance-none pr-8`}
-          >
-            <option value="">Tag: all</option>
-            {(page?.coverage ?? []).map((row) => (
-              <option key={row.tag} value={row.tag}>
-                Tag: {row.tag} ({row.total})
-              </option>
-            ))}
-          </select>
-          <ChevronDown
-            aria-hidden
-            className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-g500"
-          />
-        </div>
-        <div className="relative">
-          <select
-            aria-label="Filter by difficulty"
-            value={difficulty}
-            onChange={(event) => {
-              setOffset(0);
-              setDifficulty(event.target.value === "" ? "" : Number(event.target.value));
-            }}
-            className={`${filterCls} appearance-none pr-8`}
-          >
-            <option value="">Difficulty: any</option>
-            {[1, 2, 3, 4, 5].map((level) => (
-              <option key={level} value={level}>
-                Difficulty: {level}
-              </option>
-            ))}
-          </select>
-          <ChevronDown
-            aria-hidden
-            className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-g500"
-          />
-        </div>
-        <div className="relative">
-          <select
-            aria-label="Show"
-            value={show}
-            onChange={(event) => {
-              setOffset(0);
-              setShow(event.target.value as ShowFilter);
-            }}
-            className={`${filterCls} appearance-none pr-8`}
-          >
-            {SHOW_FILTERS.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <ChevronDown
-            aria-hidden
-            className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-g500"
-          />
-        </div>
-        {filtersActive ? (
-          <button
-            type="button"
-            onClick={() => {
-              setTag("");
-              setDifficulty("");
-              setSearch("");
-              setShow("all");
-              setOffset(0);
-            }}
-            className="ml-1 text-[12.5px] font-medium text-accent-text hover:underline"
-          >
-            Clear
-          </button>
-        ) : null}
-      </div>
+      <FilterBar
+        filters={filters}
+        onChange={onFilter}
+        onClear={onClear}
+        tags={tagOptions}
+        withShow
+      />
 
       {tagCoverage ? <CoverageStrip coverage={tagCoverage} /> : null}
 
-      <BulkActionBar selected={selected} onClear={() => setSelected(new Set())} />
+      <BulkBarSlot selection={selection} visibleIds={visibleIds} />
 
       {error ? (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
@@ -1032,55 +1316,64 @@ function BankBrowser() {
           ))}
         </div>
       ) : page.items.length === 0 ? (
-        <p className="text-sm text-g500">
-          {show === "blocked" && !tag && !difficulty && !search
-            ? "No blocked questions. Every bank question is served to your candidates."
-            : "No questions match."}
-        </p>
+        show === "blocked" && !tag && !difficulty && !search ? (
+          <p className="text-sm text-g500">
+            No blocked questions. Every bank question is served to your candidates.
+          </p>
+        ) : filtersActive(filters) ? (
+          <NoMatch onClear={onClear} />
+        ) : (
+          <p className="text-sm text-g500">The question bank is empty.</p>
+        )
       ) : (
         <>
           {narrow ? (
-            <ul aria-label="Open bank questions" className="space-y-2">
-              {page.items.map((question) => (
-                <QuestionCard
-                  key={question.id}
-                  question={question}
-                  source={question.blocked ? "blocked" : "open bank"}
-                  usage={usage[question.id]}
-                  stats={stats[question.id]}
-                  selected={selected.has(question.id)}
-                  onSelect={(checked) => toggle(question.id, checked)}
-                  expanded={expanded.has(question.id)}
-                  onToggle={() => toggleExpanded(question.id)}
-                  detail={
-                    <QuestionDetail
-                      question={question}
-                      source="bank"
-                      domain={question.domain}
-                      stats={stats[question.id]}
-                      usedIn={questionnaireList}
-                    />
-                  }
-                  action={
-                    <button
-                      type="button"
-                      disabled={busyId === question.id}
-                      onClick={() => toggleBlock(question.id, question.blocked)}
-                      aria-label={`${question.blocked ? "Unblock" : "Block"}: ${promptPreviewText(question.prompt_md)}`}
-                      className={cardActionCls}
-                    >
-                      {question.blocked ? "Unblock" : "Block"}
-                    </button>
-                  }
-                />
-              ))}
-            </ul>
+            <>
+              <SelectAllCheckbox
+                ids={visibleIds}
+                selection={selection}
+                text="Select all on this page"
+                className="h-10 px-2"
+              />
+              <ul aria-label="Open bank questions" className="space-y-2">
+                {page.items.map((question) => (
+                  <QuestionCard
+                    key={question.id}
+                    question={question}
+                    source={question.blocked ? "blocked" : "open bank"}
+                    usage={usage[question.id]}
+                    stats={stats[question.id]}
+                    selected={selection.selected.has(question.id)}
+                    onSelect={(checked) => selection.select(question.id, checked)}
+                    expanded={expanded.has(question.id)}
+                    onToggle={() => toggleExpanded(question.id)}
+                    detail={
+                      <QuestionDetail
+                        question={question}
+                        source="bank"
+                        domain={question.domain}
+                        stats={stats[question.id]}
+                        usedIn={questionnaireList}
+                      />
+                    }
+                    action={blockButton(question, cardActionCls)}
+                  />
+                ))}
+              </ul>
+            </>
           ) : (
             <div className="card overflow-hidden">
-              <table className="w-full text-[13.5px]">
+              <table className="w-full table-fixed text-[13.5px]">
+                <LibraryColumns actions={96} />
                 <thead>
                   <tr className="border-b border-divider text-left text-[12.5px] font-medium text-g500">
-                    <th className="h-10 w-10 px-3" />
+                    <th className="h-10 px-3">
+                      <SelectAllCheckbox
+                        ids={visibleIds}
+                        selection={selection}
+                        className="justify-center"
+                      />
+                    </th>
                     <th className="h-10 px-3 font-medium">Question</th>
                     <th className="h-10 px-3 font-medium">Difficulty</th>
                     <th className="h-10 px-3 font-medium">Source</th>
@@ -1091,66 +1384,61 @@ function BankBrowser() {
                 <tbody>
                   {page.items.map((question) => (
                     <Fragment key={question.id}>
-                    <tr
-                      className={`border-b border-divider hover:bg-hover-fill ${
-                        expanded.has(question.id) ? "border-b-0" : "last:border-b-0"
-                      }`}
-                    >
-                      <td className="px-3 py-3 align-middle">
-                        <BulkSelectCheckbox
-                          checked={selected.has(question.id)}
-                          onChange={(checked) => toggle(question.id, checked)}
-                          label={`Select: ${promptPreviewText(question.prompt_md)}`}
-                        />
-                      </td>
-                      <td className="max-w-[520px] px-3 py-3 align-middle">
-                        <PromptToggle
-                          question={question}
-                          expanded={expanded.has(question.id)}
-                          onToggle={() => toggleExpanded(question.id)}
-                          className="truncate"
-                        />
-                        <p className="mt-1 truncate font-mono text-[11px] text-g500">
-                          {[...question.tags, `${question.time_limit_seconds}s`].join(" · ")}
-                        </p>
-                      </td>
-                      <td className="px-3 py-3 align-middle whitespace-nowrap">
-                        <DifficultyDots level={question.difficulty} />
-                        <CalibrationNote stats={stats[question.id]} difficulty={question.difficulty} />
-                      </td>
-                      <td className="px-3 py-3 align-middle whitespace-nowrap">
-                        <SourcePill label={question.blocked ? "blocked" : "open bank"} />
-                      </td>
-                      <td className="px-3 py-3 align-middle whitespace-nowrap font-mono text-[11.5px] text-g500">
-                        {usage[question.id]
-                          ? `${usage[question.id]} questionnaire${usage[question.id] === 1 ? "" : "s"}`
-                          : "-"}
-                      </td>
-                      <td className="px-3 py-3 text-right align-middle">
-                        <button
-                          type="button"
-                          disabled={busyId === question.id}
-                          onClick={() => toggleBlock(question.id, question.blocked)}
-                          aria-label={`${question.blocked ? "Unblock" : "Block"}: ${promptPreviewText(question.prompt_md)}`}
-                          className={rowActionCls}
-                        >
-                          {question.blocked ? "Unblock" : "Block"}
-                        </button>
-                      </td>
-                    </tr>
-                    {expanded.has(question.id) ? (
-                      <tr className="border-b border-divider last:border-b-0">
-                        <td colSpan={6} className="px-3 pt-1 pb-4 pl-[52px]">
-                          <QuestionDetail
-                            question={question}
-                            source="bank"
-                            domain={question.domain}
-                            stats={stats[question.id]}
-                            usedIn={questionnaireList}
+                      <tr
+                        className={`border-b border-divider hover:bg-hover-fill ${
+                          expanded.has(question.id) ? "border-b-0" : "last:border-b-0"
+                        }`}
+                      >
+                        <td className="px-3 py-3 align-middle">
+                          <BulkSelectCheckbox
+                            checked={selection.selected.has(question.id)}
+                            onChange={(checked) => selection.select(question.id, checked)}
+                            label={`Select: ${promptPreviewText(question.prompt_md)}`}
                           />
                         </td>
+                        <td className="px-3 py-3 align-middle">
+                          <PromptToggle
+                            question={question}
+                            expanded={expanded.has(question.id)}
+                            onToggle={() => toggleExpanded(question.id)}
+                            className="truncate"
+                          />
+                          <p className="mt-1 truncate font-mono text-[11px] text-g500">
+                            {[...question.tags, `${question.time_limit_seconds}s`].join(" · ")}
+                          </p>
+                        </td>
+                        <td className="px-3 py-3 align-middle whitespace-nowrap">
+                          <DifficultyDots level={question.difficulty} />
+                          <CalibrationNote
+                            stats={stats[question.id]}
+                            difficulty={question.difficulty}
+                          />
+                        </td>
+                        <td className="px-3 py-3 align-middle whitespace-nowrap">
+                          <SourcePill label={question.blocked ? "blocked" : "open bank"} />
+                        </td>
+                        <td className="px-3 py-3 align-middle font-mono text-[11.5px] whitespace-nowrap text-g500">
+                          {usage[question.id]
+                            ? `${usage[question.id]} questionnaire${usage[question.id] === 1 ? "" : "s"}`
+                            : "-"}
+                        </td>
+                        <td className="px-3 py-3 text-right align-middle">
+                          {blockButton(question, rowActionCls)}
+                        </td>
                       </tr>
-                    ) : null}
+                      {expanded.has(question.id) ? (
+                        <tr className="border-b border-divider last:border-b-0">
+                          <td colSpan={6} className="px-3 pt-1 pb-4 pl-[52px]">
+                            <QuestionDetail
+                              question={question}
+                              source="bank"
+                              domain={question.domain}
+                              stats={stats[question.id]}
+                              usedIn={questionnaireList}
+                            />
+                          </td>
+                        </tr>
+                      ) : null}
                     </Fragment>
                   ))}
                 </tbody>
@@ -1164,8 +1452,8 @@ function BankBrowser() {
             <div className="flex gap-2">
               <button
                 type="button"
-                disabled={offset === 0}
-                onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
+                disabled={filters.page <= 1}
+                onClick={() => onFilter({ page: filters.page - 1 })}
                 className={rowActionCls}
               >
                 Previous
@@ -1173,7 +1461,7 @@ function BankBrowser() {
               <button
                 type="button"
                 disabled={offset + PAGE_SIZE >= page.total}
-                onClick={() => setOffset(offset + PAGE_SIZE)}
+                onClick={() => onFilter({ page: filters.page + 1 })}
                 className={rowActionCls}
               >
                 Next
@@ -1714,12 +2002,21 @@ function QuestionForm({
   );
 }
 
-function CompanyQuestions() {
+function CompanyQuestions({
+  filters,
+  onFilter,
+  onClear,
+  selection,
+}: {
+  filters: LibraryFilters;
+  onFilter: (change: FilterChange) => void;
+  onClear: () => void;
+  selection: Selection;
+}) {
   const [items, setItems] = useState<QuestionOut[] | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
   /** the question Retire was clicked on; the dialog asks before anything is written */
   const [retiring, setRetiring] = useState<QuestionOut | null>(null);
   /** the question Edit was clicked on; the form opens prefilled with it */
@@ -1740,6 +2037,39 @@ function CompanyQuestions() {
   const stats = useAnswerStats(items?.map((q) => q.id) ?? []);
   const { expanded, toggle: toggleExpanded, questionnaireList } = useExpandedRows();
   const narrow = useMediaQuery(NARROW_QUERY);
+
+  const { q: search, tag, difficulty } = filters;
+  /** The shared filters applied in the browser (the list is short), active
+   * rows first and retired ones last in the server's order. */
+  const visible = useMemo(() => {
+    if (items === null) return null;
+    const needle = search.trim().toLowerCase();
+    const rows = items.filter(
+      (question) =>
+        (tag === "" || question.tags.includes(tag)) &&
+        (difficulty === "" || question.difficulty === difficulty) &&
+        (needle === "" ||
+          question.prompt_md.toLowerCase().includes(needle) ||
+          question.tags.some((t) => t.includes(needle))),
+    );
+    return [
+      ...rows.filter((question) => question.status === "active"),
+      ...rows.filter((question) => question.status !== "active"),
+    ];
+  }, [items, search, tag, difficulty]);
+  const tagOptions = useMemo((): TagOption[] => {
+    const counts = new Map<string, number>();
+    for (const question of items ?? []) {
+      for (const t of question.tags) counts.set(t, (counts.get(t) ?? 0) + 1);
+    }
+    return [...counts]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([t, count]) => ({ tag: t, count }));
+  }, [items]);
+  /** retired rows are listed but cannot be picked for a questionnaire */
+  const selectableIds = (visible ?? [])
+    .filter((question) => question.status === "active")
+    .map((question) => question.id);
 
   const reload = useCallback(() => {
     questions
@@ -1784,15 +2114,6 @@ function CompanyQuestions() {
       ...(jobTags ?? []),
     ]),
   ).sort();
-
-  function toggle(id: string, checked: boolean) {
-    setSelected((current) => {
-      const next = new Set(current);
-      if (checked) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-  }
 
   function openForm(question: QuestionOut | null) {
     setError(null);
@@ -1934,7 +2255,15 @@ function CompanyQuestions() {
         )}
       </div>
 
-      <BulkActionBar selected={selected} onClear={() => setSelected(new Set())} />
+      <FilterBar
+        filters={filters}
+        onChange={onFilter}
+        onClear={onClear}
+        tags={tagOptions}
+        withShow={false}
+      />
+
+      <BulkBarSlot selection={selection} visibleIds={selectableIds} />
 
       {error ? (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
@@ -1955,46 +2284,79 @@ function CompanyQuestions() {
         />
       ) : null}
 
-      {items === null ? (
+      {items === null || visible === null ? (
         <div aria-busy="true" className="space-y-2">
           {Array.from({ length: 3 }, (_, i) => (
             <div key={i} className="h-14 animate-pulse rounded-lg bg-muted-fill" />
           ))}
         </div>
       ) : items.length === 0 ? (
-        <p className="text-sm text-g500">No company questions yet.</p>
+        <div className="card flex flex-col items-start gap-3 p-5">
+          <p className="text-sm text-g500">
+            Add questions about your own stack. The open bank covers general topics; what
+            only your team would know goes here.
+          </p>
+          {formOpen ? null : (
+            <button
+              type="button"
+              onClick={() => openForm(null)}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-inverse pr-3 pl-2 text-[13.5px] font-medium text-inverse-foreground hover:brightness-[0.94]"
+            >
+              <Plus aria-hidden className="h-[15px] w-[15px]" />
+              New question
+            </button>
+          )}
+        </div>
+      ) : visible.length === 0 ? (
+        <NoMatch onClear={onClear} />
       ) : narrow ? (
-        <ul aria-label="Company questions" className="space-y-2">
-          {items.map((question) => (
-            <QuestionCard
-              key={question.id}
-              question={question}
-              source={question.status === "retired" ? "retired" : "company"}
-              highlighted={highlightId === question.id}
-              usage={usage[question.id]}
-              stats={stats[question.id]}
-              selected={selected.has(question.id)}
-              onSelect={(checked) => toggle(question.id, checked)}
-              expanded={expanded.has(question.id)}
-              onToggle={() => toggleExpanded(question.id)}
-              detail={
-                <QuestionDetail
-                  question={question}
-                  source="company"
-                  stats={stats[question.id]}
-                  usedIn={questionnaireList}
-                />
-              }
-              action={rowAction(question, cardActionCls, "flex shrink-0 flex-col gap-1.5")}
-            />
-          ))}
-        </ul>
+        <>
+          <SelectAllCheckbox
+            ids={selectableIds}
+            selection={selection}
+            text="Select all on this page"
+            className="h-10 px-2"
+          />
+          <ul aria-label="Company questions" className="space-y-2">
+            {visible.map((question) => (
+              <QuestionCard
+                key={question.id}
+                question={question}
+                source={question.status === "retired" ? "retired" : "company"}
+                highlighted={highlightId === question.id}
+                usage={usage[question.id]}
+                stats={stats[question.id]}
+                selectable={question.status === "active"}
+                selected={selection.selected.has(question.id)}
+                onSelect={(checked) => selection.select(question.id, checked)}
+                expanded={expanded.has(question.id)}
+                onToggle={() => toggleExpanded(question.id)}
+                detail={
+                  <QuestionDetail
+                    question={question}
+                    source="company"
+                    stats={stats[question.id]}
+                    usedIn={questionnaireList}
+                  />
+                }
+                action={rowAction(question, cardActionCls, "flex shrink-0 flex-col gap-1.5")}
+              />
+            ))}
+          </ul>
+        </>
       ) : (
         <div className="card overflow-hidden">
-          <table className="w-full text-[13.5px]">
+          <table className="w-full table-fixed text-[13.5px]">
+            <LibraryColumns actions={224} />
             <thead>
               <tr className="border-b border-divider text-left text-[12.5px] font-medium text-g500">
-                <th className="h-10 w-10 px-3" />
+                <th className="h-10 px-3">
+                  <SelectAllCheckbox
+                    ids={selectableIds}
+                    selection={selection}
+                    className="justify-center"
+                  />
+                </th>
                 <th className="h-10 px-3 font-medium">Question</th>
                 <th className="h-10 px-3 font-medium">Difficulty</th>
                 <th className="h-10 px-3 font-medium">Source</th>
@@ -2003,7 +2365,7 @@ function CompanyQuestions() {
               </tr>
             </thead>
             <tbody>
-              {items.map((question) => (
+              {visible.map((question) => (
                 <Fragment key={question.id}>
                 <tr
                   data-highlighted={highlightId === question.id || undefined}
@@ -2012,13 +2374,15 @@ function CompanyQuestions() {
                   } ${highlightId === question.id ? "bg-accent-soft" : ""}`}
                 >
                   <td className="px-3 py-3 align-middle">
-                    <BulkSelectCheckbox
-                      checked={selected.has(question.id)}
-                      onChange={(checked) => toggle(question.id, checked)}
-                      label={`Select: ${promptPreviewText(question.prompt_md)}`}
-                    />
+                    {question.status === "active" ? (
+                      <BulkSelectCheckbox
+                        checked={selection.selected.has(question.id)}
+                        onChange={(checked) => selection.select(question.id, checked)}
+                        label={`Select: ${promptPreviewText(question.prompt_md)}`}
+                      />
+                    ) : null}
                   </td>
-                  <td className="max-w-[520px] px-3 py-3 align-middle">
+                  <td className="px-3 py-3 align-middle">
                     <PromptToggle
                       question={question}
                       expanded={expanded.has(question.id)}
@@ -2076,9 +2440,34 @@ function CompanyQuestions() {
   );
 }
 
-export default function QuestionsPage() {
-  const [tab, setTab] = useState<Tab>("bank");
+function QuestionsPageInner() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const [filters, setFilters] = useState<LibraryFilters>(() => filtersFromParams(searchParams));
+  /** what the address bar holds; the first render writes nothing */
+  const written = useRef(filtersToSearch(filters));
+  const selection = useSelection();
   const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({ bank: null, company: null });
+  const tab = filters.tab;
+
+  useEffect(() => {
+    const search = filtersToSearch(filters);
+    if (search === written.current) return;
+    written.current = search;
+    router.replace(search === "" ? "/admin/questions" : `/admin/questions?${search}`, {
+      scroll: false,
+    });
+  }, [filters, router]);
+
+  const update = useCallback((change: FilterChange) => {
+    setFilters((current) => ({ ...current, ...change }));
+  }, []);
+  const clear = useCallback(() => {
+    setFilters((current) => ({ ...DEFAULT_FILTERS, tab: current.tab }));
+  }, []);
+  const setTab = useCallback((next: Tab) => {
+    setFilters((current) => (current.tab === next ? current : { ...current, tab: next }));
+  }, []);
 
   const tabCls = (active: boolean) =>
     `inline-flex h-7 items-center rounded-full px-[11px] text-[12.5px] font-medium whitespace-nowrap ${
@@ -2131,8 +2520,31 @@ export default function QuestionsPage() {
         id={`questions-panel-${tab}`}
         aria-labelledby={`questions-tab-${tab}`}
       >
-        {tab === "bank" ? <BankBrowser /> : <CompanyQuestions />}
+        {tab === "bank" ? (
+          <BankBrowser
+            filters={filters}
+            onFilter={update}
+            onClear={clear}
+            selection={selection}
+          />
+        ) : (
+          <CompanyQuestions
+            filters={filters}
+            onFilter={update}
+            onClear={clear}
+            selection={selection}
+          />
+        )}
       </div>
     </section>
+  );
+}
+
+/** useSearchParams needs a Suspense boundary for the static shell. */
+export default function QuestionsPage() {
+  return (
+    <Suspense>
+      <QuestionsPageInner />
+    </Suspense>
   );
 }
