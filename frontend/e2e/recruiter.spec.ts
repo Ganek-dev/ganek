@@ -225,7 +225,7 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
       const bank = page.getByRole("list", { name: "Open bank questions" });
       await expect(bank.getByRole("listitem").first()).toBeVisible();
       await expect(page.getByRole("table")).toHaveCount(0);
-      const action = bank.getByRole("button", { name: /^(Block|Unblock)$/ }).first();
+      const action = bank.getByRole("button", { name: /^(Block|Unblock): / }).first();
       const box = (await action.boundingBox())!;
       expect(box.height, `row action height, ${colorScheme}`).toBeGreaterThanOrEqual(40);
       expect(box.x + box.width, `row action inside the phone, ${colorScheme}`).toBeLessThanOrEqual(
