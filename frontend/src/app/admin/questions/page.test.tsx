@@ -168,11 +168,28 @@ describe("QuestionsPage", () => {
     expect(within(row).getByText("looks easier")).toBeInTheDocument();
     expect(within(row).getByText("looks easier")).toHaveAttribute(
       "title",
-      "88% of 42 candidates answered correctly, 5% timed out, 7s on average. Rated 3; a 3 usually lands between 50% and 70%. Consider a lower rating in a questions: PR.",
+      "88% of 42 candidates answered correctly, 5% timed out, 7s on average. A difficulty 3 usually lands between 50% and 70%. Candidates found this easier than its rating.",
     );
+    expect(within(row).getByText("looks easier").getAttribute("title")).not.toMatch(/\bPR\b/);
   });
 
   it("shows the sample without a chip when the hint is empty", async () => {
+    mocked.stats.mockResolvedValue({
+      "py-gil-1": {
+        served: 25,
+        correct_rate: 0.6,
+        timeout_rate: 0,
+        avg_response_ms: 9000,
+        hint: null,
+      },
+    });
+    render(<QuestionsPage />);
+    const row = (await screen.findByText("What does the GIL prevent?")).closest("tr")!;
+    await waitFor(() => expect(row).toHaveTextContent("60% of 25"));
+    expect(within(row).queryByText(/looks/)).not.toBeInTheDocument();
+  });
+
+  it("hides the percentage below the sample floor", async () => {
     mocked.stats.mockResolvedValue({
       "py-gil-1": {
         served: 7,
@@ -184,8 +201,104 @@ describe("QuestionsPage", () => {
     });
     render(<QuestionsPage />);
     const row = (await screen.findByText("What does the GIL prevent?")).closest("tr")!;
-    await waitFor(() => expect(row).toHaveTextContent("50% of 7"));
-    expect(within(row).queryByText(/looks/)).not.toBeInTheDocument();
+    await waitFor(() => expect(row).toHaveTextContent("Too few answers yet"));
+    expect(row.textContent).not.toMatch(/%/);
+
+    await userEvent.click(screen.getByRole("button", { name: "What does the GIL prevent?" }));
+    const detail = screen.getByRole("list", { name: "Options" }).closest("tr")!;
+    expect(detail).toHaveTextContent("Too few answers yet. 7 answers so far; the report starts at 20.");
+    expect(detail.textContent).not.toMatch(/%/);
+    expect(screen.queryByRole("link", { name: /Suggest a change/ })).not.toBeInTheDocument();
+  });
+
+  describe("read a question in full", () => {
+    it("opens a bank row to its options with one Correct marker, by keyboard", async () => {
+      mockedQnr.list.mockResolvedValue([
+        { ...questionnaire, question_refs: ["css-box-2", "py-gil-1"] },
+        { ...questionnaire, id: "qnr-2", name: "Backend screen", question_refs: ["sql-join-1"] },
+      ]);
+      render(<QuestionsPage />);
+      const toggle = await screen.findByRole("button", { name: "What does the GIL prevent?" });
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByRole("list", { name: "Options" })).not.toBeInTheDocument();
+
+      toggle.focus();
+      await userEvent.keyboard("{Enter}");
+      expect(toggle).toHaveAttribute("aria-expanded", "true");
+      const options = within(screen.getByRole("list", { name: "Options" })).getAllByRole(
+        "listitem",
+      );
+      expect(options.map((o) => o.textContent)).toEqual([
+        "AParallel bytecodeCorrect",
+        "BIO",
+        "CImports",
+        "DGC",
+      ]);
+      expect(screen.getAllByText("Correct")).toHaveLength(1);
+      expect(screen.getByText("No explanation given.")).toBeInTheDocument();
+      expect(screen.getByText("No candidate has answered this question yet.")).toBeInTheDocument();
+
+      // the questionnaires that use it, by name, as links to the builder
+      const link = await screen.findByRole("link", { name: "Frontend basics v2" });
+      expect(link).toHaveAttribute("href", "/admin/questionnaires/qnr-1");
+      expect(screen.queryByRole("link", { name: "Backend screen" })).not.toBeInTheDocument();
+
+      await userEvent.keyboard(" ");
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByRole("list", { name: "Options" })).not.toBeInTheDocument();
+    });
+
+    it("explains calibration in plain words and points bank questions at GitHub", async () => {
+      mocked.stats.mockResolvedValue({
+        "py-gil-1": {
+          served: 42,
+          correct_rate: 0.88,
+          timeout_rate: 0.05,
+          avg_response_ms: 7000,
+          hint: "easier",
+        },
+      });
+      render(<QuestionsPage />);
+      await userEvent.click(await screen.findByRole("button", { name: "What does the GIL prevent?" }));
+      const detail = screen.getByRole("list", { name: "Options" }).closest("tr")!;
+      expect(detail).toHaveTextContent(
+        "88% of 42 candidates answered correctly, 5% timed out, 7s on average. A difficulty 3 usually lands between 50% and 70%. Candidates found this easier than its rating.",
+      );
+      expect(detail.textContent).not.toMatch(/\bPR\b/);
+      expect(screen.getByRole("link", { name: "Suggest a change on GitHub" })).toHaveAttribute(
+        "href",
+        "https://github.com/Ganek-dev/ganek/tree/main/questions/software-engineering",
+      );
+    });
+
+    it("opens a company row with its explanation and a rating suggestion instead of a link", async () => {
+      mocked.list.mockResolvedValue([
+        { ...existing, explanation_md: "It runs `deploy.sh` on the **main** branch." },
+      ]);
+      mocked.stats.mockResolvedValue({
+        "co-abc": {
+          served: 30,
+          correct_rate: 0.2,
+          timeout_rate: 0.1,
+          avg_response_ms: null,
+          hint: "harder",
+        },
+      });
+      render(<QuestionsPage />);
+      await userEvent.click(screen.getByRole("tab", { name: "Company questions" }));
+      await userEvent.click(
+        await screen.findByRole("button", { name: "What does our deploy script do?" }),
+      );
+      const detail = screen.getByRole("list", { name: "Options" }).closest("tr")!;
+      expect(within(detail).getAllByText("Correct")).toHaveLength(1);
+      expect(within(detail).getByText("main").tagName).toBe("STRONG");
+      expect(detail).toHaveTextContent(
+        "20% of 30 candidates answered correctly, 10% timed out. A difficulty 2 usually lands between 70% and 85%. Candidates found this harder than its rating.",
+      );
+      expect(within(detail).getByText("Consider a higher rating.")).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /GitHub/ })).not.toBeInTheDocument();
+      expect(detail).toHaveTextContent("internal15sd2");
+    });
   });
 
   it("bulk-select bar appends selected refs to a questionnaire", async () => {
