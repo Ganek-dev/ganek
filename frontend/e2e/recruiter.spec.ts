@@ -374,12 +374,15 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
     await expect.poll(() => radiusOf(previewApply), "default preview").toBe("10px");
     // the preview is forced into one theme at a time; the switch never
     // touches the admin page's own theme
-    await page.getByRole("radio", { name: "Dark" }).check();
+    // the radios are sr-only; a user clicks their labels
+    const themeSwitch = page.getByRole("group", { name: "Preview theme" });
+    await themeSwitch.locator("label", { hasText: /^Dark$/ }).click();
+    await expect(page.getByRole("radio", { name: "Dark" })).toBeChecked();
     await expect(preview).toHaveClass(/theme-dark/);
     await expect
       .poll(() => preview.evaluate((el) => getComputedStyle(el).backgroundColor), "dark surface")
       .toBe("rgb(27, 27, 31)");
-    await page.getByRole("radio", { name: "Light" }).check();
+    await themeSwitch.locator("label", { hasText: /^Light$/ }).click();
     await expect(preview).toHaveClass(/theme-light/);
 
     // Candidate job page: the saved radius changes the apply button
