@@ -9,9 +9,11 @@ from app.schemas.questions import (
     QuestionOut,
     QuestionStatsOut,
     QuestionUpdate,
+    QuizMatchOut,
     ResolvedQuestion,
 )
 from app.services import questions as questions_service
+from app.services import quiz as quiz_service
 
 router = APIRouter(prefix="/questions", tags=["questions"])
 
@@ -61,6 +63,27 @@ async def browse_bank(
         ],
         total=total,
         tags=await questions_service.list_bank_tags(db),
+    )
+
+
+@router.get("/match", response_model=QuizMatchOut)
+async def quiz_match(
+    db: DbSession,
+    company: StaffCompany,
+    tags: str = Query(default="", max_length=600, description="Comma-separated tags"),
+    difficulties: str = Query(default="", max_length=20, description="Comma-separated levels 1-5"),
+) -> QuizMatchOut:
+    """How many questions a tag-auto quiz with these tags and levels can draw
+    from, for the job form. Counts this company's private questions too and
+    skips its blocklist, like a real attempt. Unknown levels are ignored."""
+    cleaned_tags = [tag.strip().lower() for tag in tags.split(",") if tag.strip()][:10]
+    levels = [int(level) for level in difficulties.split(",") if level.strip().isdigit()]
+    levels = [level for level in levels if 1 <= level <= 5]
+    summary = await quiz_service.summarize_pool(db, company, tags=cleaned_tags, difficulties=levels)
+    return QuizMatchOut(
+        total=summary.total,
+        by_difficulty=summary.by_difficulty,
+        time_limit_seconds_total=summary.time_limit_seconds_total,
     )
 
 

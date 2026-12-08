@@ -34,6 +34,7 @@ import type {
   JobOut,
   QuestionnaireOut,
   QuizConfig,
+  QuizMatch,
   RemotePolicy,
   SalaryPeriod,
   Seniority,
@@ -46,6 +47,132 @@ import type {
 
 const DIFFICULTIES: Difficulty[] = [1, 2, 3, 4, 5];
 const TIMER_PRESETS = [20, 25, 30, 45, 60];
+const DEFAULT_QUESTION_COUNT = 6;
+
+/** Cache key for one match lookup: the effective quiz tags plus the allowed levels. */
+function matchKey(tags: string[], difficulties: Difficulty[]): string {
+  return JSON.stringify({ tags, difficulties: [...difficulties].sort() });
+}
+
+/** The match line's numbers, from one lookup and the form's current asks.
+ * ``served`` is how many a candidate would actually get: the pool when it is
+ * smaller than the Questions count (the engine never pads). */
+export function describeMatch(
+  match: QuizMatch,
+  wanted: number,
+  timeLimit: number | null,
+): { served: number; minutes: number; easy: number; medium: number; hard: number } {
+  const served = Math.min(wanted, match.total);
+  const perQuestion =
+    timeLimit ?? (match.total > 0 ? match.time_limit_seconds_total / match.total : 0);
+  const minutes = served > 0 ? Math.max(1, Math.round((served * perQuestion) / 60)) : 0;
+  const at = (level: number) => match.by_difficulty[String(level)] ?? 0;
+  return {
+    served,
+    minutes,
+    easy: at(1) + at(2),
+    medium: at(3),
+    hard: at(4) + at(5),
+  };
+}
+
+/** "N of M matching questions, about X min, mix ..." plus the amber line
+ * when the pool is smaller than the Questions count. */
+function MatchLine({
+  match,
+  wanted,
+  timeLimit,
+}: {
+  match: QuizMatch;
+  wanted: number;
+  timeLimit: number | null;
+}) {
+  const shape = describeMatch(match, wanted, timeLimit);
+  return (
+    <>
+      <p className="font-mono text-[11px] text-g500">
+        {shape.served} of {match.total} matching questions · about {shape.minutes} min · mix{" "}
+        {shape.easy} easy · {shape.medium} medium · {shape.hard} hard
+      </p>
+      {match.total < wanted ? (
+        <p className="text-xs leading-[18px] text-amber-700 dark:text-amber-400">
+          Only {match.total} match, fewer than the {wanted} asked for: every candidate gets the
+          same {match.total}. Add tags or allow more levels for a bigger pool.
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+/** Chip input shared by the job tags and the quiz's own tags: Enter or a
+ * comma adds the draft, Backspace on an empty draft removes the last chip. */
+function TagChipInput({
+  labelledBy,
+  tags,
+  onChange,
+  placeholder,
+  removeLabel,
+  describedBy,
+}: {
+  labelledBy: string;
+  tags: string[];
+  onChange: (next: string[]) => void;
+  placeholder: string;
+  removeLabel: (tag: string) => string;
+  describedBy?: string;
+}) {
+  const [draft, setDraft] = useState("");
+
+  function add(raw: string) {
+    const tag = raw.trim().toLowerCase();
+    if (tag === "") return;
+    if (!tags.includes(tag)) onChange([...tags, tag]);
+    setDraft("");
+  }
+
+  function onKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Enter" || event.key === ",") {
+      event.preventDefault();
+      add(draft);
+    } else if (event.key === "Backspace" && draft === "" && tags.length > 0) {
+      onChange(tags.slice(0, -1));
+    }
+  }
+
+  return (
+    <div
+      data-field
+      className="flex min-h-9 flex-wrap items-center gap-1.5 rounded-md border border-edge px-2 py-1.5"
+    >
+      {tags.map((tag) => (
+        <span
+          key={tag}
+          className="inline-flex h-6 items-center gap-1.5 rounded-[7px] bg-muted-fill px-2 font-mono text-[11.5px] text-g700"
+        >
+          {tag}
+          <button
+            type="button"
+            aria-label={removeLabel(tag)}
+            onClick={() => onChange(tags.filter((t) => t !== tag))}
+            className="text-g500 hover:text-g700"
+          >
+            <X aria-hidden className="h-[11px] w-[11px]" />
+          </button>
+        </span>
+      ))}
+      <input
+        aria-labelledby={labelledBy}
+        aria-describedby={describedBy}
+        placeholder={placeholder}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={onKeyDown}
+        onBlur={() => add(draft)}
+        className="h-6 min-w-[90px] flex-1 bg-transparent px-1 text-[13px]"
+      />
+    </div>
+  );
+}
 
 const REMOTE_POLICIES: { value: RemotePolicy; label: string }[] = [
   { value: "onsite", label: "On-site" },
@@ -178,8 +305,14 @@ export function JobForm({
       ? [...LANGUAGES, { value: initial.language, label: initial.language }]
       : LANGUAGES;
   const [tags, setTags] = useState<string[]>(initial?.tags ?? []);
-  const [tagDraft, setTagDraft] = useState("");
   const [quizEnabled, setQuizEnabled] = useState(initial?.quiz_config.enabled ?? false);
+  // empty = the quiz draws from the job's own tags (what the server does too)
+  const [quizTags, setQuizTags] = useState<string[]>(initial?.quiz_config.tags ?? []);
+  const [questionCount, setQuestionCount] = useState<number>(
+    initial?.quiz_config.question_count ?? DEFAULT_QUESTION_COUNT,
+  );
+  // null = the lookup failed; undefined (absent) = not fetched yet
+  const [matchCache, setMatchCache] = useState<Record<string, QuizMatch | null>>({});
   const [difficulties, setDifficulties] = useState<Difficulty[]>(
     initial?.quiz_config.difficulties ?? [],
   );
@@ -206,6 +339,7 @@ export function JobForm({
   const baselineFields = useRef<string | null>(null);
   const stateSnapshot = JSON.stringify({
     tags,
+    quizTags,
     screening,
     scorecard,
     quizEnabled,
@@ -345,6 +479,31 @@ export function JobForm({
     };
   }, [questionnaireId, availableQuestionnaires, mixCache]);
 
+  // Count what the bank can serve for the current tags and levels. Cached by
+  // key so toggling a chip back and forth does not refetch; state updates
+  // live inside the promise handlers (lint rule `react-hooks/set-state-in-effect`).
+  const effectiveQuizTags = quizTags.length > 0 ? quizTags : tags;
+  const currentMatchKey = matchKey(effectiveQuizTags, difficulties);
+  useEffect(() => {
+    if (!quizEnabled || questionnaireId !== null || effectiveQuizTags.length === 0) return;
+    if (matchCache[currentMatchKey] !== undefined) return;
+    let cancelled = false;
+    questions
+      .match({ tags: effectiveQuizTags, difficulties })
+      .then((result) => {
+        if (cancelled) return;
+        setMatchCache((current) => ({ ...current, [currentMatchKey]: result }));
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setMatchCache((current) => ({ ...current, [currentMatchKey]: null }));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [quizEnabled, questionnaireId, effectiveQuizTags, difficulties, currentMatchKey, matchCache]);
+  const match = effectiveQuizTags.length === 0 ? undefined : matchCache[currentMatchKey];
+
   const attachedQuestionnaire =
     questionnaireId === null
       ? null
@@ -360,22 +519,6 @@ export function JobForm({
         ? { value: null, label: "Per question (bank default)" }
         : { value: timeLimit, label: `${timeLimit}s` },
     );
-  }
-
-  function addTag(raw: string) {
-    const tag = raw.trim().toLowerCase();
-    if (tag === "") return;
-    setTags((current) => (current.includes(tag) ? current : [...current, tag]));
-    setTagDraft("");
-  }
-
-  function onTagKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
-    if (event.key === "Enter" || event.key === ",") {
-      event.preventDefault();
-      addTag(tagDraft);
-    } else if (event.key === "Backspace" && tagDraft === "" && tags.length > 0) {
-      setTags((current) => current.slice(0, -1));
-    }
   }
 
   function wrapSelection(before: string, after: string, placeholder: string) {
@@ -418,14 +561,10 @@ export function JobForm({
     const str = (name: string) => String(data.get(name) ?? "").trim();
     const num = (name: string) => (str(name) === "" ? null : Number(str(name)));
     try {
-      const quizTags = str("quiz_tags")
-        .split(",")
-        .map((tag) => tag.trim().toLowerCase())
-        .filter(Boolean);
       const quiz_config: QuizConfig = {
         enabled: quizEnabled,
         tags: quizTags.length > 0 ? quizTags : null,
-        question_count: Number(str("quiz_question_count") || "6"),
+        question_count: Number(str("quiz_question_count") || String(DEFAULT_QUESTION_COUNT)),
         include_company_questions: true,
         time_limit_seconds: timeLimit,
         difficulties: difficulties.length > 0 ? [...difficulties].sort() : null,
@@ -774,36 +913,13 @@ export function JobForm({
           <span id="tags-label" className={labelCls}>
             Tags
           </span>
-          <div
-            data-field
-            className="flex min-h-9 flex-wrap items-center gap-1.5 rounded-md border border-edge px-2 py-1.5"
-          >
-            {tags.map((tag) => (
-              <span
-                key={tag}
-                className="inline-flex h-6 items-center gap-1.5 rounded-[7px] bg-muted-fill px-2 font-mono text-[11.5px] text-g700"
-              >
-                {tag}
-                <button
-                  type="button"
-                  aria-label={`Remove tag ${tag}`}
-                  onClick={() => setTags((current) => current.filter((t) => t !== tag))}
-                  className="text-g500 hover:text-g700"
-                >
-                  <X aria-hidden className="h-[11px] w-[11px]" />
-                </button>
-              </span>
-            ))}
-            <input
-              aria-labelledby="tags-label"
-              placeholder="Add tag…"
-              value={tagDraft}
-              onChange={(event) => setTagDraft(event.target.value)}
-              onKeyDown={onTagKeyDown}
-              onBlur={() => addTag(tagDraft)}
-              className="h-6 min-w-[90px] flex-1 bg-transparent px-1 text-[13px]"
-            />
-          </div>
+          <TagChipInput
+            labelledBy="tags-label"
+            tags={tags}
+            onChange={setTags}
+            placeholder="Add tag…"
+            removeLabel={(tag) => `Remove tag ${tag}`}
+          />
           <span className="text-xs text-g500">
             Shown on the careers page and used for quiz matching.
           </span>
@@ -887,7 +1003,7 @@ export function JobForm({
             />
           </div>
           <p className="mt-1 text-[12.5px] text-g500">
-            Sent to candidates right after they apply.
+            Candidates take it right after applying (one attempt, timed per question).
           </p>
 
           {quizEnabled ? (
@@ -1007,35 +1123,57 @@ export function JobForm({
                         inputMode="numeric"
                         min={1}
                         max={20}
-                        defaultValue={initial?.quiz_config.question_count ?? 6}
+                        defaultValue={initial?.quiz_config.question_count ?? DEFAULT_QUESTION_COUNT}
+                        onChange={(event) => setQuestionCount(Number(event.target.value))}
                         {...invalidProps("quiz_question_count")}
                         className={inputCls + (fieldErrors.quiz_question_count ? invalidCls : "")}
                       />
                     </label>
                     {fieldError("quiz_question_count")}
                   </div>
-                  <label className="flex flex-col gap-2">
-                    <span className="text-[12.5px] font-medium text-g700">
-                      Question tags (defaults to job tags)
-                    </span>
-                    <input
-                      name="quiz_tags"
-                      placeholder="python, asyncio"
-                      defaultValue={initial?.quiz_config.tags?.join(", ") ?? ""}
-                      className={`${inputCls} font-mono text-[12.5px]`}
-                    />
-                  </label>
                   <div className="flex flex-col gap-2">
-                    <span className="text-[12.5px] font-medium text-g700">
-                      Difficulty (none = all)
+                    <span id="quiz-tags-label" className="text-[12.5px] font-medium text-g700">
+                      Question tags
                     </span>
-                    <div className="flex gap-1.5">
+                    <TagChipInput
+                      labelledBy="quiz-tags-label"
+                      describedBy="quiz-tags-hint"
+                      tags={quizTags}
+                      onChange={setQuizTags}
+                      placeholder={quizTags.length === 0 ? "Add other tags…" : "Add tag…"}
+                      removeLabel={(tag) => `Remove question tag ${tag}`}
+                    />
+                    <span id="quiz-tags-hint" className="text-xs leading-[18px] text-g500">
+                      {quizTags.length > 0
+                        ? "Used instead of the job tags for the quiz only."
+                        : tags.length > 0
+                          ? `Using job tags: ${tags.join(", ")}`
+                          : "Using job tags - add some above, or add tags here for the quiz only."}
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <span id="difficulty-label" className="text-[12.5px] font-medium text-g700">
+                      Difficulty
+                    </span>
+                    <div role="group" aria-labelledby="difficulty-label" className="flex gap-1.5">
+                      <button
+                        type="button"
+                        aria-pressed={difficulties.length === 0}
+                        onClick={() => setDifficulties([])}
+                        className={`inline-flex h-[30px] items-center justify-center rounded-sm px-2 font-mono text-xs whitespace-nowrap ${
+                          difficulties.length === 0
+                            ? "border-[1.5px] border-accent font-semibold text-accent-text"
+                            : "border border-edge text-g500 hover:border-g400"
+                        }`}
+                      >
+                        All levels
+                      </button>
                       {DIFFICULTIES.map((level) => (
                         <button
                           key={level}
                           type="button"
                           aria-pressed={difficulties.includes(level)}
-                          aria-label={`Difficulty ${level}`}
+                          aria-label={`Difficulty ${level} of 5`}
                           onClick={() =>
                             setDifficulties((current) =>
                               current.includes(level)
@@ -1053,6 +1191,30 @@ export function JobForm({
                         </button>
                       ))}
                     </div>
+                    <span className="flex justify-between text-xs text-g500">
+                      <span>1 basic</span>
+                      <span>5 expert</span>
+                    </span>
+                  </div>
+                  <div aria-live="polite" className="flex flex-col gap-1">
+                    {effectiveQuizTags.length === 0 ? (
+                      <p className="text-xs leading-[18px] text-g500">
+                        Add tags to see how many questions match.
+                      </p>
+                    ) : match === undefined ? (
+                      <div aria-busy="true" className="h-4 w-3/4 animate-pulse rounded-sm bg-muted-fill" />
+                    ) : match === null ? (
+                      <p className="text-xs leading-[18px] text-g500">
+                        Could not count matching questions right now.
+                      </p>
+                    ) : match.total === 0 ? (
+                      <p className="text-xs leading-[18px] text-amber-700 dark:text-amber-400">
+                        No questions match these tags and levels - no quiz would be served. Add
+                        tags or allow more levels.
+                      </p>
+                    ) : (
+                      <MatchLine match={match} wanted={questionCount} timeLimit={timeLimit} />
+                    )}
                   </div>
                 </>
               ) : null}
@@ -1109,9 +1271,11 @@ export function JobForm({
             </div>
           ) : null}
 
-          <p className="mt-3 text-xs leading-[18px] text-g500">
-            Switch off to accept CV-only applications for this role.
-          </p>
+          {quizEnabled ? (
+            <p className="mt-3 text-xs leading-[18px] text-g500">
+              Switch off to accept CV-only applications for this role.
+            </p>
+          ) : null}
         </div>
 
         {typeof rail === "function" ? rail({ dirty }) : rail}

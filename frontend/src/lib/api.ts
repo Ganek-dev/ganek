@@ -1518,6 +1518,17 @@ export interface ResolvedQuestion {
   blocked: boolean;
 }
 
+/** What a tag-auto quiz with these tags and levels can draw from right now
+ * (active bank + this company's questions, blocklist applied). A count for
+ * the job form's match line; nothing is drawn or saved. */
+export interface QuizMatch {
+  total: number;
+  /** level "1".."5" -> matching questions at that level; absent = 0 */
+  by_difficulty: Record<string, number>;
+  /** sum of the pool's own per-question limits, for the time estimate when no per-job limit is set */
+  time_limit_seconds_total: number;
+}
+
 export const questions = {
   list: () => request<QuestionOut[]>("/api/v1/questions"),
   create: (payload: QuestionInput) =>
@@ -1538,6 +1549,13 @@ export const questions = {
     if (filters?.offset !== undefined) params.set("offset", String(filters.offset));
     const qs = params.toString();
     return request<BankPage>(`/api/v1/questions/bank${qs ? `?${qs}` : ""}`);
+  },
+  match: (filters: { tags: string[]; difficulties?: Difficulty[] }) => {
+    const params = new URLSearchParams({ tags: filters.tags.join(",") });
+    if (filters.difficulties && filters.difficulties.length > 0) {
+      params.set("difficulties", filters.difficulties.join(","));
+    }
+    return request<QuizMatch>(`/api/v1/questions/match?${params.toString()}`);
   },
   block: (id: string) =>
     request<void>(`/api/v1/questions/bank/${id}/block`, { method: "PUT" }),

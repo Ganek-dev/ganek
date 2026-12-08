@@ -733,6 +733,37 @@ async def build_quiz_preview(
 
 
 @dataclass(frozen=True)
+class PoolSummary:
+    """Size and shape of a tag-auto pool, for the job form's match line."""
+
+    total: int
+    by_difficulty: dict[int, int]
+    time_limit_seconds_total: int
+
+
+async def summarize_pool(
+    db: AsyncSession, company: Company, *, tags: list[str], difficulties: list[int]
+) -> PoolSummary:
+    """Count what a tag-auto quiz with these settings would draw from.
+
+    Same query as ``create_attempt`` minus per-job excludes (the form may be
+    for a job that does not exist yet); the company blocklist does apply.
+    """
+    if not tags:
+        return PoolSummary(total=0, by_difficulty={}, time_limit_seconds_total=0)
+    config = QuizConfig(enabled=True, tags=list(tags), difficulties=sorted(set(difficulties)))
+    pool = await _question_pool(db, company, config)
+    by_difficulty: dict[int, int] = {}
+    for question in pool:
+        by_difficulty[question.difficulty] = by_difficulty.get(question.difficulty, 0) + 1
+    return PoolSummary(
+        total=len(pool),
+        by_difficulty=dict(sorted(by_difficulty.items())),
+        time_limit_seconds_total=sum(q.time_limit_seconds for q in pool),
+    )
+
+
+@dataclass(frozen=True)
 class PublicAssessment:
     """The assessment facts a candidate may read before applying."""
 
