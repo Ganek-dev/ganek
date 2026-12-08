@@ -1633,6 +1633,13 @@ export interface QuestionnaireListOut extends QuestionnaireOut {
   used_by: QuestionnaireJobRef[];
 }
 
+/** One set as the builder loads it: the row plus `used_by`, the jobs whose
+ * quiz points at it. While any job is listed the API refuses DELETE with 409
+ * (`detail.code === "questionnaire_in_use"`, `detail.jobs` the same list). */
+export interface QuestionnaireDetailOut extends QuestionnaireOut {
+  used_by: QuestionnaireJobRef[];
+}
+
 export interface QuestionnaireInput {
   name: string;
   description?: string;
@@ -1642,7 +1649,7 @@ export interface QuestionnaireInput {
 
 export const questionnaires = {
   list: () => request<QuestionnaireListOut[]>("/api/v1/questionnaires"),
-  get: (id: string) => request<QuestionnaireOut>(`/api/v1/questionnaires/${id}`),
+  get: (id: string) => request<QuestionnaireDetailOut>(`/api/v1/questionnaires/${id}`),
   create: (payload: QuestionnaireInput) =>
     request<QuestionnaireOut>("/api/v1/questionnaires", {
       method: "POST",

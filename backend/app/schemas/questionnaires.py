@@ -71,6 +71,14 @@ class QuestionnaireJobRef(BaseModel):
     status: str
 
 
+class QuestionnaireDetail(QuestionnaireOut):
+    """One set as the builder loads it: the stored row plus ``used_by``, the
+    jobs whose quiz points at it, so the header can name them and say that
+    edits reach candidates who start from now on."""
+
+    used_by: list[QuestionnaireJobRef]
+
+
 class QuestionnaireListItem(QuestionnaireOut):
     """List row: the stored set plus what it would serve today.
 

@@ -2,8 +2,11 @@ from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.models import Job
 from tests.db import database_reachable
 
 pytestmark = pytest.mark.skipif(
@@ -16,16 +19,19 @@ def multi_mode(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "mode", "multi")
 
 
-async def _register(client: AsyncClient) -> None:
+async def _register(client: AsyncClient) -> str:
+    """Registers a fresh company and returns its admin email."""
+    email = f"admin-{uuid4().hex[:8]}@ganek-ci.dev"
     resp = await client.post(
         "/api/v1/auth/register",
         json={
             "company_name": f"Qn Co {uuid4().hex[:6]}",
-            "email": f"admin-{uuid4().hex[:8]}@ganek-ci.dev",
+            "email": email,
             "password": "a-long-secure-password",
         },
     )
     assert resp.status_code == 201, resp.text
+    return email
 
 
 def _payload(**overrides: object) -> dict[str, object]:
@@ -190,3 +196,74 @@ async def test_list_counts_only_what_the_quiz_would_serve(client: AsyncClient) -
     assert rows["Mixed"]["active_count"] == 1
     assert rows["Mixed"]["total_seconds"] == 20
     assert rows["Spare"]["active_count"] == 0
+
+
+@pytest.mark.usefixtures("migrated_db", "multi_mode")
+async def test_delete_is_refused_while_a_job_uses_the_set(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """GET names the attached jobs; DELETE answers 409 with the same list
+    until every job of this company lets go; a foreign tenant's job pointing
+    at the id (no FK, so only possible outside the API) is never counted."""
+    owner_email = await _register(client)
+    questionnaire = (await client.post("/api/v1/questionnaires", json=_payload())).json()
+    job = await client.post(
+        "/api/v1/jobs",
+        json={
+            "title": "Platform engineer",
+            "description_md": "Keeps the lights on.",
+            "quiz_config": {"enabled": True, "questionnaire_id": questionnaire["id"]},
+        },
+    )
+    assert job.status_code == 201, job.text
+    job_ref = {"id": job.json()["id"], "title": "Platform engineer", "status": "draft"}
+
+    detail = await client.get(f"/api/v1/questionnaires/{questionnaire['id']}")
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["used_by"] == [job_ref]
+
+    refused = await client.delete(f"/api/v1/questionnaires/{questionnaire['id']}")
+    assert refused.status_code == 409, refused.text
+    body = refused.json()["detail"]
+    assert body["code"] == "questionnaire_in_use"
+    assert body["jobs"] == [job_ref]
+    assert "Platform engineer" in body["message"]
+    # still there
+    assert (await client.get(f"/api/v1/questionnaires/{questionnaire['id']}")).status_code == 200
+
+    # another tenant's job pointing at the id (only possible around the API)
+    # never blocks this company's delete
+    await client.post("/api/v1/auth/logout")
+    await _register(client)
+    foreign = await client.post(
+        "/api/v1/jobs",
+        json={"title": "Foreign role", "description_md": "Elsewhere.", "quiz_config": {}},
+    )
+    assert foreign.status_code == 201, foreign.text
+    foreign_job = (
+        await db_session.execute(select(Job).where(Job.id == foreign.json()["id"]))
+    ).scalar_one()
+    foreign_job.quiz_config = {**foreign_job.quiz_config, "questionnaire_id": questionnaire["id"]}
+    await db_session.commit()
+
+    await client.post("/api/v1/auth/logout")
+    # back as the owner tenant: the detach is what unblocks the delete
+    owner_resp = await client.post(
+        "/api/v1/auth/login",
+        json={"email": owner_email, "password": "a-long-secure-password"},
+    )
+    assert owner_resp.status_code == 200, owner_resp.text
+    assert (await client.get(f"/api/v1/questionnaires/{questionnaire['id']}")).json()[
+        "used_by"
+    ] == [job_ref]
+    assert (await client.delete(f"/api/v1/questionnaires/{questionnaire['id']}")).status_code == 409
+
+    detach = await client.patch(
+        f"/api/v1/jobs/{job.json()['id']}",
+        json={"quiz_config": {"enabled": True, "questionnaire_id": None}},
+    )
+    assert detach.status_code == 200, detach.text
+    assert (await client.get(f"/api/v1/questionnaires/{questionnaire['id']}")).json()[
+        "used_by"
+    ] == []
+    assert (await client.delete(f"/api/v1/questionnaires/{questionnaire['id']}")).status_code == 204

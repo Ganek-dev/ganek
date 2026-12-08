@@ -3,10 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  ApiError,
   questionnaires,
   questions,
   type BankPage,
-  type QuestionnaireOut,
+  type QuestionnaireDetailOut,
   type QuestionOut,
   type ResolvedQuestion,
 } from "@/lib/api";
@@ -42,7 +43,9 @@ vi.mock("@/lib/api", async (importOriginal) => {
 const mockedQnr = vi.mocked(questionnaires);
 const mockedQ = vi.mocked(questions);
 
-function baseQuestionnaire(overrides: Partial<QuestionnaireOut> = {}): QuestionnaireOut {
+function baseQuestionnaire(
+  overrides: Partial<QuestionnaireDetailOut> = {},
+): QuestionnaireDetailOut {
   return {
     id: "q1",
     name: "Frontend basics v2",
@@ -51,9 +54,15 @@ function baseQuestionnaire(overrides: Partial<QuestionnaireOut> = {}): Questionn
     question_refs: ["py-gil-1", "js-closure-3"],
     created_at: "2026-07-25T10:00:00Z",
     updated_at: "2026-07-25T10:00:00Z",
+    used_by: [],
     ...overrides,
   };
 }
+
+const JOBS = [
+  { id: "job-1", title: "Backend Engineer", status: "published" as const },
+  { id: "job-2", title: "SRE", status: "draft" as const },
+];
 
 const RESOLVED: ResolvedQuestion[] = [
   {
@@ -552,9 +561,9 @@ describe("QuestionnaireBuilderPage", () => {
 
   describe("layout holds", () => {
     it("renders the frame first: skeleton rows, no library card, nothing missing", async () => {
-      let resolveGet: (row: QuestionnaireOut) => void = () => {};
+      let resolveGet: (row: QuestionnaireDetailOut) => void = () => {};
       mockedQnr.get.mockReturnValueOnce(
-        new Promise<QuestionnaireOut>((resolve) => {
+        new Promise<QuestionnaireDetailOut>((resolve) => {
           resolveGet = resolve;
         }),
       );
@@ -634,13 +643,95 @@ describe("QuestionnaireBuilderPage", () => {
     });
   });
 
-  it("deletes and routes back to the index", async () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
-    render(<QuestionnaireBuilderPage />);
-    await screen.findByText("What does the GIL prevent?");
-    await userEvent.click(screen.getByRole("button", { name: /Delete/ }));
-    await waitFor(() => expect(mockedQnr.delete).toHaveBeenCalledWith("q1"));
-    expect(push).toHaveBeenCalledWith("/admin/questionnaires");
-    confirm.mockRestore();
+  describe("delete and jobs in use", () => {
+    it("says a set is not attached, confirms in a dialog, then deletes and routes back", async () => {
+      render(<QuestionnaireBuilderPage />);
+      await screen.findByText("What does the GIL prevent?");
+      expect(screen.getByText("Not attached to any job")).toBeInTheDocument();
+      expect(screen.queryByText(/Changes apply to candidates/)).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole("button", { name: /Delete/ }));
+      const dialog = screen.getByRole("alertdialog", { name: "Delete Frontend basics v2?" });
+      expect(dialog).toHaveTextContent("This cannot be undone.");
+      expect(mockedQnr.delete).not.toHaveBeenCalled();
+      // Enter on the default focus cancels, it never deletes
+      expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+      await userEvent.keyboard("{Enter}");
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+      expect(mockedQnr.delete).not.toHaveBeenCalled();
+
+      await userEvent.click(screen.getByRole("button", { name: /Delete/ }));
+      await userEvent.click(screen.getByRole("button", { name: "Delete questionnaire" }));
+      await waitFor(() => expect(mockedQnr.delete).toHaveBeenCalledWith("q1"));
+      expect(push).toHaveBeenCalledWith("/admin/questionnaires");
+    });
+
+    it("names the jobs using the set, warns about edits and offers no Delete in the dialog", async () => {
+      mockedQnr.get.mockResolvedValue(baseQuestionnaire({ used_by: JOBS }));
+      render(<QuestionnaireBuilderPage />);
+      await screen.findByText("What does the GIL prevent?");
+
+      expect(screen.getByText(/Used by 2 jobs:/)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Backend Engineer" })).toHaveAttribute(
+        "href",
+        "/admin/jobs/job-1",
+      );
+      expect(screen.getByRole("link", { name: "SRE" })).toHaveAttribute("href", "/admin/jobs/job-2");
+      expect(
+        screen.getByText(/Changes apply to candidates who start the quiz from now on/),
+      ).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole("button", { name: /Delete/ }));
+      const dialog = screen.getByRole("alertdialog", { name: "Frontend basics v2 is in use" });
+      expect(dialog).toHaveTextContent("Used by 2 jobs. Detach it from each job's quiz");
+      const list = screen.getByRole("list", { name: "Jobs using this questionnaire" });
+      expect(list).toHaveTextContent("Backend Engineer");
+      expect(list).toHaveTextContent("Open");
+      expect(list).toHaveTextContent("SRE");
+      expect(list).toHaveTextContent("Draft");
+      expect(
+        screen.queryByRole("button", { name: "Delete questionnaire" }),
+      ).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+      await userEvent.keyboard("{Enter}");
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+      expect(mockedQnr.delete).not.toHaveBeenCalled();
+    });
+
+    it("shows the jobs the API names when a delete is refused after load", async () => {
+      mockedQnr.delete.mockRejectedValue(
+        new ApiError(409, "Used by 1 job (SRE).", {
+          code: "questionnaire_in_use",
+          message: "Used by 1 job (SRE).",
+          jobs: [JOBS[1]],
+        }),
+      );
+      render(<QuestionnaireBuilderPage />);
+      await screen.findByText("What does the GIL prevent?");
+      await userEvent.click(screen.getByRole("button", { name: /Delete/ }));
+      await userEvent.click(screen.getByRole("button", { name: "Delete questionnaire" }));
+
+      await screen.findByRole("alertdialog", { name: "Frontend basics v2 is in use" });
+      expect(screen.getByRole("list", { name: "Jobs using this questionnaire" })).toHaveTextContent(
+        "SRE",
+      );
+      expect(
+        screen.queryByRole("button", { name: "Delete questionnaire" }),
+      ).not.toBeInTheDocument();
+      expect(push).not.toHaveBeenCalled();
+      // the header follows: the set is attached after all
+      expect(screen.getByText(/Used by 1 job:/)).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("shows other delete failures as the page error", async () => {
+      mockedQnr.delete.mockRejectedValue(new ApiError(500, "Delete failed upstream"));
+      render(<QuestionnaireBuilderPage />);
+      await screen.findByText("What does the GIL prevent?");
+      await userEvent.click(screen.getByRole("button", { name: /Delete/ }));
+      await userEvent.click(screen.getByRole("button", { name: "Delete questionnaire" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Delete failed upstream");
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
   });
 });
