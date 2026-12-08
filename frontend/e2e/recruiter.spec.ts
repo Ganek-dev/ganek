@@ -285,25 +285,27 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
 
     const desktop = page.viewportSize();
     const pageWidth = () => page.evaluate(() => document.documentElement.scrollWidth);
-    // every layout shift since navigation that no input caused (what CLS counts)
-    const layoutShift = () =>
-      page.evaluate(
-        () =>
-          new Promise<number>((resolve) => {
-            let sum = 0;
-            const observer = new PerformanceObserver((list) => {
-              for (const entry of list.getEntries()) {
-                const shift = entry as PerformanceEntry & { value: number; hadRecentInput: boolean };
-                if (!shift.hadRecentInput) sum += shift.value;
-              }
-            });
-            observer.observe({ type: "layout-shift", buffered: true });
-            setTimeout(() => {
-              observer.disconnect();
-              resolve(sum);
-            }, 300);
-          }),
-      );
+    // The builder is measured the way it is reached: from the questionnaires
+    // list, by client-side navigation, with the admin shell already settled.
+    // The shell's advisory banners (email not set up, usage, plan) arrive
+    // from their own fetches and move every admin page once on a cold load;
+    // that is the shell's own finding, not the builder's. The observer starts
+    // on the list page, so every shift it sums belongs to the builder's load.
+    type ShiftWindow = Window & { __builderShift?: number };
+    const watchShifts = () =>
+      page.evaluate(() => {
+        const w = window as ShiftWindow;
+        w.__builderShift = 0;
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            w.__builderShift! += (entry as PerformanceEntry & { value: number }).value;
+          }
+        }).observe({ type: "layout-shift" });
+      });
+    const layoutShift = async () => {
+      await page.waitForTimeout(300); // observer callbacks are delivered asynchronously
+      return page.evaluate(() => (window as ShiftWindow).__builderShift ?? 0);
+    };
     const settled = async () => {
       await expect(page.getByRole("list", { name: "Loading questions" })).toHaveCount(0);
       await expect(page.getByLabel("Loading question")).toHaveCount(0);
@@ -318,7 +320,15 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
         { width: 390, height: 844 },
       ]) {
         await page.setViewportSize(viewport);
-        await page.goto(`/admin/questionnaires/${questionnaireId}`);
+        await page.goto("/admin/questionnaires");
+        const link = page.getByRole("link", { name: /E2E layout set/ });
+        await expect(link).toBeVisible();
+        await page.waitForLoadState("networkidle");
+        await watchShifts();
+        // a script click, not a pointer: input within 500ms would mark the
+        // shifts as input-caused and hide them
+        await link.evaluate((el) => (el as HTMLElement).click());
+        await expect(page).toHaveURL(new RegExp(`/admin/questionnaires/${questionnaireId}$`));
         await settled();
         // at most: headless Linux Chromium draws a classic scrollbar inside the viewport
         expect(await pageWidth(), `builder width at ${viewport.width}`).toBeLessThanOrEqual(
