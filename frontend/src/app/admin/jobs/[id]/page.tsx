@@ -43,6 +43,7 @@ import {
   viewsEmptyState,
 } from "@/lib/job-metrics";
 import { type PlanLimit } from "@/lib/plan-limit";
+import { sourceLabel, sourceRawKey } from "@/lib/source";
 import { relativeTime } from "@/lib/time";
 
 /** Job overview (spec "07b"): what a job is doing, who applied, and the
@@ -567,8 +568,11 @@ export default function JobOverviewPage() {
                 <tbody>
                   {sources.map((row) => (
                     <tr key={row.source} className="border-b border-divider last:border-b-0">
-                      <td className="w-full max-w-0 truncate py-2 pr-3 font-mono text-[12px] text-g700">
-                        {row.source}
+                      <td className="w-full max-w-0 py-2 pr-3 text-[13px] text-g700">
+                        <span className="block truncate">{sourceLabel(row.source)}</span>
+                        {sourceRawKey(row.source) ? (
+                          <span className="block truncate font-mono text-[11px] text-g500">{row.source}</span>
+                        ) : null}
                       </td>
                       <td className="px-3 py-2 text-right font-mono text-[12px] text-g700">
                         {formatCount(row.views)}

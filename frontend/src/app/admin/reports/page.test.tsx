@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { reportsFixture } from "@/components/reports/reportsFixture";
-import { stats, type ReportsOut, type StatsOverview } from "@/lib/api";
+import { api, stats, type JobOut, type ReportsOut, type StatsOverview } from "@/lib/api";
 
 import ReportsPage from "./page";
 
@@ -17,10 +17,15 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/api")>();
-  return { ...original, stats: { overview: vi.fn(), board: vi.fn(), reports: vi.fn() } };
+  return {
+    ...original,
+    api: { ...original.api, jobs: { ...original.api.jobs, get: vi.fn() } },
+    stats: { overview: vi.fn(), board: vi.fn(), reports: vi.fn() },
+  };
 });
 
 const mocked = vi.mocked(stats);
+const mockedJobs = vi.mocked(api.jobs);
 
 const overview = {
   per_job: [
@@ -34,6 +39,7 @@ beforeEach(() => {
   search = new URLSearchParams();
   mocked.overview.mockResolvedValue(overview);
   mocked.reports.mockResolvedValue(reportsFixture);
+  mockedJobs.get.mockResolvedValue({ id: "j-1", score_line: null } as unknown as JobOut);
 });
 
 describe("ReportsPage", () => {
@@ -182,7 +188,7 @@ describe("ReportsPage", () => {
   it("renders sources with direct first and the interview percent", async () => {
     render(<ReportsPage />);
     await screen.findByRole("heading", { name: "Sources" });
-    expect(screen.getByRole("row", { name: "direct 58 14 24 2" })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: "Direct 58 14 24% 2" })).toBeInTheDocument();
   });
 
   it("moves score distribution and the weekly chart here without a pass line", async () => {
@@ -215,5 +221,44 @@ describe("ReportsPage", () => {
     await new Promise((r) => setTimeout(r, 10));
     expect(screen.getByText("777")).toBeInTheDocument();
     expect(screen.queryByText("555")).not.toBeInTheDocument();
+  });
+});
+
+describe("ReportsPage score line", () => {
+  it("draws the job's score line only with one job filtered and a line set", async () => {
+    mockedJobs.get.mockResolvedValue({ id: "j-1", score_line: 60 } as unknown as JobOut);
+    search = new URLSearchParams("job=j-1");
+    render(<ReportsPage />);
+    await screen.findByRole("heading", { name: "Funnel" });
+    expect(mockedJobs.get).toHaveBeenCalledWith("j-1");
+    expect(await screen.findByTestId("score-line-marker")).toBeInTheDocument();
+    expect(screen.getByText("score line 60 (visual only)")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "oldest live candidate: 18 d" })).toHaveAttribute(
+      "href",
+      "/admin/applicants?job=j-1&stage=screening&sort=stage_age_desc",
+    );
+  });
+
+  it("draws no line for all jobs, even when a job has one", async () => {
+    mockedJobs.get.mockResolvedValue({ id: "j-1", score_line: 60 } as unknown as JobOut);
+    render(<ReportsPage />);
+    await screen.findByRole("heading", { name: "Funnel" });
+    expect(mockedJobs.get).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("score-line-marker")).not.toBeInTheDocument();
+  });
+
+  it("draws no line when the filtered job has none or cannot be read", async () => {
+    search = new URLSearchParams("job=j-1");
+    const { unmount } = render(<ReportsPage />);
+    await screen.findByRole("heading", { name: "Funnel" });
+    await waitFor(() => expect(mockedJobs.get).toHaveBeenCalledWith("j-1"));
+    expect(screen.queryByTestId("score-line-marker")).not.toBeInTheDocument();
+    unmount();
+
+    mockedJobs.get.mockRejectedValue(new Error("boom"));
+    render(<ReportsPage />);
+    await screen.findByRole("heading", { name: "Funnel" });
+    expect(screen.queryByTestId("score-line-marker")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

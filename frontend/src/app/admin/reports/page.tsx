@@ -12,7 +12,7 @@ import { SourcesTable } from "@/components/reports/SourcesTable";
 import { TimeInStage } from "@/components/reports/TimeInStage";
 import { TimeToHire } from "@/components/reports/TimeToHire";
 import { WeeklyChart } from "@/components/reports/WeeklyChart";
-import { stats, type CohortKpis, type ReportsOut, type ReportsPeriod } from "@/lib/api";
+import { api, stats, type CohortKpis, type ReportsOut, type ReportsPeriod } from "@/lib/api";
 
 /** Reports: a cohort of applications (created in the period) followed to
  * where they are now. Medians with their n, no benchmark, no pass line. The
@@ -114,6 +114,9 @@ function ReportsContent() {
 
   const [settled, setSettled] = useState<Settled | null>(null);
   const [jobs, setJobs] = useState<JobOption[]>([]);
+  // The filtered job's own score line (jobs.score_line), drawn on the
+  // score distribution as a visual-only marker. All jobs: no line.
+  const [scoreLine, setScoreLine] = useState<{ job: string; line: number | null } | null>(null);
 
   // The job list is a nicety: if the overview fails the filter keeps "All jobs".
   useEffect(() => {
@@ -128,6 +131,22 @@ function ReportsContent() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (job === null) return;
+    let cancelled = false;
+    api.jobs
+      .get(job)
+      .then((j) => {
+        if (!cancelled) setScoreLine({ job, line: j.score_line ?? null });
+      })
+      .catch(() => {
+        if (!cancelled) setScoreLine({ job, line: null });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [job]);
 
   // A response for a period or job we have since left is dropped.
   useEffect(() => {
@@ -160,6 +179,7 @@ function ReportsContent() {
   );
 
   const current = settled && settled.key === key ? settled : null;
+  const line = job !== null && scoreLine?.job === job ? scoreLine.line : null;
 
   return (
     <section className="space-y-4">
@@ -184,12 +204,12 @@ function ReportsContent() {
             <Diagnosis lines={current.report.diagnosis} />
           </Funnel>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[7fr_5fr]">
-            <TimeInStage rows={current.report.time_in_stage} />
+            <TimeInStage rows={current.report.time_in_stage} job={job} />
             <TimeToHire cohort={current.report.cohort} />
           </div>
           <SourcesTable rows={current.report.sources} />
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <ScoreDistribution quiz={current.report.quiz_scores} />
+            <ScoreDistribution quiz={current.report.quiz_scores} scoreLine={line} />
             <WeeklyChart weekly={current.report.weekly} period={period} />
           </div>
         </>

@@ -77,7 +77,7 @@ describe("ApplicantFilterBar", () => {
       (screen.getByLabelText("Source") as HTMLSelectElement).options,
       (option) => option.textContent,
     );
-    expect(options).toEqual(["Any source", "Direct", "github", "linkedin"]);
+    expect(options).toEqual(["Any source", "Direct", "GitHub", "LinkedIn"]);
   });
 
   it("offers Clear filters only when something narrows, and clears all of it", async () => {

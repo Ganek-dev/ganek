@@ -5,6 +5,8 @@ import {
   normalizeLinkName,
   registrableDomain,
   resolveSource,
+  sourceLabel,
+  sourceRawKey,
 } from "./source";
 
 describe("registrableDomain", () => {
@@ -125,5 +127,32 @@ describe("resolveSource", () => {
     expect(
       resolveSource({ src: ["newsletter", "other"], referer: null, websiteHost: null }),
     ).toBe("link:newsletter");
+  });
+});
+
+describe("sourceLabel", () => {
+  it("names buckets by brand", () => {
+    expect(sourceLabel("direct")).toBe("Direct");
+    expect(sourceLabel("hn")).toBe("Hacker News");
+    expect(sourceLabel("linkedin")).toBe("LinkedIn");
+    expect(sourceLabel("website")).toBe("Company website");
+  });
+
+  it("reads link: and ref: keys as words", () => {
+    expect(sourceLabel("link:newsletter")).toBe("Newsletter (tracked link)");
+    expect(sourceLabel("link:q4_campaign-eu")).toBe("Q4 campaign eu (tracked link)");
+    expect(sourceLabel("ref:robotics-weekly.example")).toBe("Referral: robotics-weekly.example");
+  });
+
+  it("leaves other and unknown keys alone", () => {
+    expect(sourceLabel("other")).toBe("Other");
+    expect(sourceLabel("mystery")).toBe("mystery");
+  });
+
+  it("shows the raw key only where the label hides it", () => {
+    expect(sourceRawKey("link:newsletter")).toBe("link:newsletter");
+    expect(sourceRawKey("ref:a.example")).toBe("ref:a.example");
+    expect(sourceRawKey("linkedin")).toBeNull();
+    expect(sourceRawKey("direct")).toBeNull();
   });
 });
