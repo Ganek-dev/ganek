@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -188,11 +188,11 @@ describe("QuestionnaireBuilderPage", () => {
 
     // second library row (py-list-alias-1) is not yet in refs -> shows +Add
     // (the library loads once the set has resolved, so its tag can lead)
-    await userEvent.click(await screen.findByRole("button", { name: "+ Add" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Add / }));
 
     // remove the first attached row by targeting its Remove button directly
     const removeButtons = screen.getAllByRole("button", {
-      name: "Remove from questionnaire",
+      name: /^Remove /,
     });
     await userEvent.click(removeButtons[0]);
 
@@ -227,8 +227,8 @@ describe("QuestionnaireBuilderPage", () => {
       expect(screen.queryByText("Aliasing pitfall")).not.toBeInTheDocument();
       expect(screen.getByText("1 question")).toBeInTheDocument();
 
-      await userEvent.click(screen.getByRole("button", { name: "+ Add" }));
-      expect(screen.getByRole("button", { name: "Added" })).toHaveAttribute("aria-disabled", "true");
+      await userEvent.click(screen.getByRole("button", { name: /^Add / }));
+      expect(screen.getByRole("button", { name: /^Added: / })).toHaveAttribute("aria-disabled", "true");
       vi.advanceTimersByTime(700);
       await waitFor(() => expect(mockedQnr.update).toHaveBeenCalledTimes(1));
       expect(mockedQnr.update.mock.calls[0][1]).toEqual(
@@ -361,11 +361,11 @@ describe("QuestionnaireBuilderPage", () => {
       await screen.findAllByText("What does the GIL prevent?");
       await screen.findByLabelText("Search library");
 
-      const removes = screen.getAllByRole("button", { name: "Remove from questionnaire" });
+      const removes = screen.getAllByRole("button", { name: /^Remove / });
       removes[0]!.focus();
       await userEvent.keyboard("{Enter}");
       expect(screen.getByText("Removed. 1 question left")).toBeInTheDocument();
-      const remaining = screen.getAllByRole("button", { name: "Remove from questionnaire" });
+      const remaining = screen.getAllByRole("button", { name: /^Remove / });
       expect(remaining).toHaveLength(1);
       expect(remaining[0]).toHaveFocus();
       expect(document.activeElement?.closest("li")).toHaveTextContent(/Which of these captures/);
@@ -379,7 +379,7 @@ describe("QuestionnaireBuilderPage", () => {
     it("after Add the button stays as a disabled Added and keeps focus", async () => {
       render(<QuestionnaireBuilderPage />);
       await screen.findAllByText("What does the GIL prevent?");
-      const add = await screen.findByRole("button", { name: "+ Add" });
+      const add = await screen.findByRole("button", { name: /^Add / });
       add.focus();
       await userEvent.keyboard("{Enter}");
       expect(add).toHaveFocus();
@@ -732,6 +732,24 @@ describe("QuestionnaireBuilderPage", () => {
       await userEvent.click(screen.getByRole("button", { name: "Delete questionnaire" }));
       expect(await screen.findByRole("alert")).toHaveTextContent("Delete failed upstream");
       expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("row names", () => {
+    it("Add and Remove say which question, and inline code loses its backticks", async () => {
+      render(<QuestionnaireBuilderPage />);
+      await screen.findAllByText("What does the GIL prevent?");
+      await screen.findByRole("button", { name: "Add Aliasing pitfall" });
+
+      expect(screen.getByRole("button", { name: "Remove What does the GIL prevent?" })).toBeInTheDocument();
+      const remove = screen.getByRole("button", { name: "Remove Which of these captures i by value?" });
+      const row = remove.closest("li")!;
+      expect(row.textContent).not.toContain("`");
+      expect(row.querySelector("code")).toHaveTextContent("i");
+      expect(within(row).getByTitle("Which of these captures i by value?")).toBeInTheDocument();
+      // the two Remove names differ, so a controls list tells them apart
+      const names = screen.getAllByRole("button", { name: /^Remove / }).map((b) => b.getAttribute("aria-label"));
+      expect(new Set(names).size).toBe(names.length);
     });
   });
 });
