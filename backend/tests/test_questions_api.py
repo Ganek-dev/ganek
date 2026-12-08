@@ -65,6 +65,46 @@ async def test_question_crud_and_retire(client: AsyncClient) -> None:
     assert resp.status_code == 200
     assert resp.json()["status"] == "retired"
 
+    # unretire restores active; the question keeps its id and content
+    resp = await client.post(f"/api/v1/questions/{question['id']}/unretire")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == "active"
+    assert resp.json()["id"] == question["id"]
+    assert resp.json()["difficulty"] == 5
+
+    resp = await client.post("/api/v1/questions/co-does-not-exist/unretire")
+    assert resp.status_code == 404
+
+
+@pytest.mark.usefixtures("migrated_db", "multi_mode")
+async def test_bank_show_filter_follows_the_blocklist(client: AsyncClient) -> None:
+    await _register(client)
+    page = (await client.get("/api/v1/questions/bank?limit=200")).json()
+    ids = [row["id"] for row in page["items"]]
+    assert "py-gil-1" in ids
+
+    # nothing blocked yet: the blocked view is empty, the active view is the bank
+    assert (await client.get("/api/v1/questions/bank?blocked=true")).json()["total"] == 0
+    assert (await client.get("/api/v1/questions/bank?blocked=false")).json()["total"] == page[
+        "total"
+    ]
+
+    resp = await client.put("/api/v1/questions/bank/py-gil-1/block")
+    assert resp.status_code == 204
+
+    blocked = (await client.get("/api/v1/questions/bank?blocked=true")).json()
+    assert [row["id"] for row in blocked["items"]] == ["py-gil-1"]
+    assert blocked["items"][0]["blocked"] is True
+
+    active = (await client.get("/api/v1/questions/bank?blocked=false&limit=200")).json()
+    assert active["total"] == page["total"] - 1
+    assert "py-gil-1" not in [row["id"] for row in active["items"]]
+
+    # the unfiltered view keeps both and flags the blocked row
+    both = (await client.get("/api/v1/questions/bank?limit=200")).json()
+    assert both["total"] == page["total"]
+    assert next(row for row in both["items"] if row["id"] == "py-gil-1")["blocked"] is True
+
 
 @pytest.mark.usefixtures("migrated_db", "multi_mode")
 async def test_question_validation(client: AsyncClient) -> None:

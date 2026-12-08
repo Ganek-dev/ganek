@@ -15,6 +15,8 @@ import ReactMarkdown from "react-markdown";
 import { Check, ChevronDown, Plus, Search } from "lucide-react";
 
 import { DifficultyDots } from "@/components/DifficultyDots";
+import { Toast, type ToastMessage } from "@/components/Toast";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
   questionnaires,
   questions,
@@ -30,11 +32,19 @@ import { useMediaQuery } from "@/lib/use-media-query";
 /** Question library, handoff screen 09: card table with the 5-dot difficulty
  * scale, Source pill, handoff-styled search + filters, and the D4 bulk-select
  * bar that appends selected refs to a questionnaire via questionnaires.update
- * (the backend dedupes ref lists preserving order). */
+ * (the backend dedupes ref lists preserving order).
+ *
+ * The three writes here are guarded the same way: a change you can undo gets
+ * an Undo (bulk add, block), the one that touches live quizzes for other
+ * people asks first (retire) and can be taken back (unretire). Nothing writes
+ * on a select's onChange. */
 
 const OPTION_KEYS = ["a", "b", "c", "d"] as const;
 const PAGE_SIZE = 25;
 const FLASH_MS = 3500;
+/** A flash that offers Undo stays up longer: five to ten seconds is the window
+ * people actually catch. */
+const UNDO_FLASH_MS = 8000;
 /** Mirrors CALIBRATION_MIN_SAMPLE in the questions service: below it the
  * percentage is noise, so the UI says so instead of printing it. */
 const CALIBRATION_MIN_SAMPLE = 20;
@@ -62,12 +72,25 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
-function SourcePill({ label }: { label: "open bank" | "company" | "retired" }) {
+/** The bank's Show filter: both, only what is still served, or only what
+ * this company blocked. Server-side, so the count and paging stay honest. */
+const SHOW_FILTERS = [
+  { id: "all", label: "Show: all" },
+  { id: "active", label: "Show: active" },
+  { id: "blocked", label: "Show: blocked" },
+] as const;
+type ShowFilter = (typeof SHOW_FILTERS)[number]["id"];
+
+type SourceLabel = "open bank" | "company" | "retired" | "blocked";
+
+/** Source and state in one pill. "blocked" and "retired" print at full text
+ * opacity: the row is not dimmed, the pill says what happened. */
+function SourcePill({ label }: { label: SourceLabel }) {
   const cls =
     label === "company"
       ? "border-accent/30 bg-accent/10 text-accent-text"
-      : label === "retired"
-        ? "border-edge bg-muted-fill text-g500"
+      : label === "retired" || label === "blocked"
+        ? "border-edge bg-muted-fill text-g600"
         : "border-edge text-g600";
   return (
     <span
@@ -103,6 +126,80 @@ function BulkSelectCheckbox({
   );
 }
 
+/** What the bulk bar says after a write; `undo` is present while the add can
+ * still be taken back. */
+interface BulkFlash {
+  text: string;
+  undo?: () => Promise<void>;
+}
+
+/** The consequence of retiring, in the words the confirm dialog shows. */
+function retireImpact(usage: number | undefined): string {
+  const used = usage
+    ? `Used in ${usage} questionnaire${usage === 1 ? "" : "s"}.`
+    : "No questionnaire uses it.";
+  return `${used} Retired questions stop being served; past results keep it.`;
+}
+
+/** Confirm step for Retire: names the question, states what it is used in
+ * and what happens, and starts focus on Cancel so Enter on a slip does
+ * nothing. The API is called only from the confirm button. */
+function RetireDialog({
+  question,
+  usage,
+  onCancel,
+  onConfirm,
+}: {
+  /** null keeps the dialog closed */
+  question: Pick<QuestionOut, "id" | "prompt_md"> | null;
+  usage: number | undefined;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  return (
+    <Dialog
+      open={question !== null}
+      onOpenChange={(open) => {
+        if (!open) onCancel();
+      }}
+    >
+      {question !== null ? (
+        <DialogContent
+          showClose={false}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            cancelRef.current?.focus();
+          }}
+        >
+          <DialogTitle>Retire this question?</DialogTitle>
+          <p className="mt-2 line-clamp-3 text-[13px] [overflow-wrap:anywhere]">
+            {question.prompt_md}
+          </p>
+          <DialogDescription className="mt-2">{retireImpact(usage)}</DialogDescription>
+          <div className="mt-4 flex justify-end gap-2">
+            <button
+              ref={cancelRef}
+              type="button"
+              onClick={onCancel}
+              className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={onConfirm}
+              className="inline-flex h-8 items-center rounded-md bg-inverse px-3.5 text-[13px] font-semibold text-inverse-foreground hover:brightness-[0.94]"
+            >
+              Retire question
+            </button>
+          </div>
+        </DialogContent>
+      ) : null}
+    </Dialog>
+  );
+}
+
 function BulkActionBar({
   selected,
   onClear,
@@ -111,8 +208,10 @@ function BulkActionBar({
   onClear: () => void;
 }) {
   const [list, setList] = useState<QuestionnaireOut[] | null>(null);
+  /** the questionnaire picked in the select; nothing is written until Add */
+  const [target, setTarget] = useState("");
   const [busy, setBusy] = useState(false);
-  const [flash, setFlash] = useState<string | null>(null);
+  const [flash, setFlash] = useState<BulkFlash | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -127,36 +226,66 @@ function BulkActionBar({
 
   useEffect(() => {
     if (flash === null) return;
-    const id = setTimeout(() => setFlash(null), FLASH_MS);
+    const id = setTimeout(() => setFlash(null), flash.undo ? UNDO_FLASH_MS : FLASH_MS);
     return () => clearTimeout(id);
   }, [flash]);
 
   if (selected.size === 0) return null;
 
-  async function addTo(questionnaireId: string) {
-    if (list === null) return;
-    const target = list.find((q) => q.id === questionnaireId);
-    if (!target) return;
+  function replaceRow(updated: QuestionnaireOut) {
+    setList((current) =>
+      current === null ? current : current.map((row) => (row.id === updated.id ? updated : row)),
+    );
+  }
+
+  /** Writes the selection to the picked questionnaire. Only the Add button
+   * calls this: a slip on the select changes nothing. */
+  async function addTo() {
+    if (list === null || target === "") return;
+    const before = list.find((q) => q.id === target);
+    if (!before) return;
     setBusy(true);
     setError(null);
     try {
-      const merged = [...target.question_refs, ...selected];
-      const updated = await questionnaires.update(questionnaireId, {
-        question_refs: merged,
+      const updated = await questionnaires.update(before.id, {
+        question_refs: [...before.question_refs, ...selected],
       });
-      const added = updated.question_refs.length - target.question_refs.length;
-      setList((current) =>
-        current === null
-          ? current
-          : current.map((row) => (row.id === updated.id ? updated : row)),
-      );
-      setFlash(
-        added === 0
-          ? `Already in "${updated.name}" - no changes`
-          : `Added ${added} question${added === 1 ? "" : "s"} to "${updated.name}"`,
-      );
+      const added = updated.question_refs.length - before.question_refs.length;
+      replaceRow(updated);
+      if (added === 0) {
+        setFlash({ text: `Already in "${updated.name}" - no changes` });
+        return;
+      }
+      setFlash({
+        text: `Added ${added} question${added === 1 ? "" : "s"} to "${updated.name}"`,
+        // Undo puts back the exact ref list from before the add, so a ref
+        // that was already there stays and the order is untouched.
+        undo: async () => {
+          const restored = await questionnaires.update(updated.id, {
+            question_refs: before.question_refs,
+          });
+          replaceRow(restored);
+          const count = restored.question_refs.length;
+          setFlash({
+            text: `Undone - "${restored.name}" is back to ${count} question${count === 1 ? "" : "s"}`,
+          });
+        },
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update questionnaire");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runUndo() {
+    if (!flash?.undo) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await flash.undo();
+    } catch (err) {
+      setError(`Undo failed: ${err instanceof Error ? err.message : "try again"}`);
     } finally {
       setBusy(false);
     }
@@ -171,38 +300,58 @@ function BulkActionBar({
       <span className="text-sm font-semibold text-accent-text">{selected.size} selected</span>
       <label className="flex items-center gap-2">
         <span className="text-[12.5px] text-g700">Add to questionnaire</span>
-        <select
-          aria-label="Add selected questions to questionnaire"
-          value=""
-          disabled={busy || list === null || list.length === 0}
-          onChange={(event) => {
-            const id = event.target.value;
-            event.target.value = "";
-            if (id) void addTo(id);
-          }}
-          className="inline-flex h-7 appearance-none items-center rounded-sm border border-edge bg-surface pr-7 pl-3 text-[12.5px] font-medium text-g700 outline-none focus:border-g400 disabled:opacity-50"
-        >
-          <option value="">
-            {list === null
-              ? "loading…"
-              : list.length === 0
-                ? "no questionnaires yet"
-                : "pick one…"}
-          </option>
-          {list?.map((row) => (
-            <option key={row.id} value={row.id}>
-              {row.name} ({row.question_refs.length}q)
+        <span className="relative">
+          <select
+            aria-label="Questionnaire to add to"
+            value={target}
+            disabled={busy || list === null || list.length === 0}
+            onChange={(event) => setTarget(event.target.value)}
+            className="inline-flex h-7 appearance-none items-center rounded-sm border border-edge bg-surface pr-7 pl-3 text-[12.5px] font-medium text-g700 outline-none focus:border-g400 disabled:opacity-50"
+          >
+            <option value="">
+              {list === null
+                ? "loading…"
+                : list.length === 0
+                  ? "no questionnaires yet"
+                  : "pick one…"}
             </option>
-          ))}
-        </select>
+            {list?.map((row) => (
+              <option key={row.id} value={row.id}>
+                {row.name} ({row.question_refs.length}q)
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 right-2 h-3.5 w-3.5 -translate-y-1/2 text-g500"
+          />
+        </span>
       </label>
+      <button
+        type="button"
+        disabled={busy || target === ""}
+        onClick={() => void addTo()}
+        className="inline-flex h-7 items-center rounded-sm bg-inverse px-3 text-[12.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
+      >
+        Add
+      </button>
       {flash ? (
         <span
           role="status"
-          className="inline-flex items-center gap-1 text-[12.5px] text-emerald-700 dark:text-emerald-400"
+          className="inline-flex items-center gap-1.5 text-[12.5px] text-emerald-700 dark:text-emerald-400"
         >
           <Check aria-hidden className="h-3.5 w-3.5" />
-          {flash}
+          {flash.text}
+          {flash.undo ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void runUndo()}
+              className="font-semibold text-accent-text underline-offset-2 hover:underline disabled:opacity-50"
+            >
+              Undo
+            </button>
+          ) : null}
         </span>
       ) : null}
       {error ? (
@@ -548,26 +697,24 @@ function QuestionCard({
   selected,
   onSelect,
   action,
-  dimmed = false,
   expanded,
   onToggle,
   detail,
 }: {
   question: Pick<QuestionOut, "id" | "prompt_md" | "tags" | "difficulty" | "time_limit_seconds">;
-  source: "open bank" | "company" | "retired";
+  source: SourceLabel;
   usage: number | undefined;
   stats: QuestionStats | undefined;
   selected: boolean;
   onSelect: (checked: boolean) => void;
   action: ReactNode;
-  dimmed?: boolean;
   expanded: boolean;
   onToggle: () => void;
   /** the read panel, rendered under the meta while expanded */
   detail: ReactNode;
 }) {
   return (
-    <li className={`card flex items-start gap-2 py-3 pr-3 pl-2 ${dimmed ? "opacity-60" : ""}`}>
+    <li className="card flex items-start gap-2 py-3 pr-3 pl-2">
       <BulkSelectCheckbox
         checked={selected}
         onChange={onSelect}
@@ -625,10 +772,13 @@ function BankBrowser() {
   const [tag, setTag] = useState("");
   const [difficulty, setDifficulty] = useState<Difficulty | "">("");
   const [search, setSearch] = useState("");
+  const [show, setShow] = useState<ShowFilter>("all");
   const [offset, setOffset] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const toastSeq = useRef(0);
   const usage = useUsageCounts(page?.items.map((q) => q.id) ?? []);
   const stats = useAnswerStats(page?.items.map((q) => q.id) ?? []);
   const { expanded, toggle: toggleExpanded, questionnaireList } = useExpandedRows();
@@ -639,6 +789,7 @@ function BankBrowser() {
         tag: tag || undefined,
         difficulty: difficulty === "" ? undefined : difficulty,
         q: search || undefined,
+        blocked: show === "all" ? undefined : show === "blocked",
         limit: PAGE_SIZE,
         offset,
       })
@@ -646,12 +797,17 @@ function BankBrowser() {
       .catch((err: unknown) =>
         setError(err instanceof Error ? err.message : "Failed to load the question bank"),
       );
-  }, [tag, difficulty, search, offset]);
+  }, [tag, difficulty, search, show, offset]);
   useEffect(reload, [reload]);
 
   const narrow = useMediaQuery(NARROW_QUERY);
 
-  const filtersActive = tag !== "" || difficulty !== "" || search !== "";
+  const filtersActive = tag !== "" || difficulty !== "" || search !== "" || show !== "all";
+
+  function announce(text: string, action?: ToastMessage["action"]) {
+    toastSeq.current += 1;
+    setToast({ id: toastSeq.current, text, action });
+  }
 
   function toggle(id: string, checked: boolean) {
     setSelected((current) => {
@@ -662,12 +818,31 @@ function BankBrowser() {
     });
   }
 
+  /** Block applies company-wide at once, so the toast says so and offers the
+   * way back. Unblock is itself the undo, so its toast only confirms. */
   async function toggleBlock(id: string, blocked: boolean) {
     setError(null);
     setBusyId(id);
     try {
       await (blocked ? questions.unblock(id) : questions.block(id));
       reload();
+      if (blocked) {
+        announce("Back in your quizzes");
+      } else {
+        announce("Blocked from all quizzes", {
+          label: "Undo",
+          run: async () => {
+            try {
+              await questions.unblock(id);
+              reload();
+              announce("Back in your quizzes");
+            } catch (err) {
+              setToast(null);
+              setError(`Undo failed: ${err instanceof Error ? err.message : "try again"}`);
+            }
+          },
+        });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Blocking requires an admin account");
     } finally {
@@ -742,6 +917,27 @@ function BankBrowser() {
             className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-g500"
           />
         </div>
+        <div className="relative">
+          <select
+            aria-label="Show"
+            value={show}
+            onChange={(event) => {
+              setOffset(0);
+              setShow(event.target.value as ShowFilter);
+            }}
+            className={`${filterCls} appearance-none pr-8`}
+          >
+            {SHOW_FILTERS.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-g500"
+          />
+        </div>
         {filtersActive ? (
           <button
             type="button"
@@ -749,6 +945,7 @@ function BankBrowser() {
               setTag("");
               setDifficulty("");
               setSearch("");
+              setShow("all");
               setOffset(0);
             }}
             className="ml-1 text-[12.5px] font-medium text-accent-text hover:underline"
@@ -773,7 +970,11 @@ function BankBrowser() {
           ))}
         </div>
       ) : page.items.length === 0 ? (
-        <p className="text-sm text-g500">No questions match.</p>
+        <p className="text-sm text-g500">
+          {show === "blocked" && !tag && !difficulty && !search
+            ? "No blocked questions. Every bank question is served to your candidates."
+            : "No questions match."}
+        </p>
       ) : (
         <>
           {narrow ? (
@@ -782,12 +983,11 @@ function BankBrowser() {
                 <QuestionCard
                   key={question.id}
                   question={question}
-                  source="open bank"
+                  source={question.blocked ? "blocked" : "open bank"}
                   usage={usage[question.id]}
                   stats={stats[question.id]}
                   selected={selected.has(question.id)}
                   onSelect={(checked) => toggle(question.id, checked)}
-                  dimmed={question.blocked}
                   expanded={expanded.has(question.id)}
                   onToggle={() => toggleExpanded(question.id)}
                   detail={
@@ -831,7 +1031,7 @@ function BankBrowser() {
                     <tr
                       className={`border-b border-divider hover:bg-hover-fill ${
                         expanded.has(question.id) ? "border-b-0" : "last:border-b-0"
-                      } ${question.blocked ? "opacity-60" : ""}`}
+                      }`}
                     >
                       <td className="px-3 py-3 align-middle">
                         <BulkSelectCheckbox
@@ -861,7 +1061,7 @@ function BankBrowser() {
                         <CalibrationNote stats={stats[question.id]} difficulty={question.difficulty} />
                       </td>
                       <td className="px-3 py-3 align-middle whitespace-nowrap">
-                        <SourcePill label="open bank" />
+                        <SourcePill label={question.blocked ? "blocked" : "open bank"} />
                       </td>
                       <td className="px-3 py-3 align-middle whitespace-nowrap font-mono text-[11.5px] text-g500">
                         {usage[question.id]
@@ -923,6 +1123,7 @@ function BankBrowser() {
           </div>
         </>
       )}
+      <Toast message={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 }
@@ -933,6 +1134,8 @@ function CompanyQuestions() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  /** the question Retire was clicked on; the dialog asks before anything is written */
+  const [retiring, setRetiring] = useState<QuestionOut | null>(null);
   const usage = useUsageCounts(items?.map((q) => q.id) ?? []);
   const stats = useAnswerStats(items?.map((q) => q.id) ?? []);
   const { expanded, toggle: toggleExpanded, questionnaireList } = useExpandedRows();
@@ -990,7 +1193,9 @@ function CompanyQuestions() {
     }
   }
 
+  /** Called from the dialog's confirm button only. */
   async function retire(id: string) {
+    setRetiring(null);
     setError(null);
     try {
       await questions.retire(id);
@@ -998,6 +1203,29 @@ function CompanyQuestions() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to retire question");
     }
+  }
+
+  async function unretire(id: string) {
+    setError(null);
+    try {
+      await questions.unretire(id);
+      reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to unretire question");
+    }
+  }
+
+  /** Retire on an active row, Unretire on a retired one. */
+  function rowAction(question: QuestionOut, className: string) {
+    return question.status === "active" ? (
+      <button type="button" onClick={() => setRetiring(question)} className={className}>
+        Retire
+      </button>
+    ) : (
+      <button type="button" onClick={() => void unretire(question.id)} className={className}>
+        Unretire
+      </button>
+    );
   }
 
   return (
@@ -1129,17 +1357,7 @@ function CompanyQuestions() {
                   usedIn={questionnaireList}
                 />
               }
-              action={
-                question.status === "active" ? (
-                  <button
-                    type="button"
-                    onClick={() => retire(question.id)}
-                    className={cardActionCls}
-                  >
-                    Retire
-                  </button>
-                ) : null
-              }
+              action={rowAction(question, cardActionCls)}
             />
           ))}
         </ul>
@@ -1200,15 +1418,7 @@ function CompanyQuestions() {
                       : "-"}
                   </td>
                   <td className="px-3 py-3 text-right align-middle">
-                    {question.status === "active" ? (
-                      <button
-                        type="button"
-                        onClick={() => retire(question.id)}
-                        className={rowActionCls}
-                      >
-                        Retire
-                      </button>
-                    ) : null}
+                    {rowAction(question, rowActionCls)}
                   </td>
                 </tr>
                 {expanded.has(question.id) ? (
@@ -1229,6 +1439,14 @@ function CompanyQuestions() {
           </table>
         </div>
       )}
+      <RetireDialog
+        question={retiring}
+        usage={retiring ? usage[retiring.id] : undefined}
+        onCancel={() => setRetiring(null)}
+        onConfirm={() => {
+          if (retiring) void retire(retiring.id);
+        }}
+      />
     </div>
   );
 }
