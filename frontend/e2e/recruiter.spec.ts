@@ -187,6 +187,31 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
       expect(width, `page width, ${colorScheme}`).toBeLessThanOrEqual(390);
     }
     await page.emulateMedia({ colorScheme: null });
+
+    // the screening questions editor on the new-job form: the row stacks, so
+    // no control leaves its card and the prompt keeps a readable width (card
+    // "Screening questions editor: usable on phones, long prompts visible")
+    await page.goto("/admin/jobs/new");
+    await page.getByRole("button", { name: "Add question" }).click();
+    const row = page.getByRole("group", { name: "Question 1" });
+    await expect(row).toBeVisible();
+    const rowBox = (await row.boundingBox())!;
+    const overflow = await row.evaluate((el) => {
+      const right = el.getBoundingClientRect().right;
+      return Array.from(el.querySelectorAll("*"))
+        .map((child) => child.getBoundingClientRect().right - right)
+        .filter((over) => over > 0.5);
+    });
+    expect(overflow, "editor children past the card's right edge").toEqual([]);
+    expect(rowBox.width).toBeLessThanOrEqual(390);
+    const prompt = row.getByLabel("Prompt");
+    await expect(prompt).toHaveJSProperty("tagName", "TEXTAREA");
+    const promptBox = (await prompt.boundingBox())!;
+    expect(promptBox.width, "prompt width on a phone").toBeGreaterThanOrEqual(200);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      "new-job page width",
+    ).toBeLessThanOrEqual(390);
     if (desktop) await page.setViewportSize(desktop);
   });
 

@@ -143,6 +143,42 @@ describe("ScreeningQuestionsEditor", () => {
     expect(onReset).toHaveBeenCalledTimes(2);
   });
 
+  it("the prompt is a two-row textarea under its label, so long prompts stay readable", () => {
+    const long = "Do you hold a work permit for Germany, or will you need sponsorship? ".repeat(4).trim();
+    render(<ScreeningQuestionsEditor value={[{ ...PERMIT, prompt: long }]} onChange={vi.fn()} />);
+    const prompt = screen.getByLabelText("Prompt");
+    expect(prompt.tagName).toBe("TEXTAREA");
+    expect(prompt).toHaveAttribute("rows", "2");
+    expect(prompt).toHaveAttribute("maxlength", "300");
+    expect(prompt).toHaveValue(long);
+    // the label text sits above the control, inside the same label element
+    const label = prompt.closest("label");
+    expect(label).not.toBeNull();
+    expect(within(label!).getByText("Prompt")).toBeInTheDocument();
+    expect(label!.firstElementChild).toHaveTextContent("Prompt");
+  });
+
+  it("move and remove sit in the header row next to the question number", () => {
+    render(<ScreeningQuestionsEditor value={[PERMIT, DAYS]} onChange={vi.fn()} />);
+    const header = screen.getByText("Question 1").parentElement!;
+    expect(within(header).getByRole("button", { name: "Move question 1 up" })).toBeInTheDocument();
+    expect(within(header).getByRole("button", { name: "Move question 1 down" })).toBeInTheDocument();
+    expect(within(header).getByRole("button", { name: "Remove question 1" })).toBeInTheDocument();
+    // the controls row below holds only the fields
+    expect(header).not.toContainElement(screen.getAllByLabelText("Prompt")[0]!);
+    expect(header).not.toContainElement(screen.getAllByLabelText("Type")[0]!);
+  });
+
+  it("the fields row stacks below sm and the type label sits above its select", () => {
+    render(<ScreeningQuestionsEditor value={[PERMIT]} onChange={vi.fn()} />);
+    const fields = screen.getByLabelText("Prompt").closest("label")!.parentElement!;
+    expect(fields.className).toMatch(/\bflex-col\b/);
+    expect(fields.className).toMatch(/\bsm:flex-row\b/);
+    const typeLabel = screen.getByLabelText("Type").closest("label")!;
+    expect(typeLabel.firstElementChild).toHaveTextContent("Type");
+    expect(typeLabel.className).toMatch(/\bblock\b/);
+  });
+
   it("shows a visible number on every row", () => {
     render(<ScreeningQuestionsEditor value={[PERMIT, DAYS]} onChange={vi.fn()} />);
     expect(
