@@ -116,6 +116,10 @@ const BANK: BankPage = {
   ],
   total: 2,
   tags: ["javascript", "python"],
+  coverage: [
+    { tag: "javascript", total: 1, by_difficulty: { "3": 1 }, blocked: 0 },
+    { tag: "python", total: 1, by_difficulty: { "2": 1 }, blocked: 0 },
+  ],
 };
 
 const OWN_ID = "3f0a1b2c-4d5e-4f60-8a7b-9c0d1e2f3a4b";
@@ -312,7 +316,7 @@ describe("QuestionnaireBuilderPage", () => {
     });
 
     it("an empty filtered result offers Clear filters", async () => {
-      mockedQ.bank.mockResolvedValue({ items: [], total: 0, tags: [] });
+      mockedQ.bank.mockResolvedValue({ items: [], total: 0, tags: [], coverage: [] });
       render(<QuestionnaireBuilderPage />);
       await screen.findAllByText("What does the GIL prevent?");
       expect(await screen.findByText("No questions match.")).toBeInTheDocument();

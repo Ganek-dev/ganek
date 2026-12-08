@@ -11,6 +11,7 @@ from app.schemas.questions import (
     QuestionUpdate,
     QuizMatchOut,
     ResolvedQuestion,
+    TagCoverageOut,
 )
 from app.services import questions as questions_service
 from app.services import quiz as quiz_service
@@ -79,6 +80,7 @@ async def browse_bank(
         offset=offset,
     )
     blocked_set = set(blocked_ids)
+    coverage = await questions_service.bank_tag_coverage(db, blocked_ids=blocked_ids)
     return BankQuestionPage(
         items=[
             BankQuestionOut(
@@ -96,7 +98,16 @@ async def browse_bank(
             for question in items
         ],
         total=total,
-        tags=await questions_service.list_bank_tags(db),
+        tags=[row.tag for row in coverage],
+        coverage=[
+            TagCoverageOut(
+                tag=row.tag,
+                total=row.total,
+                by_difficulty=row.by_difficulty,
+                blocked=row.blocked,
+            )
+            for row in coverage
+        ],
     )
 
 

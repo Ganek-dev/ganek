@@ -92,10 +92,22 @@ class BankQuestionOut(BaseModel):
     blocked: bool = False  # on this company's blocklist
 
 
+class TagCoverageOut(BaseModel):
+    """Active bank questions per difficulty for one tag. The whole bank, so the
+    numbers say whether it covers a role; ``blocked`` counts how many of them
+    this company has turned off."""
+
+    tag: str
+    total: int
+    by_difficulty: dict[int, int]  # level 1-5 -> questions at that level; absent = 0
+    blocked: int
+
+
 class BankQuestionPage(BaseModel):
     items: list[BankQuestionOut]
     total: int
     tags: list[str]  # all distinct bank tags, for filter UIs
+    coverage: list[TagCoverageOut]  # one row per tag, same order as ``tags``
 
 
 class QuizMatchOut(BaseModel):

@@ -177,6 +177,34 @@ async def test_bank_show_filter_follows_the_blocklist(client: AsyncClient) -> No
 
 
 @pytest.mark.usefixtures("migrated_db", "multi_mode")
+async def test_bank_coverage_counts_each_tag_by_level(client: AsyncClient) -> None:
+    """The tag select and the coverage strip read one grouped count: per tag
+    the levels add up to the total, each level matches the filtered bank, and
+    the company blocklist is reported beside the numbers, never subtracted."""
+    await _register(client)
+    page = (await client.get("/api/v1/questions/bank?limit=1")).json()
+    coverage = page["coverage"]
+    assert [row["tag"] for row in coverage] == page["tags"]
+    assert len(coverage) > 0
+
+    python = next(row for row in coverage if row["tag"] == "python")
+    bank_python = (await client.get("/api/v1/questions/bank?tag=python")).json()["total"]
+    assert python["total"] == bank_python > 0
+    assert sum(python["by_difficulty"].values()) == python["total"]
+    for level, count in python["by_difficulty"].items():
+        at_level = await client.get(f"/api/v1/questions/bank?tag=python&difficulty={level}")
+        assert at_level.json()["total"] == count, level
+    assert python["blocked"] == 0
+
+    assert (await client.put("/api/v1/questions/bank/py-gil-1/block")).status_code == 204
+    after = (await client.get("/api/v1/questions/bank?limit=1")).json()["coverage"]
+    python_after = next(row for row in after if row["tag"] == "python")
+    assert python_after["total"] == python["total"]
+    assert python_after["by_difficulty"] == python["by_difficulty"]
+    assert python_after["blocked"] == 1
+
+
+@pytest.mark.usefixtures("migrated_db", "multi_mode")
 async def test_question_validation(client: AsyncClient) -> None:
     await _register(client)
     bad = _question_payload(options={"a": "One", "b": "Two"})
