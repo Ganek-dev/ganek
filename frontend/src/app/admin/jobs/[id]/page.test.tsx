@@ -547,7 +547,7 @@ describe("JobOverviewPage", () => {
       expect.stringMatching(/^Page loads by people\./),
     );
     const rows = within(table).getAllByRole("row").slice(1);
-    expect(rows.map((row) => row.textContent)).toEqual(["linkedin4038%", "direct02-"]);
+    expect(rows.map((row) => row.textContent)).toEqual(["LinkedIn4038%", "Direct02-"]);
     // the headers have room: they no longer run into each other
     for (const name of ["Views", "Applications", "Apply rate"]) {
       expect(within(table).getByRole("columnheader", { name }).className).toMatch(/\bp[lx]-3\b/);

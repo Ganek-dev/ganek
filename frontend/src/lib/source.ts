@@ -161,3 +161,40 @@ export function websiteHostOf(website: string | null | undefined): string | null
 export function sourceSuffix(source: string): string {
   return source === "direct" ? "" : `?src=${encodeURIComponent(source)}`;
 }
+
+/** Plain names for the stored keys, shared by Reports, the job page and the
+ * applicants filter. A tracked link reads "Newsletter (tracked link)", an
+ * unknown referrer "Referral: <host>", a bucket by its brand. Anything the
+ * grammar does not know comes back as it is. */
+const BUCKET_LABELS: Record<KnownSource, string> = {
+  direct: "Direct",
+  google: "Google",
+  linkedin: "LinkedIn",
+  indeed: "Indeed",
+  facebook: "Facebook",
+  x: "X",
+  glassdoor: "Glassdoor",
+  xing: "Xing",
+  stepstone: "StepStone",
+  hn: "Hacker News",
+  reddit: "Reddit",
+  github: "GitHub",
+  website: "Company website",
+};
+
+export function sourceLabel(source: string): string {
+  if (KNOWN.has(source)) return BUCKET_LABELS[source as KnownSource];
+  if (source === "other") return "Other";
+  if (source.startsWith("link:")) {
+    const name = source.slice("link:".length).replace(/[_-]+/g, " ").trim();
+    return `${name.charAt(0).toUpperCase()}${name.slice(1)} (tracked link)`;
+  }
+  if (source.startsWith("ref:")) return `Referral: ${source.slice("ref:".length)}`;
+  return source;
+}
+
+/** The stored key worth showing under the label: only where the label hides
+ * it (tracked links and referrers). A bucket's key is its label in lower case. */
+export function sourceRawKey(source: string): string | null {
+  return source.startsWith("link:") || source.startsWith("ref:") ? source : null;
+}

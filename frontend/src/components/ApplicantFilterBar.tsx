@@ -10,6 +10,7 @@ import {
   DEFAULT_FILTERS,
   type ApplicantFilters,
 } from "@/lib/applicant-filters";
+import { sourceLabel } from "@/lib/source";
 
 /** One filter bar under the stage pills (card "Applicant list"): search,
  * then pick lists for score, quiz state, source, flags and date, then
@@ -104,10 +105,6 @@ const WAITING_CHIPS: Array<{ value: "team" | "candidate"; label: string }> = [
   { value: "team", label: "Waiting on you" },
   { value: "candidate", label: "Waiting on candidate" },
 ];
-
-function sourceLabel(source: string): string {
-  return source === "direct" ? "Direct" : source;
-}
 
 export function ApplicantFilterBar({
   filters,
