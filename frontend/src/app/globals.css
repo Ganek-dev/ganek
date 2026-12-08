@@ -144,9 +144,15 @@
     system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo,
     monospace;
+}
 
-  /* radii scale from the handoff: chips/inputs 8, buttons/inputs 10, cards 12,
-     large cards/frames 14 (existing rounded-* utilities pick these up) */
+/* radii scale from the handoff: chips/inputs 8, buttons/inputs 10, cards 12,
+   large cards/frames 14. NOT `inline`: Tailwind then emits these as :root
+   variables and rounded-* utilities resolve `var(--radius-*)` at use site, so
+   the per-company override from brandStyle() (lib/brand.ts) on candidate
+   surfaces and the Branding preview takes effect. Admin pages see only the
+   :root values. */
+@theme {
   --radius-sm: 8px;
   --radius-md: 10px;
   --radius-lg: 12px;
@@ -285,10 +291,11 @@ h4 {
   opacity: 1;
 }
 
-/* admin card (screen 06+): surface + 12px radius + hairline ring */
+/* card (screen 06+): surface + card radius (12px, follows the company radius
+   on candidate surfaces) + hairline ring */
 .card {
   background: var(--surface);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   box-shadow: var(--card-ring);
 }
 

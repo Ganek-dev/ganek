@@ -356,6 +356,50 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
     }
   });
 
+  await test.step("the corner radius setting reaches candidates and the preview", async () => {
+    // Branding preview: picking a radius re-styles the sample apply button
+    // (rounded-lg: 12px by default) without saving anything
+    await page.goto("/admin/branding");
+    const preview = page.getByTestId("branding-preview");
+    const previewApply = preview.getByText("Apply for this position");
+    const radiusOf = (locator: typeof previewApply) =>
+      locator.evaluate((el) => getComputedStyle(el).borderRadius);
+    await expect(previewApply).toBeVisible();
+    const radiusGroup = page.getByRole("radiogroup", { name: "Corner radius" });
+    await radiusGroup.getByRole("radio", { name: "sharp" }).click();
+    await expect.poll(() => radiusOf(previewApply), "sharp preview").toBe("6px");
+    await radiusGroup.getByRole("radio", { name: "round" }).click();
+    await expect.poll(() => radiusOf(previewApply), "round preview").toBe("18px");
+    await radiusGroup.getByRole("radio", { name: "default" }).click();
+    await expect.poll(() => radiusOf(previewApply), "default preview").toBe("12px");
+
+    // Candidate job page: the saved radius changes the apply button
+    // (rounded-md: 10px by default); the public API is fetched per request
+    const candidateApply = async () => {
+      await page.goto(`/jobs/${QUIZ_JOB_SLUG}`);
+      return radiusOf(page.locator('a[href="#apply"]').first());
+    };
+    const setRadius = async (radius: "sharp" | "round" | null) => {
+      const res = await page.request.patch("/api/v1/company/branding", {
+        data: { radius },
+      });
+      expect(res.ok(), `branding radius ${radius} saved`).toBe(true);
+    };
+    try {
+      await setRadius("sharp");
+      expect(await candidateApply(), "sharp apply button").toBe("4px");
+      await setRadius("round");
+      expect(await candidateApply(), "round apply button").toBe("14px");
+    } finally {
+      await setRadius(null);
+    }
+    expect(await candidateApply(), "default apply button").toBe("10px");
+    // back in the admin shell for the sign-out step (the public job page has
+    // no account menu)
+    await page.goto("/admin/branding");
+    await expect(page.getByRole("radiogroup", { name: "Corner radius" })).toBeVisible();
+  });
+
   await test.step("sign out lands on the login page", async () => {
     await page.getByRole("button", { name: /^Account menu/ }).click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();
