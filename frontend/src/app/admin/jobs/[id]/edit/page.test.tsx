@@ -115,6 +115,19 @@ describe("EditJobPage", () => {
     expect(screen.queryByRole("link", { name: "View as candidate" })).not.toBeInTheDocument();
   });
 
+  it("links View as candidate to the live posting for a published job", async () => {
+    render(<EditJobPage />);
+    const view = await screen.findByRole("link", { name: "View as candidate" });
+    // single mode: the posting lives at the instance root
+    expect(view).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^http:\/\/[^/]+\/jobs\/senior-frontend-engineer$/),
+    );
+    expect(view).toHaveAttribute("target", "_blank");
+    expect(screen.queryByRole("button", { name: "View as candidate" })).not.toBeInTheDocument();
+    expect(mockedJobs.previewLink).not.toHaveBeenCalled();
+  });
+
   it("returns to the job overview after saving", async () => {
     mockedJobs.update.mockResolvedValue(makeJob({ title: "Staff Frontend Engineer" }));
     render(<EditJobPage />);
