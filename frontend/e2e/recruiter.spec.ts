@@ -311,7 +311,7 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
       await expect(page.getByLabel("Loading question")).toHaveCount(0);
       await expect(page.getByLabel("Loading library")).toHaveCount(0);
       await expect(page.getByText(/Which call reads the per-company ceiling/).first()).toBeVisible();
-      await expect(page.getByRole("button", { name: "+ Add" }).first()).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Add / }).first()).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
     };
     try {
@@ -338,13 +338,13 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
           await layoutShift(),
           `layout shift while loading at ${viewport.width}`,
         ).toBeLessThan(0.05);
-        const add = page.getByRole("button", { name: "+ Add" }).first();
+        const add = page.getByRole("button", { name: /^Add / }).first();
         const addBox = (await add.boundingBox())!;
         expect(addBox.x + addBox.width, `+ Add inside the viewport at ${viewport.width}`)
           .toBeLessThanOrEqual(viewport.width);
         if (viewport.width < 1024) {
           expect(addBox.height, "phone target height").toBeGreaterThanOrEqual(40);
-          const remove = page.getByRole("button", { name: "Remove from questionnaire" }).first();
+          const remove = page.getByRole("button", { name: /^Remove / }).first();
           const removeBox = (await remove.boundingBox())!;
           expect(removeBox.height, "phone remove target").toBeGreaterThanOrEqual(40);
         }

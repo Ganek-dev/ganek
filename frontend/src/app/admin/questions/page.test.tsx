@@ -169,7 +169,7 @@ describe("QuestionsPage", () => {
       expect(mocked.bank).toHaveBeenLastCalledWith(expect.objectContaining({ tag: "python" })),
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "Block" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Block: / }));
     await waitFor(() => expect(mocked.block).toHaveBeenCalledWith("py-gil-1"));
     // the company-wide change is said out loud, with the way back
     const toast = await screen.findByText("Blocked from all quizzes");
@@ -188,7 +188,7 @@ describe("QuestionsPage", () => {
     expect(within(row).getByText("blocked")).toBeInTheDocument();
     expect(within(row).queryByText("open bank")).not.toBeInTheDocument();
     expect(row.className).not.toMatch(/opacity/);
-    expect(within(row).getByRole("button", { name: "Unblock" })).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: /^Unblock: / })).toBeInTheDocument();
 
     // the meta line is --gray-500 on --surface in both themes (globals.css);
     // with the row no longer dimmed that is the contrast candidates' recruiters read
@@ -233,7 +233,7 @@ describe("QuestionsPage", () => {
     expect(await screen.findByText("What does our deploy script do?")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("table")).toHaveTextContent("2 questionnaires"));
 
-    await userEvent.click(screen.getByRole("button", { name: "Retire" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Retire: / }));
     const dialog = await screen.findByRole("dialog", { name: "Retire this question?" });
     expect(dialog).toHaveTextContent(
       "Used in 2 questionnaires. Retired questions stop being served; past results keep it.",
@@ -246,7 +246,7 @@ describe("QuestionsPage", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(mocked.retire).not.toHaveBeenCalled();
 
-    await userEvent.click(screen.getByRole("button", { name: "Retire" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Retire: / }));
     await userEvent.click(screen.getByRole("button", { name: "Retire question" }));
     await waitFor(() => expect(mocked.retire).toHaveBeenCalledWith("co-abc"));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -256,7 +256,7 @@ describe("QuestionsPage", () => {
     render(<QuestionsPage />);
     await userEvent.click(screen.getByRole("tab", { name: "Company questions" }));
     await screen.findByText("What does our deploy script do?");
-    await userEvent.click(screen.getByRole("button", { name: "Retire" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Retire: / }));
     expect(await screen.findByRole("dialog")).toHaveTextContent(
       "No questionnaire uses it. Retired questions stop being served; past results keep it.",
     );
@@ -271,12 +271,12 @@ describe("QuestionsPage", () => {
     await userEvent.click(screen.getByRole("tab", { name: "Company questions" }));
     const row = (await screen.findByText("What does our deploy script do?")).closest("tr")!;
     expect(within(row).getByText("retired")).toBeInTheDocument();
-    expect(within(row).queryByRole("button", { name: "Retire" })).not.toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: /^Retire: / })).not.toBeInTheDocument();
 
     mocked.list.mockResolvedValue([existing]);
-    await userEvent.click(within(row).getByRole("button", { name: "Unretire" }));
+    await userEvent.click(within(row).getByRole("button", { name: /^Unretire: / }));
     await waitFor(() => expect(mocked.unretire).toHaveBeenCalledWith("co-abc"));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Retire" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Retire: / })).toBeInTheDocument());
   });
 
   it("renders the Used-in column when a question is referenced by questionnaires", async () => {
@@ -526,8 +526,8 @@ describe("QuestionsPage", () => {
       render(<QuestionsPage />);
       await userEvent.click(screen.getByRole("tab", { name: "Company questions" }));
       const row = (await screen.findByText("What does our deploy script do?")).closest("tr")!;
-      expect(within(row).queryByRole("button", { name: "Duplicate and edit" })).toBeNull();
-      await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+      expect(within(row).queryByRole("button", { name: /^Duplicate and edit: / })).toBeNull();
+      await userEvent.click(within(row).getByRole("button", { name: /^Edit: / }));
 
       const form = screen.getByRole("form", { name: "Edit question" });
       const prompt = within(form).getByLabelText(/Question \(markdown/);
@@ -568,8 +568,8 @@ describe("QuestionsPage", () => {
       render(<QuestionsPage />);
       await userEvent.click(screen.getByRole("tab", { name: "Company questions" }));
       const row = (await screen.findByText("What does our deploy script do?")).closest("tr")!;
-      expect(within(row).queryByRole("button", { name: "Edit" })).toBeNull();
-      await userEvent.click(within(row).getByRole("button", { name: "Duplicate and edit" }));
+      expect(within(row).queryByRole("button", { name: /^Edit: / })).toBeNull();
+      await userEvent.click(within(row).getByRole("button", { name: /^Duplicate and edit: / }));
 
       const form = screen.getByRole("form", { name: "Edit question" });
       expect(form).toHaveTextContent(
@@ -598,7 +598,7 @@ describe("QuestionsPage", () => {
       render(<QuestionsPage />);
       await userEvent.click(screen.getByRole("tab", { name: "Company questions" }));
       await screen.findByText("What does our deploy script do?");
-      await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+      await userEvent.click(screen.getByRole("button", { name: /^Edit: / }));
       await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
       expect(await screen.findByRole("alert")).toHaveTextContent(
         "Candidates have already answered this question",
@@ -612,7 +612,7 @@ describe("QuestionsPage", () => {
       render(<QuestionsPage />);
       await userEvent.click(screen.getByRole("tab", { name: "Company questions" }));
       const row = (await screen.findByText("What does our deploy script do?")).closest("tr")!;
-      expect(within(row).getByRole("button", { name: "Unretire" })).toBeInTheDocument();
+      expect(within(row).getByRole("button", { name: /^Unretire: / })).toBeInTheDocument();
       for (const name of ["Edit", "Duplicate and edit", "Retire"]) {
         expect(within(row).queryByRole("button", { name })).toBeNull();
       }
@@ -814,13 +814,13 @@ describe("QuestionsPage", () => {
       ).getAllByRole("listitem");
       expect(cards).toHaveLength(1);
       const card = within(cards[0]);
-      expect(card.getByRole("checkbox", { name: "Select py-gil-1" })).toBeInTheDocument();
+      expect(card.getByRole("checkbox", { name: "Select: What does the GIL prevent?" })).toBeInTheDocument();
       expect(card.getByRole("img", { name: "Difficulty 3 of 5" })).toBeInTheDocument();
       expect(card.getByText("open bank")).toBeInTheDocument();
       expect(card.getByText("python · 15s")).toBeInTheDocument();
       await waitFor(() => expect(cards[0]).toHaveTextContent("in 3 questionnaires"));
 
-      await userEvent.click(card.getByRole("button", { name: "Block" }));
+      await userEvent.click(card.getByRole("button", { name: /^Block: / }));
       await waitFor(() => expect(mocked.block).toHaveBeenCalledWith("py-gil-1"));
     });
 
@@ -837,8 +837,8 @@ describe("QuestionsPage", () => {
       expect(cards).toHaveLength(1);
       const card = within(cards[0]);
       expect(card.getByText("company")).toBeInTheDocument();
-      expect(card.getByRole("checkbox", { name: "Select co-abc" })).toBeInTheDocument();
-      await userEvent.click(card.getByRole("button", { name: "Retire" }));
+      expect(card.getByRole("checkbox", { name: "Select: What does our deploy script do?" })).toBeInTheDocument();
+      await userEvent.click(card.getByRole("button", { name: /^Retire: / }));
       expect(mocked.retire).not.toHaveBeenCalled();
       await userEvent.click(await screen.findByRole("button", { name: "Retire question" }));
       await waitFor(() => expect(mocked.retire).toHaveBeenCalledWith("co-abc"));
@@ -850,6 +850,47 @@ describe("QuestionsPage", () => {
       await screen.findByText("What does the GIL prevent?");
       expect(screen.getByRole("table")).toBeInTheDocument();
       expect(screen.queryByRole("list", { name: "Open bank questions" })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("row names", () => {
+    it("names Select and Block by the question, so two rows never read the same", async () => {
+      mocked.bank.mockResolvedValue({
+        ...bankPage,
+        items: [
+          bankPage.items[0],
+          {
+            ...bankPage.items[0],
+            id: "py-merge-2",
+            prompt_md: "Given:\n\n```python\ndef merge(a, b):\n    return {**a, **b}\n```\n\nWhat does `merge({}, {})` return?",
+          },
+        ],
+      });
+      render(<QuestionsPage />);
+      const row = (await screen.findByText("What does the GIL prevent?")).closest("tr")!;
+      expect(within(row).getByRole("checkbox", { name: "Select: What does the GIL prevent?" })).toBeInTheDocument();
+      expect(within(row).getByRole("button", { name: "Block: What does the GIL prevent?" })).toBeInTheDocument();
+
+      // the fenced prompt shows as plain text with a code chip, no backticks
+      const stem = screen.getByRole("button", { name: /^Given: code What does merge/ });
+      expect(stem.textContent).not.toContain("`");
+      expect(stem.textContent).not.toContain("def merge");
+      expect(stem.querySelector("code")).toHaveTextContent("merge({}, {})");
+      expect(within(stem).getByText("code")).toBeInTheDocument();
+      expect(stem).toHaveAttribute("title", expect.stringContaining("What does merge({}, {}) return?"));
+      const second = stem.closest("tr")!;
+      expect(
+        within(second).getByRole("button", { name: "Block: Given: code What does merge({}, {}) return?" }),
+      ).toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: /^Block: / })).toHaveLength(2);
+    });
+
+    it("names Edit and Retire by the company question", async () => {
+      render(<QuestionsPage />);
+      await userEvent.click(screen.getByRole("tab", { name: "Company questions" }));
+      const row = (await screen.findByText("What does our deploy script do?")).closest("tr")!;
+      expect(within(row).getByRole("button", { name: "Edit: What does our deploy script do?" })).toHaveTextContent("Edit");
+      expect(within(row).getByRole("button", { name: "Retire: What does our deploy script do?" })).toHaveTextContent("Retire");
     });
   });
 });

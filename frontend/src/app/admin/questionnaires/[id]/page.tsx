@@ -36,6 +36,7 @@ import {
   type QuestionOut,
   type ResolvedQuestion,
 } from "@/lib/api";
+import { PromptPreview, promptPreviewText } from "@/lib/prompt-preview";
 import { dominantTag, filterCompanyQuestions } from "@/lib/questionnaire-library";
 
 /** Questionnaire builder, handoff screen 16: editable title, difficulty-mix
@@ -116,11 +117,6 @@ function clockLabel(date: Date): string {
   return `${hh}:${mm}`;
 }
 
-function stemFor(prompt: string): string {
-  const oneLine = prompt.replace(/\s+/g, " ").trim();
-  return oneLine.length > 140 ? `${oneLine.slice(0, 137)}…` : oneLine;
-}
-
 function totalTimeLabel(seconds: number): string {
   if (seconds <= 0) return "-";
   const minutes = Math.floor(seconds / 60);
@@ -186,8 +182,11 @@ function LibraryRow({
   return (
     <div className="flex items-center gap-2.5 border-b border-divider py-2.5 last:border-b-0">
       <div className="min-w-0 flex-1">
-        <p className="line-clamp-2 text-[12.5px] font-medium leading-[18px] [overflow-wrap:anywhere]">
-          {stemFor(question.prompt_md)}
+        <p
+          title={promptPreviewText(question.prompt_md, Infinity)}
+          className="line-clamp-2 text-[12.5px] font-medium leading-[18px] [overflow-wrap:anywhere]"
+        >
+          <PromptPreview prompt={question.prompt_md} />
         </p>
         <p className="mt-0.5 truncate font-mono text-[11px] leading-4 text-g500">
           {[...question.tags, `d${question.difficulty}`, question.source === "seed" ? "bank" : "company"].join(
@@ -199,6 +198,7 @@ function LibraryRow({
       <button
         type="button"
         aria-disabled={added || undefined}
+        aria-label={`${added ? "Added:" : "Add"} ${promptPreviewText(question.prompt_md)}`}
         onClick={added ? undefined : onAdd}
         className={`inline-flex h-10 shrink-0 items-center gap-1 rounded-md border px-3 text-[11.5px] font-semibold lg:h-[26px] lg:px-2.5 ${
           added
@@ -288,8 +288,11 @@ function BuilderRow({
         </div>
       ) : (
         <div className="min-w-0 flex-1">
-          <p className="line-clamp-2 text-[13.5px] leading-5 font-medium [overflow-wrap:anywhere] lg:line-clamp-1">
-            {question ? stemFor(question.prompt_md) : `Missing question ${refId}`}
+          <p
+            title={question ? promptPreviewText(question.prompt_md, Infinity) : undefined}
+            className="line-clamp-2 text-[13.5px] leading-5 font-medium [overflow-wrap:anywhere] lg:line-clamp-1"
+          >
+            {question ? <PromptPreview prompt={question.prompt_md} /> : `Missing question ${refId}`}
           </p>
           {question ? (
             /* one 16px line in every width: the tags give way, so the row
@@ -339,7 +342,7 @@ function BuilderRow({
         <button
           type="button"
           data-action="remove"
-          aria-label="Remove from questionnaire"
+          aria-label={`Remove ${question ? promptPreviewText(question.prompt_md) : `missing question ${refId}`}`}
           onClick={onRemove}
           className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-sm text-g500 hover:bg-muted-fill hover:text-red-600 lg:h-7 lg:w-7 dark:hover:text-red-400"
         >

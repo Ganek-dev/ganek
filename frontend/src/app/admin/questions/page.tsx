@@ -30,6 +30,7 @@ import {
   type QuestionnaireOut,
 } from "@/lib/api";
 import { inlineMd } from "@/lib/inline-md";
+import { PromptPreview, promptPreviewText } from "@/lib/prompt-preview";
 import { useMediaQuery } from "@/lib/use-media-query";
 
 /** Question library, handoff screen 09: card table with the 5-dot difficulty
@@ -186,7 +187,7 @@ function RetireDialog({
         >
           <DialogTitle>Retire this question?</DialogTitle>
           <p className="mt-2 line-clamp-3 text-[13px] [overflow-wrap:anywhere]">
-            {question.prompt_md}
+            <PromptPreview prompt={question.prompt_md} maxChars={Infinity} />
           </p>
           <DialogDescription className="mt-2">{retireImpact(usage)}</DialogDescription>
           <div className="mt-4 flex justify-end gap-2">
@@ -517,7 +518,8 @@ function detailId(questionId: string) {
   return `question-detail-${questionId}`;
 }
 
-/** The row's prompt as the disclosure for its read panel. */
+/** The row's prompt, as a plain one-line preview, is the disclosure for its
+ * read panel; `title` carries the whole prompt. */
 function PromptToggle({
   question,
   expanded,
@@ -535,9 +537,10 @@ function PromptToggle({
       aria-expanded={expanded}
       aria-controls={detailId(question.id)}
       onClick={onToggle}
+      title={promptPreviewText(question.prompt_md, Infinity)}
       className={`block w-full max-w-full rounded-sm text-left font-medium hover:underline focus-visible:ring-2 focus-visible:ring-g400 focus-visible:outline-none ${className}`}
     >
-      {question.prompt_md}
+      <PromptPreview prompt={question.prompt_md} />
     </button>
   );
 }
@@ -736,7 +739,7 @@ function QuestionCard({
       <BulkSelectCheckbox
         checked={selected}
         onChange={onSelect}
-        label={`Select ${question.id}`}
+        label={`Select: ${promptPreviewText(question.prompt_md)}`}
         className="h-10 w-10 shrink-0"
       />
       <div className="min-w-0 flex-1 py-1">
@@ -1022,6 +1025,7 @@ function BankBrowser() {
                       type="button"
                       disabled={busyId === question.id}
                       onClick={() => toggleBlock(question.id, question.blocked)}
+                      aria-label={`${question.blocked ? "Unblock" : "Block"}: ${promptPreviewText(question.prompt_md)}`}
                       className={cardActionCls}
                     >
                       {question.blocked ? "Unblock" : "Block"}
@@ -1055,7 +1059,7 @@ function BankBrowser() {
                         <BulkSelectCheckbox
                           checked={selected.has(question.id)}
                           onChange={(checked) => toggle(question.id, checked)}
-                          label={`Select ${question.id}`}
+                          label={`Select: ${promptPreviewText(question.prompt_md)}`}
                         />
                       </td>
                       <td className="max-w-[520px] px-3 py-3 align-middle">
@@ -1091,6 +1095,7 @@ function BankBrowser() {
                           type="button"
                           disabled={busyId === question.id}
                           onClick={() => toggleBlock(question.id, question.blocked)}
+                          aria-label={`${question.blocked ? "Unblock" : "Block"}: ${promptPreviewText(question.prompt_md)}`}
                           className={rowActionCls}
                         >
                           {question.blocked ? "Unblock" : "Block"}
@@ -1831,18 +1836,27 @@ function CompanyQuestions() {
   /** Edit (or Duplicate and edit, once a candidate has answered) and Retire on
    * an active row, Unretire on a retired one. */
   function rowAction(question: QuestionOut, className: string, groupClassName: string) {
+    /** every row has the same buttons: the name says which question */
+    const preview = promptPreviewText(question.prompt_md);
     if (question.status !== "active") {
       return (
-        <button type="button" onClick={() => void unretire(question.id)} className={className}>
+        <button
+          type="button"
+          onClick={() => void unretire(question.id)}
+          aria-label={`Unretire: ${preview}`}
+          className={className}
+        >
           Unretire
         </button>
       );
     }
+    const editLabel = question.answered ? "Duplicate and edit" : "Edit";
     return (
       <span className={groupClassName}>
         <button
           type="button"
           onClick={() => openForm(question)}
+          aria-label={`${editLabel}: ${preview}`}
           className={className}
           title={
             question.answered
@@ -1850,9 +1864,14 @@ function CompanyQuestions() {
               : undefined
           }
         >
-          {question.answered ? "Duplicate and edit" : "Edit"}
+          {editLabel}
         </button>
-        <button type="button" onClick={() => setRetiring(question)} className={className}>
+        <button
+          type="button"
+          onClick={() => setRetiring(question)}
+          aria-label={`Retire: ${preview}`}
+          className={className}
+        >
           Retire
         </button>
       </span>
@@ -1960,7 +1979,7 @@ function CompanyQuestions() {
                     <BulkSelectCheckbox
                       checked={selected.has(question.id)}
                       onChange={(checked) => toggle(question.id, checked)}
-                      label={`Select ${question.id}`}
+                      label={`Select: ${promptPreviewText(question.prompt_md)}`}
                     />
                   </td>
                   <td className="max-w-[520px] px-3 py-3 align-middle">
