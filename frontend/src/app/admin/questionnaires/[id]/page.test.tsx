@@ -326,6 +326,86 @@ describe("QuestionnaireBuilderPage", () => {
     });
   });
 
+  describe("layout holds", () => {
+    it("renders the frame first: skeleton rows, no library card, nothing missing", async () => {
+      let resolveGet: (row: QuestionnaireOut) => void = () => {};
+      mockedQnr.get.mockReturnValueOnce(
+        new Promise<QuestionnaireOut>((resolve) => {
+          resolveGet = resolve;
+        }),
+      );
+      render(<QuestionnaireBuilderPage />);
+      // the header, mix card and list card are in place before the set is known
+      expect(screen.getByRole("list", { name: "Loading questions" }).children).toHaveLength(3);
+      expect(screen.getByLabelText("Loading difficulty mix")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Delete/ })).toBeDisabled();
+      // the library would move on phones when the list takes its final length
+      expect(screen.queryByLabelText("Search library")).not.toBeInTheDocument();
+      expect(screen.queryByText(/No questions yet/)).not.toBeInTheDocument();
+
+      await act(async () => {
+        resolveGet(baseQuestionnaire());
+      });
+      expect(await screen.findByLabelText("Search library")).toBeInTheDocument();
+      expect(screen.queryByRole("list", { name: "Loading questions" })).not.toBeInTheDocument();
+    });
+
+    it("a ref still resolving is a skeleton row, never a missing warning", async () => {
+      let resolveRows: (rows: ResolvedQuestion[]) => void = () => {};
+      mockedQ.resolve.mockReturnValueOnce(
+        new Promise<ResolvedQuestion[]>((resolve) => {
+          resolveRows = resolve;
+        }),
+      );
+      render(<QuestionnaireBuilderPage />);
+      await screen.findByLabelText("Questionnaire name");
+      expect(screen.getAllByLabelText("Loading question")).toHaveLength(2);
+      expect(screen.queryByText(/Missing question/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/not visible to this workspace/)).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Loading difficulty mix")).toBeInTheDocument();
+
+      await act(async () => {
+        resolveRows(RESOLVED);
+      });
+      expect(await screen.findAllByText("What does the GIL prevent?")).not.toHaveLength(0);
+      expect(screen.queryByLabelText("Loading question")).not.toBeInTheDocument();
+      expect(screen.getByText(/2 questions · 1 easy · 1 medium · 0 hard · 35s total/))
+        .toBeInTheDocument();
+    });
+
+    it("the left column can shrink below a stem's width", async () => {
+      render(<QuestionnaireBuilderPage />);
+      const input = await screen.findByLabelText("Questionnaire name");
+      const grid = input.closest("section")!.querySelector(".grid")!;
+      expect(grid).toHaveClass("lg:grid-cols-[minmax(0,1fr)_400px]");
+      expect(grid.firstElementChild).toHaveClass("min-w-0");
+    });
+
+    it("an empty set has one empty state whose button focuses the library search", async () => {
+      mockedQnr.get.mockResolvedValueOnce(baseQuestionnaire({ question_refs: [] }));
+      render(<QuestionnaireBuilderPage />);
+      expect(await screen.findByText("No questions yet")).toBeInTheDocument();
+      // the mix card is a plain zero summary, not a second message
+      expect(screen.getByText(/^0 questions · 0 easy · 0 medium · 0 hard$/)).toBeInTheDocument();
+      expect(screen.queryByText(/on the right/)).not.toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "question library" })).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole("button", { name: "Add from the library" }));
+      expect(screen.getByLabelText("Search library")).toHaveFocus();
+    });
+
+    it("the name is a one-row textarea that wraps and swallows Enter", async () => {
+      render(<QuestionnaireBuilderPage />);
+      const input = await screen.findByLabelText("Questionnaire name");
+      expect(input.tagName).toBe("TEXTAREA");
+      expect(input).toHaveAttribute("rows", "1");
+      await userEvent.type(input, "{Enter} v3");
+      expect(input).toHaveValue("Frontend basics v2 v3");
+      await userEvent.paste("line\nbreak");
+      expect(input).toHaveValue("Frontend basics v2 v3line break");
+    });
+  });
+
   it("deletes and routes back to the index", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     render(<QuestionnaireBuilderPage />);

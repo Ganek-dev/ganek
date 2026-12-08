@@ -256,6 +256,106 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
     if (desktop) await page.setViewportSize(desktop);
   });
 
+  await test.step("the builder holds its layout with a long code question, on load and on a phone", async () => {
+    // card "Questionnaire builder: layout holds with long questions, on load
+    // and on phones": a 300-character stem with an unbroken code token used
+    // to widen the left grid column past the viewport (scrollWidth 1636 at
+    // 1440), and the list, library and shuffle label moved as data arrived
+    const token = `tenant.settings.quiz.${"integrity_telemetry_".repeat(6)}ceiling`;
+    const stem = `Which call reads the per-company ceiling at \`${token}\` without touching the cache, given that every tenant-owned query must go through the tenancy dependency and the quiz engine stays domain-agnostic?`;
+    expect(stem.length, "the stem is a long code question").toBeGreaterThanOrEqual(300);
+    const question = await page.request.post("/api/v1/questions", {
+      data: {
+        prompt_md: stem,
+        options: { a: "settings.get()", b: "settings.read()", c: "settings.load()", d: "settings.fetch()" },
+        correct_key: "a",
+        explanation_md: "",
+        tags: ["python"],
+        difficulty: 3,
+        time_limit_seconds: 30,
+      },
+    });
+    expect(question.status(), "company question created").toBe(201);
+    const questionId = ((await question.json()) as { id: string }).id;
+    const created = await page.request.post("/api/v1/questionnaires", {
+      data: { name: "E2E layout set", question_refs: [questionId] },
+    });
+    expect(created.status(), "questionnaire created").toBe(201);
+    const questionnaireId = ((await created.json()) as { id: string }).id;
+
+    const desktop = page.viewportSize();
+    const pageWidth = () => page.evaluate(() => document.documentElement.scrollWidth);
+    // The builder is measured the way it is reached: from the questionnaires
+    // list, by client-side navigation, with the admin shell already settled.
+    // The shell's advisory banners (email not set up, usage, plan) arrive
+    // from their own fetches and move every admin page once on a cold load;
+    // that is the shell's own finding, not the builder's. The observer starts
+    // on the list page, so every shift it sums belongs to the builder's load.
+    type ShiftWindow = Window & { __builderShift?: number };
+    const watchShifts = () =>
+      page.evaluate(() => {
+        const w = window as ShiftWindow;
+        w.__builderShift = 0;
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            w.__builderShift! += (entry as PerformanceEntry & { value: number }).value;
+          }
+        }).observe({ type: "layout-shift" });
+      });
+    const layoutShift = async () => {
+      await page.waitForTimeout(300); // observer callbacks are delivered asynchronously
+      return page.evaluate(() => (window as ShiftWindow).__builderShift ?? 0);
+    };
+    const settled = async () => {
+      await expect(page.getByRole("list", { name: "Loading questions" })).toHaveCount(0);
+      await expect(page.getByLabel("Loading question")).toHaveCount(0);
+      await expect(page.getByLabel("Loading library")).toHaveCount(0);
+      await expect(page.getByText(/Which call reads the per-company ceiling/).first()).toBeVisible();
+      await expect(page.getByRole("button", { name: "+ Add" }).first()).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+    };
+    try {
+      for (const viewport of [
+        { width: 1440, height: 900 },
+        { width: 390, height: 844 },
+      ]) {
+        await page.setViewportSize(viewport);
+        await page.goto("/admin/questionnaires");
+        const link = page.getByRole("link", { name: /E2E layout set/ });
+        await expect(link).toBeVisible();
+        await page.waitForLoadState("networkidle");
+        await watchShifts();
+        // a script click, not a pointer: input within 500ms would mark the
+        // shifts as input-caused and hide them
+        await link.evaluate((el) => (el as HTMLElement).click());
+        await expect(page).toHaveURL(new RegExp(`/admin/questionnaires/${questionnaireId}$`));
+        await settled();
+        // at most: headless Linux Chromium draws a classic scrollbar inside the viewport
+        expect(await pageWidth(), `builder width at ${viewport.width}`).toBeLessThanOrEqual(
+          viewport.width,
+        );
+        expect(
+          await layoutShift(),
+          `layout shift while loading at ${viewport.width}`,
+        ).toBeLessThan(0.05);
+        const add = page.getByRole("button", { name: "+ Add" }).first();
+        const addBox = (await add.boundingBox())!;
+        expect(addBox.x + addBox.width, `+ Add inside the viewport at ${viewport.width}`)
+          .toBeLessThanOrEqual(viewport.width);
+        if (viewport.width < 1024) {
+          expect(addBox.height, "phone target height").toBeGreaterThanOrEqual(40);
+          const remove = page.getByRole("button", { name: "Remove from questionnaire" }).first();
+          const removeBox = (await remove.boundingBox())!;
+          expect(removeBox.height, "phone remove target").toBeGreaterThanOrEqual(40);
+        }
+      }
+    } finally {
+      if (desktop) await page.setViewportSize(desktop);
+      await page.request.delete(`/api/v1/questionnaires/${questionnaireId}`);
+      await page.request.delete(`/api/v1/questions/${questionId}`);
+    }
+  });
+
   await test.step("sign out lands on the login page", async () => {
     await page.getByRole("button", { name: /^Account menu/ }).click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();

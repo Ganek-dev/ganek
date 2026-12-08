@@ -27,13 +27,19 @@ import {
 
 /** Questionnaire builder, handoff screen 16: editable title, difficulty-mix
  * summary, shuffle toggle, drag-to-reorder rows on the left; live library
- * search on the right with +Add / added indicators. Timing is deferred to
+ * search on the right with +Add / added indicators (below the list on
+ * phones, where every target is 40px and stems wrap to two lines). Timing is deferred to
  * the attached job's quiz_config (there is no per-questionnaire time field
  * in the model), so the segmented control from the mock is intentionally
  * omitted here - the job form still owns it. */
 
 const LIBRARY_PAGE_SIZE = 25;
 const SAVE_DEBOUNCE_MS = 600;
+/** Skeleton rows while the set is still loading (its length is unknown then). */
+const LOADING_ROW_COUNT = 3;
+/** Skeleton rows while the library's first page loads; the real page is up to
+ * LIBRARY_PAGE_SIZE rows, the rest sits below the fold at both breakpoints. */
+const LIBRARY_SKELETON_ROWS = 8;
 
 /** saving = a PATCH is in flight; error = the last PATCH failed and the
  * edits are kept for Retry. Whether edits are waiting ("Not saved") is not
@@ -82,24 +88,29 @@ function totalTimeLabel(seconds: number): string {
   return `~${minutes}m ${rest}s`;
 }
 
-function MixBar({ items }: { items: ResolvedQuestion[] }) {
+/** Difficulty mix: a 7px track plus one 16px line (two below lg, where the
+ * summary wraps), the same height in every state (loading, empty, filled),
+ * so the shuffle label and the list card below never move while the set
+ * resolves. The empty set reads as a plain
+ * zero summary: the list card carries the one empty state. */
+function MixBar({ items, pending }: { items: ResolvedQuestion[]; pending: boolean }) {
+  if (pending) {
+    return (
+      <div aria-busy="true" aria-label="Loading difficulty mix">
+        <div className="h-[7px] animate-pulse rounded-full bg-muted-fill" />
+        <div className="mt-2 h-8 w-72 max-w-full animate-pulse rounded-sm bg-muted-fill lg:h-4" />
+      </div>
+    );
+  }
   const total = items.length;
   const easy = items.filter((q) => q.difficulty <= 2).length;
   const medium = items.filter((q) => q.difficulty === 3).length;
   const hard = items.filter((q) => q.difficulty >= 4).length;
   const totalSeconds = items.reduce((sum, q) => sum + q.time_limit_seconds, 0);
 
-  if (total === 0) {
-    return (
-      <p className="font-mono text-[11px] text-g500">
-        empty - add questions from the library on the right.
-      </p>
-    );
-  }
-
   return (
     <div>
-      <div className="flex h-[7px] overflow-hidden rounded-full">
+      <div className="flex h-[7px] overflow-hidden rounded-full bg-muted-fill">
         <span
           className="block bg-emerald-200 dark:bg-emerald-900"
           style={{ width: `${(easy / total) * 100}%` }}
@@ -113,9 +124,9 @@ function MixBar({ items }: { items: ResolvedQuestion[] }) {
           style={{ width: `${(hard / total) * 100}%` }}
         />
       </div>
-      <p className="mt-2 font-mono text-[11px] text-g500">
-        {total} question{total === 1 ? "" : "s"} · {easy} easy · {medium} medium · {hard} hard ·{" "}
-        {totalTimeLabel(totalSeconds)} total
+      <p className="mt-2 font-mono text-[11px] leading-4 text-g500">
+        {total} question{total === 1 ? "" : "s"} · {easy} easy · {medium} medium · {hard} hard
+        {total > 0 ? ` · ${totalTimeLabel(totalSeconds)} total` : ""}
       </p>
     </div>
   );
@@ -133,10 +144,10 @@ function LibraryRow({
   return (
     <div className="flex items-center gap-2.5 border-b border-divider py-2.5 last:border-b-0">
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[12.5px] font-medium leading-[18px]">
+        <p className="line-clamp-2 text-[12.5px] font-medium leading-[18px] [overflow-wrap:anywhere]">
           {stemFor(question.prompt_md)}
         </p>
-        <p className="mt-0.5 truncate font-mono text-[11px] text-g500">
+        <p className="mt-0.5 truncate font-mono text-[11px] leading-4 text-g500">
           {[...question.tags, `d${question.difficulty}`, question.source === "seed" ? "bank" : "company"].join(
             " · ",
           )}
@@ -150,7 +161,7 @@ function LibraryRow({
         <button
           type="button"
           onClick={onAdd}
-          className="inline-flex h-[26px] shrink-0 items-center rounded-md border border-edge bg-surface px-2.5 text-[11.5px] font-semibold text-accent-text hover:border-accent"
+          className="inline-flex h-10 shrink-0 items-center rounded-md border border-edge bg-surface px-3 text-[11.5px] font-semibold text-accent-text hover:border-accent lg:h-[26px] lg:px-2.5"
         >
           + Add
         </button>
@@ -159,9 +170,27 @@ function LibraryRow({
   );
 }
 
+/** Same box as LibraryRow (18px stem, 16px meta, 10px padding, the + Add
+ * placeholder's 40px below lg) so the first page replaces the skeleton
+ * without moving the link below it. */
+function LibraryRowSkeleton() {
+  return (
+    <div className="flex items-center gap-2.5 border-b border-divider py-2.5 last:border-b-0">
+      <div className="min-w-0 flex-1">
+        <div className="h-[18px] w-4/5 animate-pulse rounded-sm bg-muted-fill" />
+        <div className="mt-0.5 h-4 w-2/5 animate-pulse rounded-sm bg-muted-fill" />
+      </div>
+      <div className="h-10 w-14 shrink-0 animate-pulse rounded-md bg-muted-fill lg:h-[26px]" />
+    </div>
+  );
+}
+
 interface BuilderRowProps {
   index: number;
-  question: ResolvedQuestion | undefined;
+  /** null: asked and not visible to this workspace (warning row) */
+  question: ResolvedQuestion | null;
+  /** still resolving: the row keeps its box and shows a skeleton stem */
+  pending: boolean;
   refId: string;
   onRemove: () => void;
   isDragging: boolean;
@@ -171,9 +200,13 @@ interface BuilderRowProps {
   onDrop: () => void;
 }
 
+/** Row box: 12px padding, a 20px stem line (two below lg, where a stem has
+ * about 210px) and a 16px meta line. The pending skeleton uses the same box,
+ * so resolving the set swaps content in place. */
 function BuilderRow({
   index,
   question,
+  pending,
   refId,
   onRemove,
   isDragging,
@@ -198,27 +231,35 @@ function BuilderRow({
         className="h-3.5 w-3.5 shrink-0 cursor-grab text-g500"
       />
       <span className="w-6 shrink-0 font-mono text-[11px] text-g500">{index + 1}</span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[13.5px] font-medium">
-          {question ? stemFor(question.prompt_md) : `Missing question ${refId}`}
-        </p>
-        {question ? (
-          <div className="mt-1 flex flex-wrap items-center gap-2.5 font-mono text-[11px] text-g500">
-            <span>{question.source === "seed" ? "bank" : "company"}</span>
-            <DifficultyDots level={question.difficulty} />
-            <span>{question.tags.slice(0, 3).join(" · ")}</span>
-            {question.status === "retired" ? (
-              <span className="text-amber-700 dark:text-amber-400">retired</span>
-            ) : null}
-          </div>
-        ) : (
-          <p className="mt-1 font-mono text-[11px] text-amber-700 dark:text-amber-400">
-            not visible to this workspace - remove to clean up
+      {pending ? (
+        <div aria-busy="true" aria-label="Loading question" className="min-w-0 flex-1">
+          <div className="h-10 w-3/4 animate-pulse rounded-sm bg-muted-fill lg:h-5" />
+          <div className="mt-1 h-4 w-2/5 animate-pulse rounded-sm bg-muted-fill" />
+        </div>
+      ) : (
+        <div className="min-w-0 flex-1">
+          <p className="line-clamp-2 text-[13.5px] leading-5 font-medium [overflow-wrap:anywhere] lg:line-clamp-1">
+            {question ? stemFor(question.prompt_md) : `Missing question ${refId}`}
           </p>
-        )}
-      </div>
+          {question ? (
+            <div className="mt-1 flex flex-wrap items-center gap-2.5 font-mono text-[11px] leading-4 text-g500">
+              <span>{question.source === "seed" ? "bank" : "company"}</span>
+              <DifficultyDots level={question.difficulty} />
+              <span className="truncate">{question.tags.slice(0, 3).join(" · ")}</span>
+              <span className="lg:hidden">{question.time_limit_seconds}s</span>
+              {question.status === "retired" ? (
+                <span className="text-amber-700 dark:text-amber-400">retired</span>
+              ) : null}
+            </div>
+          ) : (
+            <p className="mt-1 font-mono text-[11px] leading-4 text-amber-700 dark:text-amber-400">
+              not visible to this workspace - remove to clean up
+            </p>
+          )}
+        </div>
+      )}
       {question ? (
-        <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-muted-fill px-2 font-mono text-[11px] text-g600">
+        <span className="hidden h-5 shrink-0 items-center rounded-full bg-muted-fill px-2 font-mono text-[11px] text-g600 lg:inline-flex">
           {question.time_limit_seconds}s
         </span>
       ) : null}
@@ -226,10 +267,26 @@ function BuilderRow({
         type="button"
         aria-label="Remove from questionnaire"
         onClick={onRemove}
-        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-g500 hover:bg-muted-fill hover:text-red-600 dark:hover:text-red-400"
+        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-sm text-g500 hover:bg-muted-fill hover:text-red-600 lg:h-7 lg:w-7 dark:hover:text-red-400"
       >
         <X aria-hidden className="h-3.5 w-3.5" />
       </button>
+    </li>
+  );
+}
+
+/** The list card before the set is known: the same row box without a row's
+ * controls. Its length cannot match the real set, so nothing is placed below
+ * the list until the set has loaded (the library card comes then). */
+function BuilderRowSkeleton({ index }: { index: number }) {
+  return (
+    <li className="flex items-center gap-3 border-b border-divider px-4 py-3 last:border-b-0">
+      <span aria-hidden className="h-3.5 w-3.5 shrink-0" />
+      <span className="w-6 shrink-0 font-mono text-[11px] text-g500">{index + 1}</span>
+      <div className="min-w-0 flex-1">
+        <div className="h-10 w-3/4 animate-pulse rounded-sm bg-muted-fill lg:h-5" />
+        <div className="mt-1 h-4 w-2/5 animate-pulse rounded-sm bg-muted-fill" />
+      </div>
     </li>
   );
 }
@@ -253,6 +310,8 @@ export default function QuestionnaireBuilderPage() {
   const [error, setError] = useState<string | null>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const nameRef = useRef<HTMLTextAreaElement | null>(null);
+  const librarySearchRef = useRef<HTMLInputElement | null>(null);
   // the edits not yet sent; null while the server is up to date (or while
   // the name is empty, which is never sent)
   const pendingRef = useRef<Snapshot | null>(null);
@@ -322,6 +381,15 @@ export default function QuestionnaireBuilderPage() {
       .catch(() => setLibrary(null));
   }, [libraryQuery]);
   useEffect(reloadLibrary, [reloadLibrary]);
+
+  // The name is a one-row textarea that grows with its text (field-sizing:
+  // content). Browsers without it get the height from scrollHeight.
+  useEffect(() => {
+    const el = nameRef.current;
+    if (!el || "fieldSizing" in el.style) return;
+    el.style.height = "auto";
+    if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight}px`;
+  }, [name, questionnaire]);
 
   function clearSaveTimer() {
     if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -416,13 +484,14 @@ export default function QuestionnaireBuilderPage() {
     };
   }, [flush]);
 
-  const attachedRows = useMemo(
-    () => refs.map((ref) => resolved[ref] ?? undefined),
+  const attachedResolved = useMemo(
+    () =>
+      refs
+        .map((ref) => resolved[ref])
+        .filter((row): row is ResolvedQuestion => row !== null && row !== undefined),
     [refs, resolved],
   );
-  const attachedResolved = attachedRows.filter(
-    (row): row is ResolvedQuestion => row !== undefined,
-  );
+  const resolving = refs.some((ref) => !(ref in resolved));
 
   function addRef(refId: string) {
     if (refs.includes(refId)) return;
@@ -431,6 +500,15 @@ export default function QuestionnaireBuilderPage() {
 
   function removeRef(refId: string) {
     setRefs((current) => current.filter((ref) => ref !== refId));
+  }
+
+  /** The empty state's one action: the library search, wherever the library
+   * card sits (beside the list on wide screens, below it on phones). */
+  function focusLibrarySearch() {
+    const el = librarySearchRef.current;
+    if (!el) return;
+    el.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    el.focus({ preventScroll: true });
   }
 
   async function handleDelete() {
@@ -474,16 +552,11 @@ export default function QuestionnaireBuilderPage() {
       </p>
     );
   }
-  if (questionnaire === null) {
-    return (
-      <section aria-busy="true" className="space-y-4">
-        <div className="h-8 w-64 animate-pulse rounded-sm bg-muted-fill" />
-        <div className="h-96 animate-pulse rounded-lg bg-muted-fill" />
-      </section>
-    );
-  }
-
-  const liveName = snapshot.name || questionnaire.name;
+  // The frame (header, mix card, list card) renders before the data: each
+  // part keeps its box while the set, then the questions, then the library
+  // arrive, so loading swaps content in place instead of moving it.
+  const loading = questionnaire === null;
+  const liveName = snapshot.name || questionnaire?.name || "";
   const failed = saving === "error" && dirty;
   const status: { label: string; icon: React.ReactNode; tone: string } =
     saving === "saving"
@@ -513,7 +586,7 @@ export default function QuestionnaireBuilderPage() {
             : { label: "", icon: null, tone: "text-g500" };
 
   return (
-    <section className="space-y-5">
+    <section aria-busy={loading || undefined} className="space-y-5">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
           <p className="truncate font-mono text-[11.5px] text-g500">
@@ -522,17 +595,29 @@ export default function QuestionnaireBuilderPage() {
             </Link>{" "}
             / {liveName}
           </p>
-          <div className="mt-1.5 flex items-center gap-3">
-            <input
-              aria-label="Questionnaire name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              aria-invalid={nameMissing || undefined}
-              aria-describedby={nameMissing ? "questionnaire-name-error" : undefined}
-              className={`min-w-0 flex-1 border-b-[1.5px] border-dashed bg-transparent pb-0.5 font-heading text-[22px] font-semibold tracking-[-0.01em] outline-none focus:border-accent ${
-                nameMissing ? "border-red-600 dark:border-red-400" : "border-edge"
-              }`}
-            />
+          {/* below lg the name takes the whole row and the status wraps under
+              it; the name wraps instead of truncating (one-row textarea that
+              grows, Enter is swallowed) */}
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 lg:flex-nowrap">
+            {loading ? (
+              <div className="h-[29.5px] basis-full animate-pulse rounded-sm bg-muted-fill lg:h-[33.5px] lg:min-w-0 lg:flex-1 lg:basis-0" />
+            ) : (
+              <textarea
+                ref={nameRef}
+                aria-label="Questionnaire name"
+                rows={1}
+                value={name}
+                onChange={(event) => setName(event.target.value.replace(/[\r\n]+/g, " "))}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.preventDefault();
+                }}
+                aria-invalid={nameMissing || undefined}
+                aria-describedby={nameMissing ? "questionnaire-name-error" : undefined}
+                className={`field-sizing-content block basis-full resize-none overflow-hidden border-b-[1.5px] border-dashed bg-transparent pb-0.5 font-heading text-[18px] leading-[26px] font-semibold tracking-[-0.01em] outline-none focus:border-accent lg:min-w-0 lg:flex-1 lg:basis-0 lg:text-[22px] lg:leading-[30px] ${
+                  nameMissing ? "border-red-600 dark:border-red-400" : "border-edge"
+                }`}
+              />
+            )}
             {/* fixed width: the label changes, the title row never reflows */}
             <div className="flex w-[172px] shrink-0 items-center gap-2">
               <span
@@ -566,7 +651,8 @@ export default function QuestionnaireBuilderPage() {
         <button
           type="button"
           onClick={handleDelete}
-          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill"
+          disabled={loading}
+          className="inline-flex h-10 items-center gap-1.5 rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50 lg:h-8"
         >
           <Trash2 aria-hidden className="h-3.5 w-3.5" />
           Delete
@@ -579,17 +665,20 @@ export default function QuestionnaireBuilderPage() {
         </p>
       ) : null}
 
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[1fr_400px]">
-        <div>
+      {/* minmax(0, 1fr): the left column never grows to a stem's min-content
+          width, so a long code question cannot push the library off-screen */}
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_400px]">
+        <div className="min-w-0">
           <div className="card flex items-center gap-6 px-[18px] py-3.5">
             <div className="min-w-0 flex-1">
-              <MixBar items={attachedResolved} />
+              <MixBar items={attachedResolved} pending={loading || resolving} />
             </div>
             <label className="flex shrink-0 items-center gap-2 text-[12.5px] text-g700">
               <span>Shuffle</span>
               <Switch
                 size="sm"
                 checked={shuffle}
+                disabled={loading}
                 aria-label="Shuffle question order"
                 onCheckedChange={setShuffle}
               />
@@ -597,21 +686,38 @@ export default function QuestionnaireBuilderPage() {
           </div>
 
           <div className="card mt-3.5 overflow-hidden">
-            {refs.length === 0 ? (
-              <p className="p-8 text-center text-sm text-g500">
-                No questions yet. Add from the library on the right, or write a new one in the{" "}
-                <Link href="/admin/questions" className="text-accent-text hover:underline">
-                  question library
-                </Link>
-                .
-              </p>
+            {loading ? (
+              <ul aria-label="Loading questions">
+                {Array.from({ length: LOADING_ROW_COUNT }, (_, i) => (
+                  <BuilderRowSkeleton key={i} index={i} />
+                ))}
+              </ul>
+            ) : refs.length === 0 ? (
+              <div className="px-6 py-10 text-center">
+                <p className="text-sm font-medium">No questions yet</p>
+                <p className="mt-1 text-[12.5px] text-g500">
+                  Pick questions from the library, or write a new one in the{" "}
+                  <Link href="/admin/questions" className="text-accent-text hover:underline">
+                    question library
+                  </Link>
+                  .
+                </p>
+                <button
+                  type="button"
+                  onClick={focusLibrarySearch}
+                  className="mt-4 inline-flex h-10 items-center rounded-md bg-accent px-3.5 text-[13px] font-semibold text-white hover:brightness-[0.94] lg:h-8"
+                >
+                  Add from the library
+                </button>
+              </div>
             ) : (
               <ul>
                 {refs.map((refId, index) => (
                   <BuilderRow
                     key={refId}
                     index={index}
-                    question={resolved[refId] ?? undefined}
+                    question={resolved[refId] ?? null}
+                    pending={!(refId in resolved)}
                     refId={refId}
                     onRemove={() => removeRef(refId)}
                     isDragging={dragIndex === index}
@@ -631,57 +737,62 @@ export default function QuestionnaireBuilderPage() {
           </div>
         </div>
 
-        <div className="card px-[18px] py-4">
-          <div className="font-heading text-[15px] font-semibold">Add from library</div>
-          <div className="relative mt-3">
-            <Search
-              aria-hidden
-              className="pointer-events-none absolute top-1/2 left-[11px] h-[14px] w-[14px] -translate-y-1/2 text-g500"
-            />
-            <input
-              aria-label="Search library"
-              placeholder="Search questions…"
-              value={libraryQuery}
-              onChange={(event) => setLibraryQuery(event.target.value)}
-              className="h-8 w-full rounded-md border border-edge bg-transparent pr-3 pl-8 text-[13px] outline-none focus:border-g400"
-            />
+        {/* appears once the set is known: inserted below a list of the final
+            length, so it never moves on phones where it sits under the list */}
+        {loading ? null : (
+          <div className="card px-[18px] py-4">
+            <div className="font-heading text-[15px] font-semibold">Add from library</div>
+            <div className="relative mt-3">
+              <Search
+                aria-hidden
+                className="pointer-events-none absolute top-1/2 left-[11px] h-[14px] w-[14px] -translate-y-1/2 text-g500"
+              />
+              <input
+                ref={librarySearchRef}
+                aria-label="Search library"
+                placeholder="Search questions…"
+                value={libraryQuery}
+                onChange={(event) => setLibraryQuery(event.target.value)}
+                className="h-10 w-full rounded-md border border-edge bg-transparent pr-3 pl-8 text-[13px] outline-none focus:border-g400 lg:h-8"
+              />
+            </div>
+            <div className="mt-3 flex flex-col">
+              {library === null ? (
+                <div aria-busy="true" aria-label="Loading library">
+                  {Array.from({ length: LIBRARY_SKELETON_ROWS }, (_, i) => (
+                    <LibraryRowSkeleton key={i} />
+                  ))}
+                </div>
+              ) : library.items.length === 0 ? (
+                <p className="py-6 text-center text-sm text-g500">No questions match.</p>
+              ) : (
+                library.items.map((row) => (
+                  <LibraryRow
+                    key={row.id}
+                    question={{
+                      id: row.id,
+                      prompt_md: row.prompt_md,
+                      tags: row.tags,
+                      difficulty: row.difficulty,
+                      time_limit_seconds: row.time_limit_seconds,
+                      source: "seed",
+                      status: "active",
+                      blocked: row.blocked,
+                    }}
+                    added={attachedSet.has(row.id)}
+                    onAdd={() => addRef(row.id)}
+                  />
+                ))
+              )}
+              <Link
+                href="/admin/questions"
+                className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-md border border-dashed border-edge text-[12px] font-medium text-g500 hover:border-accent hover:text-accent-text lg:h-[30px]"
+              >
+                + Write a new question
+              </Link>
+            </div>
           </div>
-          <div className="mt-3 flex flex-col">
-            {library === null ? (
-              <div aria-busy="true" className="space-y-2">
-                {Array.from({ length: 5 }, (_, i) => (
-                  <div key={i} className="h-11 animate-pulse rounded-sm bg-muted-fill" />
-                ))}
-              </div>
-            ) : library.items.length === 0 ? (
-              <p className="py-6 text-center text-sm text-g500">No questions match.</p>
-            ) : (
-              library.items.map((row) => (
-                <LibraryRow
-                  key={row.id}
-                  question={{
-                    id: row.id,
-                    prompt_md: row.prompt_md,
-                    tags: row.tags,
-                    difficulty: row.difficulty,
-                    time_limit_seconds: row.time_limit_seconds,
-                    source: "seed",
-                    status: "active",
-                    blocked: row.blocked,
-                  }}
-                  added={attachedSet.has(row.id)}
-                  onAdd={() => addRef(row.id)}
-                />
-              ))
-            )}
-            <Link
-              href="/admin/questions"
-              className="mt-3 inline-flex h-[30px] w-full items-center justify-center rounded-md border border-dashed border-edge text-[12px] font-medium text-g500 hover:border-accent hover:text-accent-text"
-            >
-              + Write a new question
-            </Link>
-          </div>
-        </div>
+        )}
       </div>
     </section>
   );
