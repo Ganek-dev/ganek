@@ -32,32 +32,49 @@ const round1 = (n: number) => Number(n.toFixed(1));
 function caption(period: ReportsPeriod): string {
   if (period === "all") return "All applications, followed to where they are now.";
   const words = PERIOD_WORDS[period];
-  return `Applications created in the last ${words}, followed to where they are now. Compared with the ${words} before.`;
+  return `Applications created in the last ${words}, followed to where they are now. Compared with the ${words} before, measured at the same age.`;
 }
 
+/** Signed change versus the previous period; null without one, and for 0 vs 0
+ * (nothing happened either time, so there is nothing to compare). */
 function diff(now: number, before: number | undefined): number | null {
-  return before === undefined ? null : now - before;
+  if (before === undefined || (now === 0 && before === 0)) return null;
+  return now - before;
 }
 
+/** The previous period is read at the same age as the current one (server
+ * side), so a young cohort is not set against a finished one. An empty
+ * previous period has nothing to compare with: no deltas, one plain note. */
 function Tiles({ cohort, previous }: { cohort: CohortKpis; previous: CohortKpis | null }) {
+  const noEarlier = previous !== null && previous.applications === 0;
+  const prev = noEarlier ? null : previous;
+  const note = noEarlier ? "no earlier data" : undefined;
   const median = cohort.median_time_to_hire_days;
-  const prevMedian = previous?.median_time_to_hire_days ?? null;
+  const prevMedian = prev?.median_time_to_hire_days ?? null;
   const medianDelta = median !== null && prevMedian !== null ? round1(median - prevMedian) : null;
   const notes = [`n = ${cohort.hires_n}`];
-  if (previous && prevMedian === null) notes.push(`previous - (n = ${previous.hires_n})`);
+  if (note) notes.push(note);
+  else if (prev && prevMedian === null) notes.push(`previous - (n = ${prev.hires_n})`);
   return (
     <div role="group" aria-label="Headline numbers" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <KpiTile
         label="Applications"
         value={String(cohort.applications)}
-        delta={diff(cohort.applications, previous?.applications)}
+        delta={diff(cohort.applications, prev?.applications)}
+        note={note}
       />
       <KpiTile
         label="Reached interview"
         value={String(cohort.reached_interview)}
-        delta={diff(cohort.reached_interview, previous?.reached_interview)}
+        delta={diff(cohort.reached_interview, prev?.reached_interview)}
+        note={note}
       />
-      <KpiTile label="Hires" value={String(cohort.hires)} delta={diff(cohort.hires, previous?.hires)} />
+      <KpiTile
+        label="Hires"
+        value={String(cohort.hires)}
+        delta={diff(cohort.hires, prev?.hires)}
+        note={note}
+      />
       <KpiTile
         label="Median time to hire"
         value={median === null ? "-" : String(round1(median))}

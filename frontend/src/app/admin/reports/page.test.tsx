@@ -94,6 +94,46 @@ describe("ReportsPage", () => {
     expect(within(again).queryByText(/previous/)).not.toBeInTheDocument();
   });
 
+  it("says no earlier data and draws no delta when the previous period is empty", async () => {
+    mocked.reports.mockResolvedValue({
+      ...reportsFixture,
+      previous: {
+        applications: 0,
+        reached_interview: 0,
+        hires: 0,
+        median_time_to_hire_days: null,
+        hires_n: 0,
+        hire_days: [],
+      },
+    });
+    render(<ReportsPage />);
+    const tiles = await screen.findByRole("group", { name: "Headline numbers" });
+    expect(within(tiles).getAllByText("no earlier data")).toHaveLength(3);
+    expect(within(tiles).getByText("n = 3 · no earlier data")).toBeInTheDocument();
+    expect(within(tiles).queryByText("vs previous")).not.toBeInTheDocument();
+    expect(within(tiles).queryByText("+142")).not.toBeInTheDocument();
+  });
+
+  it("hides a 0 vs 0 delta but keeps a real no-change delta", async () => {
+    mocked.reports.mockResolvedValue({
+      ...reportsFixture,
+      cohort: { ...reportsFixture.cohort, hires: 0 },
+      previous: { ...reportsFixture.previous!, applications: 142, hires: 0 },
+    });
+    render(<ReportsPage />);
+    const tiles = await screen.findByRole("group", { name: "Headline numbers" });
+    // applications 142 vs 142 and reached interview 31 vs 35 compare; hires 0 vs 0 does not
+    expect(within(tiles).getAllByText("vs previous")).toHaveLength(2);
+    expect(within(tiles).getAllByText("0")).toHaveLength(2); // the hires value and the applications delta
+  });
+
+  it("says the comparison is at the same age", async () => {
+    render(<ReportsPage />);
+    expect(
+      await screen.findByText(/Compared with the 90 days before, measured at the same age\./),
+    ).toBeInTheDocument();
+  });
+
   it("shows a delta for the median when both are known", async () => {
     mocked.reports.mockResolvedValue({
       ...reportsFixture,
