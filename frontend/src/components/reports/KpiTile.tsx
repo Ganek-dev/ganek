@@ -30,9 +30,11 @@ export function KpiTile({
   delta?: number | null;
   /** appended to the delta as is, e.g. " d" */
   deltaUnit?: string;
+  /** segments joined by " · " wrap only at the separators, never mid-token */
   note?: string;
 }) {
   const hasDelta = delta !== undefined && delta !== null;
+  const segments = note ? note.split(" · ") : [];
   return (
     <div className="card min-w-0 px-4 py-3.5">
       <p className="text-xs text-g500">{label}</p>
@@ -44,10 +46,19 @@ export function KpiTile({
         {hasDelta ? (
           <>
             <DeltaText value={delta} unit={deltaUnit} />
-            <span className="font-mono">vs previous</span>
+            <span className="font-mono whitespace-nowrap">vs previous</span>
           </>
         ) : null}
-        {note ? <span className="font-mono">{note}</span> : null}
+        {segments.map((segment, i) => (
+          <span key={i} className="contents">
+            {i > 0 ? (
+              <span aria-hidden className="font-mono">
+                ·
+              </span>
+            ) : null}
+            <span className="font-mono whitespace-nowrap">{segment}</span>
+          </span>
+        ))}
       </p>
     </div>
   );
