@@ -5,7 +5,6 @@ import { Suspense, useEffect, useState } from "react";
 import { AvailabilityCard } from "@/components/AvailabilityCard";
 import { CompaniesCard } from "@/components/CompaniesCard";
 import { LanguageCard } from "@/components/LanguageCard";
-import { SettingsTabs } from "@/components/SettingsTabs";
 import { SignInMethodsCard } from "@/components/SignInMethodsCard";
 import { TwoFactorCard } from "@/components/TwoFactorCard";
 import { api, type UserOut } from "@/lib/api";
@@ -111,12 +110,6 @@ function AccountContent() {
 
   return (
     <section className="max-w-[680px] space-y-5">
-      <h1 className="font-heading text-[22px] font-semibold tracking-[-0.01em]">
-        {t("account.title")}
-      </h1>
-      {/* the tabs lead to admin-only pages; a member gets here from the user menu */}
-      {user && user.role !== "admin" ? null : <SettingsTabs />}
-
       <div className="card flex flex-col gap-4 p-5">
         <div className="flex items-center gap-4">
           <div

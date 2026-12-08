@@ -4,7 +4,6 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 
 import { useSearchParams } from "next/navigation";
 
-import { SettingsTabs } from "@/components/SettingsTabs";
 import {
   billingApi,
   clearSharedGets,
@@ -146,8 +145,6 @@ function BillingSettings() {
   if (error && !plan) {
     return (
       <section className="max-w-[680px] space-y-4">
-        <h1 className="font-heading text-[22px] font-semibold tracking-[-0.01em]">Settings</h1>
-        <SettingsTabs />
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
           {error}
         </p>
@@ -158,7 +155,6 @@ function BillingSettings() {
   if (!plan) {
     return (
       <section className="max-w-[680px] space-y-4">
-        <h1 className="font-heading text-[22px] font-semibold tracking-[-0.01em]">Settings</h1>
         <div aria-busy="true" className="h-24 animate-pulse rounded-lg bg-muted-fill" />
       </section>
     );
@@ -170,9 +166,6 @@ function BillingSettings() {
 
   return (
     <section className="max-w-[680px] space-y-4">
-      <h1 className="font-heading text-[22px] font-semibold tracking-[-0.01em]">Settings</h1>
-      <SettingsTabs />
-
       {error ? (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
           {error}

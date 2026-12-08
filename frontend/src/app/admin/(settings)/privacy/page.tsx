@@ -5,7 +5,6 @@ import { useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
 
 import { AccessLogSection } from "@/components/AccessLogSection";
-import { SettingsTabs } from "@/components/SettingsTabs";
 import { companyApi, healthApi, type CompanyAdmin } from "@/lib/api";
 import { formatAge, useLocale } from "@/lib/i18n/locale";
 
@@ -102,7 +101,6 @@ export default function PrivacySettingsPage() {
   if (company === null) {
     return (
       <section className="max-w-[680px] space-y-4">
-        <h1 className="font-heading text-[22px] font-semibold tracking-[-0.01em]">{t("privacy.title")}</h1>
         {error ? (
           <p role="alert" className="text-sm text-red-600 dark:text-red-400">
             {error}
@@ -120,9 +118,6 @@ export default function PrivacySettingsPage() {
 
   return (
     <section className="max-w-[680px] space-y-4">
-      <h1 className="font-heading text-[22px] font-semibold tracking-[-0.01em]">{t("privacy.title")}</h1>
-      <SettingsTabs />
-
       {error ? (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
           {error}

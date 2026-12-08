@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { EmailTemplateEditor } from "@/components/EmailTemplateEditor";
-import { SettingsTabs } from "@/components/SettingsTabs";
 import { emailTemplates, type EmailKindInfo, type EmailTemplate } from "@/lib/api";
 
 /** Emails settings (card "Candidate emails", PR 3): the workspace's own
@@ -68,8 +67,6 @@ export default function EmailsSettingsPage() {
 
   return (
     <section className="max-w-[880px] space-y-4">
-      <h1 className="font-heading text-[22px] font-semibold tracking-[-0.01em]">Emails</h1>
-      <SettingsTabs />
       <p className="text-[12.5px] leading-[18px] text-g500">{EXPLAINER}</p>
       {error ? (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">

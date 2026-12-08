@@ -239,7 +239,7 @@ describe("AccountPage in German", () => {
   });
   afterEach(() => window.localStorage.clear());
 
-  it("renders the profile and password cards and the settings tabs in German", async () => {
+  it("renders the profile and password cards in German", async () => {
     render(
       <LocaleProvider>
         <AccountPage />
@@ -248,10 +248,9 @@ describe("AccountPage in German", () => {
     expect(await screen.findByRole("textbox", { name: "E-Mail" })).toHaveValue(
       "grumpy.miner@acmelabs.io",
     );
-    expect(screen.getByRole("heading", { level: 1, name: "Konto" })).toBeInTheDocument();
-    // a member gets here from the user menu: no tabs into admin-only settings
+    // the h1 and the tab strip belong to the shared settings frame
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
     expect(screen.queryByRole("navigation", { name: "Einstellungsbereiche" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "Datenschutz" })).toBeNull();
     expect(screen.getByText("Mitglied · vom Workspace-Admin vergeben")).toBeInTheDocument();
     expect(screen.getByLabelText("Anzeigename")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Namen speichern" })).toBeInTheDocument();
@@ -292,26 +291,5 @@ describe("AccountPage in German", () => {
     expect(
       await screen.findByText(/Sie melden sich mit Google oder Single Sign-on an/),
     ).toBeInTheDocument();
-  });
-
-  it("keeps the settings tabs for an admin, in German", async () => {
-    mocked.me.mockResolvedValue({
-      id: "u1",
-      company_id: "c1",
-      email: "grumpy.miner@acmelabs.io",
-      has_password: true,
-      role: "admin",
-    });
-    render(
-      <LocaleProvider>
-        <AccountPage />
-      </LocaleProvider>,
-    );
-    await screen.findByRole("textbox", { name: "E-Mail" });
-    expect(screen.getByRole("navigation", { name: "Einstellungsbereiche" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Datenschutz" })).toHaveAttribute(
-      "href",
-      "/admin/privacy",
-    );
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -31,10 +31,16 @@ const BILLING_TAB: { href: string; label: MessageKey } = {
  *  all of them, so the two lists cannot drift apart. */
 export const SETTINGS_ROUTES: readonly string[] = [...TABS, BILLING_TAB].map((tab) => tab.href);
 
+/** Room the active tab keeps from the strip's edges, so it never sits
+ *  under an edge fade. */
+const EDGE_PX = 24;
+
 export function SettingsTabs() {
   const pathname = usePathname();
   const { locale, t } = useLocale();
   const [billing, setBilling] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const [fade, setFade] = useState({ start: false, end: false });
 
   useEffect(() => {
     let cancelled = false;
@@ -52,25 +58,71 @@ export function SettingsTabs() {
   }, []);
 
   const tabs = billing || pathname === BILLING_TAB.href ? [...TABS, BILLING_TAB] : TABS;
+
+  // On a phone the strip is wider than the page. It scrolls on its own
+  // instead of widening the page, and a fade on either edge says there is
+  // more to that side; when every tab fits there is no fade.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const update = () => {
+      const max = el.scrollWidth - el.clientWidth;
+      const next = { start: el.scrollLeft > 1, end: max - el.scrollLeft > 1 };
+      setFade((prev) => (prev.start === next.start && prev.end === next.end ? prev : next));
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    observer?.observe(el);
+    return () => {
+      el.removeEventListener("scroll", update);
+      observer?.disconnect();
+    };
+  }, [tabs.length]);
+
+  // The active tab is in view on every tab, also when a phone lands on
+  // Developers or Billing. Only the strip scrolls, never the page.
+  useEffect(() => {
+    const el = scroller.current;
+    const active = el?.querySelector<HTMLElement>('a[aria-current="page"]');
+    if (!el || !active) return;
+    const left = active.offsetLeft - EDGE_PX;
+    const right = active.offsetLeft + active.offsetWidth + EDGE_PX - el.clientWidth;
+    if (left < el.scrollLeft) el.scrollLeft = Math.max(0, left);
+    else if (right > el.scrollLeft) el.scrollLeft = right;
+  }, [pathname, tabs.length]);
+
+  const fadeCls = "pointer-events-none absolute inset-y-0 w-8 from-background to-transparent";
   return (
-    <nav lang={locale} aria-label={t("settings.label")} className="flex gap-1 border-b border-divider">
-      {tabs.map((tab) => {
-        const active = pathname === tab.href;
-        return (
-          <Link
-            key={tab.href}
-            href={tab.href}
-            aria-current={active ? "page" : undefined}
-            className={`-mb-px inline-flex h-9 items-center border-b-2 px-3 text-[13.5px] font-medium ${
-              active
-                ? "border-accent text-foreground"
-                : "border-transparent text-g500 hover:text-g700"
-            }`}
-          >
-            {t(tab.label)}
-          </Link>
-        );
-      })}
+    <nav lang={locale} aria-label={t("settings.label")} className="relative">
+      <div
+        ref={scroller}
+        className="relative flex gap-1 overflow-x-auto whitespace-nowrap shadow-[inset_0_-1px_0_0_var(--color-divider)] [scrollbar-width:none] scroll-px-6 [&::-webkit-scrollbar]:hidden"
+      >
+        {tabs.map((tab) => {
+          const active = pathname === tab.href;
+          return (
+            <Link
+              key={tab.href}
+              href={tab.href}
+              aria-current={active ? "page" : undefined}
+              className={`inline-flex h-9 shrink-0 items-center border-b-2 px-3 text-[13.5px] font-medium ${
+                active
+                  ? "border-accent text-foreground"
+                  : "border-transparent text-g500 hover:text-g700"
+              }`}
+            >
+              {t(tab.label)}
+            </Link>
+          );
+        })}
+      </div>
+      {fade.start ? (
+        <div aria-hidden data-testid="tabs-fade-start" className={`${fadeCls} left-0 bg-gradient-to-r`} />
+      ) : null}
+      {fade.end ? (
+        <div aria-hidden data-testid="tabs-fade-end" className={`${fadeCls} right-0 bg-gradient-to-l`} />
+      ) : null}
     </nav>
   );
 }

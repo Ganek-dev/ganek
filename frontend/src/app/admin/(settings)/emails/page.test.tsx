@@ -96,7 +96,7 @@ describe("EmailsSettingsPage", () => {
 
   it("Ganek default can be made the default again when a custom one holds it", async () => {
     render(<EmailsSettingsPage />);
-    await screen.findByRole("heading", { name: "Emails" });
+    await screen.findByRole("heading", { name: "Application received" });
     const [builtin] = within(section("Rejection")).getAllByRole("listitem");
     await userEvent.click(within(builtin).getByRole("button", { name: "Set as default" }));
     await waitFor(() => expect(mocked.setBuiltinDefault).toHaveBeenCalledWith("rejection"));
@@ -109,7 +109,7 @@ describe("EmailsSettingsPage", () => {
 
   it("lists every kind with Ganek default first and custom templates after", async () => {
     render(<EmailsSettingsPage />);
-    expect(await screen.findByRole("heading", { name: "Emails" })).toBeInTheDocument();
+    await screen.findByRole("heading", { name: "Application received" });
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
       "Application received",
       "Assessment invite",
@@ -136,7 +136,7 @@ describe("EmailsSettingsPage", () => {
 
   it("Set as default calls the endpoint and refetches", async () => {
     render(<EmailsSettingsPage />);
-    await screen.findByRole("heading", { name: "Emails" });
+    await screen.findByRole("heading", { name: "Application received" });
     const [, rowA] = within(section("Rejection")).getAllByRole("listitem");
     await userEvent.click(within(rowA).getByRole("button", { name: "Set as default" }));
     await waitFor(() => expect(mocked.setDefault).toHaveBeenCalledWith("t-a"));
@@ -146,7 +146,7 @@ describe("EmailsSettingsPage", () => {
 
   it("Delete is two-step and Keep cancels without a call", async () => {
     render(<EmailsSettingsPage />);
-    await screen.findByRole("heading", { name: "Emails" });
+    await screen.findByRole("heading", { name: "Application received" });
     const [, , rowB] = within(section("Rejection")).getAllByRole("listitem");
     await userEvent.click(within(rowB).getByRole("button", { name: "Delete" }));
     expect(within(rowB).getByText("Delete B?")).toBeInTheDocument();
@@ -158,19 +158,20 @@ describe("EmailsSettingsPage", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Template deleted");
   });
 
-  it("shows the explainer and the active tab", async () => {
+  it("shows the explainer and leaves the title and tabs to the settings frame", async () => {
     render(<EmailsSettingsPage />);
-    await screen.findByRole("heading", { name: "Emails" });
+    await screen.findByRole("heading", { name: "Application received" });
     expect(
       screen.getByText("The link and the privacy footer are always added by Ganek."),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Emails" })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+    expect(screen.queryByRole("navigation")).toBeNull();
   });
 
   it("Duplicate on Ganek default opens the editor prefilled with the built-in text", async () => {
     mocked.preview.mockResolvedValue({ kind: "rejection", subject: "x", text: "y", html: "", body: "y" });
     render(<EmailsSettingsPage />);
-    await screen.findByRole("heading", { name: "Emails" });
+    await screen.findByRole("heading", { name: "Application received" });
     const [builtin] = within(section("Rejection")).getAllByRole("listitem");
     await userEvent.click(within(builtin).getByRole("button", { name: "Duplicate" }));
     const dialog = await screen.findByRole("dialog", { name: "New Rejection template" });
@@ -184,7 +185,7 @@ describe("EmailsSettingsPage", () => {
     mocked.preview.mockResolvedValue({ kind: "rejection", subject: "x", text: "y", html: "", body: "y" });
     mocked.update.mockResolvedValue(template({ id: "t-a" }));
     render(<EmailsSettingsPage />);
-    await screen.findByRole("heading", { name: "Emails" });
+    await screen.findByRole("heading", { name: "Application received" });
     const [, rowA] = within(section("Rejection")).getAllByRole("listitem");
     await userEvent.click(within(rowA).getByRole("button", { name: "Edit" }));
     const dialog = await screen.findByRole("dialog", { name: "Edit A" });
@@ -204,7 +205,7 @@ describe("EmailsSettingsPage", () => {
 
   it("passes axe", async () => {
     const { container } = render(<EmailsSettingsPage />);
-    await screen.findByRole("heading", { name: "Emails" });
+    await screen.findByRole("heading", { name: "Application received" });
     const results = await axe.run(container, {
       // jsdom has no layout engine: contrast needs real rendering (CI e2e territory)
       rules: { "color-contrast": { enabled: false } },

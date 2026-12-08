@@ -195,7 +195,8 @@ describe("DevelopersPage in German", () => {
   it("renders the jobs API, the widget and the preview in German", async () => {
     renderGerman();
     expect(await screen.findByText("Jobs-API")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Einstellungen");
+    // the h1 and the tab strip belong to the shared settings frame
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
     expect(screen.getByText("Feed öffnen")).toBeInTheDocument();
     expect(screen.getByText(/^Öffentlich, ohne Anmeldung/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Feed-URL kopieren" })).toHaveTextContent(

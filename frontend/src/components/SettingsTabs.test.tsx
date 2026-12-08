@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { companyApi, type PlanOut } from "@/lib/api";
@@ -67,6 +67,40 @@ describe("SettingsTabs", () => {
     expect(screen.queryByRole("link", { name: "Team" })).toBeNull();
     expect(SETTINGS_ROUTES).not.toContain("/admin/team");
     expect(SETTINGS_ROUTES).toContain("/admin/billing");
+  });
+
+  it("scrolls on its own instead of widening the page", async () => {
+    mocked.plan.mockResolvedValue(plan(false));
+    render(<SettingsTabs />);
+    const branding = await screen.findByRole("link", { name: "Branding" });
+    const strip = branding.parentElement as HTMLElement;
+    expect(strip.className).toContain("overflow-x-auto");
+    expect(strip.className).toContain("whitespace-nowrap");
+    // every tab fits: no fade on either edge
+    expect(screen.queryByTestId("tabs-fade-start")).toBeNull();
+    expect(screen.queryByTestId("tabs-fade-end")).toBeNull();
+  });
+
+  it("fades the edge that hides more tabs", async () => {
+    mocked.plan.mockResolvedValue(plan(false));
+    render(<SettingsTabs />);
+    const strip = (await screen.findByRole("link", { name: "Branding" }))
+      .parentElement as HTMLElement;
+    // a 390px phone: the strip is wider than the page
+    Object.defineProperty(strip, "scrollWidth", { configurable: true, value: 504 });
+    Object.defineProperty(strip, "clientWidth", { configurable: true, value: 343 });
+    strip.scrollLeft = 0;
+    fireEvent.scroll(strip);
+    expect(screen.queryByTestId("tabs-fade-start")).toBeNull();
+    expect(screen.getByTestId("tabs-fade-end")).toBeInTheDocument();
+    strip.scrollLeft = 80;
+    fireEvent.scroll(strip);
+    expect(screen.getByTestId("tabs-fade-start")).toBeInTheDocument();
+    expect(screen.getByTestId("tabs-fade-end")).toBeInTheDocument();
+    strip.scrollLeft = 161;
+    fireEvent.scroll(strip);
+    expect(screen.getByTestId("tabs-fade-start")).toBeInTheDocument();
+    expect(screen.queryByTestId("tabs-fade-end")).toBeNull();
   });
 
   it("labels the tabs in the admin language", async () => {
