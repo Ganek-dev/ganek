@@ -256,6 +256,96 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
     if (desktop) await page.setViewportSize(desktop);
   });
 
+  await test.step("the builder holds its layout with a long code question, on load and on a phone", async () => {
+    // card "Questionnaire builder: layout holds with long questions, on load
+    // and on phones": a 300-character stem with an unbroken code token used
+    // to widen the left grid column past the viewport (scrollWidth 1636 at
+    // 1440), and the list, library and shuffle label moved as data arrived
+    const token = `tenant.settings.quiz.${"integrity_telemetry_".repeat(6)}ceiling`;
+    const stem = `Which call reads the per-company ceiling at \`${token}\` without touching the cache, given that every tenant-owned query must go through the tenancy dependency and the quiz engine stays domain-agnostic?`;
+    expect(stem.length, "the stem is a long code question").toBeGreaterThanOrEqual(300);
+    const question = await page.request.post("/api/v1/questions", {
+      data: {
+        prompt_md: stem,
+        options: { a: "settings.get()", b: "settings.read()", c: "settings.load()", d: "settings.fetch()" },
+        correct_key: "a",
+        explanation_md: "",
+        tags: ["python"],
+        difficulty: 3,
+        time_limit_seconds: 30,
+      },
+    });
+    expect(question.status(), "company question created").toBe(201);
+    const questionId = ((await question.json()) as { id: string }).id;
+    const created = await page.request.post("/api/v1/questionnaires", {
+      data: { name: "E2E layout set", question_refs: [questionId] },
+    });
+    expect(created.status(), "questionnaire created").toBe(201);
+    const questionnaireId = ((await created.json()) as { id: string }).id;
+
+    const desktop = page.viewportSize();
+    const pageWidth = () => page.evaluate(() => document.documentElement.scrollWidth);
+    // every layout shift since navigation that no input caused (what CLS counts)
+    const layoutShift = () =>
+      page.evaluate(
+        () =>
+          new Promise<number>((resolve) => {
+            let sum = 0;
+            const observer = new PerformanceObserver((list) => {
+              for (const entry of list.getEntries()) {
+                const shift = entry as PerformanceEntry & { value: number; hadRecentInput: boolean };
+                if (!shift.hadRecentInput) sum += shift.value;
+              }
+            });
+            observer.observe({ type: "layout-shift", buffered: true });
+            setTimeout(() => {
+              observer.disconnect();
+              resolve(sum);
+            }, 300);
+          }),
+      );
+    const settled = async () => {
+      await expect(page.getByRole("list", { name: "Loading questions" })).toHaveCount(0);
+      await expect(page.getByLabel("Loading question")).toHaveCount(0);
+      await expect(page.getByLabel("Loading library")).toHaveCount(0);
+      await expect(page.getByText(/Which call reads the per-company ceiling/).first()).toBeVisible();
+      await expect(page.getByRole("button", { name: "+ Add" }).first()).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+    };
+    try {
+      for (const viewport of [
+        { width: 1440, height: 900 },
+        { width: 390, height: 844 },
+      ]) {
+        await page.setViewportSize(viewport);
+        await page.goto(`/admin/questionnaires/${questionnaireId}`);
+        await settled();
+        // at most: headless Linux Chromium draws a classic scrollbar inside the viewport
+        expect(await pageWidth(), `builder width at ${viewport.width}`).toBeLessThanOrEqual(
+          viewport.width,
+        );
+        expect(
+          await layoutShift(),
+          `layout shift while loading at ${viewport.width}`,
+        ).toBeLessThan(0.05);
+        const add = page.getByRole("button", { name: "+ Add" }).first();
+        const addBox = (await add.boundingBox())!;
+        expect(addBox.x + addBox.width, `+ Add inside the viewport at ${viewport.width}`)
+          .toBeLessThanOrEqual(viewport.width);
+        if (viewport.width < 1024) {
+          expect(addBox.height, "phone target height").toBeGreaterThanOrEqual(40);
+          const remove = page.getByRole("button", { name: "Remove from questionnaire" }).first();
+          const removeBox = (await remove.boundingBox())!;
+          expect(removeBox.height, "phone remove target").toBeGreaterThanOrEqual(40);
+        }
+      }
+    } finally {
+      if (desktop) await page.setViewportSize(desktop);
+      await page.request.delete(`/api/v1/questionnaires/${questionnaireId}`);
+      await page.request.delete(`/api/v1/questions/${questionId}`);
+    }
+  });
+
   await test.step("sign out lands on the login page", async () => {
     await page.getByRole("button", { name: /^Account menu/ }).click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();
