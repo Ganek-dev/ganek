@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { Check } from "lucide-react";
 
+import { BrandingPreview, BrandingPreviewCompact } from "@/components/BrandingPreview";
 import { CopyButton } from "@/components/CopyButton";
 import { CustomDomainCard } from "@/components/CustomDomainCard";
 import { HERO_STATEMENT_CHAR_LIMIT } from "@/components/careers";
@@ -14,21 +15,21 @@ import type { MessageKey } from "@/lib/i18n/messages";
 import {
   DEFAULT_BRAND,
   brandForeground,
-  brandStyle,
   contrastRatio,
   parseHex,
   type BrandRadius,
 } from "@/lib/brand";
 
 /** Branding settings, handoff screen 10: brand color with AA check, corner
- * radius picker, careers domain, and a live candidate-surface preview.
- * Logo upload needs its own storage flow - the card ships with Replace
- * disabled until that lands.
+ * radius picker, careers domain, and a live candidate-surface preview built
+ * from the real careers pieces (components/BrandingPreview.tsx): sticky in
+ * the side column on desktop, a compact light / dark strip under the colour
+ * field on phones.
  *
  * Admin copy reads the catalog (board card "Admin UI multi-language"); the
- * preview's own sample copy ("Work at", job titles, "Apply for this
- * position") stays English because it shows what candidates see, and
- * candidate pages are not translated yet. */
+ * preview's own sample copy (job titles, "Apply for this position") stays
+ * English because it shows what candidates see, and candidate pages are not
+ * translated yet. */
 
 const RADIUS_OPTIONS: { value: BrandRadius; label: MessageKey }[] = [
   { value: "sharp", label: "branding.radiusSharp" },
@@ -248,6 +249,9 @@ export default function BrandingPage() {
                 </span>
               )}
             </div>
+            <div className="lg:hidden">
+              <BrandingPreviewCompact color={previewColor} radius={radius} />
+            </div>
           </div>
 
           <div className="card space-y-3 p-4">
@@ -303,77 +307,14 @@ export default function BrandingPage() {
           </button>
         </div>
 
-        <aside aria-label={t("branding.previewLabel")} className="space-y-2">
-          <p className="font-mono text-[11px] text-g500">{t("branding.previewCaption")}</p>
-          <div
-            style={brandStyle(previewColor, radius)}
-            className="card space-y-4 p-5"
-            data-testid="branding-preview"
-          >
-            <div className="flex items-center gap-2.5">
-              {company.logo_url ? (
-                // eslint-disable-next-line @next/next/no-img-element -- served by our own API, host unknown at build time
-                <img
-                  src={company.logo_url}
-                  alt=""
-                  className="h-7 w-7 rounded-md bg-white object-contain"
-                />
-              ) : (
-                <span
-                  aria-hidden
-                  className="flex h-7 w-7 items-center justify-center rounded-md text-[13px] font-bold"
-                  style={{
-                    background: "var(--brand-primary)",
-                    color: "var(--brand-primary-foreground)",
-                  }}
-                >
-                  {company.name.charAt(0).toUpperCase()}
-                </span>
-              )}
-              <span className="text-sm font-semibold">{company.name}</span>
-              <span className="ml-auto text-[12px] text-g500">Careers</span>
-            </div>
-            <p className="font-heading text-[17px] font-semibold tracking-[-0.01em]">
-              Work at {company.name}
-            </p>
-            <div className="space-y-2">
-              {[
-                { title: "Senior Frontend Engineer", meta: "Remote · 2w" },
-                { title: "Backend Engineer (Python)", meta: "Berlin · 3w" },
-              ].map((job) => (
-                <div
-                  key={job.title}
-                  className="flex items-center justify-between rounded-lg border border-edge px-3.5 py-2.5"
-                >
-                  <span className="text-[13.5px] font-medium">{job.title}</span>
-                  <span className="font-mono text-[11px] text-g500">{job.meta}</span>
-                </div>
-              ))}
-            </div>
-            <div
-              className="flex h-10 items-center justify-center rounded-lg text-[13.5px] font-semibold"
-              style={{
-                background: "var(--brand-primary)",
-                color: "var(--brand-primary-foreground)",
-              }}
-            >
-              Apply for this position
-            </div>
-            <div className="flex items-center gap-2">
-              <span
-                className="inline-flex h-6 items-center rounded-full px-2.5 font-mono text-[11.5px] font-semibold"
-                style={{
-                  background: "color-mix(in oklab, var(--brand-primary) 12%, transparent)",
-                  color: "var(--brand-primary)",
-                }}
-              >
-                0:14
-              </span>
-              <span className="font-mono text-[11px] text-g500">
-                {t("branding.previewTimer")}
-              </span>
-            </div>
-          </div>
+        <aside
+          aria-label={t("branding.previewLabel")}
+          // sticky with its own scroll: the hero renders at its sm: size in
+          // the side column, so on a short laptop screen the ring sits below
+          // the fold and would otherwise be out of reach while stuck
+          className="hidden self-start lg:sticky lg:top-6 lg:block lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto"
+        >
+          <BrandingPreview company={company} color={previewColor} radius={radius} />
         </aside>
       </div>
     </section>

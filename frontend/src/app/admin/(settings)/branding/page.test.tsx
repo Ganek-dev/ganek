@@ -70,7 +70,8 @@ describe("BrandingPage", () => {
     expect(
       await screen.findByText(`${window.location.host}/c/acme`),
     ).toBeInTheDocument();
-    expect(screen.getByText("Work at ACME Ganek")).toBeInTheDocument();
+    // the preview is the real careers hero with the company's own data
+    expect(screen.getByText("Careers at ACME Ganek")).toBeInTheDocument();
     expect(screen.getByText("AA contrast ok: white text")).toBeInTheDocument();
     expect(screen.getByLabelText("Brand color hex")).toHaveValue("#18181b");
     expect(screen.getByRole("radio", { name: "default" })).toHaveAttribute(
@@ -222,7 +223,8 @@ describe("BrandingPage in German", () => {
     expect(screen.getByRole("complementary", { name: "Live-Vorschau" })).toBeInTheDocument();
     expect(screen.getByText("Live-Vorschau - so sehen es Bewerberinnen und Bewerber")).toBeInTheDocument();
     // the preview shows the (not yet translated) candidate page
-    expect(screen.getByText("Work at ACME Ganek")).toBeInTheDocument();
+    expect(screen.getByText("Careers at ACME Ganek")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Dunkel" })).toBeInTheDocument();
   });
 
   it("flags an invalid hex and saves with a German confirmation", async () => {
@@ -253,7 +255,8 @@ describe("BrandingPage in German", () => {
   it("shows no headline note for a short or empty description", async () => {
     mocked.get.mockResolvedValue(makeCompany({ description: "We make anvils." }));
     render(<BrandingPage />);
-    await screen.findByText("Work at ACME Ganek");
+    // the hero prints the description itself
+    expect(await screen.findByText("We make anvils.")).toBeInTheDocument();
     expect(screen.queryByRole("note")).toBeNull();
   });
 

@@ -105,6 +105,80 @@
   }
 }
 
+/* One theme for a subtree whatever the device prefers: the Branding preview
+   shows candidate pieces in light and in dark next to the admin's own theme.
+   The lists repeat the tokens the dark block above swaps (CSS has no way to
+   reuse a declaration block); keep all three in step. */
+.theme-light {
+  color-scheme: light;
+
+  --background: #fafafa;
+  --surface: #ffffff;
+  --email-canvas: #eeeef0;
+  --foreground: oklch(0.145 0 0);
+  --strong: #18181b;
+  --gray-700: #3f3f46;
+  --gray-600: #52525c;
+  --gray-500: #71717a;
+  --gray-400: #a1a1aa;
+  --gray-300: #d4d4d8;
+  --edge: oklch(0.922 0 0);
+  --divider: oklch(0.945 0 0);
+  --muted-fill: oklch(0.97 0 0);
+  --hover-fill: oklch(0.985 0 0);
+  --card-ring: 0 0 0 1px oklch(0.145 0 0 / 0.08);
+  --primary-btn: #18181b;
+  --primary-btn-foreground: #fafafa;
+
+  --ok: oklch(0.37 0.084 168);
+  --ok-soft: oklch(0.95 0.052 163);
+  --warn: oklch(0.55 0.16 55);
+  --warn-soft: oklch(0.96 0.04 55);
+  --danger: oklch(0.45 0.12 25);
+  --danger-soft: oklch(0.96 0.03 25);
+
+  --chart-accent: #7e14ff;
+  --accent-text: #7e14ff;
+
+  --brand-primary-text: #18181b;
+  --theme-dark-mix: 0%;
+}
+
+.theme-dark {
+  color-scheme: dark;
+
+  --background: #131316;
+  --surface: #1b1b1f;
+  --email-canvas: #0f0f12;
+  --foreground: oklch(0.93 0 0);
+  --strong: #f4f4f5;
+  --gray-700: #d4d4d8;
+  --gray-600: #b4b4bc;
+  --gray-500: #94949e;
+  --gray-400: #6f6f79;
+  --gray-300: #4a4a54;
+  --edge: rgba(255, 255, 255, 0.14);
+  --divider: rgba(255, 255, 255, 0.09);
+  --muted-fill: rgba(255, 255, 255, 0.08);
+  --hover-fill: rgba(255, 255, 255, 0.05);
+  --card-ring: 0 0 0 1px rgba(255, 255, 255, 0.1);
+  --primary-btn: #ededf0;
+  --primary-btn-foreground: #18181b;
+
+  --ok: oklch(0.78 0.1 168);
+  --ok-soft: oklch(0.3 0.05 168);
+  --warn: oklch(0.8 0.12 70);
+  --warn-soft: oklch(0.31 0.05 60);
+  --danger: oklch(0.72 0.13 25);
+  --danger-soft: oklch(0.3 0.06 25);
+
+  --chart-accent: #9a4dff;
+  --accent-text: var(--accent-soft);
+
+  --brand-primary-text: #858586;
+  --theme-dark-mix: 100%;
+}
+
 @theme inline {
   /* colors -> utilities like bg-surface, text-strong, border-edge, text-accent */
   --color-background: var(--background);

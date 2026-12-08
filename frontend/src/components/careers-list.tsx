@@ -106,7 +106,9 @@ function MetaRow({ items, className }: { items: React.ReactNode[]; className: st
   );
 }
 
-function JobCard({
+/** One role on the careers list. Exported for the Branding preview, which
+ * renders the same card with sample jobs. */
+export function JobCard({
   job,
   href,
   activeTag = "",
