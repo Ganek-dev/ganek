@@ -61,3 +61,30 @@ class QuestionnaireOut(BaseModel):
     question_refs: list[str]
     created_at: datetime
     updated_at: datetime
+
+
+class QuestionnaireJobRef(BaseModel):
+    """A job whose quiz is attached to the questionnaire. Admin-side only."""
+
+    id: uuid.UUID
+    title: str
+    status: str
+
+
+class QuestionnaireListItem(QuestionnaireOut):
+    """List row: the stored set plus what it would serve today.
+
+    ``active_count`` counts refs that resolve to an active, tenant-visible,
+    unblocked question - the same filter the quiz engine applies, so a set
+    whose refs point at retired or missing questions shows fewer than
+    ``len(question_refs)``. The difficulty split and ``total_seconds`` (sum
+    of each question's own limit; a job's per-question override is not
+    applied) use the same rows. ``used_by`` lists the jobs attached to it.
+    """
+
+    active_count: int
+    easy_count: int
+    medium_count: int
+    hard_count: int
+    total_seconds: int
+    used_by: list[QuestionnaireJobRef]

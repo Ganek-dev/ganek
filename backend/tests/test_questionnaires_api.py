@@ -121,3 +121,72 @@ async def test_tenant_isolation(client: AsyncClient) -> None:
         await client.patch(f"/api/v1/questionnaires/{created['id']}", json={"name": "X"})
     ).status_code == 404
     assert (await client.get("/api/v1/questionnaires")).json() == []
+
+
+def _company_question(**overrides: object) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "prompt_md": "What does our internal tool `frobnicator` do?",
+        "options": {"a": "Frobnicates", "b": "Compiles", "c": "Deploys", "d": "Nothing"},
+        "correct_key": "a",
+        "explanation_md": "It frobnicates, obviously.",
+        "tags": ["internal"],
+        "difficulty": 3,
+        "time_limit_seconds": 20,
+    }
+    payload.update(overrides)
+    return payload
+
+
+@pytest.mark.usefixtures("seeded_bank", "multi_mode")
+async def test_list_counts_only_what_the_quiz_would_serve(client: AsyncClient) -> None:
+    """active_count skips retired, missing and blocked refs; the mix and the
+    total time come from the same rows; used_by lists attached jobs."""
+    await _register(client)
+    kept = (await client.post("/api/v1/questions", json=_company_question())).json()
+    retired = (
+        await client.post(
+            "/api/v1/questions",
+            json=_company_question(
+                prompt_md="Which tool did we retire?", difficulty=5, time_limit_seconds=45
+            ),
+        )
+    ).json()
+    assert (await client.delete(f"/api/v1/questions/{retired['id']}")).status_code == 200
+
+    # py-gil-1 is bank difficulty 2 with the 15s default limit
+    refs = ["py-gil-1", kept["id"], retired["id"], "no-such-question-9"]
+    created = await client.post(
+        "/api/v1/questionnaires", json=_payload(name="Mixed", question_refs=refs)
+    )
+    assert created.status_code == 201, created.text
+    questionnaire = created.json()
+    spare = await client.post("/api/v1/questionnaires", json=_payload(name="Spare"))
+    assert spare.status_code == 201, spare.text
+
+    job = await client.post(
+        "/api/v1/jobs",
+        json={
+            "title": "SRE",
+            "description_md": "On call.",
+            "quiz_config": {"enabled": True, "questionnaire_id": questionnaire["id"]},
+        },
+    )
+    assert job.status_code == 201, job.text
+
+    rows = {row["name"]: row for row in (await client.get("/api/v1/questionnaires")).json()}
+    mixed = rows["Mixed"]
+    assert mixed["question_refs"] == refs  # the stored set is untouched
+    assert mixed["active_count"] == 2
+    assert (mixed["easy_count"], mixed["medium_count"], mixed["hard_count"]) == (1, 1, 0)
+    assert mixed["total_seconds"] == 15 + 20
+    assert mixed["used_by"] == [{"id": job.json()["id"], "title": "SRE", "status": "draft"}]
+    # _payload's other two refs are not bank ids: only py-gil-1 resolves
+    assert rows["Spare"]["active_count"] == 1
+    assert rows["Spare"]["used_by"] == []
+
+    # a company-wide block removes the bank question from what the set serves
+    assert (await client.put("/api/v1/questions/bank/py-gil-1/block")).status_code == 204
+    rows = {row["name"]: row for row in (await client.get("/api/v1/questionnaires")).json()}
+    assert rows["Mixed"]["active_count"] == 1
+    assert rows["Mixed"]["total_seconds"] == 20
+    assert rows["Spare"]["active_count"] == 0

@@ -32,7 +32,7 @@ import type {
   EmploymentType,
   JobInput,
   JobOut,
-  QuestionnaireOut,
+  QuestionnaireListOut,
   QuizConfig,
   QuizMatch,
   RemotePolicy,
@@ -341,7 +341,7 @@ export function JobForm({
     initial?.quiz_config.questionnaire_id ?? null,
   );
   const [availableQuestionnaires, setAvailableQuestionnaires] = useState<
-    QuestionnaireOut[] | null
+    QuestionnaireListOut[] | null
   >(null);
   const [mixCache, setMixCache] = useState<
     Record<string, { easy: number; medium: number; hard: number; total: number; seconds: number }>
@@ -1145,8 +1145,16 @@ export function JobForm({
                   >
                     <option value="">Pick questions by tags (default)</option>
                     {availableQuestionnaires.map((option) => (
-                      <option key={option.id} value={option.id}>
-                        {option.name} ({option.question_refs.length}q)
+                      <option
+                        key={option.id}
+                        value={option.id}
+                        // an empty set resolves to no pool: no quiz would be served
+                        disabled={option.active_count === 0 && option.id !== questionnaireId}
+                      >
+                        {option.name}{" "}
+                        {option.active_count === 0
+                          ? "(empty - add questions first)"
+                          : `(${option.active_count}q)`}
                       </option>
                     ))}
                   </select>

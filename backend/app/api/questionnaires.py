@@ -6,6 +6,7 @@ from app.api.deps import DbSession, StaffCompany
 from app.models import Questionnaire
 from app.schemas.questionnaires import (
     QuestionnaireCreate,
+    QuestionnaireListItem,
     QuestionnaireOut,
     QuestionnaireUpdate,
 )
@@ -23,9 +24,12 @@ async def _get_or_404(
     return questionnaire
 
 
-@router.get("", response_model=list[QuestionnaireOut])
-async def list_questionnaires(db: DbSession, company: StaffCompany) -> list[Questionnaire]:
-    return await questionnaires_service.list_questionnaires(db, company)
+@router.get("", response_model=list[QuestionnaireListItem])
+async def list_questionnaires(db: DbSession, company: StaffCompany) -> list[QuestionnaireListItem]:
+    """Rows carry what each set serves today (active refs, difficulty split,
+    total time) and which jobs use it, so the list and the job form picker
+    can flag empty sets without resolving refs client-side."""
+    return await questionnaires_service.list_questionnaires_with_stats(db, company)
 
 
 @router.post("", response_model=QuestionnaireOut, status_code=status.HTTP_201_CREATED)

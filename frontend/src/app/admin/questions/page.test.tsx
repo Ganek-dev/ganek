@@ -9,7 +9,7 @@ import {
   type BankPage,
   type JobOut,
   type QuestionOut,
-  type QuestionnaireOut,
+  type QuestionnaireListOut,
 } from "@/lib/api";
 
 import { contrastRatio } from "@/lib/brand";
@@ -82,7 +82,7 @@ const job: JobOut = {
   updated_at: "2026-07-01T00:00:00Z",
 } as JobOut;
 
-const questionnaire: QuestionnaireOut = {
+const questionnaire: QuestionnaireListOut = {
   id: "qnr-1",
   name: "Frontend basics v2",
   description: "",
@@ -90,6 +90,12 @@ const questionnaire: QuestionnaireOut = {
   question_refs: ["css-box-2"],
   created_at: "2026-07-25T10:00:00Z",
   updated_at: "2026-07-25T10:00:00Z",
+  active_count: 1,
+  easy_count: 0,
+  medium_count: 1,
+  hard_count: 0,
+  total_seconds: 15,
+  used_by: [],
 };
 
 const existing: QuestionOut = {

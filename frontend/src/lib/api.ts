@@ -1612,6 +1612,27 @@ export interface QuestionnaireOut {
   updated_at: string;
 }
 
+/** A job whose quiz is attached to a questionnaire. */
+export interface QuestionnaireJobRef {
+  id: string;
+  title: string;
+  status: "draft" | "published" | "closed";
+}
+
+/** List row: the stored set plus what it serves today. `active_count` counts
+ * refs that resolve to an active, visible, unblocked question (the quiz
+ * engine's filter), so it can be lower than `question_refs.length`; the
+ * difficulty split and `total_seconds` (each question's own limit summed)
+ * come from the same rows. `used_by` lists the jobs attached to it. */
+export interface QuestionnaireListOut extends QuestionnaireOut {
+  active_count: number;
+  easy_count: number;
+  medium_count: number;
+  hard_count: number;
+  total_seconds: number;
+  used_by: QuestionnaireJobRef[];
+}
+
 export interface QuestionnaireInput {
   name: string;
   description?: string;
@@ -1620,7 +1641,7 @@ export interface QuestionnaireInput {
 }
 
 export const questionnaires = {
-  list: () => request<QuestionnaireOut[]>("/api/v1/questionnaires"),
+  list: () => request<QuestionnaireListOut[]>("/api/v1/questionnaires"),
   get: (id: string) => request<QuestionnaireOut>(`/api/v1/questionnaires/${id}`),
   create: (payload: QuestionnaireInput) =>
     request<QuestionnaireOut>("/api/v1/questionnaires", {
