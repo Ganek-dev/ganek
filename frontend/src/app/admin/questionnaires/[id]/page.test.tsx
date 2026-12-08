@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -193,6 +193,137 @@ describe("QuestionnaireBuilderPage", () => {
     );
     expect(screen.getByText("Missing question ghost-ref")).toBeInTheDocument();
     expect(screen.queryByText("Missing question py-gil-1")).not.toBeInTheDocument();
+  });
+
+  describe("autosave", () => {
+    it("clearing the name makes zero PATCH calls and asks for a name inline", async () => {
+      render(<QuestionnaireBuilderPage />);
+      const input = await screen.findByLabelText("Questionnaire name");
+      await userEvent.clear(input);
+
+      expect(screen.getByRole("alert")).toHaveTextContent("Name required");
+      expect(input).toHaveAttribute("aria-invalid", "true");
+      expect(screen.getByText("Not saved")).toBeInTheDocument();
+      vi.advanceTimersByTime(5000);
+      await act(async () => {});
+      expect(mockedQnr.update).not.toHaveBeenCalled();
+
+      // a name again: one PATCH with the trimmed name, never "Untitled"
+      await userEvent.type(input, "  Backend basics ");
+      vi.advanceTimersByTime(700);
+      await waitFor(() => expect(mockedQnr.update).toHaveBeenCalledTimes(1));
+      expect(mockedQnr.update.mock.calls[0][1]).toEqual(
+        expect.objectContaining({ name: "Backend basics" }),
+      );
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("whitespace-only name changes are no-ops: no PATCH", async () => {
+      render(<QuestionnaireBuilderPage />);
+      const input = await screen.findByLabelText("Questionnaire name");
+      await userEvent.type(input, "  ");
+      vi.advanceTimersByTime(5000);
+      await act(async () => {});
+      expect(mockedQnr.update).not.toHaveBeenCalled();
+      expect(screen.queryByText("Not saved")).not.toBeInTheDocument();
+    });
+
+    it("never loops: a server echo that differs from the sent name is not re-saved", async () => {
+      mockedQnr.update.mockImplementation(async (_id, patch) =>
+        baseQuestionnaire({ name: `${patch.name ?? ""} (server)`, shuffle: patch.shuffle ?? false }),
+      );
+      render(<QuestionnaireBuilderPage />);
+      await screen.findByText("What does the GIL prevent?");
+      await userEvent.click(screen.getByRole("switch", { name: "Shuffle question order" }));
+      vi.advanceTimersByTime(700);
+      await waitFor(() => expect(mockedQnr.update).toHaveBeenCalledTimes(1));
+      vi.advanceTimersByTime(5000);
+      await act(async () => {});
+      expect(mockedQnr.update).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(/^Saved \d{2}:\d{2}$/)).toBeInTheDocument();
+    });
+
+    it("toggling shuffle then unmounting within 100ms still sends one PATCH", async () => {
+      const { unmount } = render(<QuestionnaireBuilderPage />);
+      await screen.findByText("What does the GIL prevent?");
+      await userEvent.click(screen.getByRole("switch", { name: "Shuffle question order" }));
+      vi.advanceTimersByTime(100);
+      unmount();
+
+      expect(mockedQnr.update).toHaveBeenCalledTimes(1);
+      expect(mockedQnr.update.mock.calls[0][1]).toEqual(expect.objectContaining({ shuffle: true }));
+      expect(mockedQnr.update.mock.calls[0][2]).toEqual({ keepalive: true });
+    });
+
+    it("hiding the tab flushes the pending save with keepalive", async () => {
+      render(<QuestionnaireBuilderPage />);
+      await screen.findByText("What does the GIL prevent?");
+      await userEvent.click(screen.getByRole("switch", { name: "Shuffle question order" }));
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        get: () => "hidden",
+      });
+      try {
+        act(() => {
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+      } finally {
+        Reflect.deleteProperty(document, "visibilityState");
+      }
+      expect(mockedQnr.update).toHaveBeenCalledTimes(1);
+      expect(mockedQnr.update.mock.calls[0][2]).toEqual({ keepalive: true });
+      // the debounce timer was cleared: no second PATCH for the same edit
+      vi.advanceTimersByTime(2000);
+      await act(async () => {});
+      expect(mockedQnr.update).toHaveBeenCalledTimes(1);
+    });
+
+    it("warns before unload only while dirty or saving", async () => {
+      render(<QuestionnaireBuilderPage />);
+      await screen.findByText("What does the GIL prevent?");
+
+      const clean = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(clean);
+      expect(clean.defaultPrevented).toBe(false);
+
+      await userEvent.click(screen.getByRole("switch", { name: "Shuffle question order" }));
+      const dirty = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(dirty);
+      expect(dirty.defaultPrevented).toBe(true);
+
+      vi.advanceTimersByTime(700);
+      await waitFor(() => expect(screen.getByText(/^Saved /)).toBeInTheDocument());
+      const saved = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(saved);
+      expect(saved.defaultPrevented).toBe(false);
+    });
+
+    it("a failed then successful save leaves no error; Retry resends", async () => {
+      mockedQnr.update.mockRejectedValueOnce(new Error("boom"));
+      render(<QuestionnaireBuilderPage />);
+      await screen.findByText("What does the GIL prevent?");
+      await userEvent.click(screen.getByRole("switch", { name: "Shuffle question order" }));
+      vi.advanceTimersByTime(700);
+      await waitFor(() => expect(screen.getByText("Save failed")).toBeInTheDocument());
+      expect(mockedQnr.update).toHaveBeenCalledTimes(1);
+      // the server message is not printed as a page-level error
+      expect(screen.queryByText("boom")).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+      await waitFor(() => expect(mockedQnr.update).toHaveBeenCalledTimes(2));
+      expect(mockedQnr.update.mock.calls[1][1]).toEqual(expect.objectContaining({ shuffle: true }));
+      await waitFor(() => expect(screen.getByText(/^Saved \d{2}:\d{2}$/)).toBeInTheDocument());
+      expect(screen.queryByText("Save failed")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+    });
+
+    it("the breadcrumb follows the typed name", async () => {
+      render(<QuestionnaireBuilderPage />);
+      const input = await screen.findByLabelText("Questionnaire name");
+      await userEvent.clear(input);
+      await userEvent.type(input, "Data v3");
+      expect(screen.getByText(/\/ Data v3$/)).toBeInTheDocument();
+    });
   });
 
   it("deletes and routes back to the index", async () => {

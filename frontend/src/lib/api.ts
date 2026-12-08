@@ -1648,10 +1648,13 @@ export const questionnaires = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  update: (id: string, patch: Partial<QuestionnaireInput>) =>
+  /** `keepalive` lets a save sent while the page unloads still reach the
+   * server (the builder flushes pending edits on leave). */
+  update: (id: string, patch: Partial<QuestionnaireInput>, init?: Pick<RequestInit, "keepalive">) =>
     request<QuestionnaireOut>(`/api/v1/questionnaires/${id}`, {
       method: "PATCH",
       body: JSON.stringify(patch),
+      ...init,
     }),
   delete: (id: string) =>
     request<void>(`/api/v1/questionnaires/${id}`, { method: "DELETE" }),
