@@ -400,7 +400,9 @@ async def test_demo_reports_have_history(db_session: AsyncSession) -> None:
     # rejections leave from at least two different stages
     assert len({step.stage for step in out.funnel if step.rejected_from > 0}) >= 2
     assert any(t.n >= 3 and t.median_days is not None for t in out.time_in_stage)
-    assert len(out.diagnosis) == 2 and not out.diagnosis[0].startswith("Not enough")
+    # the box never vanishes: a named pattern or "No pattern yet", never "Not enough"
+    assert out.diagnosis and not out.diagnosis[0].startswith("Not enough")
+    assert all("percent" not in line for line in out.diagnosis)
 
     # walking stages queues no mail: only the seeded, already SENT rows exist
     mails = (

@@ -63,4 +63,4 @@ Every median is shown with its n. Below 3 data points it shows "-" instead of a 
 
 ### Diagnosis
 
-With at least 10 applications in the cohort, Reports adds one or two plain sentences: the step most candidates left from (rejected or withdrew), and the stage with the longest median time. Below 10 it says there is not enough data yet. It states what the numbers show and gives no advice and no verdict on any candidate.
+With at least 10 applications in the cohort, Reports adds one or two plain sentences, and only when the numbers have a clear winner: the step most candidates left from (rejected or withdrew) when at least 3 left there and no other step ties it, and the stage with the longest median time when it beats every other stage by at least a day. Medians within a day of each other read as similar. When nothing qualifies it says "No pattern yet" with the counts. Below 10 it says there is not enough data yet. It states what the numbers show and gives no advice and no verdict on any candidate.

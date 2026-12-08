@@ -38,6 +38,8 @@ TIMED_STAGES = FUNNEL_ORDER[:-1]  # a stay in hired never ends
 OUTCOMES = (S.REJECTED, S.WITHDRAWN)
 MIN_N = 3  # a median needs this many values, else "-"
 MIN_COHORT = 10  # the diagnosis needs this many applications
+MIN_LEAVERS = 3  # a leak needs this many leavers at one step
+CLEAR_DAYS = 1  # a slow stage must beat every other qualifying median by this
 PERIOD_DAYS: dict[str, int] = {"30d": 30, "90d": 90, "12m": 365}
 PERIOD_WEEKS: dict[str, int] = {"30d": 6, "90d": 14, "12m": 53, "all": 53}
 
@@ -245,35 +247,71 @@ def _label(stage: ApplicationStage, *, step: bool = False) -> str:
     return "Applied" if step and stage is S.NEW else stage.value.capitalize()
 
 
+def _leak(steps: list[FunnelStep]) -> tuple[str | None, str]:
+    """The step most leavers left from, as a sentence, or None plus the reason
+    there is none. Needs at least MIN_LEAVERS leavers at one step and a strict
+    maximum; the last step has no next, so it can never be named."""
+    left = [step.rejected_from + step.withdrawn_from for step in steps]
+    total = sum(left)
+    if total == 0:
+        return None, "nobody has left yet"
+    top = max(left)
+    winners = [i for i, n in enumerate(left) if n == top]
+    if top < MIN_LEAVERS:
+        return None, f"{total} left so far"
+    if len(winners) > 1:
+        return None, f"exits are spread across steps ({total} left)"
+    if winners[0] == len(steps) - 1:  # the last step has no next to name
+        return None, f"most exits are from {_label(steps[-1].stage)} ({top} of {total} who left)"
+    i = winners[0]
+    return (
+        f"Most exits so far: between {_label(steps[i].stage, step=True)} and "
+        f"{_label(steps[i + 1].stage, step=True)} ({top} of {total} who left).",
+        "",
+    )
+
+
+def _slow(times: list[StageTime]) -> tuple[str | None, str]:
+    """The stage that is clearly slowest, as a sentence, or None plus the
+    reason. Qualifying stages have a median (n >= MIN_N); the winner beats
+    every other one by CLEAR_DAYS. Medians all within CLEAR_DAYS of each other
+    read as similar instead."""
+    qualifying = [t for t in times if t.median_days is not None and t.n >= MIN_N]
+    if len(qualifying) < 2:
+        reason = (
+            f"no stage has {MIN_N} completed stays yet"
+            if not qualifying
+            else f"only one stage has {MIN_N} or more completed stays"
+        )
+        return None, reason
+    medians = sorted((t.median_days or 0) for t in qualifying)
+    if medians[-1] - medians[-2] >= CLEAR_DAYS:
+        slowest = max(qualifying, key=lambda t: t.median_days or 0)
+        return (
+            f"Candidates wait longest in {_label(slowest.stage)}: "
+            f"median {slowest.median_days:g} days (n = {slowest.n}).",
+            "",
+        )
+    if medians[-1] - medians[0] < CLEAR_DAYS:
+        about = round(median(medians))
+        unit = "day" if about == 1 else "days"
+        return f"Time in stage is similar across stages (about {about} {unit}).", ""
+    return None, "no stage is clearly slower than the rest"
+
+
 def diagnosis(steps: list[FunnelStep], times: list[StageTime], cohort_size: int) -> list[str]:
+    """Rule-based sentences only, and only with a clear winner (owner decision
+    2026-12-07): a leak needs a strict maximum of MIN_LEAVERS or more, a slow
+    stage needs a CLEAR_DAYS lead. When nothing qualifies the box says so with
+    the counts instead of disappearing. No ML, no advice, no verdicts."""
     if cohort_size < MIN_COHORT:
         return [f"Not enough data yet ({cohort_size} applications)"]
-    lines: list[str] = []
-    # the step the most candidates left from; the last step has no next
-    best: int | None = None
-    for i, step in enumerate(steps[:-1]):
-        left = step.rejected_from + step.withdrawn_from
-        if left > 0 and (
-            best is None or left > steps[best].rejected_from + steps[best].withdrawn_from
-        ):
-            best = i
-    if best is not None and steps[best].pass_through is not None:
-        pct = round(steps[best].pass_through or 0)
-        lines.append(
-            f"Most candidates leave between {_label(steps[best].stage, step=True)} and "
-            f"{_label(steps[best + 1].stage, step=True)}: {pct} percent move on."
-        )
-    slowest: StageTime | None = None
-    for t in times:
-        if t.median_days is not None and t.n >= MIN_N:
-            if slowest is None or (slowest.median_days or 0) < t.median_days:
-                slowest = t
-    if slowest is not None:
-        lines.append(
-            f"Candidates wait longest in {_label(slowest.stage)}: "
-            f"median {slowest.median_days:g} days (n = {slowest.n})."
-        )
-    return lines
+    leak, leak_reason = _leak(steps)
+    slow, slow_reason = _slow(times)
+    lines = [line for line in (leak, slow) if line is not None]
+    if lines:
+        return lines
+    return [f"No pattern yet: {leak_reason}, {slow_reason}."]
 
 
 def period_bounds(

@@ -244,16 +244,28 @@ def _times(*rows: tuple[S, float | None, int]) -> list[StageTime]:
     return [StageTime(stage=s, median_days=m, n=n, oldest_live_days=None) for s, m, n in rows]
 
 
-def test_diagnosis_names_largest_left_not_lowest_pass_through() -> None:
+def test_diagnosis_leak_needs_a_strict_maximum_of_three_leavers() -> None:
     steps = _steps([3, 47, 19, 2, 0], [90.0, 55.0, 19.0, 80.0, None])
-    lines = r.diagnosis(steps, [], 100)
-    assert lines == ["Most candidates leave between Screening and Interview: 55 percent move on."]
+    assert r.diagnosis(steps, [], 100) == [
+        "Most exits so far: between Screening and Interview (47 of 71 who left)."
+    ]
+    # one leaver at each of three steps (B9 F1): no step is named, no percent
+    one_each = _steps([1, 1, 1, 0, 0], [90.0, 50.0, 40.0, 80.0, None])
+    assert r.diagnosis(one_each, [], 20) == [
+        "No pattern yet: 3 left so far, no stage has 3 completed stays yet."
+    ]
+    # three leavers, but tied between two steps
+    tied = _steps([0, 5, 5, 0, 0], [90.0, 50.0, 40.0, 80.0, None])
+    assert r.diagnosis(tied, [], 50) == [
+        "No pattern yet: exits are spread across steps (10 left), "
+        "no stage has 3 completed stays yet."
+    ]
 
 
 def test_diagnosis_calls_the_first_step_applied_but_the_stage_new() -> None:
     steps = _steps([9, 0, 0, 0, 0], [50.0, None, None, None, None])
     assert r.diagnosis(steps, [], 20) == [
-        "Most candidates leave between Applied and Screening: 50 percent move on."
+        "Most exits so far: between Applied and Screening (9 of 9 who left)."
     ]
     times = _times((S.NEW, 9.0, 4), (S.SCREENING, 2.0, 4))
     assert r.diagnosis(_steps([0] * 5, [None] * 5), times, 20) == [
@@ -274,18 +286,25 @@ def test_weekly_range_covers_every_day_of_each_window() -> None:
     assert r.PERIOD_WEEKS == {"30d": 6, "90d": 14, "12m": 53, "all": 53}
 
 
-def test_diagnosis_tie_goes_earlier_and_omitted_when_nobody_left() -> None:
-    steps = _steps([0, 5, 5, 0, 0], [90.0, 50.0, 40.0, 80.0, None])
-    assert r.diagnosis(steps, [], 50)[0].startswith("Most candidates leave between Screening")
-    assert r.diagnosis(_steps([0, 0, 0, 0, 0], [90.0, 50.0, 40.0, 80.0, None]), [], 50) == []
+def test_diagnosis_nobody_left_and_empty_cohort() -> None:
+    quiet = _steps([0, 0, 0, 0, 0], [90.0, 50.0, 40.0, 80.0, None])
+    assert r.diagnosis(quiet, [], 50) == [
+        "No pattern yet: nobody has left yet, no stage has 3 completed stays yet."
+    ]
+    assert r.diagnosis(r.funnel([]), r.time_in_stage([], NOW), 0) == [
+        "Not enough data yet (0 applications)"
+    ]
 
 
 def test_diagnosis_last_step_has_no_next_so_never_named() -> None:
     steps = _steps([0, 0, 0, 0, 9], [90.0, 50.0, 40.0, 80.0, None])
-    assert r.diagnosis(steps, [], 50) == []
+    assert r.diagnosis(steps, [], 50) == [
+        "No pattern yet: most exits are from Hired (9 of 9 who left), "
+        "no stage has 3 completed stays yet."
+    ]
 
 
-def test_diagnosis_slowest_stage_needs_n_three() -> None:
+def test_diagnosis_slowest_stage_needs_n_three_and_a_clear_lead() -> None:
     steps = _steps([0, 0, 0, 0, 0], [None] * 5)
     times = _times(
         (S.NEW, 2.0, 5), (S.SCREENING, None, 2), (S.INTERVIEW, 6.5, 4), (S.OFFER, 3.0, 3)
@@ -293,16 +312,44 @@ def test_diagnosis_slowest_stage_needs_n_three() -> None:
     assert r.diagnosis(steps, times, 20) == [
         "Candidates wait longest in Interview: median 6.5 days (n = 4)."
     ]
-    whole = _times((S.NEW, 4.0, 5), (S.SCREENING, 4.0, 5))
-    assert r.diagnosis(steps, whole, 20) == [
-        "Candidates wait longest in New: median 4 days (n = 5)."
+    # exactly one day ahead counts as clear
+    edge = _times((S.NEW, 4.0, 5), (S.SCREENING, 5.0, 5))
+    assert r.diagnosis(steps, edge, 20) == [
+        "Candidates wait longest in Screening: median 5 days (n = 5)."
+    ]
+    # one qualifying stage has nothing to beat
+    alone = _times((S.NEW, 9.0, 4), (S.SCREENING, None, 2))
+    assert r.diagnosis(steps, alone, 20) == [
+        "No pattern yet: nobody has left yet, only one stage has 3 or more completed stays."
+    ]
+
+
+def test_diagnosis_tied_medians_read_as_similar_not_longest() -> None:
+    steps = _steps([0, 0, 0, 0, 0], [None] * 5)
+    # four stages at 2 days (B9 F2) used to say "wait longest in New"
+    tied = _times((S.NEW, 2.0, 5), (S.SCREENING, 2.0, 5), (S.INTERVIEW, 2.0, 3), (S.OFFER, 2.0, 3))
+    assert r.diagnosis(steps, tied, 20) == [
+        "Time in stage is similar across stages (about 2 days)."
+    ]
+    close = _times((S.NEW, 4.0, 5), (S.SCREENING, 4.5, 5))
+    assert r.diagnosis(steps, close, 20) == [
+        "Time in stage is similar across stages (about 4 days)."
+    ]
+    quick = _times((S.NEW, 1.0, 5), (S.SCREENING, 1.0, 5))
+    assert r.diagnosis(steps, quick, 20) == [
+        "Time in stage is similar across stages (about 1 day)."
+    ]
+    # two stages close at the top but a third far below: neither sentence
+    spread = _times((S.NEW, 1.0, 5), (S.INTERVIEW, 6.0, 5), (S.OFFER, 6.5, 3))
+    assert r.diagnosis(steps, spread, 20) == [
+        "No pattern yet: nobody has left yet, no stage is clearly slower than the rest."
     ]
 
 
 def test_diagnosis_below_ten() -> None:
     steps = _steps([9, 0, 0, 0, 0], [50.0, None, None, None, None])
     assert r.diagnosis(steps, [], 9) == ["Not enough data yet (9 applications)"]
-    assert r.diagnosis(steps, [], 10)[0].startswith("Most candidates leave")
+    assert r.diagnosis(steps, [], 10)[0].startswith("Most exits so far")
 
 
 def test_as_of_history_drops_later_moves_and_falls_back() -> None:
