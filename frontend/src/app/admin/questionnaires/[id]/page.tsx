@@ -278,7 +278,9 @@ interface BuilderRowProps {
  * line. Below lg the three controls wrap to their own 40px line under the
  * stem, right-aligned, so the stem keeps the card's width (three 40px
  * targets beside it would leave it 154px on a 390 phone). The pending
- * skeleton uses the same box, so resolving the set swaps content in place. */
+ * skeleton uses the same box, and the loaded content keeps the box's
+ * height even when the preview is short, so resolving the set swaps
+ * content in place. */
 function BuilderRow({
   index,
   question,
@@ -316,7 +318,10 @@ function BuilderRow({
           <div className="mt-1 h-4 w-2/5 animate-pulse rounded-sm bg-muted-fill" />
         </div>
       ) : (
-        <div className="min-w-0 flex-1">
+        /* the skeleton's 60px box below lg (two stem lines, the meta line):
+           a preview that fits one line must not pull the rows, the reorder
+           hint and the library up by a line when it lands */
+        <div className="min-h-[60px] min-w-0 flex-1 lg:min-h-0">
           <p
             title={question ? promptPreviewText(question.prompt_md, Infinity) : undefined}
             className="line-clamp-2 text-[13.5px] leading-5 font-medium [overflow-wrap:anywhere] lg:line-clamp-1"
