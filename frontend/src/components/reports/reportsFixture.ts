@@ -41,7 +41,7 @@ export const reportsFixture: ReportsOut = {
     { source: "indeed", applications: 23, reached_interview: 4, hires: 0 },
   ],
   diagnosis: [
-    "Most candidates leave between Screening and Interview: 35 percent move on.",
+    "Most exits so far: between Screening and Interview (47 of 111 who left).",
     "Candidates wait longest in Screening: median 9 days (n = 78).",
   ],
   quiz_scores: {
