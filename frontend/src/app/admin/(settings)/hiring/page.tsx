@@ -54,6 +54,7 @@ export default function HiringSettingsPage() {
   const [decisionWindow, setDecisionWindow] = useState(String(DEFAULT_DECISION_WINDOW));
   const [savedWindow, setSavedWindow] = useState(DEFAULT_DECISION_WINDOW);
   const [windowError, setWindowError] = useState<string | null>(null);
+  const [savingWindow, setSavingWindow] = useState(false);
 
   useEffect(() => {
     companyApi
@@ -124,6 +125,7 @@ export default function HiringSettingsPage() {
     }
     setWindowError(null);
     if (value === savedWindow) return;
+    setSavingWindow(true);
     try {
       // the default goes back as null so a later default change reaches it
       await companyApi.updateSettings({
@@ -133,6 +135,8 @@ export default function HiringSettingsPage() {
       setNotice("Saved");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save");
+    } finally {
+      setSavingWindow(false);
     }
   }
 
@@ -199,10 +203,11 @@ export default function HiringSettingsPage() {
             value={decisionWindow}
             aria-invalid={windowError !== null}
             aria-describedby={
-              windowError ? "decision-window-error decision-window-help" : "decision-window-help"
+              windowError
+                ? "decision-window-error decision-window-scope decision-window-help"
+                : "decision-window-scope decision-window-help"
             }
             onChange={(event) => setDecisionWindow(event.target.value)}
-            onBlur={saveWindow}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
                 event.preventDefault();
@@ -212,6 +217,17 @@ export default function HiringSettingsPage() {
             className="h-8 w-[72px] rounded-md border border-edge bg-surface px-2 font-mono text-[13px] outline-none focus:border-g400"
           />
           <span className="text-[13px] text-g600">days of applying</span>
+          {/* an explicit Save, never on blur: the window is a promise to
+              new applicants, so changing it is a deliberate step */}
+          <button
+            type="button"
+            disabled={savingWindow}
+            aria-label="Save decision window"
+            onClick={() => void saveWindow()}
+            className="ml-1 inline-flex h-8 items-center justify-center rounded-md bg-inverse px-3 text-[13.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
+          >
+            Save
+          </button>
         </div>
         {windowError ? (
           <p
@@ -221,6 +237,9 @@ export default function HiringSettingsPage() {
             {windowError}
           </p>
         ) : null}
+        <p id="decision-window-scope" className="mt-2 text-[12.5px] leading-[18px] text-g600">
+          Applies to people who apply from now on. Applicants already waiting keep their date.
+        </p>
         <p id="decision-window-help" className="mt-2 text-[12.5px] leading-[18px] text-g500">
           The candidate status page shows this date. Change it for one candidate from their
           panel; once it passes without a decision the page says you are running late instead
