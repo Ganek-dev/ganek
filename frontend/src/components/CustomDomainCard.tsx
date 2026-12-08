@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Check, Clock } from "lucide-react";
 
 import { CopyButton } from "@/components/CopyButton";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { companyApi, type CustomDomainOut } from "@/lib/api";
 import { useLocale } from "@/lib/i18n/locale";
 
@@ -18,7 +19,10 @@ import { useLocale } from "@/lib/i18n/locale";
  * DNS pain points it answers: the exact record with copy buttons, a note
  * for DNS panels that append the zone to the host field, and the server's
  * own reason when the record is not visible yet instead of a silent
- * "pending" that never moves. */
+ * "pending" that never moves.
+ *
+ * Remove asks first and names the consequence: a verified domain stops
+ * routing the moment it is gone, so every link to it breaks. */
 
 const labelCls = "text-[13.5px] font-semibold";
 const hintCls = "text-[12.5px] leading-[18px] text-g500";
@@ -37,6 +41,8 @@ export function CustomDomainCard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
+  const cancelRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -181,10 +187,7 @@ export function CustomDomainCard() {
             <button
               type="button"
               disabled={busy}
-              onClick={() => {
-                setInput("");
-                run(companyApi.removeDomain, t("customDomain.removed"), t("customDomain.removeFailed"));
-              }}
+              onClick={() => setConfirmingRemove(true)}
               className="inline-flex h-8 items-center rounded-md px-2 text-[13px] font-medium text-red-600 hover:bg-muted-fill disabled:opacity-50 dark:text-red-400"
             >
               {t("customDomain.remove")}
@@ -227,6 +230,59 @@ export function CustomDomainCard() {
           ) : null}
         </div>
       )}
+
+      <Dialog
+        open={confirmingRemove}
+        onOpenChange={(open) => {
+          if (!open) setConfirmingRemove(false);
+        }}
+      >
+        {confirmingRemove && state.domain !== null ? (
+          <DialogContent
+            showClose={false}
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              cancelRef.current?.focus();
+            }}
+          >
+            <DialogTitle className="break-words">
+              {t("customDomain.removeTitle", { domain: state.domain })}
+            </DialogTitle>
+            <DialogDescription>
+              {t(
+                state.status === "verified"
+                  ? "customDomain.removeVerifiedBody"
+                  : "customDomain.removePendingBody",
+              )}
+            </DialogDescription>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                ref={cancelRef}
+                type="button"
+                onClick={() => setConfirmingRemove(false)}
+                className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill"
+              >
+                {t("common.cancel")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmingRemove(false);
+                  setInput("");
+                  void run(
+                    companyApi.removeDomain,
+                    t("customDomain.removed"),
+                    t("customDomain.removeFailed"),
+                  );
+                }}
+                className="inline-flex h-8 items-center rounded-md border border-danger px-3.5 text-[13px] font-semibold text-danger hover:bg-danger-soft"
+              >
+                {t("customDomain.removeConfirm")}
+              </button>
+            </div>
+          </DialogContent>
+        ) : null}
+      </Dialog>
     </div>
   );
 }

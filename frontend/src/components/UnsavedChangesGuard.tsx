@@ -33,7 +33,28 @@ function inAppDestination(anchor: HTMLAnchorElement): string | null {
   return url.pathname + url.search + url.hash;
 }
 
-export function UnsavedChangesGuard({ isDirty }: { isDirty: () => boolean }) {
+export interface UnsavedChangesLabels {
+  title: string;
+  body: string;
+  stay: string;
+  leave: string;
+}
+
+/** The dialog's English copy; a translated screen passes its own. */
+export const UNSAVED_CHANGES_LABELS: UnsavedChangesLabels = {
+  title: "Leave without saving?",
+  body: "Your changes are not saved yet. If you leave now they are lost.",
+  stay: "Keep editing",
+  leave: "Leave without saving",
+};
+
+export function UnsavedChangesGuard({
+  isDirty,
+  labels = UNSAVED_CHANGES_LABELS,
+}: {
+  isDirty: () => boolean;
+  labels?: UnsavedChangesLabels;
+}) {
   const router = useRouter();
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const stayRef = useRef<HTMLButtonElement>(null);
@@ -81,10 +102,8 @@ export function UnsavedChangesGuard({ isDirty }: { isDirty: () => boolean }) {
             stayRef.current?.focus();
           }}
         >
-          <DialogTitle>Leave without saving?</DialogTitle>
-          <DialogDescription>
-            Your changes are not saved yet. If you leave now they are lost.
-          </DialogDescription>
+          <DialogTitle>{labels.title}</DialogTitle>
+          <DialogDescription>{labels.body}</DialogDescription>
           <div className="mt-4 flex justify-end gap-2">
             <button
               ref={stayRef}
@@ -92,7 +111,7 @@ export function UnsavedChangesGuard({ isDirty }: { isDirty: () => boolean }) {
               onClick={() => setPendingHref(null)}
               className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill"
             >
-              Keep editing
+              {labels.stay}
             </button>
             <button
               type="button"
@@ -103,7 +122,7 @@ export function UnsavedChangesGuard({ isDirty }: { isDirty: () => boolean }) {
               }}
               className="inline-flex h-8 items-center rounded-md bg-inverse px-3.5 text-[13px] font-semibold text-inverse-foreground hover:brightness-[0.94]"
             >
-              Leave without saving
+              {labels.leave}
             </button>
           </div>
         </DialogContent>

@@ -133,8 +133,44 @@ describe("CustomDomainCard", () => {
     expect(await screen.findByText(/no longer includes custom domains/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Verify" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove domain" }));
     expect(mocked.removeDomain).toHaveBeenCalled();
     expect(await screen.findByText(/part of the Team plan/)).toBeInTheDocument();
+  });
+
+  it("removes a verified domain only after the confirm, which names what breaks", async () => {
+    mocked.domain.mockResolvedValue(
+      make({ domain: "careers.acme.com", status: "verified", verified_at: "2026-12-01T10:00:00Z" }),
+    );
+    mocked.removeDomain.mockResolvedValue(make());
+    render(<CustomDomainCard />);
+    await userEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Remove careers.acme.com?");
+    expect(dialog).toHaveTextContent("links to it break");
+    expect(mocked.removeDomain).not.toHaveBeenCalled();
+    // focus starts on Cancel, so Enter on a slip changes nothing
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(mocked.removeDomain).not.toHaveBeenCalled();
+    expect(screen.getByText("careers.acme.com")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove domain" }));
+    expect(mocked.removeDomain).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole("status")).toHaveTextContent("Domain removed");
+    expect(screen.getByLabelText("Custom domain")).toBeInTheDocument();
+  });
+
+  it("says a pending domain only loses its DNS check", async () => {
+    mocked.domain.mockResolvedValue(pending);
+    render(<CustomDomainCard />);
+    await userEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("The pending DNS check is dropped.");
+    expect(dialog).not.toHaveTextContent("links to it break");
+    expect(dialog.textContent).not.toMatch(/[\u2013\u2014]/);
   });
 
   it("says so when the settings fail to load", async () => {

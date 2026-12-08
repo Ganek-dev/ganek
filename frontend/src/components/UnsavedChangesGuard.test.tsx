@@ -90,4 +90,28 @@ describe("UnsavedChangesGuard", () => {
     window.dispatchEvent(cleanUnload);
     expect(cleanUnload.defaultPrevented).toBe(false);
   });
+
+  it("speaks the screen's language when given labels", async () => {
+    render(
+      <>
+        <Link href="/admin/hiring">Einstellungen</Link>
+        <UnsavedChangesGuard
+          isDirty={() => true}
+          labels={{
+            title: "Ohne Speichern verlassen?",
+            body: "Ihre Änderungen sind noch nicht gespeichert.",
+            stay: "Weiter bearbeiten",
+            leave: "Ohne Speichern verlassen",
+          }}
+        />
+      </>,
+    );
+    await clickThrough("Einstellungen");
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Ohne Speichern verlassen?");
+    expect(dialog).toHaveTextContent("Ihre Änderungen sind noch nicht gespeichert.");
+    expect(screen.getByRole("button", { name: "Weiter bearbeiten" })).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Ohne Speichern verlassen" }));
+    expect(push).toHaveBeenCalledWith("/admin/hiring");
+  });
 });
