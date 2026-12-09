@@ -3,13 +3,17 @@ import { describe, expect, it } from "vitest";
 import {
   AA_NON_TEXT,
   AA_TEXT,
+  DEFAULT_BRAND,
+  DEFAULT_BRAND_DARK,
   SURFACE_DARK,
   SURFACE_LIGHT,
   brandForeground,
   brandStyle,
   brandTextValue,
   contrastRatio,
+  darkFill,
   isBrandRadius,
+  isDefaultBrand,
   normalizeHex,
   parseHex,
   readableOn,
@@ -71,8 +75,28 @@ describe("brand", () => {
       "--brand-primary-text": "color-mix(in srgb, #cb4d29, #e4572e var(--theme-dark-mix, 0%))",
     });
     const fallback = brandStyle(undefined);
-    expect(fallback["--brand-primary" as keyof typeof fallback]).toBe("#18181b");
+    expect(fallback["--brand-primary" as keyof typeof fallback]).toBe(
+      "color-mix(in srgb, #18181b, #ededf0 var(--theme-dark-mix, 0%))",
+    );
     expect(brandStyle("javascript:alert(1)")).toEqual(brandStyle(undefined));
+  });
+
+  it("the default brand gets a light fill on dark surfaces that stands out", () => {
+    // #18181b saved is the same as unset (Save stores it as null)
+    expect(brandStyle("#18181B")).toEqual(brandStyle(undefined));
+    const style = brandStyle(undefined) as Record<string, string>;
+    expect(style["--brand-primary-foreground"]).toBe(
+      "color-mix(in srgb, #ffffff, #18181b var(--theme-dark-mix, 0%))",
+    );
+    expect(isDefaultBrand("#18181b")).toBe(true);
+    expect(isDefaultBrand("#2563eb")).toBe(false);
+    expect(darkFill("#18181b")).toBe(DEFAULT_BRAND_DARK);
+    expect(darkFill("#2563eb")).toBe("#2563eb");
+    expect(contrastRatio(DEFAULT_BRAND_DARK, SURFACE_DARK)!).toBeGreaterThanOrEqual(AA_NON_TEXT);
+    expect(contrastRatio(DEFAULT_BRAND, SURFACE_LIGHT)!).toBeGreaterThanOrEqual(AA_NON_TEXT);
+    expect(
+      contrastRatio(DEFAULT_BRAND_DARK, brandForeground(DEFAULT_BRAND_DARK))!,
+    ).toBeGreaterThanOrEqual(AA_TEXT);
   });
 
   it("exposes the WCAG floors the branding readout compares against", () => {

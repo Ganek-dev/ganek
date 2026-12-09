@@ -70,6 +70,7 @@ describe("QuestionnaireCandidatePreview", () => {
     expect(screen.queryByText(/shuffled/)).not.toBeInTheDocument();
     const options = screen.getByRole("list", { name: "Options" });
     await waitFor(() => expect(companyApi.get).toHaveBeenCalled());
-    expect(options.closest("[style]")).toHaveStyle({ "--brand-primary": DEFAULT_BRAND });
+    const frame = options.closest("[style]") as HTMLElement;
+    expect(frame.style.getPropertyValue("--brand-primary")).toContain(DEFAULT_BRAND);
   });
 });

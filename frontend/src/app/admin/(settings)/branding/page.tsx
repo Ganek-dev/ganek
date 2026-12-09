@@ -21,6 +21,7 @@ import {
   SURFACE_LIGHT,
   brandForeground,
   contrastRatio,
+  darkFill,
   normalizeHex,
   readableOn,
   type BrandRadius,
@@ -173,13 +174,18 @@ export default function BrandingPage() {
   const previewColor = normalizedColor ?? DEFAULT_BRAND;
   const foreground = brandForeground(previewColor);
   // the same helpers brandStyle() feeds to candidate pages, so the readout
-  // reports what candidates get, not a check of the fill alone
-  const textContrast = contrastRatio(previewColor, foreground) ?? 0;
+  // reports what candidates get, not a check of the fill alone; the default
+  // brand has its own light fill on dark surfaces (lib/brand.ts darkFill)
+  const fillOnDark = darkFill(previewColor);
+  const textContrast = Math.min(
+    contrastRatio(previewColor, foreground) ?? 0,
+    contrastRatio(fillOnDark, brandForeground(fillOnDark)) ?? 0,
+  );
   const textOk = textContrast >= AA_TEXT;
   const linkLight = readableOn(previewColor, SURFACE_LIGHT);
   const linkDark = readableOn(previewColor, SURFACE_DARK);
   const fillLight = contrastRatio(previewColor, SURFACE_LIGHT) ?? 0;
-  const fillDark = contrastRatio(previewColor, SURFACE_DARK) ?? 0;
+  const fillDark = contrastRatio(fillOnDark, SURFACE_DARK) ?? 0;
   const intlLocale = dateLocale(locale);
   const fillLabel = (ratio: number) =>
     ratio >= AA_NON_TEXT
@@ -198,6 +204,10 @@ export default function BrandingPage() {
   // read at the moment of leaving, so a card put back to its saved values
   // never prompts
   const isDirty = useCallback(() => dirtyRef.current, []);
+  // nothing stored yet: the owner sees the default theme and can keep it,
+  // which stores the choice so the setup checklist ticks the branding step
+  const themeUnset =
+    company !== null && !company.theme.primary_color && !company.theme.radius;
 
   function changeColor(next: string) {
     setColor(next);
@@ -220,20 +230,36 @@ export default function BrandingPage() {
 
   async function save() {
     if (normalizedColor === null) return;
+    await storeTheme(
+      {
+        primary_color: normalizedColor === DEFAULT_BRAND ? null : normalizedColor,
+        radius: radius === "default" ? null : radius,
+      },
+      "branding.saved",
+    );
+  }
+
+  /** "Keep default": an explicit "default" radius is a stored choice that
+   * looks exactly like no choice on candidate pages. */
+  async function keepDefault() {
+    await storeTheme({ primary_color: null, radius: "default" }, "branding.keptDefault");
+  }
+
+  async function storeTheme(
+    patch: { primary_color: string | null; radius: BrandRadius | null },
+    doneKey: MessageKey,
+  ) {
     setThemeError(null);
     setThemeNotice(null);
     setBusy(true);
     try {
-      const updated = await companyApi.updateBranding({
-        primary_color: normalizedColor === DEFAULT_BRAND ? null : normalizedColor,
-        radius: radius === "default" ? null : radius,
-      });
+      const updated = await companyApi.updateBranding(patch);
       setCompany(updated);
       const theme = themeOf(updated);
       setSaved(theme);
       setColor(theme.color);
       setRadius(theme.radius);
-      setThemeNotice(t("branding.saved"));
+      setThemeNotice(t(doneKey));
     } catch (err) {
       setThemeError(err instanceof Error ? err.message : t("branding.saveFailed"));
     } finally {
@@ -561,6 +587,16 @@ export default function BrandingPage() {
                 {busy ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : null}
                 {t("branding.save")}
               </button>
+              {themeUnset && !dirty ? (
+                <button
+                  type="button"
+                  onClick={keepDefault}
+                  disabled={busy}
+                  className="inline-flex h-9 items-center rounded-md border border-edge bg-surface px-4 text-[13.5px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50"
+                >
+                  {t("branding.keepDefault")}
+                </button>
+              ) : null}
               {dirty ? (
                 <>
                   <span className="text-[12.5px] font-medium text-amber-700 dark:text-amber-300">
