@@ -6,8 +6,10 @@ import { ApiError, review, scorecards, type ReviewApplicationOut, type Scorecard
 
 import ReviewDetailPage from "./page";
 
+const push = vi.fn();
 vi.mock("next/navigation", () => ({
   useParams: () => ({ applicationId: "a1" }),
+  useRouter: () => ({ push }),
 }));
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -84,7 +86,10 @@ function detail(over: Partial<ReviewApplicationOut> = {}): ReviewApplicationOut 
 }
 
 describe("ReviewDetailPage", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.sessionStorage.clear();
+  });
 
   it("shows skeletons while loading", () => {
     mockedReview.get.mockReturnValue(new Promise(() => {}));
@@ -291,5 +296,79 @@ describe("ReviewDetailPage", () => {
     expect(within(alert).getByText(/boom/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("heading", { name: "Ada Lovelace" })).toBeInTheDocument();
+  });
+
+  it("asks before the back link drops a typed scorecard", async () => {
+    const user = userEvent.setup();
+    mockedReview.get.mockResolvedValue(detail());
+    render(<ReviewDetailPage />);
+    await screen.findByRole("heading", { name: "Ada Lovelace" });
+    await user.type(screen.getByLabelText("Comment"), "first thoughts");
+    const reached = vi.fn((event: MouseEvent) => event.preventDefault());
+    document.addEventListener("click", reached);
+    try {
+      await user.click(screen.getByRole("link", { name: "Your candidates" }));
+    } finally {
+      document.removeEventListener("click", reached);
+    }
+    expect(reached).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toHaveTextContent("Leave without saving?");
+    await user.click(screen.getByRole("button", { name: "Leave without saving" }));
+    expect(push).toHaveBeenCalledWith("/review");
+  });
+
+  it("restores a typed scorecard after a reload", async () => {
+    const user = userEvent.setup();
+    mockedReview.get.mockResolvedValue(detail());
+    const first = render(<ReviewDetailPage />);
+    await screen.findByRole("heading", { name: "Ada Lovelace" });
+    await user.click(screen.getByLabelText("3 of 4"));
+    await user.type(screen.getByLabelText("Comment"), "keep this");
+    first.unmount();
+
+    render(<ReviewDetailPage />);
+    await screen.findByRole("heading", { name: "Ada Lovelace" });
+    expect(screen.getByLabelText("3 of 4")).toBeChecked();
+    expect(screen.getByLabelText("Comment")).toHaveValue("keep this");
+  });
+
+  it("Cancel in edit mode restores the card and sends nothing", async () => {
+    const user = userEvent.setup();
+    const mine = card({
+      state: "submitted",
+      submitted_at: "2026-11-01T10:00:00Z",
+      ratings: { c1: 2 },
+      recommendation: "no",
+      can_edit: true,
+    });
+    mockedReview.get.mockResolvedValue(detail({ mine, hidden_until_submitted: false }));
+    render(<ReviewDetailPage />);
+    await user.click(await screen.findByRole("button", { name: "Edit" }));
+    await user.type(screen.getByLabelText("Comment"), "second thoughts");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Comment")).not.toBeInTheDocument();
+    expect(mockedCards.submit).not.toHaveBeenCalled();
+    expect(window.sessionStorage.length).toBe(0);
+  });
+
+  it("reopens the edit form after a reload mid-edit", async () => {
+    const user = userEvent.setup();
+    const mine = card({
+      state: "submitted",
+      submitted_at: "2026-11-01T10:00:00Z",
+      ratings: { c1: 2 },
+      recommendation: "no",
+      can_edit: true,
+    });
+    mockedReview.get.mockResolvedValue(detail({ mine, hidden_until_submitted: false }));
+    const first = render(<ReviewDetailPage />);
+    await user.click(await screen.findByRole("button", { name: "Edit" }));
+    await user.type(screen.getByLabelText("Comment"), "changed my mind");
+    first.unmount();
+
+    render(<ReviewDetailPage />);
+    expect(await screen.findByLabelText("Comment")).toHaveValue("changed my mind");
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeInTheDocument();
   });
 });
