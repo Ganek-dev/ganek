@@ -7,11 +7,14 @@ import { dateLocale, formatAge, useLocale } from "@/lib/i18n/locale";
 import type { MessageKey } from "@/lib/i18n/messages";
 
 /** Company-wide read-access log (Settings > Privacy), admins only: who
- * opened which candidate, filtered by teammate and action, newest first,
+ * opened which candidate, filtered by teammate, action, candidate (name or
+ * email) and a from / to day range, newest first,
  * with the same filter as a CSV file. The endpoint answers 403 for
  * members and the section then stays hidden. */
 
 const PAGE = 50;
+/** Typing in the candidate search waits this long before it queries. */
+const SEARCH_DELAY_MS = 300;
 
 const ACTION_LABELS: Record<string, MessageKey> = {
   view: "accessLog.actionView",
@@ -29,6 +32,8 @@ function actorName(row: AccessLogRow, t: T): string {
 
 const selectCls =
   "h-8 rounded-md border border-edge bg-surface px-2 text-[13px] text-g700 disabled:opacity-50";
+const dateCls =
+  "h-8 rounded-md border border-edge bg-surface px-2 font-mono text-[12.5px] text-g700 disabled:opacity-50";
 
 /** Exact date and time ("8 Dec 2026, 14:05"), so repeated opens of one
  * candidate stay distinguishable as evidence. */
@@ -48,6 +53,10 @@ export function AccessLogSection({ now }: { now: Date }) {
   const [teammates, setTeammates] = useState<TeamUser[]>([]);
   const [actor, setActor] = useState("");
   const [action, setAction] = useState("");
+  const [candidateDraft, setCandidateDraft] = useState("");
+  const [candidate, setCandidate] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [rows, setRows] = useState<AccessLogRow[] | null>(null);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
@@ -64,8 +73,24 @@ export function AccessLogSection({ now }: { now: Date }) {
   const filters: AccessLogFilters = {
     ...(actor ? { actor_user_id: actor } : {}),
     ...(action ? { action } : {}),
+    ...(candidate ? { candidate } : {}),
+    ...(dateFrom ? { date_from: dateFrom } : {}),
+    ...(dateTo ? { date_to: dateTo } : {}),
   };
-  const filterKey = `${actor}|${action}`;
+  const filterKey = `${actor}|${action}|${candidate}|${dateFrom}|${dateTo}`;
+
+  // The search box stays editable while a page loads; only the settled
+  // text becomes a filter, and only when it differs from the current one.
+  useEffect(() => {
+    const next = candidateDraft.trim();
+    if (next === candidate) return;
+    const timer = setTimeout(() => {
+      setBusy(true);
+      setCandidate(next);
+      setOffset(0);
+    }, SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [candidateDraft, candidate]);
 
   useEffect(() => {
     let cancelled = false;
@@ -103,10 +128,15 @@ export function AccessLogSection({ now }: { now: Date }) {
     setBusy(true);
     setActor("");
     setAction("");
+    setCandidateDraft("");
+    setCandidate("");
+    setDateFrom("");
+    setDateTo("");
     setOffset(0);
   }
 
-  const filtered = actor !== "" || action !== "";
+  const filtered =
+    actor !== "" || action !== "" || candidate !== "" || dateFrom !== "" || dateTo !== "";
 
   return (
     <div className="card space-y-3 p-4">
@@ -142,6 +172,37 @@ export function AccessLogSection({ now }: { now: Date }) {
           <option value="quiz_answers">{t("accessLog.filterQuiz")}</option>
           <option value="dsar_export">{t("accessLog.filterDsar")}</option>
         </select>
+        <input
+          type="search"
+          aria-label={t("accessLog.candidateSearch")}
+          placeholder={t("accessLog.candidatePlaceholder")}
+          value={candidateDraft}
+          maxLength={200}
+          onChange={(event) => setCandidateDraft(event.target.value)}
+          className="h-8 w-44 rounded-md border border-edge bg-surface px-2 text-[13px] text-g700 placeholder:text-g500"
+        />
+        <label className="flex items-center gap-1.5 text-[12.5px] text-g500">
+          {t("accessLog.from")}
+          <input
+            type="date"
+            value={dateFrom}
+            max={dateTo || undefined}
+            disabled={busy}
+            onChange={(event) => changeFilter(setDateFrom, dateFrom, event.target.value)}
+            className={dateCls}
+          />
+        </label>
+        <label className="flex items-center gap-1.5 text-[12.5px] text-g500">
+          {t("accessLog.to")}
+          <input
+            type="date"
+            value={dateTo}
+            min={dateFrom || undefined}
+            disabled={busy}
+            onChange={(event) => changeFilter(setDateTo, dateTo, event.target.value)}
+            className={dateCls}
+          />
+        </label>
         <a
           href={accessLogApi.exportUrl(filters)}
           download

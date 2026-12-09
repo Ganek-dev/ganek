@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -92,6 +92,64 @@ describe("AccessLogSection", () => {
       "/api/v1/access-log/export?format=csv&actor_user_id=u2&action=dsar_export",
     );
     expect(link).toHaveAttribute("download");
+  });
+
+  it("searches by candidate and a day range, and the CSV link carries every filter", async () => {
+    mocked.list.mockResolvedValue({ items: [row({})], total: 1 });
+    render(<AccessLogSection now={NOW} />);
+    await screen.findAllByRole("row");
+    await userEvent.type(screen.getByLabelText("Candidate"), "  hruby ");
+    await waitFor(() =>
+      expect(mocked.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ candidate: "hruby", offset: 0 }),
+      ),
+    );
+    // typing only queries once the text settles, not per keystroke
+    expect(mocked.list.mock.calls.filter(([p]) => p?.candidate !== undefined)).toHaveLength(1);
+    await waitFor(() => expect(screen.getByLabelText("From")).toBeEnabled());
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-10-01" } });
+    await waitFor(() =>
+      expect(mocked.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ candidate: "hruby", date_from: "2026-10-01" }),
+      ),
+    );
+    await waitFor(() => expect(screen.getByLabelText("To")).toBeEnabled());
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-10-24" } });
+    await waitFor(() =>
+      expect(mocked.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ date_from: "2026-10-01", date_to: "2026-10-24" }),
+      ),
+    );
+    expect(screen.getByLabelText("From")).toHaveAttribute("max", "2026-10-24");
+    expect(screen.getByLabelText("To")).toHaveAttribute("min", "2026-10-01");
+    await waitFor(() => expect(screen.getByLabelText("Teammate")).toBeEnabled());
+    await userEvent.selectOptions(screen.getByLabelText("Teammate"), "u2");
+    await waitFor(() =>
+      expect(screen.getByRole("link", { name: "Download CSV" })).toHaveAttribute(
+        "href",
+        "/api/v1/access-log/export?format=csv&actor_user_id=u2&candidate=hruby&date_from=2026-10-01&date_to=2026-10-24",
+      ),
+    );
+  });
+
+  it("clears the candidate search and the day range with the other filters", async () => {
+    mocked.list.mockImplementation(async (params) =>
+      params?.candidate ? { items: [], total: 0 } : { items: [row({})], total: 1 },
+    );
+    render(<AccessLogSection now={NOW} />);
+    await screen.findAllByRole("row");
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-10-24" } });
+    await userEvent.type(screen.getByLabelText("Candidate"), "nobody");
+    expect(await screen.findByText("No entries match these filters.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(await screen.findAllByRole("row")).toHaveLength(2);
+    expect(screen.getByLabelText("Candidate")).toHaveValue("");
+    expect(screen.getByLabelText("To")).toHaveValue("");
+    expect(mocked.list).toHaveBeenLastCalledWith({ limit: 50, offset: 0 });
+    expect(screen.getByRole("link", { name: "Download CSV" })).toHaveAttribute(
+      "href",
+      "/api/v1/access-log/export?format=csv",
+    );
   });
 
   it("says no entries match when a filter finds nothing, and clears the filters", async () => {

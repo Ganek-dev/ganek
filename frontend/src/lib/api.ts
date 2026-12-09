@@ -751,6 +751,11 @@ export interface AccessLogFilters {
   api_key_id?: string;
   application_id?: string;
   action?: string;
+  /** Name or email fragment, case-insensitive. */
+  candidate?: string;
+  /** YYYY-MM-DD, whole UTC days, both ends inclusive. */
+  date_from?: string;
+  date_to?: string;
 }
 
 export const accessLogApi = {
