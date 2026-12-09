@@ -10,7 +10,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...original,
-    api: { ...original.api, providers: vi.fn() },
+    api: { ...original.api, providers: vi.fn(), me: vi.fn() },
     team: {
       list: vi.fn(),
       create: vi.fn(),
@@ -64,6 +64,7 @@ describe("TeamPage", () => {
     mocked.anonymize.mockResolvedValue(undefined);
     mocked.removeFromCompany.mockResolvedValue(undefined);
     mockedApi.providers.mockResolvedValue({ google: false, mode: "single" });
+    mockedApi.me.mockResolvedValue({ ...admin, company_id: "c1", has_password: true } as never);
   });
 
   async function openMemberMenu() {
@@ -142,16 +143,18 @@ describe("TeamPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("anonymize 409 detail surfaces in the alert", async () => {
+  it("anonymize 409 detail renders inside that member's row", async () => {
     mocked.anonymize.mockRejectedValue(
       new ApiError(409, "Reassign or cancel their upcoming interviews first"),
     );
     const menu = await openMemberMenu();
     await userEvent.click(menu.getByRole("menuitem", { name: "Remove & anonymize…" }));
     await userEvent.click(screen.getByRole("button", { name: "Yes, remove" }));
-    expect(
-      await screen.findByText("Reassign or cancel their upcoming interviews first"),
-    ).toBeInTheDocument();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Reassign or cancel their upcoming interviews first");
+    const row = screen.getByText("dana.kowalska@x.dev").closest("li");
+    expect(row).not.toBeNull();
+    expect(row).toContainElement(alert);
   });
 
   it("offers the Reviewer role on invite and on member rows, and explains it", async () => {
@@ -213,29 +216,106 @@ describe("TeamPage", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Invite re-sent to sofia@x.dev");
   });
 
-  it("revokes a pending invite", async () => {
+  it("revokes a pending invite after an inline confirm", async () => {
     render(<TeamPage />);
     await screen.findByText("sofia@x.dev");
     await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    expect(screen.getByText(/Revoke the invite to sofia@x\.dev\?/)).toBeInTheDocument();
+    expect(mocked.revokeInvite).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Yes, revoke" }));
     await waitFor(() => expect(mocked.revokeInvite).toHaveBeenCalledWith("i1"));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Invite to sofia@x.dev revoked",
+    );
   });
 
-  it("promotes a member to admin via the role select", async () => {
+  it("Keep cancels a revoke", async () => {
+    render(<TeamPage />);
+    await screen.findByText("sofia@x.dev");
+    await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    await userEvent.click(screen.getByRole("button", { name: "Keep" }));
+    expect(mocked.revokeInvite).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Revoke the invite to/)).not.toBeInTheDocument();
+  });
+
+  it("a new action clears the previous notice", async () => {
+    render(<TeamPage />);
+    await screen.findByText("Dana Kowalska");
+    await userEvent.type(screen.getByLabelText("Invite email"), "new@x.dev");
+    await userEvent.click(screen.getByRole("button", { name: "Send invite" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Invite sent to new@x.dev");
+    mocked.resendInvite.mockReturnValue(new Promise(() => {}));
+    await userEvent.click(screen.getByRole("button", { name: "Resend" }));
+    expect(screen.getByRole("status")).not.toHaveTextContent("Invite sent");
+  });
+
+  it("a role change says so and Undo puts the old role back", async () => {
     render(<TeamPage />);
     const select = await screen.findByLabelText("Role for dana.kowalska@x.dev");
     await userEvent.selectOptions(select, "admin");
     await waitFor(() => expect(mocked.update).toHaveBeenCalledWith("u2", { role: "admin" }));
+    const status = await screen.findByRole("status");
+    await waitFor(() =>
+      expect(status).toHaveTextContent("Role changed to Admin for dana.kowalska@x.dev"),
+    );
+    await userEvent.click(within(status).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(mocked.update).toHaveBeenLastCalledWith("u2", { role: "member" }));
+    await waitFor(() =>
+      expect(status).toHaveTextContent("Role changed back to Member for dana.kowalska@x.dev"),
+    );
   });
 
-  it("deactivates a user through the row action menu", async () => {
+  it("a failed role change renders inside the row", async () => {
+    mocked.update.mockRejectedValue(new ApiError(409, "A company needs at least one admin"));
     render(<TeamPage />);
-    await screen.findByText("Dana Kowalska");
-    await userEvent.click(
-      screen.getByRole("button", { name: "Actions for dana.kowalska@x.dev" }),
-    );
-    const menu = screen.getByRole("menu");
-    await userEvent.click(within(menu).getByRole("menuitem", { name: "Deactivate" }));
+    const select = await screen.findByLabelText("Role for dana.kowalska@x.dev");
+    await userEvent.selectOptions(select, "reviewer");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("A company needs at least one admin");
+    expect(select.closest("li")).toContainElement(alert);
+  });
+
+  it("Deactivate asks first, then deactivates", async () => {
+    const menu = await openMemberMenu();
+    await userEvent.click(menu.getByRole("menuitem", { name: "Deactivate…" }));
+    expect(
+      await screen.findByText(/Deactivate dana\.kowalska@x\.dev\? They can no longer sign in/),
+    ).toBeInTheDocument();
+    expect(mocked.update).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Yes, deactivate" }));
     await waitFor(() => expect(mocked.update).toHaveBeenCalledWith("u2", { is_active: false }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "dana.kowalska@x.dev deactivated",
+    );
+  });
+
+  it("your own row is marked You and offers no role change or destructive item", async () => {
+    render(<TeamPage />);
+    expect(await screen.findByText("You")).toBeInTheDocument();
+    const own = await screen.findByLabelText("Role for admin@x.dev");
+    await waitFor(() => expect(own).toBeDisabled());
+    expect(own).toHaveAccessibleDescription(/Ask another admin/);
+    expect(screen.getByLabelText("Role for dana.kowalska@x.dev")).toBeEnabled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Actions for admin@x.dev" }));
+    const menu = within(await screen.findByRole("menu"));
+    for (const item of menu.getAllByRole("menuitem")) {
+      expect(item).toHaveAttribute("aria-disabled", "true");
+    }
+    await userEvent.click(menu.getByRole("menuitem", { name: "Remove & anonymize…" }));
+    expect(screen.queryByText(/Remove admin@x\.dev\?/)).not.toBeInTheDocument();
+  });
+
+  it("the invite role hint follows the chosen role", async () => {
+    render(<TeamPage />);
+    const role = await screen.findByLabelText("Invite role");
+    expect(role).toHaveAccessibleDescription(/Member - runs day-to-day recruiting/);
+    await userEvent.selectOptions(role, "reviewer");
+    expect(role).toHaveAccessibleDescription(
+      "Reviewer - sees only the applicants you hand them",
+    );
+    await userEvent.selectOptions(role, "admin");
+    expect(role).toHaveAccessibleDescription(/Admin - everything a Member does/);
   });
 
   it("prefers a member's own display name over the email-derived one", async () => {
@@ -254,7 +334,7 @@ describe("TeamPage", () => {
       await screen.findByText(/Inviting teammates is off on the demo workspace/),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText("Invite email")).toBeNull();
-    expect(screen.getByRole("button", { name: "Invite member" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Invite member" })).toBeNull();
     await screen.findByText("dana.kowalska@x.dev"); // the roster still renders
   });
 });

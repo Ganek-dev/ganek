@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import { ChevronDown, Mail, Plus } from "lucide-react";
+import { ChevronDown, Mail } from "lucide-react";
 
 import { api, team, type TeamInvite, type TeamUser, type UserRole } from "@/lib/api";
 import { Menu, MenuContent, MenuDotsTrigger, MenuItem } from "@/components/ui/menu";
@@ -10,6 +10,9 @@ import { Menu, MenuContent, MenuDotsTrigger, MenuItem } from "@/components/ui/me
 /** Team page, handoff screen 12: invite bar (email + role + Send invite),
  * member rows (avatar with initials, role select chip, active-X-ago, ⋯
  * menu), pending-invite rows with Resend/Revoke, role legend footer.
+ * Your own row is marked "You" and cannot change its own role or remove
+ * itself; destructive actions confirm inline, role changes offer Undo,
+ * and a row's error renders in that row.
  * Password-based member creation was replaced by email invites (D6);
  * an Owner role is still future work. */
 
@@ -83,16 +86,76 @@ function inviteMeta(invite: TeamInvite, now: Date): string {
   return `${invited} · ${ROLE_LABELS[invite.role]} · ${expires}`;
 }
 
+/** One line under the invite role select, phrased against Member. */
+const ROLE_HINTS: Record<UserRole, string> = {
+  member: "Member - runs day-to-day recruiting and reviews applicants",
+  admin: "Admin - everything a Member does, plus jobs, questions, team and branding",
+  reviewer: "Reviewer - sees only the applicants you hand them",
+};
+
+const SELF_REASON =
+  "This is you. Ask another admin to change your role, deactivate or remove you.";
+
+type Confirm =
+  | { kind: "deactivate" | "anonymize" | "seat"; id: string }
+  | { kind: "revoke"; id: string };
+
+type Notice = { text: string; undo?: () => void };
+
+const confirmBox =
+  "flex w-full flex-wrap items-center gap-3 rounded-md border border-edge bg-muted-fill p-2.5";
+const confirmYes =
+  "inline-flex h-7 items-center rounded-sm bg-red-600 px-2.5 text-[12.5px] font-medium text-white hover:brightness-[0.94]";
+const confirmKeep =
+  "inline-flex h-7 items-center rounded-sm border border-edge bg-surface px-2.5 text-[12.5px] font-medium text-g700 hover:bg-muted-fill";
+
+function ConfirmRow({
+  text,
+  yes,
+  onYes,
+  onKeep,
+}: {
+  text: string;
+  yes: string;
+  onYes: () => void;
+  onKeep: () => void;
+}) {
+  return (
+    <div className={confirmBox}>
+      <span className="text-[12.5px] text-g700">{text}</span>
+      <button type="button" onClick={onYes} className={confirmYes}>
+        {yes}
+      </button>
+      <button type="button" onClick={onKeep} className={confirmKeep}>
+        Keep
+      </button>
+    </div>
+  );
+}
+
+function RowError({ message }: { message: string }) {
+  return (
+    <p role="alert" className="w-full text-[12.5px] text-red-600 dark:text-red-400">
+      {message}
+    </p>
+  );
+}
+
+function errorText(err: unknown, fallback: string): string {
+  return err instanceof Error ? err.message : fallback;
+}
+
 export default function TeamPage() {
   const [users, setUsers] = useState<TeamUser[] | null>(null);
   const [invites, setInvites] = useState<TeamInvite[] | null>(null);
+  const [meId, setMeId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [rowError, setRowError] = useState<{ id: string; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [confirmAnonymizeId, setConfirmAnonymizeId] = useState<string | null>(null);
-  const [confirmRemoveSeatId, setConfirmRemoveSeatId] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [inviteRole, setInviteRole] = useState<UserRole>("member");
   const [now, setNow] = useState(() => new Date());
-  const emailRef = useRef<HTMLInputElement>(null);
   const [demo, setDemo] = useState(false);
 
   useEffect(() => {
@@ -100,6 +163,10 @@ export default function TeamPage() {
       .providers()
       .then((p) => setDemo(p.demo === true))
       .catch(() => setDemo(false)); // advisory only
+    api
+      .me()
+      .then((me) => setMeId(me.id))
+      .catch(() => setMeId(null)); // without it no row is marked as yours
   }, []);
 
   useEffect(() => {
@@ -111,97 +178,79 @@ export default function TeamPage() {
     team
       .list()
       .then(setUsers)
-      .catch((err: unknown) =>
-        setError(err instanceof Error ? err.message : "Failed to load team"),
-      );
+      .catch((err: unknown) => setError(errorText(err, "Failed to load team")));
     team
       .listInvites()
       .then(setInvites)
-      .catch((err: unknown) =>
-        setError(err instanceof Error ? err.message : "Failed to load invites"),
-      );
+      .catch((err: unknown) => setError(errorText(err, "Failed to load invites")));
   }, []);
   useEffect(reload, [reload]);
 
-  async function sendInvite(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  /** Every action starts from a clean slate: no old notice, no old error. */
+  function startAction() {
     setError(null);
     setNotice(null);
+    setRowError(null);
+  }
+
+  /** Runs one row action; a failure renders inside that row. */
+  async function rowAction(
+    rowId: string,
+    run: () => Promise<unknown>,
+    done: Notice | string,
+    fallback: string,
+  ): Promise<boolean> {
+    startAction();
+    try {
+      await run();
+      setNotice(typeof done === "string" ? { text: done } : done);
+      reload();
+      return true;
+    } catch (err) {
+      setRowError({ id: rowId, message: errorText(err, fallback) });
+      return false;
+    } finally {
+      setConfirm(null);
+    }
+  }
+
+  async function sendInvite(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    startAction();
     setBusy(true);
     const form = event.currentTarget;
     const data = new FormData(form);
     const email = String(data.get("email") ?? "").trim();
     try {
-      await team.invite(email, String(data.get("role") ?? "member") as UserRole);
+      await team.invite(email, inviteRole);
       form.reset();
-      setNotice(`Invite sent to ${email}`);
+      setInviteRole("member");
+      setNotice({ text: `Invite sent to ${email}` });
       reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to send invite");
+      setError(errorText(err, "Failed to send invite"));
     } finally {
       setBusy(false);
     }
   }
 
-  async function resend(invite: TeamInvite) {
-    setError(null);
-    setNotice(null);
-    try {
-      await team.resendInvite(invite.id);
-      setNotice(`Invite re-sent to ${invite.email}`);
-      reload();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to resend invite");
-    }
-  }
-
-  async function revoke(invite: TeamInvite) {
-    setError(null);
-    setNotice(null);
-    try {
-      await team.revokeInvite(invite.id);
-      reload();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to revoke invite");
-    }
-  }
-
-  async function patch(id: string, patch: { role?: UserRole; is_active?: boolean }) {
-    setError(null);
-    try {
-      await team.update(id, patch);
-      reload();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Update failed");
-    }
-  }
-
-  async function confirmAnonymize(id: string) {
-    setError(null);
-    setNotice(null);
-    try {
-      await team.anonymize(id);
-      setNotice("Removed");
-      reload();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Remove failed");
-    } finally {
-      setConfirmAnonymizeId(null);
-    }
-  }
-
-  async function confirmRemoveSeat(id: string) {
-    setError(null);
-    setNotice(null);
-    try {
-      await team.removeFromCompany(id);
-      setNotice("Removed from the company");
-      reload();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Remove failed");
-    } finally {
-      setConfirmRemoveSeatId(null);
-    }
+  function changeRole(user: TeamUser, role: UserRole) {
+    const previous = user.role;
+    void rowAction(
+      user.id,
+      () => team.update(user.id, { role }),
+      {
+        text: `Role changed to ${ROLE_LABELS[role]} for ${user.email}`,
+        undo: () =>
+          void rowAction(
+            user.id,
+            () => team.update(user.id, { role: previous }),
+            `Role changed back to ${ROLE_LABELS[previous]} for ${user.email}`,
+            "Undo failed",
+          ),
+      },
+      "Role change failed",
+    );
   }
 
   const memberCount = users?.length ?? 0;
@@ -216,21 +265,9 @@ export default function TeamPage() {
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-heading text-[22px] font-semibold tracking-[-0.01em]">Team</h1>
-          <p className="mt-1 text-[13px] text-g500">{subtitle}</p>
-        </div>
-        <button
-          type="button"
-          onClick={() => emailRef.current?.focus()}
-          disabled={demo}
-          title={demo ? "Off on the demo workspace" : undefined}
-          className="inline-flex h-8 items-center gap-1.5 rounded-md bg-inverse pr-3 pl-2 text-[13.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
-        >
-          <Plus aria-hidden className="h-[15px] w-[15px]" />
-          Invite member
-        </button>
+      <div>
+        <h1 className="font-heading text-[22px] font-semibold tracking-[-0.01em]">Team</h1>
+        <p className="mt-1 text-[13px] text-g500">{subtitle}</p>
       </div>
 
       {error ? (
@@ -238,11 +275,22 @@ export default function TeamPage() {
           {error}
         </p>
       ) : null}
-      {notice ? (
-        <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">
-          {notice}
-        </p>
-      ) : null}
+      <div role="status" className="text-sm text-emerald-700 dark:text-emerald-400">
+        {notice ? (
+          <span className="inline-flex flex-wrap items-center gap-2">
+            {notice.text}
+            {notice.undo ? (
+              <button
+                type="button"
+                onClick={notice.undo}
+                className="font-medium underline underline-offset-2 hover:no-underline"
+              >
+                Undo
+              </button>
+            ) : null}
+          </span>
+        ) : null}
+      </div>
 
       {demo ? (
         <p role="note" className="card px-3.5 py-3 text-[13px] text-g600">
@@ -250,40 +298,46 @@ export default function TeamPage() {
           person and hand them the shared login.
         </p>
       ) : (
-      <form onSubmit={sendInvite} className="card flex flex-wrap items-center gap-2.5 p-3.5">
-        <input
-          ref={emailRef}
-          name="email"
-          type="email"
-          required
-          aria-label="Invite email"
-          placeholder="colleague@company.com"
-          className={`${inputCls} min-w-[220px] flex-1`}
-        />
-        <div className="relative">
-          <select
-            name="role"
-            defaultValue="member"
-            aria-label="Invite role"
-            className="inline-flex h-9 appearance-none items-center rounded-md border border-edge bg-surface pr-8 pl-3 text-[13px] font-medium text-g700 outline-none focus:border-g400"
-          >
-            <option value="member">Member</option>
-            <option value="admin">Admin</option>
-            <option value="reviewer">Reviewer</option>
-          </select>
-          <ChevronDown
-            aria-hidden
-            className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-g500"
-          />
-        </div>
-        <button
-          type="submit"
-          disabled={busy}
-          className="inline-flex h-9 items-center rounded-md bg-accent px-3.5 text-[13.5px] font-semibold text-white hover:brightness-[0.94] disabled:opacity-50"
-        >
-          {busy ? "…" : "Send invite"}
-        </button>
-      </form>
+        <form onSubmit={sendInvite} className="card space-y-2 p-3.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <input
+              name="email"
+              type="email"
+              required
+              aria-label="Invite email"
+              placeholder="colleague@company.com"
+              className={`${inputCls} min-w-[220px] flex-1`}
+            />
+            <div className="relative">
+              <select
+                name="role"
+                value={inviteRole}
+                onChange={(event) => setInviteRole(event.target.value as UserRole)}
+                aria-label="Invite role"
+                aria-describedby="invite-role-hint"
+                className="inline-flex h-9 appearance-none items-center rounded-md border border-edge bg-surface pr-8 pl-3 text-[13px] font-medium text-g700 outline-none focus:border-g400"
+              >
+                <option value="member">Member</option>
+                <option value="admin">Admin</option>
+                <option value="reviewer">Reviewer</option>
+              </select>
+              <ChevronDown
+                aria-hidden
+                className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-g500"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={busy}
+              className="inline-flex h-9 items-center rounded-md bg-accent px-3.5 text-[13.5px] font-semibold text-white hover:brightness-[0.94] disabled:opacity-50"
+            >
+              {busy ? "…" : "Send invite"}
+            </button>
+          </div>
+          <p id="invite-role-hint" className="text-[12.5px] text-g500">
+            {ROLE_HINTS[inviteRole]}
+          </p>
+        </form>
       )}
 
       {users === null ? (
@@ -297,6 +351,8 @@ export default function TeamPage() {
           <ul>
             {users.map((user) => {
               const tone = avatarTone(user.email);
+              const isSelf = meId !== null && user.id === meId;
+              const reasonId = `self-reason-${user.id}`;
               return (
                 <li
                   key={user.id}
@@ -313,6 +369,11 @@ export default function TeamPage() {
                       <span className="truncate text-sm font-semibold">
                         {displayName(user)}
                       </span>
+                      {isSelf ? (
+                        <span className="inline-flex h-5 items-center rounded-full border border-edge bg-muted-fill px-2 text-[11px] font-medium text-g700">
+                          You
+                        </span>
+                      ) : null}
                       {!user.is_active ? (
                         <span className="inline-flex h-5 items-center rounded-full border border-edge bg-muted-fill px-2 text-[11px] font-medium text-g500">
                           deactivated
@@ -320,15 +381,20 @@ export default function TeamPage() {
                       ) : null}
                     </div>
                     <p className="mt-0.5 font-mono text-[11.5px] text-g500">{user.email}</p>
+                    {isSelf ? (
+                      <p id={reasonId} className="mt-0.5 text-[12px] text-g500">
+                        {SELF_REASON}
+                      </p>
+                    ) : null}
                   </div>
                   <div className="relative">
                     <select
                       aria-label={`Role for ${user.email}`}
+                      aria-describedby={isSelf ? reasonId : undefined}
                       value={user.role}
-                      onChange={(event) =>
-                        patch(user.id, { role: event.target.value as UserRole })
-                      }
-                      className="inline-flex h-[30px] appearance-none items-center rounded-sm border border-edge bg-surface pr-7 pl-3 text-[12.5px] font-medium text-g700 outline-none focus:border-g400"
+                      disabled={isSelf}
+                      onChange={(event) => changeRole(user, event.target.value as UserRole)}
+                      className="inline-flex h-[30px] appearance-none items-center rounded-sm border border-edge bg-surface pr-7 pl-3 text-[12.5px] font-medium text-g700 outline-none focus:border-g400 disabled:opacity-60"
                     >
                       <option value="member">Member</option>
                       <option value="admin">Admin</option>
@@ -349,21 +415,34 @@ export default function TeamPage() {
                         // the account is shared with another company: only
                         // this company's seat can be taken away from here
                         <MenuItem
-                          onSelect={() => setConfirmRemoveSeatId(user.id)}
-                          className="text-danger"
+                          disabled={isSelf}
+                          onSelect={() => setConfirm({ kind: "seat", id: user.id })}
+                          className="text-danger data-[disabled]:opacity-50"
                         >
                           Remove from company…
                         </MenuItem>
                       ) : (
                         <>
                           <MenuItem
-                            onSelect={() => patch(user.id, { is_active: !user.is_active })}
+                            disabled={isSelf}
+                            onSelect={() =>
+                              user.is_active
+                                ? setConfirm({ kind: "deactivate", id: user.id })
+                                : void rowAction(
+                                    user.id,
+                                    () => team.update(user.id, { is_active: true }),
+                                    `${user.email} reactivated`,
+                                    "Reactivate failed",
+                                  )
+                            }
+                            className="data-[disabled]:opacity-50"
                           >
-                            {user.is_active ? "Deactivate" : "Reactivate"}
+                            {user.is_active ? "Deactivate…" : "Reactivate"}
                           </MenuItem>
                           <MenuItem
-                            onSelect={() => setConfirmAnonymizeId(user.id)}
-                            className="text-danger"
+                            disabled={isSelf}
+                            onSelect={() => setConfirm({ kind: "anonymize", id: user.id })}
+                            className="text-danger data-[disabled]:opacity-50"
                           >
                             Remove &amp; anonymize…
                           </MenuItem>
@@ -371,55 +450,59 @@ export default function TeamPage() {
                       )}
                     </MenuContent>
                   </Menu>
-                  {confirmAnonymizeId === user.id ? (
-                    <div className="flex w-full flex-wrap items-center gap-3 rounded-md border border-edge bg-muted-fill p-2.5">
-                      <span className="text-[12.5px] text-g700">
-                        {`Remove ${user.email}? Their account is wiped and deactivated - this cannot be undone.`}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => void confirmAnonymize(user.id)}
-                        className="inline-flex h-7 items-center rounded-sm bg-red-600 px-2.5 text-[12.5px] font-medium text-white hover:brightness-[0.94]"
-                      >
-                        Yes, remove
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmAnonymizeId(null)}
-                        className="inline-flex h-7 items-center rounded-sm border border-edge bg-surface px-2.5 text-[12.5px] font-medium text-g700 hover:bg-muted-fill"
-                      >
-                        Keep
-                      </button>
-                    </div>
+                  {confirm?.id === user.id && confirm.kind === "deactivate" ? (
+                    <ConfirmRow
+                      text={`Deactivate ${user.email}? They can no longer sign in until you reactivate them.`}
+                      yes="Yes, deactivate"
+                      onYes={() =>
+                        void rowAction(
+                          user.id,
+                          () => team.update(user.id, { is_active: false }),
+                          `${user.email} deactivated`,
+                          "Deactivate failed",
+                        )
+                      }
+                      onKeep={() => setConfirm(null)}
+                    />
                   ) : null}
-                  {confirmRemoveSeatId === user.id ? (
-                    <div className="flex w-full flex-wrap items-center gap-3 rounded-md border border-edge bg-muted-fill p-2.5">
-                      <span className="text-[12.5px] text-g700">
-                        {`Remove ${user.email} from this company? They keep their account and their other companies.`}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => void confirmRemoveSeat(user.id)}
-                        className="inline-flex h-7 items-center rounded-sm bg-red-600 px-2.5 text-[12.5px] font-medium text-white hover:brightness-[0.94]"
-                      >
-                        Yes, remove
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmRemoveSeatId(null)}
-                        className="inline-flex h-7 items-center rounded-sm border border-edge bg-surface px-2.5 text-[12.5px] font-medium text-g700 hover:bg-muted-fill"
-                      >
-                        Keep
-                      </button>
-                    </div>
+                  {confirm?.id === user.id && confirm.kind === "anonymize" ? (
+                    <ConfirmRow
+                      text={`Remove ${user.email}? Their account is wiped and deactivated - this cannot be undone.`}
+                      yes="Yes, remove"
+                      onYes={() =>
+                        void rowAction(
+                          user.id,
+                          () => team.anonymize(user.id),
+                          "Removed",
+                          "Remove failed",
+                        )
+                      }
+                      onKeep={() => setConfirm(null)}
+                    />
                   ) : null}
+                  {confirm?.id === user.id && confirm.kind === "seat" ? (
+                    <ConfirmRow
+                      text={`Remove ${user.email} from this company? They keep their account and their other companies.`}
+                      yes="Yes, remove"
+                      onYes={() =>
+                        void rowAction(
+                          user.id,
+                          () => team.removeFromCompany(user.id),
+                          "Removed from the company",
+                          "Remove failed",
+                        )
+                      }
+                      onKeep={() => setConfirm(null)}
+                    />
+                  ) : null}
+                  {rowError?.id === user.id ? <RowError message={rowError.message} /> : null}
                 </li>
               );
             })}
             {(invites ?? []).map((invite) => (
               <li
                 key={invite.id}
-                className="flex items-center gap-3.5 border-t border-divider bg-muted-fill/40 px-[18px] py-[14px]"
+                className="flex flex-wrap items-center gap-3.5 border-t border-divider bg-muted-fill/40 px-[18px] py-[14px]"
               >
                 <div
                   aria-hidden
@@ -440,18 +523,41 @@ export default function TeamPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => resend(invite)}
+                  onClick={() =>
+                    void rowAction(
+                      invite.id,
+                      () => team.resendInvite(invite.id),
+                      `Invite re-sent to ${invite.email}`,
+                      "Failed to resend invite",
+                    )
+                  }
                   className="inline-flex h-[30px] items-center rounded-sm border border-edge bg-surface px-2.5 text-[12.5px] font-medium text-g700 hover:bg-muted-fill"
                 >
                   Resend
                 </button>
                 <button
                   type="button"
-                  onClick={() => revoke(invite)}
+                  onClick={() => setConfirm({ kind: "revoke", id: invite.id })}
                   className="inline-flex h-[30px] items-center rounded-sm px-2.5 text-[12.5px] font-medium text-red-600 hover:bg-muted-fill dark:text-red-400"
                 >
                   Revoke
                 </button>
+                {confirm?.id === invite.id && confirm.kind === "revoke" ? (
+                  <ConfirmRow
+                    text={`Revoke the invite to ${invite.email}? Their invite link stops working.`}
+                    yes="Yes, revoke"
+                    onYes={() =>
+                      void rowAction(
+                        invite.id,
+                        () => team.revokeInvite(invite.id),
+                        `Invite to ${invite.email} revoked`,
+                        "Failed to revoke invite",
+                      )
+                    }
+                    onKeep={() => setConfirm(null)}
+                  />
+                ) : null}
+                {rowError?.id === invite.id ? <RowError message={rowError.message} /> : null}
               </li>
             ))}
           </ul>
