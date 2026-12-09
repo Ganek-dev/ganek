@@ -70,6 +70,52 @@ describe("InviteAcceptPage", () => {
     expect(await screen.findByText(/invited as an Admin/)).toBeInTheDocument();
   });
 
+  it("names the inviter, the role meaning and the deadline", async () => {
+    mocked.get.mockResolvedValue({
+      email: "sofia@x.dev",
+      company_name: "Acme Labs",
+      role: "reviewer",
+      inviter_label: "Erika Weber (erika@acme.example)",
+      expires_at: "2026-12-16T12:00:00Z",
+    });
+    render(<InviteAcceptPage />);
+    expect(await screen.findByText("Erika Weber (erika@acme.example)")).toBeInTheDocument();
+    expect(screen.getByText(/invited you to join Acme Labs as a Reviewer\./)).toBeInTheDocument();
+    expect(screen.queryByText(/You've been invited/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText("As a Reviewer you see only the candidates you are asked to score."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Invite valid until Wed, Dec 16")).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe("Join Acme Labs - Ganek"));
+  });
+
+  it.each([
+    ["member", "As a Member you run day-to-day recruiting and review applicants."],
+    [
+      "admin",
+      "As an Admin you can do everything a Member does, plus jobs, questions, team and branding.",
+    ],
+    ["reviewer", "As a Reviewer you see only the candidates you are asked to score."],
+  ] as const)("says what the %s role can do", async (role, meaning) => {
+    mocked.get.mockResolvedValue({ email: "sofia@x.dev", company_name: "Acme Labs", role });
+    render(<InviteAcceptPage />);
+    expect(await screen.findByText(meaning)).toBeInTheDocument();
+  });
+
+  it("falls back to the old subtitle without an inviter or a deadline", async () => {
+    mocked.get.mockResolvedValue({
+      email: "sofia@x.dev",
+      company_name: "Acme Labs",
+      role: "member",
+      inviter_label: null,
+      expires_at: null,
+    });
+    render(<InviteAcceptPage />);
+    expect(await screen.findByText(/You've been invited as a Member\./)).toBeInTheDocument();
+    expect(screen.queryByText(/invited you to join/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Invite valid until/)).not.toBeInTheDocument();
+  });
+
   it("renders the expired state on a 410", async () => {
     mocked.get.mockRejectedValue(new ApiError(410, "This invite has expired"));
     render(<InviteAcceptPage />);

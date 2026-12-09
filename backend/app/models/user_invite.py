@@ -10,6 +10,7 @@ from app.models.user import UserRole
 
 if TYPE_CHECKING:
     from app.models.company import Company
+    from app.models.user import User
 
 
 class UserInvite(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -33,5 +34,11 @@ class UserInvite(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         Enum(UserRole, values_callable=lambda e: [m.value for m in e], native_enum=False, length=20)
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # the admin who last sent the invite (create or resend), named on the
+    # accept page; NULL for rows from before 0060 or once that user is gone
+    invited_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
 
     company: Mapped["Company"] = relationship()
+    invited_by: Mapped["User | None"] = relationship(foreign_keys=[invited_by_user_id])

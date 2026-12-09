@@ -17,6 +17,7 @@ import {
   type UserOut,
 } from "@/lib/api";
 import { homePath } from "@/lib/home";
+import { useHeldTitle } from "@/lib/use-held-title";
 
 /** Team-invite accept page (magic link from the D6 invite email): shows
  * who's invited where, takes a password, and lands the new user in /admin
@@ -34,6 +35,45 @@ const ROLE_LABELS: Record<PublicInvite["role"], string> = {
   member: "a Member",
   reviewer: "a Reviewer",
 };
+
+// what the role can do, said to the invitee (the Team page's role hints)
+const ROLE_MEANINGS: Record<PublicInvite["role"], string> = {
+  admin: "As an Admin you can do everything a Member does, plus jobs, questions, team and branding.",
+  member: "As a Member you run day-to-day recruiting and review applicants.",
+  reviewer: "As a Reviewer you see only the candidates you are asked to score.",
+};
+
+/** "Wed, Dec 16" in the reader's time zone, or null when unknown. */
+function validUntil(expiresAt: string | null | undefined): string | null {
+  if (!expiresAt) return null;
+  const date = new Date(expiresAt);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+
+/** Who invited you where as what; the old line when the inviter is unknown. */
+function InvitedLine({ invite }: { invite: PublicInvite }) {
+  if (invite.inviter_label) {
+    return (
+      <>
+        <span className="font-medium text-g600">{invite.inviter_label}</span> invited you to join{" "}
+        {invite.company_name} as {ROLE_LABELS[invite.role]}.
+      </>
+    );
+  }
+  return <>You&apos;ve been invited as {ROLE_LABELS[invite.role]}.</>;
+}
+
+/** The role meaning and the deadline, under the subtitle. */
+function InviteDetails({ invite }: { invite: PublicInvite }) {
+  const until = validUntil(invite.expires_at);
+  return (
+    <div className="flex flex-col gap-1 text-center text-[12.5px] leading-[18px] text-g500">
+      <p>{ROLE_MEANINGS[invite.role]}</p>
+      {until ? <p>Invite valid until {until}</p> : null}
+    </div>
+  );
+}
 
 const SIGN_IN_ERRORS: Record<string, string> = {
   "google-email-mismatch":
@@ -62,6 +102,7 @@ function InviteAcceptForm() {
   const [me, setMe] = useState<UserOut | null | undefined>(undefined);
 
   const signInError = SIGN_IN_ERRORS[searchParams.get("error") ?? ""] ?? null;
+  useHeldTitle(invite ? `Join ${invite.company_name} - Ganek` : null);
 
   useEffect(() => {
     let cancelled = false;
@@ -198,12 +239,13 @@ function InviteAcceptForm() {
         title={`Join ${invite.company_name}`}
         subtitle={
           <>
-            You&apos;ve been invited as {ROLE_LABELS[invite.role]}.{" "}
+            <InvitedLine invite={invite} />{" "}
             <span className="font-mono text-[12.5px] text-g600">{invite.email}</span> already
             has a Ganek account, so you join with it.
           </>
         }
       >
+        <InviteDetails invite={invite} />
         {me === undefined ? (
           <div aria-busy="true" className="h-[42px] animate-pulse rounded-md bg-muted-fill" />
         ) : signedInAsInvitee ? (
@@ -258,12 +300,13 @@ function InviteAcceptForm() {
       title={`Join ${invite.company_name}`}
       subtitle={
         <>
-          You&apos;ve been invited as {ROLE_LABELS[invite.role]}. Continue as{" "}
+          <InvitedLine invite={invite} /> Continue as{" "}
           <span className="font-mono text-[12.5px] text-g600">{invite.email}</span> to get
           started.
         </>
       }
     >
+      <InviteDetails invite={invite} />
       {signInError ? (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
           {signInError}

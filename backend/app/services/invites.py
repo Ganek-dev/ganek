@@ -94,7 +94,9 @@ async def get_invite(db: AsyncSession, company: Company, invite_id: uuid.UUID) -
     ).scalar_one_or_none()
 
 
-async def create_invite(db: AsyncSession, company: Company, payload: InviteCreate) -> UserInvite:
+async def create_invite(
+    db: AsyncSession, company: Company, payload: InviteCreate, inviter: User | None = None
+) -> UserInvite:
     """Create a pending invite; an expired leftover for the same email is replaced.
 
     Slice 7 of card "SSO + multi-company user membership": an email whose
@@ -124,6 +126,7 @@ async def create_invite(db: AsyncSession, company: Company, payload: InviteCreat
         email=payload.email,
         role=payload.role,
         expires_at=_now() + INVITE_TTL,
+        invited_by_user_id=inviter.id if inviter is not None else None,
     )
     db.add(invite)
     await db.commit()
@@ -131,9 +134,14 @@ async def create_invite(db: AsyncSession, company: Company, payload: InviteCreat
     return invite
 
 
-async def resend_invite(db: AsyncSession, invite: UserInvite) -> UserInvite:
-    """Push the deadline forward; the original emailed token stays usable too."""
+async def resend_invite(
+    db: AsyncSession, invite: UserInvite, inviter: User | None = None
+) -> UserInvite:
+    """Push the deadline forward; the original emailed token stays usable too.
+    The resending admin becomes the inviter the accept page names."""
     invite.expires_at = _now() + INVITE_TTL
+    if inviter is not None:
+        invite.invited_by_user_id = inviter.id
     await db.commit()
     await db.refresh(invite)
     return invite
@@ -151,10 +159,21 @@ async def invite_by_token(db: AsyncSession, token: str) -> UserInvite | None:
     return (
         await db.execute(
             select(UserInvite)
-            .options(selectinload(UserInvite.company))
+            .options(selectinload(UserInvite.company), selectinload(UserInvite.invited_by))
             .where(UserInvite.id == invite_id)
         )
     ).scalar_one_or_none()
+
+
+def inviter_label(invite: UserInvite) -> str | None:
+    """How the accept page names the inviter: "Name (email)" when they set a
+    display name, else the email; None for old rows, a deleted inviter or an
+    anonymized one. Needs ``invited_by`` loaded (``invite_by_token`` does)."""
+    inviter = invite.invited_by
+    if inviter is None or inviter.is_anonymized:
+        return None
+    name = (inviter.display_name or "").strip()
+    return f"{name} ({inviter.email})" if name else inviter.email
 
 
 async def accept_invite_google(db: AsyncSession, invite: UserInvite, google_sub: str) -> User:

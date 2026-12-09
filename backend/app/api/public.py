@@ -1149,6 +1149,8 @@ async def invite_info(token: str, db: DbSession) -> PublicInviteOut:
         company_name=invite.company.name,
         role=invite.role,
         existing_account=await invites_service.account_for_email(db, invite.email) is not None,
+        inviter_label=invites_service.inviter_label(invite),
+        expires_at=invite.expires_at,
     )
 
 
