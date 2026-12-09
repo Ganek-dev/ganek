@@ -174,6 +174,7 @@ export default function ReviewDetailPage() {
   const [attempt, setAttempt] = useState(0);
   const [announcement, setAnnouncement] = useState("");
   const [next, setNext] = useState<ReviewApplicationListItem | null>(null);
+  const [cvError, setCvError] = useState<string | null>(null);
   // set by a write; the next render that shows the result moves focus
   const focusHeading = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -227,6 +228,23 @@ export default function ReviewDetailPage() {
     },
     [applicationId],
   );
+
+  /** The CV link is presigned on each click, so it never expires on an open
+   * tab, and only a real open lands in the access log. The tab opens inside
+   * the click so popup blockers allow it, then follows the fresh link. */
+  const openCv = useCallback(async () => {
+    setCvError(null);
+    const tab = window.open("", "_blank");
+    if (tab) tab.opener = null;
+    try {
+      const { download_url } = await review.cv(applicationId);
+      if (tab) tab.location.href = download_url;
+      else window.open(download_url, "_blank", "noopener");
+    } catch (err) {
+      tab?.close();
+      setCvError(err instanceof Error ? err.message : "The CV could not be opened");
+    }
+  }, [applicationId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -305,16 +323,29 @@ export default function ReviewDetailPage() {
         </p>
       ) : null}
 
-      {data.cv_url ? (
-        <a
-          href={data.cv_url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-md border-[1.5px] border-edge px-3.5 text-[13.5px] font-semibold hover:border-accent hover:text-accent"
-        >
-          <ExternalLink aria-hidden className="h-4 w-4" />
-          Open CV
-        </a>
+      {data.has_cv ? (
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <button
+            type="button"
+            onClick={() => void openCv()}
+            className="inline-flex h-9 items-center gap-1.5 rounded-md border-[1.5px] border-edge px-3.5 text-[13.5px] font-semibold hover:border-accent hover:text-accent"
+          >
+            <ExternalLink aria-hidden className="h-4 w-4" />
+            Open CV
+          </button>
+          {cvError ? (
+            <p role="alert" className="text-[13px] text-red-600 dark:text-red-400">
+              The CV could not be opened. {cvError}{" "}
+              <button
+                type="button"
+                onClick={() => void openCv()}
+                className="font-semibold text-accent-text hover:underline"
+              >
+                Retry
+              </button>
+            </p>
+          ) : null}
+        </div>
       ) : null}
 
       {data.screening_answers.length > 0 ? (

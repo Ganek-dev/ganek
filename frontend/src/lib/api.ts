@@ -1139,7 +1139,8 @@ export interface ReviewApplicationOut {
   candidate_name: string;
   job_title: string;
   stage_label: string;
-  cv_url: string | null;
+  /** the link itself is minted on click by review.cv, never at page load */
+  has_cv: boolean;
   screening_answers: { prompt: string; answer: string | boolean | null }[];
   /** null until the attempt completed */
   quiz: ReviewQuizSummary | null;
@@ -1156,6 +1157,9 @@ export const review = {
   list: () => request<ReviewApplicationListItem[]>("/api/v1/review/applications"),
   get: (applicationId: string) =>
     request<ReviewApplicationOut>(`/api/v1/review/applications/${applicationId}`),
+  /** A fresh presigned CV link; each call is one CV_DOWNLOAD in the access log. */
+  cv: (applicationId: string) =>
+    request<{ download_url: string }>(`/api/v1/review/applications/${applicationId}/cv`),
 };
 
 export const scorecards = {
