@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { review, type ReviewApplicationListItem } from "@/lib/api";
@@ -21,6 +21,8 @@ function item(over: Partial<ReviewApplicationListItem>): ReviewApplicationListIt
     scorecard_state: "open",
     scorecard_due_from: null,
     scorecard_submitted_at: null,
+    scorecard_requested_by: null,
+    scorecard_reminded_at: null,
     interview_start: null,
     ...over,
   };
@@ -39,6 +41,7 @@ describe("ReviewListPage", () => {
     mocked.list.mockResolvedValue([]);
     render(<ReviewListPage />);
     expect(await screen.findByText("Nothing waiting on you.")).toBeInTheDocument();
+    expect(screen.getByText(/someone on the hiring team asks for your scorecard/)).toBeInTheDocument();
   });
 
   it("renders open, submitted and interview-only status lines with links", async () => {
@@ -73,6 +76,59 @@ describe("ReviewListPage", () => {
     render(<ReviewListPage />);
     expect(await screen.findByText("Submitted 31 Oct 2026")).toBeInTheDocument();
     expect(screen.getByText("Declined")).toBeInTheDocument();
+  });
+
+  it("says who asked, since when and whether a reminder went out", async () => {
+    const day = 86_400_000;
+    mocked.list.mockResolvedValue([
+      item({
+        application_id: "a1",
+        scorecard_requested_by: "Erika",
+        scorecard_due_from: new Date(Date.now() - 4 * day).toISOString(),
+        scorecard_reminded_at: new Date(Date.now() - day).toISOString(),
+        interview_start: new Date(2026, 10, 3, 10, 0).toISOString(),
+      }),
+      item({
+        application_id: "a2",
+        candidate_name: "Grace Hopper",
+        scorecard_requested_by: "Erika",
+        scorecard_due_from: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+      }),
+    ]);
+    render(<ReviewListPage />);
+    expect(
+      await screen.findByText("Asked by Erika 4 days ago - reminder sent · Interview 3 Nov 2026, 10:00"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Asked by Erika 2 hours ago")).toBeInTheDocument();
+    expect(screen.getByText("2 waiting on you")).toBeInTheDocument();
+    // only the old request gets the calm emphasis
+    expect(screen.getAllByTestId("old-request-dot")).toHaveLength(1);
+  });
+
+  it("says when an interview request is due after the interview", async () => {
+    mocked.list.mockResolvedValue([
+      item({
+        scorecard_requested_by: "Erika",
+        scorecard_due_from: new Date(Date.now() + 3_600_000).toISOString(),
+      }),
+    ]);
+    render(<ReviewListPage />);
+    expect(await screen.findByText("Asked by Erika - due after the interview")).toBeInTheDocument();
+  });
+
+  it("puts done rows in a Done group and shows the all-done line", async () => {
+    mocked.list.mockResolvedValue([
+      item({ application_id: "a1", scorecard_state: "submitted" }),
+      item({ application_id: "a2", candidate_name: "Linus", scorecard_state: "declined" }),
+    ]);
+    render(<ReviewListPage />);
+    expect(
+      await screen.findByText("You're all caught up - new requests arrive by email."),
+    ).toBeInTheDocument();
+    const done = screen.getByRole("heading", { name: "Done" }).closest("section");
+    expect(done).not.toBeNull();
+    expect(within(done as HTMLElement).getAllByRole("link")).toHaveLength(2);
+    expect(screen.queryByText(/waiting on you/)).toBeNull();
   });
 
   it("shows an error when the list fails", async () => {

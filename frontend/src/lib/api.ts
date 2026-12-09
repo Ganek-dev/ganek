@@ -1128,6 +1128,9 @@ export interface ReviewApplicationListItem {
   scorecard_state: ScorecardState | null;
   scorecard_due_from: string | null;
   scorecard_submitted_at: string | null;
+  /** who asked, as a display label */
+  scorecard_requested_by: string | null;
+  scorecard_reminded_at: string | null;
   interview_start: string | null;
 }
 
@@ -1135,12 +1138,16 @@ export interface ReviewApplicationOut {
   application_id: string;
   candidate_name: string;
   job_title: string;
+  stage_label: string;
   cv_url: string | null;
   screening_answers: { prompt: string; answer: string | boolean | null }[];
   /** null until the attempt completed */
   quiz: ReviewQuizSummary | null;
   interview: ReviewInterview | null;
   mine: Scorecard | null;
+  /** who asked for the caller's own scorecard, as a display label */
+  scorecard_requested_by: string | null;
+  scorecard_reminded_at: string | null;
   others: Scorecard[];
   hidden_until_submitted: boolean;
 }

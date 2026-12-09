@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { relativeAge, relativeTime, shortTime } from "./time";
+import { ageInWords, relativeAge, relativeTime, shortTime } from "./time";
 
 describe("relativeTime", () => {
   const now = new Date("2026-08-17T12:00:00Z");
@@ -52,5 +52,18 @@ describe("relativeAge", () => {
     ["2026-10-03T12:00:00Z", { unit: "w", n: 3 }],
   ])("%s", (iso, expected) => {
     expect(relativeAge(iso, now)).toEqual(expected);
+  });
+});
+
+describe("ageInWords", () => {
+  const now = new Date("2026-12-09T12:00:00Z");
+  const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
+
+  it("spells out the unit and handles one", () => {
+    expect(ageInWords(ago(10_000), now)).toBe("just now");
+    expect(ageInWords(ago(3_600_000), now)).toBe("1 hour ago");
+    expect(ageInWords(ago(2 * 3_600_000), now)).toBe("2 hours ago");
+    expect(ageInWords(ago(4 * 86_400_000), now)).toBe("4 days ago");
+    expect(ageInWords(ago(14 * 86_400_000), now)).toBe("2 weeks ago");
   });
 });

@@ -54,6 +54,7 @@ function detail(over: Partial<ReviewApplicationOut> = {}): ReviewApplicationOut 
     application_id: "a1",
     candidate_name: "Ada Lovelace",
     job_title: "Backend Engineer",
+    stage_label: "Offer",
     cv_url: "https://files.example/cv.pdf",
     screening_answers: [{ prompt: "Work permit?", answer: "Needs sponsorship" }],
     quiz: {
@@ -74,6 +75,8 @@ function detail(over: Partial<ReviewApplicationOut> = {}): ReviewApplicationOut 
       timezone: "Europe/Berlin",
     },
     mine: card({}),
+    scorecard_requested_by: null,
+    scorecard_reminded_at: null,
     others: [],
     hidden_until_submitted: true,
     ...over,
@@ -114,6 +117,36 @@ describe("ReviewDetailPage", () => {
     expect(
       screen.getByText("Colleagues' scorecards appear after you submit yours."),
     ).toBeInTheDocument();
+  });
+
+  it("says who asked and when, with a jump link to the form", async () => {
+    mockedReview.get.mockResolvedValue(
+      detail({
+        mine: card({ due_from: new Date(Date.now() - 4 * 86_400_000).toISOString() }),
+        scorecard_requested_by: "Erika",
+        scorecard_reminded_at: new Date().toISOString(),
+      }),
+    );
+    render(<ReviewDetailPage />);
+    expect(
+      await screen.findByText(/Erika asked for your scorecard 4 days ago - reminder sent - Offer stage/),
+    ).toBeInTheDocument();
+    const jump = screen.getByRole("link", { name: "Go to scorecard" });
+    expect(jump).toHaveAttribute("href", "#your-scorecard");
+    expect(document.getElementById("your-scorecard")).toHaveTextContent("Your scorecard");
+  });
+
+  it("shows no request line once the scorecard is submitted", async () => {
+    mockedReview.get.mockResolvedValue(
+      detail({
+        mine: card({ state: "submitted", submitted_at: "2026-10-31T10:00:00Z" }),
+        scorecard_requested_by: "Erika",
+      }),
+    );
+    render(<ReviewDetailPage />);
+    await screen.findByRole("heading", { name: "Ada Lovelace" });
+    expect(screen.queryByText(/asked for your scorecard/)).toBeNull();
+    expect(screen.queryByRole("link", { name: "Go to scorecard" })).toBeNull();
   });
 
   it("omits the CV link, quiz and interview when absent", async () => {

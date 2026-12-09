@@ -240,6 +240,8 @@ async def test_reviewer_list_shows_only_granted(
         "scorecard_state",
         "scorecard_due_from",
         "scorecard_submitted_at",
+        "scorecard_requested_by",
+        "scorecard_reminded_at",
         "interview_start",
     }
 
@@ -371,6 +373,54 @@ async def test_detail_hides_others_until_submitted(
     assert other["comment"] == "Colleague comment"
     assert other["reviewer_user_id"] == env.co.member_id
     assert other["can_edit"] is False
+
+
+@pytest.mark.usefixtures("migrated_db")
+async def test_list_puts_the_oldest_open_request_first(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """One submitted, one old open and one new open: the old open request
+    leads, the new one follows, the submitted one sinks to the end. Each row
+    names who asked and carries the last reminder."""
+    env = await _env(client, db_session)
+    await _request_from_admin(client, env, env.reviewer_id)
+    submitted_id = env.co.application_id
+    old_id = await _second_application(db_session, env.co, name="Old Request")
+    new_id = await _second_application(db_session, env.co, name="New Request")
+    await _request(client, old_id, env.reviewer_id)
+    await _request(client, new_id, env.reviewer_id)
+
+    now = datetime.now(UTC)
+    rows = {
+        str(row.application_id): row
+        for row in (
+            await db_session.execute(
+                select(Scorecard).where(Scorecard.reviewer_user_id == UUID(env.reviewer_id))
+            )
+        ).scalars()
+    }
+    rows[old_id].due_from = now - timedelta(days=4)
+    rows[old_id].reminded_at = now - timedelta(days=1)
+    rows[new_id].due_from = now - timedelta(hours=2)
+    rows[submitted_id].due_from = now - timedelta(days=9)
+    await db_session.commit()
+
+    await _login(client, env.reviewer)
+    await _submit(client, env.co)
+    items = (await client.get(LIST_URL)).json()
+    assert [item["application_id"] for item in items] == [old_id, new_id, submitted_id]
+    assert [item["scorecard_state"] for item in items] == ["open", "open", "submitted"]
+
+    admin = await db_session.get(User, UUID(env.co.admin_id))
+    assert admin is not None
+    assert {item["scorecard_requested_by"] for item in items} == {admin.display_label}
+    assert items[0]["scorecard_reminded_at"] is not None
+    assert items[1]["scorecard_reminded_at"] is None
+
+    detail = (await client.get(_detail(old_id))).json()
+    assert detail["scorecard_requested_by"] == admin.display_label
+    assert detail["scorecard_reminded_at"] == items[0]["scorecard_reminded_at"]
+    assert detail["stage_label"] == "New"
 
 
 @pytest.mark.usefixtures("migrated_db")

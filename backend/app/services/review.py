@@ -93,10 +93,32 @@ async def list_applications(db: AsyncSession, user: User) -> list[ReviewApplicat
                 scorecard_state=scorecards_service.state_of(row) if row else None,
                 scorecard_due_from=row.due_from if row else None,
                 scorecard_submitted_at=row.submitted_at if row else None,
+                scorecard_requested_by=_requested_by(row),
+                scorecard_reminded_at=row.reminded_at if row else None,
                 interview_start=starts.get(application.id),
             )
         )
-    return items
+    return sorted(items, key=_queue_key)
+
+
+def _requested_by(row: Scorecard | None) -> str | None:
+    if row is None or row.requested_by is None:
+        return None
+    return row.requested_by.display_label
+
+
+_FAR = datetime.max.replace(tzinfo=UTC)
+
+
+def _queue_key(item: ReviewApplicationListItem) -> tuple[int, datetime]:
+    """Open scorecards first, oldest request on top; then interviews still to
+    come (soonest first) and other granted rows; submitted or declined last.
+    ``sorted`` is stable, so ties keep the newest-application-first order."""
+    if item.scorecard_state == "open":
+        return (0, item.scorecard_due_from or _FAR)
+    if item.scorecard_state in ("submitted", "declined"):
+        return (2, _FAR)
+    return (1, item.interview_start or _FAR)
 
 
 async def _quiz_summary(db: AsyncSession, application: Application) -> ReviewQuizSummary | None:
@@ -191,6 +213,7 @@ async def judging_view(
         application_id=application.id,
         candidate_name=application.candidate.name,
         job_title=application.job.title,
+        stage_label=application.stage.value.capitalize(),
         cv_url=(
             storage.presign_cv_download(application.cv_object_key, application.cv_filename)
             if application.cv_object_key
@@ -205,6 +228,8 @@ async def judging_view(
         quiz=await _quiz_summary(db, application),
         interview=await _own_interview(db, user, application),
         mine=ScorecardOut.from_row(mine, user, now=now) if mine else None,
+        scorecard_requested_by=_requested_by(mine),
+        scorecard_reminded_at=mine.reminded_at if mine else None,
         others=[ScorecardOut.from_row(row, user, now=now) for row in others],
         hidden_until_submitted=not unlocked,
     )
