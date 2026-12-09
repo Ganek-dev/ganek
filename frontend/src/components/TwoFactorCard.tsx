@@ -13,9 +13,9 @@ import { useLocale } from "@/lib/i18n/locale";
 const inputCls =
   "h-9 w-full rounded-md border border-edge bg-transparent px-3 text-sm outline-none focus:border-g400";
 const primaryBtn =
-  "inline-flex min-h-8 items-center rounded-md bg-inverse px-3.5 py-1 text-[13.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50";
+  "inline-flex min-h-8 items-center whitespace-nowrap rounded-md bg-inverse px-3.5 py-1 text-[13.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50";
 const secondaryBtn =
-  "inline-flex min-h-8 items-center rounded-md border border-edge px-3.5 py-1 text-[13px] font-medium hover:bg-muted-fill/50 disabled:opacity-50";
+  "inline-flex min-h-8 items-center whitespace-nowrap rounded-md border border-edge px-3.5 py-1 text-[13px] font-medium hover:bg-muted-fill/50 disabled:opacity-50";
 
 type Props = {
   user: UserOut;
@@ -90,7 +90,7 @@ export function TwoFactorCard({ user, onUserChange, locked = false, headingLevel
 
   return (
     <div className="card p-5">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className="flex flex-col items-start gap-x-4 gap-y-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <Title className="card-title">{t("mfa.title")}</Title>
           <p className="mt-0.5 text-[12.5px] text-g500">
@@ -222,7 +222,7 @@ export function TwoFactorCard({ user, onUserChange, locked = false, headingLevel
         </p>
       ) : null}
 
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-divider pt-4">
+      <div className="mt-5 flex flex-col items-start gap-x-4 gap-y-2 border-t border-divider pt-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <SubTitle className="text-sm font-semibold">{t("sessions.title")}</SubTitle>
           <p className="mt-0.5 text-[12.5px] text-g500">

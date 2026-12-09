@@ -111,10 +111,10 @@ describe("TwoFactorCard", () => {
 
   it("signs out everywhere and says this session stays", async () => {
     render(<TwoFactorCard user={user()} onUserChange={vi.fn()} />);
-    await userEvent.click(screen.getByRole("button", { name: "Sign out everywhere" }));
+    await userEvent.click(screen.getByRole("button", { name: "Sign out other devices" }));
     await waitFor(() => expect(mocked.signOutEverywhere).toHaveBeenCalled());
     expect(await screen.findByText(/this one stays/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Sign out everywhere" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Sign out other devices" })).toBeDisabled();
   });
 });
 
@@ -161,7 +161,7 @@ describe("TwoFactorCard in German", () => {
   it("signs out everywhere in German and explains the demo lock", async () => {
     renderDe();
     expect(screen.getByText("Sitzungen")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Überall abmelden" }));
+    await userEvent.click(screen.getByRole("button", { name: "Andere Geräte abmelden" }));
     expect(await screen.findByText(/dieser bleibt angemeldet/)).toBeInTheDocument();
   });
 
