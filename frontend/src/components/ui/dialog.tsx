@@ -7,7 +7,9 @@ import { X } from "lucide-react";
 
 /** Thin shadcn-style wrapper over Radix Dialog, styled with house tokens.
 Dark-mode safe (tokens handle it). The content is portaled out of the page,
-so it carries the admin focus ring scope (.admin-focus) itself. */
+so it carries the admin focus ring scope (.admin-focus) itself. It never
+grows past the viewport (1rem margin each side) and scrolls inside, so a tall
+dialog keeps its title, Close and actions reachable on a phone. */
 
 const Dialog = DialogPrimitive.Root;
 const DialogTrigger = DialogPrimitive.Trigger;
@@ -26,7 +28,7 @@ function DialogContent({
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="fixed inset-0 bg-black/40" />
       <DialogPrimitive.Content
-        className={`fixed left-1/2 top-1/2 w-full ${className.includes("max-w-") ? "" : "max-w-md"} -translate-x-1/2 -translate-y-1/2 rounded-lg border border-edge bg-surface p-5 shadow-lg admin-focus ${className}`}
+        className={`fixed left-1/2 top-1/2 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] ${className.includes("max-w-") ? "" : "max-w-md"} -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-edge bg-surface p-5 shadow-lg admin-focus ${className}`}
         {...props}
       >
         {children}
