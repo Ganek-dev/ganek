@@ -1052,7 +1052,7 @@ export function JobForm({
       </div>
 
       <div className="flex flex-col gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:p-0.5">
-        <div className="card px-5 py-[18px]">
+        <div id="assessment" className="card scroll-mt-4 px-5 py-[18px]">
           <div className="flex items-center justify-between">
             <span className="font-heading text-[15px] font-semibold">Skills assessment</span>
             <Switch

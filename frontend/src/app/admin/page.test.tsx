@@ -2,7 +2,15 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { api, dashboard, stats, type BoardOut, type StatsOverview } from "@/lib/api";
+import {
+  api,
+  companyApi,
+  dashboard,
+  stats,
+  team,
+  type BoardOut,
+  type StatsOverview,
+} from "@/lib/api";
 
 import AdminDashboard, { summaryLine } from "./page";
 
@@ -10,7 +18,9 @@ vi.mock("@/lib/api", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...original,
-    api: { ...original.api, me: vi.fn() },
+    api: { ...original.api, me: vi.fn(), jobs: { ...original.api.jobs, list: vi.fn() } },
+    companyApi: { ...original.companyApi, get: vi.fn(), usage: vi.fn() },
+    team: { ...original.team, list: vi.fn(), listInvites: vi.fn() },
     stats: { overview: vi.fn(), board: vi.fn() },
     dashboard: {
       activity: vi.fn(),
@@ -313,6 +323,38 @@ describe("AdminDashboard", () => {
     expect(screen.getByRole("status", { name: "Loading signals" })).toBeInTheDocument();
     expect(screen.getByRole("status", { name: "Loading open roles" })).toBeInTheDocument();
     expect(screen.getByRole("status", { name: "Loading recent applicants" })).toBeInTheDocument();
+  });
+
+  it("hides the header Create job while the checklist shows, which has its own", async () => {
+    mockedMe.mockResolvedValue({
+      id: "u1",
+      company_id: "c1",
+      email: "a@x.dev",
+      role: "admin",
+      has_password: true,
+    });
+    vi.mocked(companyApi.get).mockResolvedValue({
+      screening_questions: [],
+      slug: "acmelabs",
+      mode: "single",
+      smtp_configured: true,
+      name: "Acme Labs",
+      description: "",
+      logo_url: null,
+      website: null,
+      socials: {},
+      theme: {},
+      settings: {},
+    });
+    vi.mocked(companyApi.usage).mockRejectedValue(new Error("no plan"));
+    vi.mocked(api.jobs.list).mockResolvedValue([]);
+    vi.mocked(team.list).mockResolvedValue([]);
+    vi.mocked(team.listInvites).mockResolvedValue([]);
+    render(<AdminDashboard />);
+    const checklist = await screen.findByTestId("onboarding-checklist");
+    const createJobs = screen.getAllByRole("link", { name: "Create job" });
+    expect(createJobs).toHaveLength(1);
+    expect(checklist).toContainElement(createJobs[0]);
   });
 
   it("holds the body on a browser's first visit until the optional cards have settled", async () => {

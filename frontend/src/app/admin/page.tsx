@@ -173,6 +173,12 @@ export default function AdminDashboard() {
   const [cardsSettled, setCardsSettled] = useState(0);
   const [holdExpired, setHoldExpired] = useState(false);
   const cardSettled = useCallback(() => setCardsSettled((n) => n + 1), []);
+  // the checklist carries its own Create job step: one button, not two
+  const [checklistShown, setChecklistShown] = useState(false);
+  const checklistSettled = useCallback((shown: boolean) => {
+    setChecklistShown(shown);
+    setCardsSettled((n) => n + 1);
+  }, []);
   const [interviewsToday, setInterviewsToday] = useState<number | null>(null);
   useEffect(() => {
     if (!firstVisit) return;
@@ -234,13 +240,15 @@ export default function AdminDashboard() {
             · week {isoWeek(now)}
           </p>
         </div>
-        <Link
-          href="/admin/jobs/new"
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-inverse pr-3 pl-2 whitespace-nowrap text-[13.5px] font-medium text-inverse-foreground hover:brightness-[0.94]"
-        >
-          <Plus aria-hidden className="h-[15px] w-[15px]" />
-          Create job
-        </Link>
+        {checklistShown ? null : (
+          <Link
+            href="/admin/jobs/new"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-inverse pr-3 pl-2 whitespace-nowrap text-[13.5px] font-medium text-inverse-foreground hover:brightness-[0.94]"
+          >
+            <Plus aria-hidden className="h-[15px] w-[15px]" />
+            Create job
+          </Link>
+        )}
       </div>
 
       {held ? (
@@ -259,7 +267,7 @@ export default function AdminDashboard() {
         aria-hidden={held || undefined}
         className={held ? "invisible h-0 space-y-4 overflow-hidden" : "space-y-4"}
       >
-        <OnboardingChecklist onSettled={cardSettled} />
+        <OnboardingChecklist onSettled={checklistSettled} />
         <UsageCard onSettled={cardSettled} />
 
         {/* One grid, two layouts. Phone: queue, signals and open roles, Today,
