@@ -104,10 +104,54 @@ describe("BrandingPage", () => {
     ).toBeInTheDocument();
     // the preview is the real careers hero with the company's own data
     expect(screen.getByText("Careers at ACME Ganek")).toBeInTheDocument();
-    // near-black default: white text 17.7:1
-    expect(screen.getByText("Button text is readable (17.7:1)")).toBeInTheDocument();
+    // default brand: white on near-black 17.7:1 in light, near-black on the
+    // light dark-theme fill 15.1:1; the readout reports the lower one
+    expect(screen.getByText("Button text is readable (15.1:1)")).toBeInTheDocument();
     expect(screen.getByLabelText("Brand color")).toHaveValue("#18181b");
     expect(screen.getByRole("radio", { name: "Default" })).toBeChecked();
+  });
+
+  it("an unset brand passes its own checks in both themes", async () => {
+    render(<BrandingPage />);
+    const readout = await screen.findByRole("list", { name: "Contrast check" });
+    // the default fill on the dark page is #ededf0, not #18181b (1.0:1)
+    expect(readout).toHaveTextContent("Button stands out from the page: light 17.7:1, dark 14.6:1");
+    expect(screen.queryByText(/too low/)).not.toBeInTheDocument();
+  });
+
+  it("Keep default stores the choice on a first visit", async () => {
+    render(<BrandingPage />);
+    const keep = await screen.findByRole("button", { name: "Keep default" });
+    expect(screen.getByRole("button", { name: "Save theme" })).toBeDisabled();
+    await userEvent.click(keep);
+    await waitFor(() =>
+      expect(mocked.updateBranding).toHaveBeenCalledWith({
+        primary_color: null,
+        radius: "default",
+      }),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent("Default theme kept");
+    // stored now: the action is gone and the checklist counts branding done
+    expect(screen.queryByRole("button", { name: "Keep default" })).not.toBeInTheDocument();
+  });
+
+  it("offers Keep default only while nothing is stored and nothing changed", async () => {
+    mocked.get.mockResolvedValue(makeCompany({ theme: { radius: "round" } }));
+    const { unmount } = render(<BrandingPage />);
+    await screen.findByLabelText("Brand color");
+    expect(screen.queryByRole("button", { name: "Keep default" })).not.toBeInTheDocument();
+    unmount();
+
+    mocked.get.mockResolvedValue(makeCompany());
+    render(<BrandingPage />);
+    await screen.findByRole("button", { name: "Keep default" });
+    await userEvent.click(screen.getByRole("radio", { name: "Round" }));
+    expect(screen.queryByRole("button", { name: "Keep default" })).not.toBeInTheDocument();
+  });
+
+  it("labels the preview jobs as samples", async () => {
+    render(<BrandingPage />);
+    expect(await screen.findByTestId("preview-sample-label")).toHaveTextContent("Sample jobs");
   });
 
   it("hydrates saved theme values", async () => {
@@ -522,9 +566,11 @@ describe("BrandingPage in German", () => {
     expect(screen.getByText(/^PNG, JPG oder SVG/)).toBeInTheDocument();
     // the readout in German, with a decimal comma
     const readout = screen.getByRole("list", { name: "Kontrastprüfung" });
-    expect(readout).toHaveTextContent("Schaltflächentext ist lesbar (17,7:1)");
+    expect(readout).toHaveTextContent("Schaltflächentext ist lesbar (15,1:1)");
     expect(readout).toHaveTextContent("Links und Timer: wir verwenden #18181b auf Hell und");
-    expect(readout).toHaveTextContent("Dunkel 1,0:1 - zu niedrig");
+    expect(readout).toHaveTextContent("Hell 17,7:1, Dunkel 14,6:1");
+    expect(screen.getByRole("button", { name: "Standard behalten" })).toBeInTheDocument();
+    expect(screen.getByTestId("preview-sample-label")).toHaveTextContent("Beispiel-Stellen");
     expect(screen.getByRole("radiogroup", { name: "Eckenradius" })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Standard" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "Eckig" })).toBeInTheDocument();

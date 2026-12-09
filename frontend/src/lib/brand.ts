@@ -15,6 +15,12 @@ import type { CSSProperties } from "react";
 
 export const DEFAULT_BRAND = "#18181b";
 
+/** The unset brand on dark surfaces: near-black #18181b vanishes on the dark
+ * card (1.0:1), so a company that never picked a colour gets the light
+ * neutral the admin's own dark primary button uses (globals.css
+ * --primary-btn), with near-black text on it. */
+export const DEFAULT_BRAND_DARK = "#ededf0";
+
 const DARK_TEXT = "#18181b";
 const LIGHT_TEXT = "#ffffff";
 
@@ -67,6 +73,18 @@ export function brandForeground(color: string): string {
   const onDark = contrastRatio(color, DARK_TEXT);
   if (onLight === null || onDark === null) return LIGHT_TEXT; // default brand is near-black
   return onDark > onLight ? DARK_TEXT : LIGHT_TEXT;
+}
+
+/** True when `color` is the default brand (unset, or #18181b, which Save
+ * stores as unset). */
+export function isDefaultBrand(color: string): boolean {
+  return normalizeHex(color) === DEFAULT_BRAND;
+}
+
+/** The fill a candidate sees on the dark surface: the brand itself, or
+ * DEFAULT_BRAND_DARK for the default brand. */
+export function darkFill(color: string): string {
+  return isDefaultBrand(color) ? DEFAULT_BRAND_DARK : color;
 }
 
 /** WCAG contrast ratio (1-21) between two hex colors. Null when malformed. */
@@ -143,6 +161,20 @@ export function brandStyle(primary?: unknown, radius?: unknown): CSSProperties {
   const color =
     typeof primary === "string" && parseHex(primary) !== null ? primary : DEFAULT_BRAND;
   const scale = isBrandRadius(radius) ? RADIUS_SCALES[radius] : null;
+  if (isDefaultBrand(color)) {
+    // per-theme default fill, picked by --theme-dark-mix like the text colour
+    const mix = (light: string, dark: string) =>
+      `color-mix(in srgb, ${light}, ${dark} var(--theme-dark-mix, 0%))`;
+    return {
+      "--brand-primary": mix(DEFAULT_BRAND, DEFAULT_BRAND_DARK),
+      "--brand-primary-foreground": mix(
+        brandForeground(DEFAULT_BRAND),
+        brandForeground(DEFAULT_BRAND_DARK),
+      ),
+      "--brand-primary-text": brandTextValue(DEFAULT_BRAND),
+      ...scale,
+    } as CSSProperties;
+  }
   return {
     "--brand-primary": color,
     "--brand-primary-foreground": brandForeground(color),

@@ -88,7 +88,7 @@ function mockState({
   invites = [] as { id: string }[],
   mode = "single" as const satisfies "single" | "multi",
 }: {
-  theme?: { primary_color?: string };
+  theme?: { primary_color?: string; radius?: "sharp" | "default" | "round" };
   jobs?: JobOut[];
   users?: TeamUser[];
   invites?: { id: string }[];
@@ -162,6 +162,14 @@ describe("OnboardingChecklist", () => {
     await waitFor(() =>
       expect(screen.queryByTestId("onboarding-checklist")).not.toBeInTheDocument(),
     );
+  });
+
+  it("ticks branding when the owner kept the default theme", async () => {
+    // Branding's "Keep default" stores radius "default" and no colour
+    mockState({ theme: { radius: "default" } });
+    render(<OnboardingChecklist />);
+    expect(await screen.findByText("2 of 5 done")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Open branding" })).not.toBeInTheDocument();
   });
 
   it("counts partial progress", async () => {

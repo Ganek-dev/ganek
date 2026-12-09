@@ -219,6 +219,10 @@ export function BrandingPreview({
       <PreviewFrame theme={theme} color={color} radius={radius} testId="branding-preview">
         <CompanyHero company={publicCompany} jobCount={jobs.length} />
         <div className="space-y-4 px-4 pt-4 pb-5">
+          {/* the jobs and the hero count are samples, not this company's */}
+          <p data-testid="preview-sample-label" className="label-overline -mb-2 text-xs text-g500">
+            {t("branding.previewSampleJobs")}
+          </p>
           <ul className="space-y-2">
             {jobs.map((job) => (
               <JobCard key={job.slug} job={job} href="#" />
