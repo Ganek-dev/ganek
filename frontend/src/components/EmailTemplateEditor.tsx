@@ -1,16 +1,19 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ApiError, emailTemplates, type EmailTemplatePreview, type TemplateKind } from "@/lib/api";
-import { placeholderHelp } from "@/lib/email-placeholders";
+import { placeholderHelp, placeholderIssue, type PlaceholderIssue } from "@/lib/email-placeholders";
 
 /** The template editor (card "Candidate emails", PR 3): name, subject, a
  * plain-paragraph body, placeholder chips that insert at the cursor, and a
  * live sample preview rendered by the server (debounced), so the text the
  * admin reads is what the renderer produces. Save stays disabled while the
- * server reports an unknown placeholder or a field is blank. The parent
+ * server reports an unknown placeholder or a field is blank. A broken
+ * placeholder (unclosed `{{`, stray `}}`, unknown name) is flagged under its
+ * own field with `aria-invalid`, an unknown name offers the nearest valid one
+ * as a one-click replace, and the last good preview stays, dimmed. The parent
  * re-keys the editor per opening so it mounts with `initial`. The preview
  * shows the branded HTML candidates receive in a sandboxed srcdoc frame (no
  * scripts, opaque origin), with the plain-text part one toggle away.
@@ -80,6 +83,9 @@ export function EmailTemplateEditor({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [format, setFormat] = useState<PreviewFormat>("html");
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  // the last preview the server rendered, kept (dimmed) while the text is broken
+  const [lastGood, setLastGood] = useState<EmailTemplatePreview | null>(null);
+  const ids = useId();
   const keepEditingRef = useRef<HTMLButtonElement>(null);
   // where focus was when the discard confirm opened; Keep editing returns it
   const beforeConfirm = useRef<HTMLElement | null>(null);
@@ -99,15 +105,24 @@ export function EmailTemplateEditor({
   }, [subject, body]);
 
   const textBlank = !subject.trim() || !body.trim();
+  const issues: Record<Field, PlaceholderIssue | null> = {
+    subject: placeholderIssue("subject", subject, placeholders),
+    body: placeholderIssue("body", body, placeholders),
+  };
+  const hasIssue = issues.subject !== null || issues.body !== null;
 
   useEffect(() => {
-    if (!open || textBlank) return;
+    // a placeholder already flagged in the browser: no request, the last
+    // good preview stays (dimmed) until the text is fixed
+    if (!open || textBlank || hasIssue) return;
     let cancelled = false;
     const timer = setTimeout(() => {
       emailTemplates
         .preview({ kind, subject, body })
         .then((rendered) => {
-          if (!cancelled) setFetched({ subject, body, result: { kind: "ready", preview: rendered } });
+          if (cancelled) return;
+          setFetched({ subject, body, result: { kind: "ready", preview: rendered } });
+          setLastGood(rendered);
         })
         .catch((err: unknown) => {
           if (cancelled) return;
@@ -122,16 +137,18 @@ export function EmailTemplateEditor({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [open, kind, subject, body, textBlank]);
+  }, [open, kind, subject, body, textBlank, hasIssue]);
 
   const preview: PreviewState = textBlank
     ? { kind: "idle" }
-    : fetched !== null && fetched.subject === subject && fetched.body === body
+    : hasIssue
+      ? { kind: "invalid", message: (issues.subject ?? issues.body)?.message ?? "" }
+      : fetched !== null && fetched.subject === subject && fetched.body === body
       ? fetched.result
       : { kind: "loading" };
 
   // the chip examples: the server's sample values once a preview arrived
-  const sample = preview.kind === "ready" ? preview.preview.sample : undefined;
+  const sample = (preview.kind === "ready" ? preview.preview : lastGood)?.sample;
 
   const dirty = name !== initial.name || subject !== initial.subject || body !== initial.body;
 
@@ -154,7 +171,45 @@ export function EmailTemplateEditor({
   }
 
   const blank = !name.trim() || textBlank;
-  const canSave = !blank && preview.kind !== "invalid" && preview.kind !== "loading" && !saving;
+  const canSave =
+    !blank && !hasIssue && preview.kind !== "invalid" && preview.kind !== "loading" && !saving;
+  // a broken template keeps showing the last good preview, dimmed
+  const shown =
+    preview.kind === "ready"
+      ? preview.preview
+      : (hasIssue || preview.kind === "invalid") && lastGood !== null
+        ? lastGood
+        : null;
+  const stale = shown !== null && preview.kind !== "ready";
+
+  /** Swap every copy of the unknown token in `field` for the suggestion. */
+  function applySuggestion(field: Field, token: string, suggestion: string) {
+    const replacement = `{{${suggestion}}}`;
+    if (field === "subject") setSubject(subject.split(token).join(replacement));
+    else setBody(body.split(token).join(replacement));
+    (field === "subject" ? subjectRef : bodyRef).current?.focus();
+  }
+
+  function fieldError(field: Field) {
+    const issue = issues[field];
+    if (issue === null) return null;
+    return (
+      <div id={`${ids}-${field}-error`} className="mt-1 text-[12.5px] font-normal">
+        <p role="alert" className="text-red-600 dark:text-red-400">
+          {issue.message}
+        </p>
+        {issue.kind === "unknown" && issue.suggestion !== null ? (
+          <button
+            type="button"
+            onClick={() => applySuggestion(field, issue.token, issue.suggestion as string)}
+            className="mt-0.5 font-medium text-g700 underline underline-offset-2 hover:text-foreground"
+          >
+            {`Did you mean {{${issue.suggestion}}}?`}
+          </button>
+        ) : null}
+      </div>
+    );
+  }
 
   function insert(placeholder: string) {
     const token = `{{${placeholder}}}`;
@@ -217,9 +272,12 @@ export function EmailTemplateEditor({
                   lastFocused.current = "subject";
                 }}
                 maxLength={200}
+                aria-invalid={issues.subject !== null || undefined}
+                aria-describedby={issues.subject !== null ? `${ids}-subject-error` : undefined}
                 className={inputCls}
               />
             </label>
+            {fieldError("subject")}
             <label className="block text-[13px] font-medium text-g700">
               Body
               <textarea
@@ -230,9 +288,12 @@ export function EmailTemplateEditor({
                   lastFocused.current = "body";
                 }}
                 rows={8}
+                aria-invalid={issues.body !== null || undefined}
+                aria-describedby={issues.body !== null ? `${ids}-body-error` : undefined}
                 className="mt-1 block w-full rounded-md border border-edge bg-transparent px-3 py-2 font-mono text-[12.5px] leading-[18px] outline-none focus:border-g400"
               />
             </label>
+            {fieldError("body")}
             <div className="flex flex-wrap gap-1.5" aria-label="Placeholders">
               {placeholders.map((placeholder) => {
                 const help = placeholderHelp(placeholder);
@@ -242,6 +303,7 @@ export function EmailTemplateEditor({
                     key={placeholder}
                     type="button"
                     title={example ? `${help.label}: ${example}` : help.label}
+                    aria-describedby={`${ids}-ph-${placeholder}`}
                     onClick={() => insert(placeholder)}
                     className="inline-flex h-6 items-center rounded-sm border border-edge bg-muted-fill px-1.5 font-mono text-[11px] text-g700 hover:border-g400"
                   >
@@ -250,6 +312,26 @@ export function EmailTemplateEditor({
                 );
               })}
             </div>
+            <details className="text-[12px] text-g600">
+              <summary className="cursor-pointer font-medium text-g700">
+                What the placeholders mean
+              </summary>
+              <dl className="mt-1.5 space-y-1">
+                {placeholders.map((placeholder) => {
+                  const help = placeholderHelp(placeholder);
+                  const example = sample?.[placeholder] || help.example;
+                  return (
+                    <div key={placeholder} id={`${ids}-ph-${placeholder}`}>
+                      <dt className="inline font-mono text-[11px] text-g700">{`{{${placeholder}}}`}</dt>{" "}
+                      <dd className="inline">
+                        {help.label}
+                        {example ? `, for example ${example}` : ""}
+                      </dd>
+                    </div>
+                  );
+                })}
+              </dl>
+            </details>
             <p className="text-[11.5px] text-g500">
               The first paragraph is the heading of the email. Paragraphs are separated by a blank line.
             </p>
@@ -282,7 +364,7 @@ export function EmailTemplateEditor({
                 ))}
               </div>
             </div>
-            {preview.kind === "invalid" ? (
+            {preview.kind === "invalid" && !hasIssue ? (
               <p role="alert" className="mt-1 text-[12.5px] text-red-600 dark:text-red-400">
                 {preview.message}
               </p>
@@ -290,17 +372,21 @@ export function EmailTemplateEditor({
             {preview.kind === "error" ? (
               <p className="mt-1 text-[12.5px] text-g600">Preview unavailable.</p>
             ) : null}
-            {preview.kind === "loading" ? (
+            {preview.kind === "loading" && !stale ? (
               <div aria-busy="true" aria-label="Loading preview" className="mt-1 space-y-2">
                 <div className="h-5 w-48 animate-pulse rounded-sm bg-muted-fill" />
                 <div className="h-72 animate-pulse rounded-md bg-muted-fill" />
               </div>
             ) : null}
-            {preview.kind === "ready" ? (
-              <>
+            {shown !== null ? (
+              <div
+                data-testid="template-preview"
+                data-stale={stale || undefined}
+                className={stale ? "opacity-50" : undefined}
+              >
                 <p className="mt-1 text-[13px] text-g600">
                   Subject:{" "}
-                  <span className="font-medium text-foreground">{preview.preview.subject}</span>
+                  <span className="font-medium text-foreground">{shown.subject}</span>
                 </p>
                 {format === "html" ? (
                   // empty sandbox: no scripts, no forms, no top navigation,
@@ -308,7 +394,7 @@ export function EmailTemplateEditor({
                   <iframe
                     title="Email preview"
                     sandbox=""
-                    srcDoc={preview.preview.html}
+                    srcDoc={shown.html}
                     className="mt-2 block h-72 w-full rounded-md border border-edge bg-white"
                   />
                 ) : (
@@ -316,10 +402,10 @@ export function EmailTemplateEditor({
                     data-testid="template-preview-text"
                     className="mt-2 h-72 overflow-auto rounded-md border border-edge bg-muted-fill p-3 font-mono text-[12px] leading-[18px] whitespace-pre-wrap text-g700"
                   >
-                    {preview.preview.text}
+                    {shown.text}
                   </pre>
                 )}
-              </>
+              </div>
             ) : null}
             {preview.kind === "idle" ? (
               <p className="mt-1 text-[12.5px] text-g500">

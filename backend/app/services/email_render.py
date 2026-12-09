@@ -106,6 +106,15 @@ class Rendered:
     body: str = ""
 
 
+class TemplateSyntaxError(ValueError):
+    """A subject or body has a ``{{`` or ``}}`` that is not part of a
+    complete placeholder: it would reach the candidate as literal braces."""
+
+    def __init__(self, message: str) -> None:
+        self.message = message
+        super().__init__(message)
+
+
 class TemplateError(ValueError):
     """A subject or body names placeholders the kind does not provide."""
 
@@ -167,10 +176,30 @@ BUILTIN: dict[str, Template] = {
 }
 
 
+_STRAY = re.compile(r"\{\{|\}\}")
+
+
+def _check_braces(field: str, text: str) -> None:
+    """Raise ``TemplateSyntaxError`` for the first ``{{`` or ``}}`` left once
+    every complete placeholder is blanked out, quoting the text around it."""
+    blanked = _TOKEN.sub(lambda m: " " * len(m.group(0)), text)
+    stray = _STRAY.search(blanked)
+    if stray is None:
+        return
+    if stray.group(0) == "{{":
+        near = text[stray.start() :].split()[0][:40]
+        raise TemplateSyntaxError(f"Unclosed placeholder in the {field} near {near}")
+    near = " ".join(text[: stray.end()].split()[-2:])[-40:]
+    raise TemplateSyntaxError(f"Stray }}}} in the {field} near {near}")
+
+
 def validate(kind: str, subject: str, body: str) -> None:
-    """Raise ``TemplateError`` naming every placeholder the kind does not provide."""
+    """Raise ``TemplateSyntaxError`` for an unclosed ``{{`` or a stray ``}}``,
+    then ``TemplateError`` naming every placeholder the kind does not provide."""
     if kind not in PLACEHOLDERS:
         raise ValueError(f"unknown email kind {kind!r}")
+    for field, text in (("subject", subject), ("body", body)):
+        _check_braces(field, text)
     allowed = set(PLACEHOLDERS[kind])
     unknown = sorted(
         {name for name in _TOKEN.findall(subject + "\n" + body) if name not in allowed}
