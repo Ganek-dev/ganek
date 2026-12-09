@@ -143,7 +143,6 @@ describe("EmailTemplateEditor", () => {
   });
 
   it("names the unknown placeholder and disables Save until it is fixed", async () => {
-    mocked.preview.mockRejectedValueOnce(new ApiError(422, "Unknown placeholder: salary"));
     renderEditor({ name: "A", subject: "s", body: "Pay {{salary}}" });
     expect(await screen.findByRole("alert")).toHaveTextContent("Unknown placeholder: salary");
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
@@ -151,6 +150,51 @@ describe("EmailTemplateEditor", () => {
     await userEvent.type(screen.getByLabelText("Body"), "Pay well");
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled());
+  });
+
+  it("flags an unknown placeholder under its field and replaces it with the suggestion", async () => {
+    renderEditor({ name: "A", subject: "s", body: "Hi {{first_name}}, thanks" });
+    const body = screen.getByLabelText<HTMLTextAreaElement>("Body");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Unknown placeholder: first_name");
+    expect(body).toHaveAttribute("aria-invalid", "true");
+    expect(body).toHaveAccessibleDescription(/Unknown placeholder: first_name/);
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(mocked.preview).not.toHaveBeenCalled();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Did you mean {{candidate_first_name}}?" }),
+    );
+    expect(body.value).toBe("Hi {{candidate_first_name}}, thanks");
+    expect(body).not.toHaveAttribute("aria-invalid");
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled());
+  });
+
+  it("rejects an unclosed placeholder at the subject and keeps the last preview dimmed", async () => {
+    renderEditor({ name: "A", subject: "About you", body: "Thanks" });
+    await screen.findByTitle("Email preview");
+    const subject = screen.getByLabelText("Subject");
+    await userEvent.type(subject, " {{{{job_title");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Unclosed placeholder in the subject near {{job_title");
+    expect(subject).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Body")).not.toHaveAttribute("aria-invalid");
+    expect(screen.getByTestId("template-preview")).toHaveAttribute("data-stale", "true");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("still shows a server-only 422 message in the preview column", async () => {
+    mocked.preview.mockRejectedValueOnce(new ApiError(422, "Subject must be one line"));
+    renderEditor({ name: "A", subject: "s", body: "b" });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Subject must be one line");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("explains every placeholder in a visible legend the chips point to", () => {
+    renderEditor({ name: "A", subject: "s", body: "b" });
+    expect(screen.getByText("What the placeholders mean")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "{{candidate_first_name}}" })).toHaveAccessibleDescription(
+      /Candidate first name/,
+    );
   });
 
   it("inserts a placeholder chip at the cursor of the focused field", async () => {

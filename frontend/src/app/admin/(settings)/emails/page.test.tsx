@@ -75,7 +75,14 @@ const KINDS: EmailKindInfo[] = [
   {
     kind: "rejection",
     label: "Rejection",
-    placeholders: ["candidate_name", "assessment_thanks"],
+    // the backend always lists the common four (email_render._COMMON)
+    placeholders: [
+      "candidate_name",
+      "candidate_first_name",
+      "job_title",
+      "company_name",
+      "assessment_thanks",
+    ],
     builtin: { subject: "Your application to {{company_name}}", body: "Thank you, {{candidate_name}}" },
     templates: [template({ id: "t-a", name: "A" }), template({ id: "t-b", name: "B", is_default: true })],
   },

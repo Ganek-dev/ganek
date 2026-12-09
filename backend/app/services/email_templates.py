@@ -62,6 +62,8 @@ def clean(kind: str, name: str | None, subject: str, body: str) -> tuple[str | N
         raise InvalidTemplate("Body is required")
     try:
         email_render.validate(kind, subject, body)
+    except email_render.TemplateSyntaxError as exc:
+        raise InvalidTemplate(exc.message) from None
     except email_render.TemplateError as exc:
         label = "placeholder" if len(exc.placeholders) == 1 else "placeholders"
         raise InvalidTemplate(f"Unknown {label}: {', '.join(exc.placeholders)}") from None

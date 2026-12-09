@@ -16,6 +16,7 @@ from app.services.email_render import (
     PLACEHOLDERS,
     Template,
     TemplateError,
+    TemplateSyntaxError,
     assessment_duration,
     assessment_minutes,
     placeholder_values,
@@ -297,6 +298,38 @@ def test_validate_rejects_unknown_placeholders() -> None:
 @pytest.mark.parametrize("kind", KINDS)
 def test_validate_accepts_every_documented_placeholder(kind: str) -> None:
     validate(kind, "S", " ".join("{{" + name + "}}" for name in PLACEHOLDERS[kind]))
+
+
+@pytest.mark.parametrize(
+    ("subject", "body", "message"),
+    [
+        (
+            "Hi",
+            "{{job_title Thank you",
+            "Unclosed placeholder in the body near {{job_title",
+        ),
+        ("About {{job_title ", "Body", "Unclosed placeholder in the subject near {{job_title"),
+        ("Hi", "Thanks for applying }} today", "Stray }} in the body near applying }}"),
+        ("Hi", "Lone }}", "Stray }} in the body near Lone }}"),
+        ("Hi", "{{candidate_name}} and {{company_name}", "Unclosed placeholder in the body near"),
+        ("Hi", "{{ {{job_title}}", "Unclosed placeholder in the body near {{"),
+    ],
+)
+def test_validate_rejects_stray_braces(subject: str, body: str, message: str) -> None:
+    with pytest.raises(TemplateSyntaxError) as info:
+        validate("rejection", subject, body)
+    assert info.value.message.startswith(message)
+
+
+def test_validate_stray_braces_before_unknown_names() -> None:
+    with pytest.raises(TemplateSyntaxError):
+        validate("rejection", "Hi {{nope}}", "{{job_title")
+
+
+def test_validate_accepts_complete_placeholders_with_spaces() -> None:
+    validate(
+        "rejection", "{{ job_title }} at {{company_name}}", "Hi {{candidate_name}},\n\nThanks."
+    )
 
 
 def test_validate_unknown_kind() -> None:

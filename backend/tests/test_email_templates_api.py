@@ -140,6 +140,9 @@ async def test_unknown_placeholder_is_422_naming_it(client: AsyncClient) -> None
     resp = await client.post(BASE, json=_rejection(subject="{{days_left}} left"))
     assert resp.status_code == 422, resp.text
     assert resp.json()["detail"] == "Unknown placeholder: days_left"
+    resp = await client.post(BASE, json=_rejection(body="Re {{job_title Thank you"))
+    assert resp.status_code == 422, resp.text
+    assert resp.json()["detail"] == "Unclosed placeholder in the body near {{job_title"
     assert (await _kind(client, "rejection"))["templates"] == []
 
 
