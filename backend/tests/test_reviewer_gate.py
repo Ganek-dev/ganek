@@ -63,6 +63,7 @@ REVIEWER_ALLOWED: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/v1/scorecards/applications/{application_id}/mine/decline"),
         ("GET", "/api/v1/review/applications"),
         ("GET", "/api/v1/review/applications/{application_id}"),
+        ("GET", "/api/v1/review/applications/{application_id}/cv"),
     }
 )
 

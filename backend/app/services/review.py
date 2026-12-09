@@ -29,7 +29,7 @@ from app.schemas.review import (
     ReviewQuizSummary,
 )
 from app.schemas.scorecards import ScorecardOut
-from app.services import cv_scan, storage
+from app.services import cv_scan
 from app.services import quiz as quiz_service
 from app.services import scorecards as scorecards_service
 
@@ -191,6 +191,14 @@ async def _own_interview(
     )
 
 
+def cv_object(application: Application) -> tuple[str, str] | None:
+    """(object key, filename) of a CV a reviewer may open: present and not
+    flagged by the virus scanner (0055), else None."""
+    if not application.cv_object_key or not application.cv_filename or cv_scan.blocked(application):
+        return None
+    return application.cv_object_key, application.cv_filename
+
+
 async def judging_view(
     db: AsyncSession, company: Company, user: User, application: Application
 ) -> ReviewApplicationOut:
@@ -214,13 +222,7 @@ async def judging_view(
         candidate_name=application.candidate.name,
         job_title=application.job.title,
         stage_label=application.stage.value.capitalize(),
-        cv_url=(
-            storage.presign_cv_download(application.cv_object_key, application.cv_filename)
-            if application.cv_object_key
-            and application.cv_filename
-            and not cv_scan.blocked(application)
-            else None
-        ),
+        has_cv=cv_object(application) is not None,
         screening_answers=[
             StatusScreeningAnswer(prompt=answer["prompt"], answer=answer["answer"])
             for answer in application.screening_answers

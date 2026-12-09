@@ -822,7 +822,7 @@ async def test_no_quiz_is_null(client: AsyncClient, db_session: AsyncSession) ->
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket")
-async def test_cv_url_is_presigned_and_none_without_a_cv(
+async def test_cv_link_is_minted_on_request_and_absent_without_a_cv(
     client: AsyncClient, db_session: AsyncSession
 ) -> None:
     env = await _env(client, db_session)
@@ -831,13 +831,33 @@ async def test_cv_url_is_presigned_and_none_without_a_cv(
     url = _detail(env.co.application_id)
     application = await db_session.get(Application, UUID(env.co.application_id))
     assert application is not None
-    assert application.cv_object_key in (await client.get(url)).json()["cv_url"]
+    body = (await client.get(url)).json()
+    assert body["has_cv"] is True
+    # the page itself carries no presigned link that could expire on a tab
+    assert "cv_url" not in body
+    resp = await client.get(f"{url}/cv")
+    assert resp.status_code == 200, resp.text
+    assert application.cv_object_key in resp.json()["download_url"]
 
     application.cv_object_key = ""
     await db_session.commit()
     resp = await client.get(url)
     assert resp.status_code == 200, resp.text
-    assert resp.json()["cv_url"] is None
+    assert resp.json()["has_cv"] is False
+    assert (await client.get(f"{url}/cv")).status_code == 404
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket")
+async def test_cv_link_needs_the_reviewer_grant(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    env = await _env(client, db_session)
+    other = await _second_application(db_session, env.co)
+    await _request_from_admin(client, env, env.reviewer_id)
+    await _login(client, env.reviewer)
+    # no scorecard row for this application: 404 and no access-log row
+    assert (await client.get(f"{_detail(other)}/cv")).status_code == 404
+    assert await _access_rows(db_session, other) == []
 
 
 async def _access_rows(db: AsyncSession, application_id: str) -> list[AccessLog]:
@@ -875,7 +895,7 @@ async def test_detail_logs_access(client: AsyncClient, db_session: AsyncSession)
     assert row.action == "view"
     assert row.actor_user_id == UUID(env.reviewer_id)
 
-    # a CV and a quiz in the response: one row per action
+    # a CV and a quiz: the page view logs view and quiz, never the CV
     application = await db_session.get(Application, UUID(env.co.application_id))
     assert application is not None
     application.cv_object_key = key
@@ -883,11 +903,17 @@ async def test_detail_logs_access(client: AsyncClient, db_session: AsyncSession)
     await _seed_quiz(db_session, env.co.application_id)
     assert (await client.get(_detail(env.co.application_id))).status_code == 200
     rows = await _access_rows(db_session, env.co.application_id)
+    assert sorted(r.action for r in rows) == ["quiz_answers", "view"]
+
+    # opening the CV logs exactly one download
+    assert (await client.get(f"{_detail(env.co.application_id)}/cv")).status_code == 200
+    rows = await _access_rows(db_session, env.co.application_id)
     assert sorted(r.action for r in rows) == ["cv_download", "quiz_answers", "view"]
     assert {r.actor_user_id for r in rows} == {UUID(env.reviewer_id)}
 
     # the helper's collapse window applies, same as the staff routes
     assert (await client.get(_detail(env.co.application_id))).status_code == 200
+    assert (await client.get(f"{_detail(env.co.application_id)}/cv")).status_code == 200
     assert len(await _access_rows(db_session, env.co.application_id)) == 3
 
 

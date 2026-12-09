@@ -54,7 +54,9 @@ class ReviewApplicationOut(BaseModel):
     candidate_name: str
     job_title: str
     stage_label: str
-    cv_url: str | None
+    # presigned on click via GET /review/applications/{id}/cv, so the link
+    # never expires on an open tab and only a real open is logged
+    has_cv: bool
     # question and answer only, not the recruiter-facing snapshot (0039)
     screening_answers: list[StatusScreeningAnswer]
     quiz: ReviewQuizSummary | None

@@ -23,7 +23,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...original,
-    review: { list: vi.fn(), get: vi.fn() },
+    review: { list: vi.fn(), get: vi.fn(), cv: vi.fn() },
     scorecards: { ...original.scorecards, submit: vi.fn(), decline: vi.fn() },
   };
 });
@@ -80,7 +80,7 @@ function detail(over: Partial<ReviewApplicationOut> = {}): ReviewApplicationOut 
     candidate_name: "Ada Lovelace",
     job_title: "Backend Engineer",
     stage_label: "Offer",
-    cv_url: "https://files.example/cv.pdf",
+    has_cv: true,
     screening_answers: [{ prompt: "Work permit?", answer: "Needs sponsorship" }],
     quiz: {
       score: 0.75,
@@ -125,10 +125,9 @@ describe("ReviewDetailPage", () => {
     render(<ReviewDetailPage />);
     expect(await screen.findByRole("heading", { name: "Ada Lovelace" })).toBeInTheDocument();
     expect(screen.getByText("Backend Engineer")).toBeInTheDocument();
-    const cv = screen.getByRole("link", { name: /Open CV/ });
-    expect(cv).toHaveAttribute("href", "https://files.example/cv.pdf");
-    expect(cv).toHaveAttribute("target", "_blank");
-    expect(cv).toHaveAttribute("rel", expect.stringContaining("noopener"));
+    expect(screen.getByRole("button", { name: /Open CV/ })).toBeInTheDocument();
+    // the page load never mints a CV link
+    expect(mockedReview.cv).not.toHaveBeenCalled();
     expect(screen.getByText("Work permit?")).toBeInTheDocument();
     expect(screen.getByText("Needs sponsorship")).toBeInTheDocument();
     expect(screen.getByText("6 of 8 correct, 2 timed out")).toBeInTheDocument();
@@ -145,6 +144,44 @@ describe("ReviewDetailPage", () => {
     expect(
       screen.getByText("Colleagues' scorecards appear after you submit yours."),
     ).toBeInTheDocument();
+  });
+
+  it("mints a fresh CV link on every click and opens it", async () => {
+    const tab = { opener: {}, location: { href: "" }, close: vi.fn() };
+    const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+    mockedReview.get.mockResolvedValue(detail());
+    mockedReview.cv
+      .mockResolvedValueOnce({ download_url: "https://files.example/cv-1.pdf" })
+      .mockResolvedValueOnce({ download_url: "https://files.example/cv-2.pdf" });
+    render(<ReviewDetailPage />);
+    const button = await screen.findByRole("button", { name: /Open CV/ });
+    await userEvent.click(button);
+    await waitFor(() => expect(tab.location.href).toBe("https://files.example/cv-1.pdf"));
+    expect(tab.opener).toBeNull();
+    await userEvent.click(button);
+    await waitFor(() => expect(tab.location.href).toBe("https://files.example/cv-2.pdf"));
+    expect(mockedReview.cv).toHaveBeenCalledTimes(2);
+    expect(mockedReview.cv).toHaveBeenCalledWith("a1");
+    expect(open).toHaveBeenCalledTimes(2);
+    open.mockRestore();
+  });
+
+  it("shows an inline error with Retry when the CV link fails", async () => {
+    const tab = { opener: {}, location: { href: "" }, close: vi.fn() };
+    const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+    mockedReview.get.mockResolvedValue(detail());
+    mockedReview.cv
+      .mockRejectedValueOnce(new Error("Network down"))
+      .mockResolvedValueOnce({ download_url: "https://files.example/cv.pdf" });
+    render(<ReviewDetailPage />);
+    await userEvent.click(await screen.findByRole("button", { name: /Open CV/ }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The CV could not be opened. Network down");
+    expect(tab.close).toHaveBeenCalledTimes(1);
+    await userEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(tab.location.href).toBe("https://files.example/cv.pdf"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    open.mockRestore();
   });
 
   it("says who asked and when, with a jump link to the form", async () => {
@@ -178,10 +215,10 @@ describe("ReviewDetailPage", () => {
   });
 
   it("omits the CV link, quiz and interview when absent", async () => {
-    mockedReview.get.mockResolvedValue(detail({ cv_url: null, quiz: null, interview: null }));
+    mockedReview.get.mockResolvedValue(detail({ has_cv: false, quiz: null, interview: null }));
     render(<ReviewDetailPage />);
     await screen.findByRole("heading", { name: "Ada Lovelace" });
-    expect(screen.queryByRole("link", { name: /Open CV/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Open CV/ })).not.toBeInTheDocument();
     expect(screen.getByText("No completed quiz")).toBeInTheDocument();
     expect(screen.queryByText(/min/)).not.toBeInTheDocument();
   });
