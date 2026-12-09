@@ -107,8 +107,8 @@ function Row({ item, now }: { item: ReviewApplicationListItem; now: Date }) {
 export default function ReviewListPage() {
   const { t } = useLocale();
   const [items, setItems] = useState<ReviewApplicationListItem[] | null>(null);
-  // "" = failed without a message: the translated fallback is shown
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -117,13 +117,14 @@ export default function ReviewListPage() {
       .then((list) => {
         if (!cancelled) setItems(list);
       })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error && err.message ? err.message : "");
+      .catch(() => {
+        // plain copy, never the raw server message
+        if (!cancelled) setFailed(true);
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   const now = new Date();
   const active = items?.filter((item) => !isDone(item)) ?? [];
@@ -133,10 +134,23 @@ export default function ReviewListPage() {
   return (
     <div>
       <h1 className="font-heading text-[22px] font-semibold">{t("review.yourCandidates")}</h1>
-      {error !== null ? (
-        <p role="alert" className="mt-4 text-[13.5px] text-red-600 dark:text-red-400">
-          {error || t("review.loadListFailed")}
-        </p>
+      {failed ? (
+        <div role="alert" className="mt-4">
+          <p className="text-[13.5px] text-red-600 dark:text-red-400">
+            {t("review.loadListFailed")}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setFailed(false);
+              setItems(null);
+              setAttempt((n) => n + 1);
+            }}
+            className="mt-3 inline-flex h-9 items-center rounded-md border-[1.5px] border-edge px-4 text-[13.5px] font-semibold hover:border-accent hover:text-accent"
+          >
+            {t("review.retry")}
+          </button>
+        </div>
       ) : items === null ? (
         <ul className="mt-4 space-y-2" aria-busy="true">
           {[0, 1, 2].map((n) => (

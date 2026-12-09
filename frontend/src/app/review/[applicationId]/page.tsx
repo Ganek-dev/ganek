@@ -209,7 +209,9 @@ export default function ReviewDetailPage() {
   });
 
   const fail = useCallback((err: unknown) => {
-    if (err instanceof ApiError && err.status === 404) setMissing(true);
+    // 404 = no such request for this reviewer; 422 = a mangled link whose id
+    // is not a UUID. Neither gets better on a retry.
+    if (err instanceof ApiError && (err.status === 404 || err.status === 422)) setMissing(true);
     else setError(err instanceof Error ? err.message : t("review.loadFailed"));
   }, [t]);
 

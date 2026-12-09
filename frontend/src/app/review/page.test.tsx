@@ -1,4 +1,5 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { review, type ReviewApplicationListItem } from "@/lib/api";
@@ -133,10 +134,17 @@ describe("ReviewListPage", () => {
     expect(screen.queryByText(/waiting on you/)).toBeNull();
   });
 
-  it("shows an error when the list fails", async () => {
-    mocked.list.mockRejectedValue(new Error("boom"));
+  it("shows plain copy and a Retry that refetches when the list fails", async () => {
+    mocked.list.mockRejectedValueOnce(new Error("boom")).mockResolvedValueOnce([item({})]);
+    const user = userEvent.setup();
     render(<ReviewListPage />);
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("boom"));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Your candidates could not be loaded. Try again in a moment.");
+    expect(alert).not.toHaveTextContent("boom");
+    await user.click(within(alert).getByRole("button", { name: "Retry" }));
+    expect(mocked.list).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText("Ada Lovelace")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 
