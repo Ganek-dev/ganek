@@ -114,6 +114,56 @@ describe("SettingsLayout", () => {
     await waitFor(() => expect(mockedApi.me).toHaveBeenCalled());
   });
 
+  it("puts the not-translated line below the tabs, never above the title", async () => {
+    window.localStorage.setItem("ganek.admin.locale", "de");
+    pathname = "/admin/emails";
+    render(
+      <LocaleProvider>
+        <SettingsLayout>
+          <LoadingPage />
+        </SettingsLayout>
+      </LocaleProvider>,
+    );
+    const heading = screen.getByRole("heading", { level: 1 });
+    const nav = screen.getByRole("navigation", { name: "Einstellungsbereiche" });
+    const line = screen.getByTestId("not-translated");
+    expect(line).toHaveTextContent("Diese Seite ist noch nicht übersetzt.");
+    expect(line).toHaveAttribute("lang", "de");
+    const follows = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(heading, nav)).toBe(true);
+    expect(follows(nav, line)).toBe(true);
+    expect(follows(line, screen.getByTestId("page"))).toBe(true);
+    // the title and the strip come first in the frame on every tab
+    expect(heading.parentElement?.firstElementChild).toBe(heading);
+    await waitFor(() => expect(mockedApi.me).toHaveBeenCalled());
+  });
+
+  it("drops the line on a translated tab and in English", async () => {
+    window.localStorage.setItem("ganek.admin.locale", "de");
+    pathname = "/admin/privacy";
+    const view = render(
+      <LocaleProvider>
+        <SettingsLayout>
+          <LoadingPage />
+        </SettingsLayout>
+      </LocaleProvider>,
+    );
+    expect(screen.queryByTestId("not-translated")).toBeNull();
+    view.unmount();
+    window.localStorage.clear();
+    pathname = "/admin/emails";
+    render(
+      <LocaleProvider>
+        <SettingsLayout>
+          <LoadingPage />
+        </SettingsLayout>
+      </LocaleProvider>,
+    );
+    expect(screen.queryByTestId("not-translated")).toBeNull();
+    await waitFor(() => expect(mockedApi.me).toHaveBeenCalled());
+  });
+
   it("hides the tabs from a member, who only gets here for Account", async () => {
     pathname = "/admin/account";
     mockedApi.me.mockResolvedValue(user("member"));

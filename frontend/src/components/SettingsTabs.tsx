@@ -57,7 +57,9 @@ export function SettingsTabs() {
     };
   }, []);
 
-  const tabs = billing || pathname === BILLING_TAB.href ? [...TABS, BILLING_TAB] : TABS;
+  // Only the plan decides: landing on /admin/billing of a self-hosted
+  // instance never adds the tab (that page sends the visitor to Branding).
+  const tabs = billing ? [...TABS, BILLING_TAB] : TABS;
 
   // On a phone the strip is wider than the page. It scrolls on its own
   // instead of widening the page, and a fade on either edge says there is

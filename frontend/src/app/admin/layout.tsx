@@ -331,6 +331,9 @@ function AdminShell({ children }: { children: React.ReactNode }) {
   const visibleNav = NAV.filter((n) => !n.adminOnly || user.role === "admin");
 
   const pageTranslated = isTranslatedAdminPage(pathname);
+  // A settings page says "not translated" below its tab strip (settings
+  // layout), so the h1 and the tabs sit at the same height on every tab.
+  const onSettings = SETTINGS_ROUTES.includes(pathname.replace(/\/+$/, ""));
   const trialDays = trialPlan?.trial_ends_at ? trialDaysLeft(trialPlan.trial_ends_at) : 0;
 
   // One slot, highest priority first: who is looking, then what reaches
@@ -619,7 +622,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
       >
         <div lang={locale} data-testid="shell-notices">
           <NoticeSlot notices={notices} />
-          {locale !== DEFAULT_LOCALE && !pageTranslated ? (
+          {locale !== DEFAULT_LOCALE && !pageTranslated && !onSettings ? (
             <p data-testid="not-translated" className="mb-4 text-[12.5px] leading-[18px] text-g500">
               {t("shell.notTranslated")}
             </p>

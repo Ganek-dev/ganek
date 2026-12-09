@@ -413,6 +413,32 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
     await expect(page.getByRole("radiogroup", { name: "Corner radius" })).toBeVisible();
   });
 
+  await test.step("in German the settings title and tabs never move between tabs", async () => {
+    await page.evaluate(() => window.localStorage.setItem("ganek.admin.locale", "de"));
+    try {
+      const frame = async (path: string, untranslated: boolean) => {
+        await page.goto(path);
+        const heading = page.getByRole("heading", { level: 1, name: "Einstellungen" });
+        const tabs = page.getByRole("navigation", { name: "Einstellungsbereiche" });
+        await expect(tabs).toBeVisible();
+        const line = page.getByTestId("not-translated");
+        if (untranslated) await expect(line).toHaveCount(1);
+        else await expect(line).toHaveCount(0);
+        return {
+          heading: (await heading.boundingBox())!.y,
+          tabs: (await tabs.boundingBox())!.y,
+        };
+      };
+      const privacy = await frame("/admin/privacy", false);
+      expect(await frame("/admin/emails", true), "Emails frame").toEqual(privacy);
+      expect(await frame("/admin/account", false), "Account frame").toEqual(privacy);
+    } finally {
+      await page.evaluate(() => window.localStorage.removeItem("ganek.admin.locale"));
+    }
+    await page.goto("/admin/branding");
+    await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+  });
+
   await test.step("sign out lands on the login page", async () => {
     await page.getByRole("button", { name: /^Account menu/ }).click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();
