@@ -1,7 +1,9 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { review, type ReviewApplicationListItem } from "@/lib/api";
+
+import { LOCALE_STORAGE_KEY, LocaleProvider } from "@/lib/i18n/locale";
 
 import ReviewListPage from "./page";
 
@@ -135,5 +137,34 @@ describe("ReviewListPage", () => {
     mocked.list.mockRejectedValue(new Error("boom"));
     render(<ReviewListPage />);
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("boom"));
+  });
+});
+
+describe("ReviewListPage in German", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, "de");
+  });
+  afterEach(() => window.localStorage.removeItem(LOCALE_STORAGE_KEY));
+
+  it("renders the heading, the count and the request line in German", async () => {
+    mocked.list.mockResolvedValue([
+      item({
+        scorecard_requested_by: "Erika",
+        scorecard_due_from: new Date(Date.now() - 4 * 86_400_000).toISOString(),
+        scorecard_reminded_at: new Date().toISOString(),
+      }),
+    ]);
+    render(
+      <LocaleProvider>
+        <ReviewListPage />
+      </LocaleProvider>,
+    );
+    expect(await screen.findByRole("heading", { name: "Ihre Bewerbenden" })).toBeInTheDocument();
+    expect(screen.getByText("1 wartet auf Sie")).toBeInTheDocument();
+    expect(screen.getByText("Bewertung fällig")).toBeInTheDocument();
+    expect(
+      screen.getByText("Angefragt von Erika vor 4 Tagen - Erinnerung gesendet"),
+    ).toBeInTheDocument();
   });
 });

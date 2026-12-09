@@ -36,8 +36,8 @@ export function shortDay(value: string | Date, intlLocale = "en-GB"): string {
 }
 
 /** "31 Oct 2026". Local time of the viewer. */
-export function formatDay(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-GB", {
+export function formatDay(iso: string, intlLocale = "en-GB"): string {
+  return new Date(iso).toLocaleDateString(intlLocale, {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -46,7 +46,7 @@ export function formatDay(iso: string): string {
 
 /** "3 Nov 2026, 10:00", in `timeZone` when given (and valid), else the
  * viewer's local time. */
-export function formatDateTime(iso: string, timeZone?: string): string {
+export function formatDateTime(iso: string, timeZone?: string, intlLocale = "en-GB"): string {
   const opts: Intl.DateTimeFormatOptions = {
     day: "numeric",
     month: "short",
@@ -57,9 +57,9 @@ export function formatDateTime(iso: string, timeZone?: string): string {
   };
   const date = new Date(iso);
   try {
-    return date.toLocaleString("en-GB", { ...opts, timeZone });
+    return date.toLocaleString(intlLocale, { ...opts, timeZone });
   } catch {
-    return date.toLocaleString("en-GB", opts);
+    return date.toLocaleString(intlLocale, opts);
   }
 }
 

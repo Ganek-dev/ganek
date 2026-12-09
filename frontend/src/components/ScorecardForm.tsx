@@ -2,13 +2,11 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
-import {
-  RECOMMENDATION_LABELS,
-  type Recommendation,
-  type Scorecard,
-  type ScorecardCriterion,
-} from "@/lib/api";
+import { type Recommendation, type Scorecard, type ScorecardCriterion } from "@/lib/api";
+import { useLocale } from "@/lib/i18n/locale";
+import type { MessageKey } from "@/lib/i18n/messages";
 
+import { RECOMMENDATION_KEYS } from "./ScorecardParts";
 import { UnsavedChangesGuard } from "./UnsavedChangesGuard";
 
 /** The scorecard form: one rating row per criterion (four cells plus "Not
@@ -19,17 +17,19 @@ import { UnsavedChangesGuard } from "./UnsavedChangesGuard";
  * nothing on the server), restored on mount and cleared after a successful
  * submit, decline or Cancel; leaving with unsaved work asks first. Submit
  * stays enabled: without a recommendation it says why and focuses that
- * group. Declining is final, so it asks inline before anything is sent. */
+ * group. Declining is final, so it asks inline before anything is sent.
+ * Copy follows the locale provider (reviewer portal translated, the admin
+ * candidate panel pins English). */
 
 const RECOMMENDATIONS: Recommendation[] = ["strong_no", "no", "yes", "strong_yes"];
 const CELLS = [1, 2, 3, 4];
 
 /** One shared meaning per rating, so two reviewers mean the same by "3". */
-export const RATING_ANCHORS: Record<number, string> = {
-  1: "no evidence",
-  2: "some",
-  3: "solid",
-  4: "strong",
+const RATING_ANCHORS: Record<number, MessageKey> = {
+  1: "scorecard.anchor1",
+  2: "scorecard.anchor2",
+  3: "scorecard.anchor3",
+  4: "scorecard.anchor4",
 };
 
 const CELL_BASE =
@@ -48,7 +48,6 @@ const DRAFT_PREFIX = "ganek.scorecard-draft.";
 /** Mirrors the backend's comment limit (schemas/scorecards.py). */
 export const COMMENT_MAX = 4000;
 const COMMENT_COUNTER_FROM = 3500;
-const PICK_RECOMMENDATION = "Pick a recommendation to submit";
 
 function readDraft(key: string): Draft | null {
   try {
@@ -107,8 +106,8 @@ export function ScorecardForm({
   onSubmit,
   onDecline,
   submitLabel,
-  busyLabel = "Submitting",
-  declinePrompt = "Tell the hiring team you can't assess this candidate?",
+  busyLabel,
+  declinePrompt,
   draftKey,
   onCancel,
 }: {
@@ -126,6 +125,7 @@ export function ScorecardForm({
   /** Show a Cancel button; the kept draft is dropped before it runs. */
   onCancel?: () => void;
 }) {
+  const { t } = useLocale();
   const uid = useId();
   const [start] = useState<Draft>(() => ({
     ratings: initial?.ratings ?? {},
@@ -223,7 +223,7 @@ export function ScorecardForm({
               recommendation: picked,
               comment: trimmed === "" ? null : trimmed,
             }),
-          "Failed to save scorecard",
+          t("scorecard.saveFailed"),
         );
       }}
     >
@@ -232,7 +232,7 @@ export function ScorecardForm({
           {CELLS.map((value, index) => (
             <span key={value}>
               {index > 0 ? " - " : null}
-              <span className="font-mono text-g600">{value}</span> {RATING_ANCHORS[value]}
+              <span className="font-mono text-g600">{value}</span> {t(RATING_ANCHORS[value])}
             </span>
           ))}
         </p>
@@ -259,7 +259,7 @@ export function ScorecardForm({
                   <input
                     type="radio"
                     name={name}
-                    aria-label={`${value} of 4`}
+                    aria-label={t("scorecard.ofFour", { value })}
                     checked={current === value}
                     onChange={() => setRating(criterion.id, value)}
                     className="sr-only"
@@ -277,14 +277,14 @@ export function ScorecardForm({
                   onChange={() => setRating(criterion.id, null)}
                   className="sr-only"
                 />
-                Not assessed
+                {t("scorecard.notAssessed")}
               </label>
             </div>
             <p
               data-testid={`anchor-${criterion.id}`}
               className="mt-1 h-4 text-[11.5px] text-g500"
             >
-              {current !== undefined ? RATING_ANCHORS[current] : ""}
+              {current !== undefined ? t(RATING_ANCHORS[current]) : ""}
             </p>
           </div>
         );
@@ -292,7 +292,8 @@ export function ScorecardForm({
 
       <div>
         <p id={`${uid}-recommendation`} className="text-[13px] font-medium">
-          Recommendation <span className="font-normal text-g500">(required)</span>
+          {t("scorecard.recommendation")}{" "}
+          <span className="font-normal text-g500">{t("scorecard.required")}</span>
         </p>
         <div
           ref={recommendationRef}
@@ -317,7 +318,7 @@ export function ScorecardForm({
                   : "border-edge bg-surface text-g600 hover:bg-muted-fill"
               }`}
             >
-              {RECOMMENDATION_LABELS[value]}
+              {t(RECOMMENDATION_KEYS[value])}
             </button>
           ))}
         </div>
@@ -327,18 +328,18 @@ export function ScorecardForm({
             role="alert"
             className="mt-1 text-[12px] text-red-600 dark:text-red-400"
           >
-            {PICK_RECOMMENDATION}
+            {t("scorecard.pickRecommendation")}
           </p>
         ) : null}
       </div>
 
       <div>
         <label htmlFor={`${uid}-comment`} className="text-[13px] font-medium">
-          Notes for the hiring team <span className="font-normal text-g500">(optional)</span>
+          {t("scorecard.notes")}{" "}
+          <span className="font-normal text-g500">{t("scorecard.optional")}</span>
         </label>
         <p id={`${uid}-comment-hint`} className="text-[11.5px] text-g500">
-          The hiring team and other reviewers on this candidate read these. The candidate never
-          does.
+          {t("scorecard.notesHint")}
         </p>
         <textarea
           id={`${uid}-comment`}
@@ -351,7 +352,7 @@ export function ScorecardForm({
         />
         {comment.length >= COMMENT_COUNTER_FROM ? (
           <p aria-live="polite" className="text-right text-[11.5px] text-g500">
-            {comment.length} of {COMMENT_MAX} characters
+            {t("scorecard.characters", { count: comment.length, max: COMMENT_MAX })}
           </p>
         ) : null}
       </div>
@@ -362,7 +363,7 @@ export function ScorecardForm({
           disabled={busy}
           className="inline-flex h-11 items-center sm:h-8 rounded-md bg-inverse px-3 text-[12.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
         >
-          {busy ? busyLabel : submitLabel}
+          {busy ? (busyLabel ?? t("scorecard.submitting")) : submitLabel}
         </button>
         {onCancel ? (
           <button
@@ -374,11 +375,11 @@ export function ScorecardForm({
             }}
             className="inline-flex h-11 items-center rounded-md border border-edge bg-surface px-3 text-[12.5px] font-medium text-g700 sm:h-8 hover:bg-muted-fill disabled:opacity-50"
           >
-            Cancel
+            {t("common.cancel")}
           </button>
         ) : null}
         <span aria-live="polite" className="text-[12px] text-g500">
-          {ratedCount} of {criteria.length} criteria rated
+          {t("scorecard.rated", { rated: ratedCount, total: criteria.length })}
         </span>
       </div>
 
@@ -387,9 +388,9 @@ export function ScorecardForm({
           {confirmingDecline ? (
             <div role="group" aria-labelledby={`${uid}-decline`} className="space-y-2">
               <p id={`${uid}-decline`} className="text-[13px] font-medium">
-                {declinePrompt}
+                {declinePrompt ?? t("scorecard.declinePrompt")}
               </p>
-              <p className="text-[12px] text-g500">You will not be able to submit a scorecard after this.</p>
+              <p className="text-[12px] text-g500">{t("scorecard.declineFinal")}</p>
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
@@ -398,11 +399,11 @@ export function ScorecardForm({
                     void run(async () => {
                       await onDecline();
                       setConfirmingDecline(false);
-                    }, "Failed to decline")
+                    }, t("scorecard.declineFailed"))
                   }
                   className="inline-flex h-11 items-center rounded-md bg-inverse px-3 text-[12.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50 sm:h-8"
                 >
-                  Confirm
+                  {t("scorecard.confirm")}
                 </button>
                 <button
                   ref={keepRef}
@@ -414,7 +415,7 @@ export function ScorecardForm({
                   }}
                   className="inline-flex h-11 items-center rounded-md border border-edge bg-surface px-3 text-[12.5px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50 sm:h-8"
                 >
-                  Keep scorecard
+                  {t("scorecard.keep")}
                 </button>
               </div>
             </div>
@@ -426,7 +427,7 @@ export function ScorecardForm({
               onClick={() => setConfirmingDecline(true)}
               className="inline-flex h-11 items-center text-[12.5px] text-g600 hover:underline disabled:opacity-50"
             >
-              I did not assess this candidate
+              {t("scorecard.didNotAssess")}
             </button>
           )}
         </div>

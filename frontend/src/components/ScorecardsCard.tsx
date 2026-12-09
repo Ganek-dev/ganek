@@ -14,6 +14,7 @@ import {
   type TeamUser,
   type UserOut,
 } from "@/lib/api";
+import { LocaleProvider } from "@/lib/i18n/locale";
 import { relativeTime } from "@/lib/time";
 
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
@@ -24,9 +25,19 @@ import { Avatar, Chip, SubmittedBody } from "./ScorecardParts";
 /** Scorecards on an applicant (candidate panel, between the interview and the
  * quiz block). Self-contained: fetches its own rows, the current user and
  * (on demand) the team. Dismissed rows are history and are not listed; the
- * recommendation chip is deliberately neutral (no red/green scoring). */
+ * recommendation chip is deliberately neutral (no red/green scoring).
+ * The applicant page is not translated yet, so the shared scorecard form
+ * and parts are pinned to English here (honest mix, 2026-12-06). */
 
-export function ScorecardsCard({
+export function ScorecardsCard(props: { applicationId: string; autoOpen?: boolean }) {
+  return (
+    <LocaleProvider fixed="en">
+      <ScorecardsPanel {...props} />
+    </LocaleProvider>
+  );
+}
+
+function ScorecardsPanel({
   applicationId,
   autoOpen = false,
 }: {

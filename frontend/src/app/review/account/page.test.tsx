@@ -1,8 +1,10 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/lib/api";
+
+import { LOCALE_STORAGE_KEY, LocaleProvider } from "@/lib/i18n/locale";
 
 import ReviewAccountPage from "./page";
 
@@ -66,5 +68,34 @@ describe("ReviewAccountPage", () => {
       "href",
       "/review",
     );
+  });
+});
+
+describe("ReviewAccountPage language", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocked.me.mockResolvedValue(reviewer);
+    mocked.providers.mockResolvedValue({ google: false, mode: "single" });
+    mocked.availability.get.mockResolvedValue({
+      timezone: "",
+      is_default: true,
+      location: "Room 2",
+      days: {},
+    });
+  });
+  afterEach(() => window.localStorage.removeItem(LOCALE_STORAGE_KEY));
+
+  it("switches the page to German from the language card, with no partial note", async () => {
+    render(
+      <LocaleProvider>
+        <ReviewAccountPage />
+      </LocaleProvider>,
+    );
+    expect(await screen.findByRole("heading", { name: "Account" })).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Interface language"), "de");
+    expect(await screen.findByRole("heading", { name: "Konto" })).toBeInTheDocument();
+    expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe("de");
+    expect(screen.getByRole("link", { name: /Zurück zu den Bewerbenden/ })).toBeInTheDocument();
+    expect(screen.queryByText(/vorerst auf Englisch/)).not.toBeInTheDocument();
   });
 });

@@ -5,11 +5,10 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { Avatar, Chip, SubmittedBody } from "@/components/ScorecardParts";
+import { Avatar, Chip, RECOMMENDATION_KEYS, SubmittedBody } from "@/components/ScorecardParts";
 import { hasScorecardDraft, ScorecardForm } from "@/components/ScorecardForm";
 import {
   ApiError,
-  RECOMMENDATION_LABELS,
   review,
   scorecards,
   type ReviewApplicationListItem,
@@ -17,8 +16,17 @@ import {
   type ReviewQuizOutcome,
   type Scorecard,
 } from "@/lib/api";
-import { ageInWords, formatDateTime, relativeTime } from "@/lib/time";
+import {
+  dateLocale,
+  formatAge,
+  formatAgeWords,
+  useLocale,
+} from "@/lib/i18n/locale";
+import type { Locale, MessageKey } from "@/lib/i18n/messages";
+import { formatDateTime } from "@/lib/time";
 import { useHeldTitle } from "@/lib/use-held-title";
+
+type T = (key: MessageKey, vars?: Record<string, string | number>) => string;
 
 /** The judging view (scorecards spec 5.2): name, job, CV, screening answers,
  * quiz summary, own interview, then the scorecard form. Everything is read
@@ -31,16 +39,20 @@ import { useHeldTitle } from "@/lib/use-held-title";
 /** Mirrors scorecards_service.EDIT_WINDOW on the backend. */
 const EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-function editableUntil(row: Scorecard): string | null {
+function editableUntil(row: Scorecard, locale: Locale): string | null {
   if (!row.submitted_at) return null;
-  return formatDateTime(new Date(new Date(row.submitted_at).getTime() + EDIT_WINDOW_MS).toISOString());
+  return formatDateTime(
+    new Date(new Date(row.submitted_at).getTime() + EDIT_WINDOW_MS).toISOString(),
+    undefined,
+    dateLocale(locale),
+  );
 }
 
-const OUTCOME_LABELS: Record<ReviewQuizOutcome, string> = {
-  correct: "Correct",
-  wrong: "Wrong",
-  timed_out: "Timed out",
-  unanswered: "Unanswered",
+const OUTCOME_LABELS: Record<ReviewQuizOutcome, MessageKey> = {
+  correct: "review.outcomeCorrect",
+  wrong: "review.outcomeWrong",
+  timed_out: "review.outcomeTimedOut",
+  unanswered: "review.outcomeUnanswered",
 };
 
 function Section({
@@ -68,47 +80,53 @@ function Section({
   );
 }
 
-function answerText(answer: string | boolean | null): string {
-  if (answer === null || answer === "") return "Not answered";
-  if (answer === true) return "Yes";
-  if (answer === false) return "No";
-  if (answer === "yes") return "Yes";
-  if (answer === "no") return "No";
+function answerText(answer: string | boolean | null, t: T): string {
+  if (answer === null || answer === "") return t("review.notAnswered");
+  if (answer === true || answer === "yes") return t("review.yes");
+  if (answer === false || answer === "no") return t("review.no");
   return answer;
 }
 
-function quizSummaryLine(quiz: NonNullable<ReviewApplicationOut["quiz"]>): string {
-  const base = `${quiz.correct} of ${quiz.total} correct`;
-  return quiz.timed_out > 0 ? `${base}, ${quiz.timed_out} timed out` : base;
+function quizSummaryLine(quiz: NonNullable<ReviewApplicationOut["quiz"]>, t: T): string {
+  const base = t("review.quizSummary", { correct: quiz.correct, total: quiz.total });
+  return quiz.timed_out > 0
+    ? t("review.quizTimedOut", { summary: base, count: quiz.timed_out })
+    : base;
 }
 
 /** "Erika asked for your scorecard 4 days ago - Offer stage", while the
  * caller's own request is open. */
-function requestLine(data: ReviewApplicationOut, now: Date): string | null {
+function requestLine(
+  data: ReviewApplicationOut,
+  now: Date,
+  locale: Locale,
+  t: T,
+): string | null {
   const mine = data.mine;
   if (!mine || mine.state !== "open") return null;
-  const who = data.scorecard_requested_by ?? "The hiring team";
-  const when =
+  const who = data.scorecard_requested_by ?? t("review.hiringTeam");
+  const parts = [
     new Date(mine.due_from).getTime() > now.getTime()
-      ? ", due after the interview"
-      : ` ${ageInWords(mine.due_from, now)}`;
-  const reminder = data.scorecard_reminded_at ? " - reminder sent" : "";
-  return `${who} asked for your scorecard${when}${reminder} - ${data.stage_label} stage`;
+      ? t("review.askedYouDue", { who })
+      : t("review.askedYouAgo", { who, age: formatAgeWords(locale, t, mine.due_from, now) }),
+  ];
+  if (data.scorecard_reminded_at) parts.push(t("review.reminderSent"));
+  parts.push(t("review.stage", { stage: data.stage_label }));
+  return parts.join(" - ");
 }
 
 function NotAvailable() {
+  const { t } = useLocale();
   return (
     <div className="mx-auto max-w-[420px] py-12 text-center">
-      <h1 className="font-heading text-[20px] font-semibold">This candidate is not available</h1>
-      <p className="mt-2 text-[14px] leading-[21px] text-g600">
-        You may no longer have access to this application.
-      </p>
+      <h1 className="font-heading text-[20px] font-semibold">{t("review.notAvailableTitle")}</h1>
+      <p className="mt-2 text-[14px] leading-[21px] text-g600">{t("review.notAvailableBody")}</p>
       <Link
         href="/review"
         className="mt-5 inline-flex items-center gap-1.5 text-[13.5px] font-semibold hover:text-accent"
       >
         <ArrowLeft aria-hidden className="h-4 w-4" />
-        Back to your candidates
+        {t("review.backToYourCandidates")}
       </Link>
     </div>
   );
@@ -124,30 +142,33 @@ function ReadOnlyCard({
   /** the caller's own card: say how long it stays editable */
   own?: boolean;
 }) {
-  const until = own && row.can_edit ? editableUntil(row) : null;
+  const { locale, t } = useLocale();
+  const until = own && row.can_edit ? editableUntil(row, locale) : null;
   return (
     <div className="rounded-md border border-edge px-3 py-2">
       <div className="flex items-center gap-2">
         <Avatar label={row.reviewer_label} />
         <span className="text-[13px] font-medium">{row.reviewer_label}</span>
-        {row.recommendation ? <Chip>{RECOMMENDATION_LABELS[row.recommendation]}</Chip> : null}
+        {row.recommendation ? (
+          <Chip>{t(RECOMMENDATION_KEYS[row.recommendation])}</Chip>
+        ) : null}
         <span className="ml-auto flex items-center gap-2 text-[11.5px] text-g500">
-          {row.submitted_at ? relativeTime(row.submitted_at) : null}
-          {row.edited ? " · edited" : null}
+          {row.submitted_at ? formatAge(t, row.submitted_at) : null}
+          {row.edited ? ` · ${t("review.edited")}` : null}
           {onEdit && row.can_edit ? (
             <button
               type="button"
               onClick={onEdit}
               className="font-medium text-foreground hover:underline"
             >
-              Edit
+              {t("review.edit")}
             </button>
           ) : null}
         </span>
       </div>
       {own && row.state === "submitted" ? (
         <p className="mt-1 text-[11.5px] text-g500">
-          {until ? `Editable until ${until}` : "Locked 24 hours after submitting"}
+          {until ? t("review.editableUntil", { date: until }) : t("review.lockedAfter")}
         </p>
       ) : null}
       <SubmittedBody row={row} />
@@ -167,6 +188,7 @@ function nextWaiting(
 }
 
 export default function ReviewDetailPage() {
+  const { locale, t } = useLocale();
   const { applicationId } = useParams<{ applicationId: string }>();
   const [data, setData] = useState<ReviewApplicationOut | null>(null);
   const [missing, setMissing] = useState(false);
@@ -188,8 +210,8 @@ export default function ReviewDetailPage() {
 
   const fail = useCallback((err: unknown) => {
     if (err instanceof ApiError && err.status === 404) setMissing(true);
-    else setError(err instanceof Error ? err.message : "Failed to load this candidate");
-  }, []);
+    else setError(err instanceof Error ? err.message : t("review.loadFailed"));
+  }, [t]);
 
   // Re-read after every write: `others` and `hidden_until_submitted` come
   // from the server, never from the client.
@@ -211,13 +233,12 @@ export default function ReviewDetailPage() {
     async (out: ReviewApplicationOut | null, verb: "submitted" | "saved" | "declined") => {
       const mine = out?.mine;
       if (verb === "declined") {
-        setAnnouncement("Declined. You will not be asked for this scorecard again.");
+        setAnnouncement(t("review.announceDeclined"));
       } else {
-        const until = mine && mine.can_edit ? editableUntil(mine) : null;
+        const until = mine && mine.can_edit ? editableUntil(mine, locale) : null;
+        const done = t(verb === "saved" ? "review.announceSaved" : "review.announceSubmitted");
         setAnnouncement(
-          until
-            ? `Scorecard ${verb}. You can edit it until ${until}.`
-            : `Scorecard ${verb}.`,
+          until ? `${done} ${t("review.announceEditUntil", { date: until })}` : done,
         );
       }
       focusHeading.current = true;
@@ -227,7 +248,7 @@ export default function ReviewDetailPage() {
         setNext(null);
       }
     },
-    [applicationId],
+    [applicationId, locale, t],
   );
 
   /** The CV link is presigned on each click, so it never expires on an open
@@ -243,9 +264,9 @@ export default function ReviewDetailPage() {
       else window.open(download_url, "_blank", "noopener");
     } catch (err) {
       tab?.close();
-      setCvError(err instanceof Error ? err.message : "The CV could not be opened");
+      setCvError(err instanceof Error ? err.message : t("review.cvFailed"));
     }
-  }, [applicationId]);
+  }, [applicationId, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -269,7 +290,10 @@ export default function ReviewDetailPage() {
 
   // the candidate is named once the read lands; before that, and for a
   // candidate who is not available, the tab still says where it is
-  useHeldTitle(data ? `${data.candidate_name} - Scorecard - Ganek` : "Scorecard - Ganek");
+  const scorecardWord = t("review.scorecard");
+  useHeldTitle(
+    data ? `${data.candidate_name} - ${scorecardWord} - Ganek` : `${scorecardWord} - Ganek`,
+  );
 
   if (missing) return <NotAvailable />;
   if (error && !data) {
@@ -284,7 +308,7 @@ export default function ReviewDetailPage() {
           }}
           className="mt-3 inline-flex h-9 items-center rounded-md border-[1.5px] border-edge px-4 text-[13.5px] font-semibold hover:border-accent hover:text-accent"
         >
-          Retry
+          {t("review.retry")}
         </button>
       </div>
     );
@@ -304,8 +328,8 @@ export default function ReviewDetailPage() {
   }
 
   const { mine, interview, quiz } = data;
-  const request = requestLine(data, new Date());
-  const requester = data.scorecard_requested_by ?? "the hiring team";
+  const request = requestLine(data, new Date(), locale, t);
+  const requester = data.scorecard_requested_by ?? t("review.hiringTeamLower");
 
   return (
     <div>
@@ -314,7 +338,7 @@ export default function ReviewDetailPage() {
         className="inline-flex items-center gap-1.5 text-[12.5px] text-g600 hover:text-accent"
       >
         <ArrowLeft aria-hidden className="h-3.5 w-3.5" />
-        Your candidates
+        {t("review.yourCandidates")}
       </Link>
       <h1 className="mt-3 font-heading text-[22px] font-semibold">{data.candidate_name}</h1>
       <p className="text-[14px] text-g600">{data.job_title}</p>
@@ -323,7 +347,7 @@ export default function ReviewDetailPage() {
           {request}
           {" · "}
           <a href="#your-scorecard" className="font-semibold text-accent-text hover:underline">
-            Go to scorecard
+            {t("review.goToScorecard")}
           </a>
         </p>
       ) : null}
@@ -336,17 +360,17 @@ export default function ReviewDetailPage() {
             className="inline-flex h-9 items-center gap-1.5 rounded-md border-[1.5px] border-edge px-3.5 text-[13.5px] font-semibold hover:border-accent hover:text-accent"
           >
             <ExternalLink aria-hidden className="h-4 w-4" />
-            Open CV
+            {t("review.openCv")}
           </button>
           {cvError ? (
             <p role="alert" className="text-[13px] text-red-600 dark:text-red-400">
-              The CV could not be opened. {cvError}{" "}
+              {t("review.cvFailed")}. {cvError}{" "}
               <button
                 type="button"
                 onClick={() => void openCv()}
                 className="font-semibold text-accent-text hover:underline"
               >
-                Retry
+                {t("review.retry")}
               </button>
             </p>
           ) : null}
@@ -354,23 +378,23 @@ export default function ReviewDetailPage() {
       ) : null}
 
       {data.screening_answers.length > 0 ? (
-        <Section title="Screening answers">
+        <Section title={t("review.screeningAnswers")}>
           <ul className="divide-y divide-divider rounded-md border border-edge">
             {data.screening_answers.map((answer, index) => (
               <li key={index} className="px-3.5 py-2.5">
                 <p className="text-[12.5px] text-g500">{answer.prompt}</p>
-                <p className="text-sm">{answerText(answer.answer)}</p>
+                <p className="text-sm">{answerText(answer.answer, t)}</p>
               </li>
             ))}
           </ul>
         </Section>
       ) : null}
 
-      <Section title="Quiz">
+      <Section title={t("review.quiz")}>
         {quiz ? (
           <div>
             <p className="text-[14px] font-medium">
-              {quizSummaryLine(quiz)}
+              {quizSummaryLine(quiz, t)}
               {quiz.score !== null ? (
                 <span className="ml-2 font-mono text-[12.5px] font-normal text-g600">
                   {Math.round(quiz.score * 100)}%
@@ -381,31 +405,31 @@ export default function ReviewDetailPage() {
               {quiz.questions.map((question, index) => (
                 <li key={index} className="flex items-center justify-between gap-3 px-3.5 py-2">
                   <span className="text-[13px]">{question.prompt}</span>
-                  <Chip>{OUTCOME_LABELS[question.outcome]}</Chip>
+                  <Chip>{t(OUTCOME_LABELS[question.outcome])}</Chip>
                 </li>
               ))}
             </ul>
           </div>
         ) : (
-          <p className="text-[13.5px] text-g600">No completed quiz</p>
+          <p className="text-[13.5px] text-g600">{t("review.noQuiz")}</p>
         )}
       </Section>
 
       {interview ? (
-        <Section title="Your interview">
+        <Section title={t("review.yourInterview")}>
           <p className="text-[14px]">
             {interview.scheduled_start
-              ? `${formatDateTime(interview.scheduled_start, interview.timezone)} (${interview.timezone})`
-              : "Time to be confirmed"}
+              ? `${formatDateTime(interview.scheduled_start, interview.timezone, dateLocale(locale))} (${interview.timezone})`
+              : t("review.timeTbc")}
             {" · "}
-            {interview.duration_minutes} min
+            {t("review.minutes", { n: interview.duration_minutes })}
             {interview.location ? ` · ${interview.location}` : ""}
           </p>
         </Section>
       ) : null}
 
       {mine ? (
-        <Section title="Your scorecard" id="your-scorecard" headingRef={headingRef}>
+        <Section title={t("review.yourScorecard")} id="your-scorecard" headingRef={headingRef}>
           <p role="status" className="text-[13px] text-g600 empty:hidden">
             {announcement}
           </p>
@@ -414,15 +438,18 @@ export default function ReviewDetailPage() {
               href={`/review/${next.application_id}`}
               className="mb-2 inline-flex h-11 items-center gap-1.5 text-[13px] font-semibold text-accent-text hover:underline sm:h-8"
             >
-              Next waiting candidate: {next.candidate_name}
+              {t("review.nextWaiting", { name: next.candidate_name })}
             </Link>
           ) : null}
           {mine.state === "open" ? (
             <div className="rounded-md border border-edge p-3">
               <ScorecardForm
                 criteria={mine.criteria}
-                submitLabel="Submit scorecard"
-                declinePrompt={`Tell ${requester} you can't assess ${data.candidate_name}?`}
+                submitLabel={t("review.submitScorecard")}
+                declinePrompt={t("review.declinePrompt", {
+                  who: requester,
+                  name: data.candidate_name,
+                })}
                 draftKey={`${applicationId}:new`}
                 onSubmit={async (body) => {
                   await scorecards.submit(applicationId, body);
@@ -435,14 +462,14 @@ export default function ReviewDetailPage() {
               />
             </div>
           ) : mine.state === "declined" ? (
-            <p className="text-[13.5px] text-g600">You declined to assess this candidate.</p>
+            <p className="text-[13.5px] text-g600">{t("review.youDeclined")}</p>
           ) : editing && mine.state === "submitted" ? (
             <div className="rounded-md border border-edge p-3">
               <ScorecardForm
                 criteria={mine.criteria}
                 initial={mine}
-                submitLabel="Save changes"
-                busyLabel="Saving"
+                submitLabel={t("review.saveChanges")}
+                busyLabel={t("review.saving")}
                 draftKey={`${applicationId}:edit`}
                 onCancel={() => setEditing(false)}
                 onSubmit={async (body) => {
@@ -466,12 +493,10 @@ export default function ReviewDetailPage() {
       ) : null}
 
       {mine?.state === "open" && data.hidden_until_submitted ? (
-        <p className="mt-4 text-[13px] text-g600">
-          Colleagues&apos; scorecards appear after you submit yours.
-        </p>
+        <p className="mt-4 text-[13px] text-g600">{t("review.othersHidden")}</p>
       ) : null}
       {data.others.length > 0 ? (
-        <Section title="Colleagues">
+        <Section title={t("review.colleagues")}>
           <ul className="space-y-2">
             {data.others.map((row) => (
               <li key={row.id}>
