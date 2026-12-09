@@ -410,6 +410,19 @@ describe("ReviewDetailPage", () => {
     );
   });
 
+  it("shows the not-available state, without Retry, for a mangled link (422)", async () => {
+    mockedReview.get.mockRejectedValue(
+      new ApiError(422, "Input should be a valid UUID, invalid character: found `n` at 0"),
+    );
+    render(<ReviewDetailPage />);
+    expect(await screen.findByText("This candidate is not available")).toBeInTheDocument();
+    expect(
+      screen.getByText(/This request was withdrawn or never sent to you\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/valid UUID/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
   it("shows a retryable error on other failures", async () => {
     mockedReview.get.mockRejectedValueOnce(new Error("boom")).mockResolvedValueOnce(detail());
     const user = userEvent.setup();
