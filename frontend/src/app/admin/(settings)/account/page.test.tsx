@@ -301,7 +301,7 @@ describe("AccountPage", () => {
     ).toBeInTheDocument();
     expect(screen.queryByLabelText("Current password")).toBeNull();
     expect(screen.getByRole("button", { name: "Set up" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Sign out everywhere" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Sign out other devices" })).toBeDisabled();
   });
 });
 
