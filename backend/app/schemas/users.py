@@ -79,6 +79,10 @@ class PublicInviteOut(BaseModel):
     # the email already has an account (in another company): the invitee
     # signs in and joins instead of setting a password
     existing_account: bool = False
+    # "Name (email)" or the email of the admin who sent it; None for old
+    # invites or a deleted inviter (the page then falls back)
+    inviter_label: str | None = None
+    expires_at: datetime | None = None
 
 
 class InviteJoinRequest(BaseModel):

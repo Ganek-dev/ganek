@@ -142,7 +142,7 @@ async def create_invite(
     admin: AdminUser,
 ) -> UserInvite:
     try:
-        invite = await invites_service.create_invite(db, company, payload)
+        invite = await invites_service.create_invite(db, company, payload, inviter=admin)
     except invites_service.AlreadyMemberError:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -174,7 +174,7 @@ async def resend_invite(
     invite = await invites_service.get_invite(db, company, invite_id)
     if invite is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invite not found")
-    invite = await invites_service.resend_invite(db, invite)
+    invite = await invites_service.resend_invite(db, invite, inviter=admin)
     await _queue_invite_email(db, company, admin, invite)
     return invite
 

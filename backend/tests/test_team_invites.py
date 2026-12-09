@@ -5,12 +5,12 @@ from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.security import create_invite_token
-from app.models import UserInvite
+from app.models import User, UserInvite
 from app.services import email as email_service
 from tests.db import database_reachable
 
@@ -177,6 +177,55 @@ async def test_expired_invite_is_gone_but_replaceable(
     )
     assert resp.status_code == 201, resp.text
     assert resp.json()["id"] != invite["id"]
+
+
+@pytest.mark.usefixtures("migrated_db", "multi_mode")
+async def test_public_invite_names_inviter_and_deadline(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    admin = await _register_admin(client)
+    invite = await _create_invite(client, role="reviewer")
+    token = create_invite_token(UUID(invite["id"]))
+
+    # create stamps the sending admin; without a display name the label is the email
+    row = (
+        await db_session.execute(select(UserInvite).where(UserInvite.id == UUID(invite["id"])))
+    ).scalar_one()
+    assert row.invited_by_user_id is not None
+    info = (await client.get(f"/api/v1/public/invites/{token}")).json()
+    assert info["inviter_label"] == admin["email"]
+    assert info["expires_at"][:19] == invite["expires_at"][:19]
+
+    # a display name reads "Name (email)"
+    resp = await client.patch("/api/v1/users/me", json={"display_name": "Erika Weber"})
+    assert resp.status_code == 200, resp.text
+    info = (await client.get(f"/api/v1/public/invites/{token}")).json()
+    assert info["inviter_label"] == f"Erika Weber ({admin['email']})"
+
+    # resend by a second admin makes them the inviter
+    second = {"email": f"second-{uuid4().hex[:8]}@ganek-ci.dev", "password": "second-password-1"}
+    resp = await client.post("/api/v1/users", json={**second, "role": "admin"})
+    assert resp.status_code == 201, resp.text
+    second_id = UUID(resp.json()["id"])
+    await client.post("/api/v1/auth/logout")
+    assert (await client.post("/api/v1/auth/login", json=second)).status_code == 200
+    resent = await client.post(f"/api/v1/users/invites/{invite['id']}/resend")
+    assert resent.status_code == 200, resent.text
+    await db_session.refresh(row)
+    assert row.invited_by_user_id == second_id
+    info = (await client.get(f"/api/v1/public/invites/{token}")).json()
+    assert info["inviter_label"] == second["email"]
+    assert info["expires_at"][:19] == resent.json()["expires_at"][:19]
+
+    # deleting the inviter keeps the invite, with no label
+    await client.post("/api/v1/auth/logout")
+    await db_session.execute(delete(User).where(User.id == second_id))
+    await db_session.commit()
+    await db_session.refresh(row)
+    assert row.invited_by_user_id is None
+    resp = await client.get(f"/api/v1/public/invites/{token}")
+    assert resp.status_code == 200
+    assert resp.json()["inviter_label"] is None
 
 
 @pytest.mark.usefixtures("migrated_db", "multi_mode")

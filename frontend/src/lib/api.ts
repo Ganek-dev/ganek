@@ -2404,6 +2404,11 @@ export interface PublicInvite {
   role: UserRole;
   /** The email already has an account (in another company): sign in and join. */
   existing_account?: boolean;
+  /** "Name (email)" or the email of the admin who sent it; null for old
+   * invites or a deleted inviter. */
+  inviter_label?: string | null;
+  /** The invite's deadline (ISO); resend pushes it forward. */
+  expires_at?: string | null;
 }
 
 /** Invite accept page (magic link from the team-invite email). */
