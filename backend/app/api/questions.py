@@ -203,6 +203,7 @@ async def resolve_questions(
             source=question.source,
             status=question.status,
             blocked=question.id in blocked,
+            options={str(key): str(text) for key, text in (question.options or {}).items()},
         )
         for question in rows
     ]

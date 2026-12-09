@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type { QuestionOut } from "@/lib/api";
+import type { QuestionOut, ResolvedQuestion } from "@/lib/api";
 
-import { dominantTag, filterCompanyQuestions } from "./questionnaire-library";
+import { dominantTag, filterCompanyQuestions, skipReason } from "./questionnaire-library";
 
 function own(overrides: Partial<QuestionOut>): QuestionOut {
   return {
@@ -51,5 +51,28 @@ describe("filterCompanyQuestions", () => {
   it("searches the prompt case-insensitively, like the bank", () => {
     expect(filterCompanyQuestions(rows, { ...none, q: "  JOINS " }).map((r) => r.id)).toEqual(["b"]);
     expect(filterCompanyQuestions(rows, { ...none, q: "devops" })).toEqual([]);
+  });
+});
+
+describe("skipReason", () => {
+  const served: ResolvedQuestion = {
+    id: "py-gil-1",
+    prompt_md: "What does the GIL prevent?",
+    tags: ["python"],
+    difficulty: 2,
+    time_limit_seconds: 15,
+    source: "seed",
+    status: "active",
+    blocked: false,
+  };
+
+  it("is null for an active, visible, unblocked question", () => {
+    expect(skipReason(served)).toBeNull();
+  });
+
+  it("names why the quiz will skip a ref", () => {
+    expect(skipReason(null)).toBe("not visible to this workspace");
+    expect(skipReason({ ...served, status: "retired" })).toBe("retired");
+    expect(skipReason({ ...served, blocked: true })).toBe("blocked company-wide");
   });
 });
