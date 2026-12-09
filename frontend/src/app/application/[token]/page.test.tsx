@@ -286,12 +286,25 @@ describe("StatusPage privacy actions", () => {
     ).toBeInTheDocument();
   });
 
-  it("request failure lands in the error alert", async () => {
-    mocked.requestData.mockRejectedValue(new Error("Too many requests"));
+  it("request failure shows plain copy, never the raw server message", async () => {
+    mocked.requestData.mockRejectedValue(new Error("Internal Server Error"));
     render(<StatusPage />);
     await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
     await userEvent.click(screen.getByRole("button", { name: "Request a copy of my data" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Too many requests");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("We couldn't send your request just now.");
+    expect(screen.queryByText(/Internal Server Error/)).toBeNull();
+  });
+
+  it("a rate-limited request says to wait", async () => {
+    const { ApiError } = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+    mocked.requestDeletion.mockRejectedValue(new ApiError(429, "Too Many Requests"));
+    render(<StatusPage />);
+    await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
+    await userEvent.click(screen.getByRole("button", { name: "Ask for my data to be deleted" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Too many tries. Wait a minute, then try again.",
+    );
   });
 
   describe("CV flagged by the virus scanner", () => {
@@ -368,5 +381,76 @@ describe("StatusPage privacy actions", () => {
       await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
       expect(screen.queryByRole("heading", { name: "Please upload your CV again" })).toBeNull();
     });
+  });
+});
+
+describe("StatusPage loading and load errors", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocked.status.mockResolvedValue(makeStatus());
+  });
+
+  it("the skeleton uses the loaded page's frame, so nothing jumps on load", async () => {
+    let resolve: (value: ApplicationStatus) => void = () => {};
+    mocked.status.mockImplementationOnce(
+      () => new Promise<ApplicationStatus>((r) => (resolve = r)),
+    );
+    render(<StatusPage />);
+    expect(screen.getByLabelText("Loading your application")).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
+    const header = screen.getByTestId("status-header");
+    const body = screen.getByTestId("status-body");
+    const headerClass = header.className;
+    const bodyClass = body.className;
+
+    resolve(makeStatus());
+    await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
+    // same nodes, same width, header and padding: only the content filled in
+    expect(screen.getByTestId("status-header")).toBe(header);
+    expect(screen.getByTestId("status-body")).toBe(body);
+    expect(header.className).toBe(headerClass);
+    expect(body.className).toBe(bodyClass);
+    expect(body.className).toContain("max-w-[560px]");
+  });
+
+  it("a 500 shows the calm error block with Retry and no raw text", async () => {
+    const { ApiError } = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+    mocked.status.mockRejectedValueOnce(new ApiError(500, "Internal Server Error"));
+    render(<StatusPage />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("We couldn't load your application right now.");
+    expect(alert).toHaveTextContent("Your application is safe.");
+    expect(screen.queryByText(/Internal Server Error/)).toBeNull();
+    expect(screen.queryByLabelText("Loading your application")).toBeNull();
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+  });
+
+  it("Retry refetches and shows the application", async () => {
+    mocked.status.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    render(<StatusPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    expect(
+      await screen.findByRole("heading", { name: "Senior Frontend Engineer" }),
+    ).toBeInTheDocument();
+    expect(mocked.status).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("a 409 on withdraw says why next to the control and shows the decision", async () => {
+    const { ApiError } = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+    mocked.withdraw.mockRejectedValue(
+      new ApiError(409, "This application already has a decision"),
+    );
+    render(<StatusPage />);
+    await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
+    await userEvent.click(screen.getByRole("button", { name: "Withdraw application" }));
+    mocked.status.mockResolvedValue(makeStatus({ stage: "hired" }));
+    await userEvent.click(screen.getByRole("button", { name: /Yes, withdraw/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Your application already has a decision, so it can't be withdrawn.",
+    );
+    expect(await screen.findByText(/Decision made - check your email/)).toBeInTheDocument();
   });
 });

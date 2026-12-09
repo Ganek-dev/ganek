@@ -293,3 +293,80 @@ describe("InterviewBookingPage", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("InterviewBookingPage loading and errors", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocked.get.mockResolvedValue(interview());
+  });
+
+  it("the skeleton uses the loaded page's frame, so nothing jumps on load", async () => {
+    const pending = deferred<InterviewPublic>();
+    mocked.get.mockImplementationOnce(() => pending.promise);
+    render(<InterviewBookingPage />);
+    expect(screen.getByLabelText("Loading your interview")).toHaveAttribute("aria-busy", "true");
+    const body = screen.getByTestId("interview-body");
+    const bodyClass = body.className;
+    const frameClass = body.parentElement?.className;
+
+    await act(async () => pending.resolve(interview()));
+    await screen.findByRole("heading", { name: "Pick a time, Marta" });
+    // same nodes, same 760px top-aligned column: only the content filled in
+    expect(screen.getByTestId("interview-body")).toBe(body);
+    expect(body.className).toBe(bodyClass);
+    expect(body.parentElement?.className).toBe(frameClass);
+    expect(body.className).toContain("max-w-[760px]");
+    expect(frameClass).not.toContain("items-center");
+  });
+
+  it("a 500 shows the calm error block with Retry, and Retry refetches", async () => {
+    mocked.get.mockRejectedValueOnce(new ApiError(500, "Internal Server Error"));
+    render(<InterviewBookingPage />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("We couldn't load your interview right now.");
+    expect(screen.queryByText(/Internal Server Error/)).toBeNull();
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("heading", { name: "Pick a time, Marta" })).toBeInTheDocument();
+    expect(mocked.get).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("already-booked reloads into the booked state and says so", async () => {
+    mocked.book.mockRejectedValueOnce(new ApiError(409, "already-booked"));
+    render(<InterviewBookingPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "10:00" }));
+    mocked.get.mockResolvedValue(interview({ status: "booked", scheduled_start: SLOT_B }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm interview" }));
+    expect(await screen.findByRole("heading", { name: "You're booked in" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("You already booked this interview.");
+    expect(screen.queryByText("already-booked")).toBeNull();
+  });
+
+  it("not-booked on reschedule reloads the latest state", async () => {
+    mocked.get.mockResolvedValue(interview({ status: "booked", scheduled_start: SLOT_A }));
+    mocked.reschedule.mockRejectedValueOnce(new ApiError(409, "not-booked"));
+    render(<InterviewBookingPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Reschedule" }));
+    await userEvent.click(screen.getByRole("button", { name: "14:00" }));
+    mocked.get.mockResolvedValue(interview({ status: "cancelled", available_slots: [] }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm new time" }));
+    expect(
+      await screen.findByRole("heading", { name: "This interview was cancelled" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("not-booked")).toBeNull();
+  });
+
+  it("a failed cancel shows plain copy next to the control", async () => {
+    mocked.get.mockResolvedValue(interview({ status: "booked", scheduled_start: SLOT_A }));
+    mocked.cancel.mockRejectedValueOnce(new ApiError(500, "Internal Server Error"));
+    render(<InterviewBookingPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Cancel interview" }));
+    await userEvent.click(screen.getByRole("button", { name: "Yes, cancel" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn't cancel just now. Try again in a moment.",
+    );
+    expect(screen.queryByText(/Internal Server Error/)).toBeNull();
+  });
+});

@@ -66,6 +66,75 @@ function StepMarker({ state, last }: { state: StepState; last: boolean }) {
   );
 }
 
+/** One frame for the skeleton, the load error and the loaded page: same
+ * header height, column width, padding and top offset, so only the content
+ * fills in when the status arrives (no layout shift on load). React keeps
+ * the DOM because every branch renders this at the same spot. */
+function StatusFrame({
+  header,
+  style,
+  children,
+}: {
+  header: React.ReactNode;
+  style?: React.CSSProperties;
+  children: React.ReactNode;
+}) {
+  return (
+    <main className="min-h-screen bg-surface text-foreground" style={style}>
+      <header className="border-b border-edge">
+        <div
+          data-testid="status-header"
+          className="mx-auto flex h-16 max-w-[560px] items-center justify-between px-6"
+        >
+          {header}
+        </div>
+      </header>
+      <div data-testid="status-body" className="mx-auto max-w-[560px] px-6 pt-11 pb-14">
+        {children}
+      </div>
+    </main>
+  );
+}
+
+/** The calm block for a status that would not load: never the server's raw
+ * message, says the application is safe, and offers a retry. */
+function LoadError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div role="alert" className="rounded-lg border border-edge px-5 py-4">
+      <p className="text-[15px] leading-6 font-semibold">
+        We couldn&apos;t load your application right now.
+      </p>
+      <p className="mt-1 text-[13.5px] leading-5 text-g600">
+        Your application is safe. Try again in a moment.
+      </p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="mt-3 inline-flex h-9 items-center rounded-md border border-edge px-4 text-[13.5px] font-medium hover:bg-muted-fill/50"
+      >
+        Retry
+      </button>
+    </div>
+  );
+}
+
+function withdrawErrorCopy(err: unknown): string {
+  if (err instanceof ApiError && err.status === 409) {
+    return "Your application already has a decision, so it can't be withdrawn.";
+  }
+  if (err instanceof ApiError && err.status === 429) {
+    return "Too many tries. Wait a minute, then try again.";
+  }
+  return "We couldn't withdraw your application just now. Try again in a moment.";
+}
+
+function requestErrorCopy(err: unknown): string {
+  if (err instanceof ApiError && err.status === 429) {
+    return "Too many tries. Wait a minute, then try again.";
+  }
+  return "We couldn't send your request just now. Try again in a moment.";
+}
+
 const SENT_NOTICE = "If that address has an open application, we've emailed your links.";
 
 /** The dead end for an expired or cut-off status link (card "Status links: a
@@ -150,7 +219,9 @@ export default function StatusPage() {
 
   const [status, setStatus] = useState<ApplicationStatus | null>(null);
   const [invalid, setInvalid] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [withdrawError, setWithdrawError] = useState<string | null>(null);
+  const [requestError, setRequestError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [requestBusy, setRequestBusy] = useState(false);
@@ -160,10 +231,13 @@ export default function StatusPage() {
   const load = useCallback(() => {
     publicApplications
       .status(token)
-      .then(setStatus)
+      .then((data) => {
+        setStatus(data);
+        setLoadError(false);
+      })
       .catch((err: unknown) => {
         if (err instanceof ApiError && err.status === 404) setInvalid(true);
-        else setError(err instanceof Error ? err.message : "Something went wrong");
+        else setLoadError(true);
       });
   }, [token]);
 
@@ -172,7 +246,7 @@ export default function StatusPage() {
   const sendPrivacyRequest = useCallback(
     (kind: "data" | "deletion", companyName: string) => {
       setRequestBusy(true);
-      setError(null);
+      setRequestError(null);
       const call =
         kind === "data"
           ? publicApplications.requestData(token)
@@ -183,9 +257,7 @@ export default function StatusPage() {
             `We've sent your request to ${companyName}. They'll respond within a month.`,
           ),
         )
-        .catch((err: unknown) =>
-          setError(err instanceof Error ? err.message : "Request failed"),
-        )
+        .catch((err: unknown) => setRequestError(requestErrorCopy(err)))
         .finally(() => setRequestBusy(false));
     },
     [token],
@@ -193,32 +265,52 @@ export default function StatusPage() {
 
   const withdraw = useCallback(() => {
     setBusy(true);
-    setError(null);
+    setWithdrawError(null);
     publicApplications
       .withdraw(token)
       .then(() => {
         setConfirming(false);
         load();
       })
-      .catch((err: unknown) =>
-        setError(err instanceof Error ? err.message : "Withdraw failed"),
-      )
+      .catch((err: unknown) => {
+        setWithdrawError(withdrawErrorCopy(err));
+        setConfirming(false);
+        // a 409 means the decision landed meanwhile: show the decided state
+        if (err instanceof ApiError && err.status === 409) load();
+      })
       .finally(() => setBusy(false));
   }, [token, load]);
 
   if (invalid) return <ExpiredLink token={token} />;
+  const retry = () => {
+    setLoadError(false);
+    load();
+  };
+
   if (status === null) {
     return (
-      <main className="mx-auto max-w-[560px] px-6 py-16" aria-busy="true">
-        <div className="h-5 w-40 animate-pulse rounded-sm bg-muted-fill" />
-        <div className="mt-4 h-8 w-72 animate-pulse rounded-sm bg-muted-fill" />
-        <div className="mt-10 h-64 animate-pulse rounded-lg bg-muted-fill" />
-        {error ? (
-          <p role="alert" className="mt-4 text-sm" style={{ color: RED }}>
-            {error}
-          </p>
-        ) : null}
-      </main>
+      <StatusFrame
+        header={
+          <>
+            <div className="flex items-center gap-2.5">
+              <span className="h-[26px] w-[26px] rounded-[7px] bg-muted-fill" />
+              <span className="h-4 w-28 rounded-sm bg-muted-fill" />
+            </div>
+            <span className="label-overline text-[11px] text-g500">Application</span>
+          </>
+        }
+      >
+        {loadError ? (
+          <LoadError onRetry={retry} />
+        ) : (
+          <div aria-busy="true" aria-label="Loading your application">
+            <div className="h-[18px] w-32 animate-pulse rounded-sm bg-muted-fill" />
+            <div className="mt-2.5 h-8 w-72 max-w-full animate-pulse rounded-sm bg-muted-fill" />
+            <div className="mt-2.5 h-[18px] w-56 animate-pulse rounded-sm bg-muted-fill" />
+            <div className="mt-9 h-64 animate-pulse rounded-lg bg-muted-fill" />
+          </div>
+        )}
+      </StatusFrame>
     );
   }
 
@@ -357,12 +449,10 @@ export default function StatusPage() {
   }
 
   return (
-    <main
-      className="min-h-screen bg-surface text-foreground"
+    <StatusFrame
       style={brandStyle(status.brand_primary)}
-    >
-      <header className="border-b border-edge">
-        <div className="mx-auto flex h-16 max-w-[560px] items-center justify-between px-6">
+      header={
+        <>
           <div className="flex items-center gap-2.5">
             <span className="flex h-[26px] w-[26px] items-center justify-center rounded-[7px] bg-brand font-heading text-sm font-bold text-brand-foreground">
               {status.company_name[0]?.toUpperCase()}
@@ -372,10 +462,14 @@ export default function StatusPage() {
             </span>
           </div>
           <span className="label-overline text-[11px] text-g500">Application</span>
-        </div>
-      </header>
-
-      <div className="mx-auto max-w-[560px] px-6 pt-11 pb-14">
+        </>
+      }
+    >
+        {loadError ? (
+          <div className="mb-7">
+            <LoadError onRetry={retry} />
+          </div>
+        ) : null}
         <div className="label-overline text-[11.5px] text-g500">Your application</div>
         <h1 className="mt-2.5 font-heading text-[27px] leading-[1.2] font-semibold tracking-[-0.01em]">
           {status.job_title}
@@ -462,6 +556,11 @@ export default function StatusPage() {
             </button>
           )}
         </div>
+        {withdrawError ? (
+          <p role="alert" className="mt-2 text-right text-[13px]" style={{ color: RED }}>
+            {withdrawError}
+          </p>
+        ) : null}
         <div className="mt-5 border-t border-edge pt-5">
           <p className="label-overline text-[11px] text-g500">Your data</p>
           {withdrawn ? (
@@ -503,13 +602,12 @@ export default function StatusPage() {
               </button>
             </div>
           )}
+          {requestError ? (
+            <p role="alert" className="mt-2 text-[13px]" style={{ color: RED }}>
+              {requestError}
+            </p>
+          ) : null}
         </div>
-        {error ? (
-          <p role="alert" className="mt-3 text-sm" style={{ color: RED }}>
-            {error}
-          </p>
-        ) : null}
-      </div>
-    </main>
+    </StatusFrame>
   );
 }
