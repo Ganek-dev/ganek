@@ -10,7 +10,7 @@ import { AuthShell } from "@/components/AuthShell";
 import { Captcha, isCaptchaError } from "@/components/Captcha";
 import { GoogleButton } from "@/components/GoogleButton";
 import { ApiError, api, type InstanceLimits } from "@/lib/api";
-import { careersSlugPreview } from "@/lib/careers";
+import { careersDisplay, careersSlugPreview } from "@/lib/careers";
 import { homePath } from "@/lib/home";
 
 /** Signup / first-run setup, handoff screen 13b. Company name gets a live
@@ -81,7 +81,18 @@ function WhatYouGet({ limits }: { limits: InstanceLimits }) {
   );
 }
 
-function SlugPreview({ slug }: { slug: string }) {
+/** Single mode serves the careers page at the instance root, so the preview
+ * shows the same URL the checklist and Branding show; multi mode previews
+ * the slug-bearing /c/ path as the name is typed. */
+function SlugPreview({ slug, single }: { slug: string; single: boolean }) {
+  if (single) {
+    return (
+      <p className="mt-0.5 flex items-center gap-1.5 font-mono text-[11.5px] text-g600">
+        <Check aria-hidden className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+        <span>{careersDisplay("single", slug)} - your careers page</span>
+      </p>
+    );
+  }
   if (slug === "") {
     return (
       <p className="mt-0.5 font-mono text-[11.5px] text-g400">
@@ -112,6 +123,7 @@ function SetupForm() {
   const [googleEmail, setGoogleEmail] = useState<string | null>(null);
   const [limits, setLimits] = useState<InstanceLimits | null>(null);
   const [setupComplete, setSetupComplete] = useState(false);
+  const [single, setSingle] = useState(false);
 
   const googlePending = searchParams.get("google") === "pending";
   const slug = toSlug(companyName);
@@ -124,6 +136,7 @@ function SetupForm() {
         if (cancelled) return;
         setGoogle(p.google);
         if (p.mode === "single" && p.setup_complete) setSetupComplete(true);
+        else if (p.mode === "single") setSingle(true);
         // the panel is for strangers on a multi-company instance only
         if (p.mode === "multi" && p.limits) setLimits(p.limits);
       })
@@ -252,17 +265,23 @@ function SetupForm() {
 
   return (
     <AuthShell
-      title="Create your workspace"
+      title={single ? "Set up Ganek" : "Create your workspace"}
       subtitle={
-        limits ? "Name your company and we email you a link to activate it." : undefined
+        single
+          ? "One-time setup: create the admin account for this instance. Sign-up closes afterwards."
+          : limits
+            ? "Name your company and we email you a link to activate it."
+            : undefined
       }
       footer={
-        <>
-          Already have one?{" "}
-          <Link href="/login" className="font-medium text-accent hover:underline">
-            Log in
-          </Link>
-        </>
+        single ? undefined : (
+          <>
+            Already have one?{" "}
+            <Link href="/login" className="font-medium text-accent hover:underline">
+              Log in
+            </Link>
+          </>
+        )
       }
     >
       {googlePending && !expired ? (
@@ -338,7 +357,7 @@ function SetupForm() {
             onChange={(event) => setCompanyName(event.target.value)}
             className={inputCls}
           />
-          <SlugPreview slug={slug} />
+          <SlugPreview slug={slug} single={single} />
         </div>
         {googlePending ? null : <Captcha onChange={setAltcha} error={captchaError} />}
         {error ? (

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, api } from "@/lib/api";
+import { careersDisplay } from "@/lib/careers";
 
 import SetupPage from "./page";
 
@@ -57,8 +58,10 @@ describe("SetupPage", () => {
     });
   });
 
-  it("previews the slug live as the company name is typed", async () => {
+  it("previews the slug live as the company name is typed (multi mode)", async () => {
+    mocked.providers.mockResolvedValue({ google: false, mode: "multi" });
     render(<SetupPage />);
+    await waitFor(() => expect(mocked.providers).toHaveBeenCalled());
     expect(screen.getByText(/your careers page URL will show here/)).toBeInTheDocument();
 
     await userEvent.type(screen.getByLabelText("Company name"), "Acme Labs!");
@@ -163,9 +166,36 @@ describe("SetupPage", () => {
     });
   });
 
-  it("links back to login", () => {
+  it("links back to login on a multi-company instance", async () => {
+    mocked.providers.mockResolvedValue({ google: false, mode: "multi" });
     render(<SetupPage />);
+    await waitFor(() => expect(mocked.providers).toHaveBeenCalled());
+    expect(screen.getByRole("heading", { name: "Create your workspace" })).toBeInTheDocument();
+    expect(screen.queryByText(/One-time setup/)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Log in" })).toHaveAttribute("href", "/login");
+  });
+
+  describe("first run on a single-company instance", () => {
+    it("says it is the one-time instance setup, with no Log in link", async () => {
+      render(<SetupPage />);
+      expect(await screen.findByRole("heading", { name: "Set up Ganek" })).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "One-time setup: create the admin account for this instance. Sign-up closes afterwards.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Log in" })).not.toBeInTheDocument();
+      expect(screen.queryByText(/Already have one/)).not.toBeInTheDocument();
+    });
+
+    it("previews the root URL the checklist shows, not a /c/ path", async () => {
+      render(<SetupPage />);
+      await screen.findByRole("heading", { name: "Set up Ganek" });
+      await userEvent.type(screen.getByLabelText("Company name"), "Fjord Robotics");
+      const checklistUrl = careersDisplay("single", "fjord-robotics");
+      expect(screen.getByText(`${checklistUrl} - your careers page`)).toBeInTheDocument();
+      expect(screen.queryByText(/\/c\/fjord-robotics/)).not.toBeInTheDocument();
+    });
   });
 
   it("offers Google signup when the instance has OAuth configured", async () => {
