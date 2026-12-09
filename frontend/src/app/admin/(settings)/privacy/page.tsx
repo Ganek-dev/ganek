@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ExternalLink } from "lucide-react";
+import { AlertTriangle, ExternalLink } from "lucide-react";
 
 import { AccessLogSection } from "@/components/AccessLogSection";
-import { companyApi, healthApi, type CompanyAdmin } from "@/lib/api";
+import { UnsavedChangesGuard } from "@/components/UnsavedChangesGuard";
+import { api, companyApi, healthApi, type CompanyAdmin } from "@/lib/api";
 import { formatAge, useLocale } from "@/lib/i18n/locale";
 
 /** Privacy settings (M5.6 G1): the per-company variables the candidate
@@ -14,6 +15,39 @@ import { formatAge, useLocale } from "@/lib/i18n/locale";
  * careers site; this tab only feeds it. */
 
 const RETENTION_DEFAULT = 6;
+/** The explicit choices next to the default; a stored value outside this
+ * list (set before the list was shortened) is kept as its own option. */
+const RETENTION_CHOICES = [3, 12, 24];
+
+/** The select's options: the default first (it is the 6 months choice),
+ * then the short list plus the current value, sorted, never twice. */
+function retentionOptions(current: number | ""): number[] {
+  const months = new Set(RETENTION_CHOICES);
+  if (current !== "") months.add(current);
+  return [...months].sort((a, b) => a - b);
+}
+
+/** Stored 6 and unset mean the same window (the backend falls back to 6),
+ * so both show as the default option. */
+function toRetention(stored: number | undefined | null): number | "" {
+  return stored == null || stored === RETENTION_DEFAULT ? "" : stored;
+}
+
+interface PrivacyForm {
+  legalName: string;
+  contactEmail: string;
+  retention: number | "";
+  policyUrl: string;
+}
+
+function formFrom(company: CompanyAdmin): PrivacyForm {
+  return {
+    legalName: company.settings.legal_name ?? "",
+    contactEmail: company.settings.privacy_contact_email ?? "",
+    retention: toRetention(company.settings.retention_months),
+    policyUrl: company.settings.privacy_policy_url ?? "",
+  };
+}
 
 const hintCls = "text-[12.5px] leading-[18px] text-g500";
 const inputCls =
@@ -34,6 +68,29 @@ export default function PrivacySettingsPage() {
   // undefined = still loading, null = never ran or unknown (deep health failed)
   const [lastPurgeAt, setLastPurgeAt] = useState<string | null | undefined>(undefined);
   const [purgeKnown, setPurgeKnown] = useState(true);
+  const [hasPublishedJob, setHasPublishedJob] = useState(false);
+  // the values last loaded or saved; Save is live only while the form differs
+  const [savedForm, setSavedForm] = useState<PrivacyForm | null>(null);
+
+  const dirty =
+    savedForm !== null &&
+    (legalName !== savedForm.legalName ||
+      contactEmail !== savedForm.contactEmail ||
+      retention !== savedForm.retention ||
+      policyUrl !== savedForm.policyUrl);
+  const dirtyRef = useRef(false);
+  useEffect(() => {
+    dirtyRef.current = dirty;
+  }, [dirty]);
+  const isDirty = useCallback(() => dirtyRef.current, []);
+
+  function applyForm(form: PrivacyForm) {
+    setLegalName(form.legalName);
+    setContactEmail(form.contactEmail);
+    setRetention(form.retention);
+    setPolicyUrl(form.policyUrl);
+    setSavedForm(form);
+  }
 
   async function sendTest() {
     setTestResult(null);
@@ -56,10 +113,7 @@ export default function PrivacySettingsPage() {
       .get()
       .then((data) => {
         setCompany(data);
-        setLegalName(data.settings.legal_name ?? "");
-        setContactEmail(data.settings.privacy_contact_email ?? "");
-        setRetention(data.settings.retention_months ?? "");
-        setPolicyUrl(data.settings.privacy_policy_url ?? "");
+        applyForm(formFrom(data));
       })
       .catch((err: unknown) =>
         setError(err instanceof Error ? err.message : t("privacy.loadFailed")),
@@ -73,6 +127,11 @@ export default function PrivacySettingsPage() {
         setPurgeKnown(false);
         setLastPurgeAt(null);
       });
+    api.jobs
+      .list()
+      .then((jobs) => setHasPublishedJob(jobs.some((job) => job.status === "published")))
+      // the warning is a hint; without the job list it simply stays hidden
+      .catch(() => setHasPublishedJob(false));
     // load once on mount; a language switch only re-labels what is on screen
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -89,6 +148,7 @@ export default function PrivacySettingsPage() {
         privacy_policy_url: policyUrl.trim() === "" ? null : policyUrl.trim(),
       });
       setCompany(updated);
+      applyForm(formFrom(updated));
       setNotice(t("privacy.saved"));
     } catch (err) {
       setError(err instanceof Error ? err.message : t("privacy.saveFailed"));
@@ -115,18 +175,19 @@ export default function PrivacySettingsPage() {
     );
   }
 
+  const contactMissing = hasPublishedJob && contactEmail.trim() === "";
+
   return (
     <section className="max-w-[680px] space-y-4">
-      {error ? (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-          {error}
-        </p>
-      ) : null}
-      {notice ? (
-        <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">
-          {notice}
-        </p>
-      ) : null}
+      <UnsavedChangesGuard
+        isDirty={isDirty}
+        labels={{
+          title: t("unsaved.title"),
+          body: t("unsaved.body"),
+          stay: t("unsaved.stay"),
+          leave: t("unsaved.leave"),
+        }}
+      />
 
       <div className="card space-y-4 p-4">
         <div>
@@ -160,9 +221,19 @@ export default function PrivacySettingsPage() {
             type="email"
             value={contactEmail}
             onChange={(event) => setContactEmail(event.target.value)}
-            placeholder="privacy@yourcompany.com"
+            placeholder={t("privacy.contactPlaceholder")}
+            aria-describedby={contactMissing ? "privacy-contact-missing" : undefined}
             className={inputCls}
           />
+          {contactMissing ? (
+            <p
+              id="privacy-contact-missing"
+              className="mt-1.5 flex items-start gap-1.5 text-[12.5px] leading-[18px] text-amber-700 dark:text-amber-400"
+            >
+              <AlertTriangle aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              {t("privacy.contactMissing")}
+            </p>
+          ) : null}
           <p className={`mt-1 ${hintCls}`}>{t("privacy.contactHint")}</p>
         </div>
       </div>
@@ -185,7 +256,7 @@ export default function PrivacySettingsPage() {
             className="h-9 rounded-md border border-edge bg-surface px-3 text-[13.5px] outline-none focus:border-g400"
           >
             <option value="">{t("privacy.retentionDefault", { months: RETENTION_DEFAULT })}</option>
-            {Array.from({ length: 24 }, (_, i) => i + 1).map((months) => (
+            {retentionOptions(retention).map((months) => (
               <option key={months} value={months}>
                 {t(months === 1 ? "privacy.oneMonth" : "privacy.months", { count: months })}
               </option>
@@ -231,6 +302,36 @@ export default function PrivacySettingsPage() {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={save}
+          disabled={busy || !dirty}
+          aria-busy={busy || undefined}
+          className="inline-flex min-h-9 items-center rounded-md bg-accent px-4 py-1.5 text-left text-[13.5px] font-semibold text-white hover:brightness-[0.94] disabled:opacity-50"
+        >
+          {busy ? t("privacy.saving") : t("privacy.save")}
+        </button>
+        <a
+          href={`/c/${company.slug}/privacy`}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-edge bg-surface px-3 py-1.5 text-left text-[13px] font-medium text-g700 hover:bg-muted-fill"
+        >
+          <ExternalLink aria-hidden className="h-3.5 w-3.5 shrink-0" />
+          {t("privacy.viewNotice")}
+        </a>
+        {error ? (
+          <p role="alert" className="text-[12.5px] text-red-600 dark:text-red-400">
+            {error}
+          </p>
+        ) : notice && !dirty ? (
+          <p role="status" className="text-[12.5px] text-emerald-700 dark:text-emerald-400">
+            {notice}
+          </p>
+        ) : null}
+      </div>
+
       <div className="card space-y-1 p-4">
         <h2 className="card-title">{t("privacy.scanTitle")}</h2>
         <p className={hintCls}>
@@ -245,14 +346,15 @@ export default function PrivacySettingsPage() {
             {company.smtp_configured ? t("privacy.smtpOn") : t("privacy.smtpOff")}
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={sendTest}
             disabled={testBusy || !company.smtp_configured}
-            className="inline-flex h-9 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50"
+            aria-busy={testBusy || undefined}
+            className="inline-flex min-h-9 items-center rounded-md border border-edge bg-surface px-3 py-1.5 text-left text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50"
           >
-            {testBusy ? "…" : t("privacy.sendTest")}
+            {testBusy ? t("privacy.sending") : t("privacy.sendTest")}
           </button>
           {testResult ? (
             <p
@@ -269,25 +371,6 @@ export default function PrivacySettingsPage() {
         </div>
       </div>
 
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={save}
-          disabled={busy}
-          className="inline-flex h-9 items-center rounded-md bg-accent px-4 text-[13.5px] font-semibold text-white hover:brightness-[0.94] disabled:opacity-50"
-        >
-          {busy ? "…" : t("privacy.save")}
-        </button>
-        <a
-          href={`/c/${company.slug}/privacy`}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex h-9 items-center gap-1.5 rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill"
-        >
-          <ExternalLink aria-hidden className="h-3.5 w-3.5" />
-          {t("privacy.viewNotice")}
-        </a>
-      </div>
       <AccessLogSection now={new Date()} />
     </section>
   );

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   accessLogApi,
+  api,
   companyApi,
   healthApi,
   team,
@@ -16,12 +17,14 @@ import PrivacySettingsPage from "./page";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/privacy",
+  useRouter: () => ({ push: vi.fn() }),
 }));
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...original,
+    api: { ...original.api, jobs: { ...original.api.jobs, list: vi.fn() } },
     companyApi: { get: vi.fn(), updateSettings: vi.fn(), testEmail: vi.fn() },
     healthApi: { deep: vi.fn() },
     accessLogApi: { ...original.accessLogApi, list: vi.fn() },
@@ -71,6 +74,7 @@ describe("PrivacySettingsPage", () => {
     mockedHealth.deep.mockResolvedValue(makeHealth(null));
     vi.mocked(accessLogApi).list.mockResolvedValue({ items: [], total: 0 });
     vi.mocked(team).list.mockResolvedValue([]);
+    vi.mocked(api.jobs.list).mockResolvedValue([]);
   });
 
   it("shows empty fields with the display-name fallback hint", async () => {
@@ -162,6 +166,7 @@ describe("nightly purge note (G3)", () => {
     mocked.get.mockResolvedValue(makeCompany({ retention_months: 12 }));
     mocked.updateSettings.mockResolvedValue(makeCompany({}));
     mockedHealth.deep.mockResolvedValue(makeHealth(null));
+    vi.mocked(api.jobs.list).mockResolvedValue([]);
   });
 
   it("shows when the last purge ran, from deep health", async () => {
@@ -243,6 +248,128 @@ describe("nightly purge note (G3)", () => {
   });
 });
 
+describe("Save, unsaved edits and the contact warning", () => {
+  const publishedJob = { status: "published" } as Awaited<ReturnType<typeof api.jobs.list>>[number];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocked.get.mockResolvedValue(makeCompany());
+    mocked.updateSettings.mockResolvedValue(makeCompany({ legal_name: "Acme Labs GmbH" }));
+    mockedHealth.deep.mockResolvedValue(makeHealth(null));
+    vi.mocked(accessLogApi).list.mockResolvedValue({ items: [], total: 0 });
+    vi.mocked(team).list.mockResolvedValue([]);
+    vi.mocked(api.jobs.list).mockResolvedValue([]);
+  });
+
+  it("keeps Save disabled until a field changes, and again once it is put back", async () => {
+    const user = userEvent.setup();
+    render(<PrivacySettingsPage />);
+    const name = await screen.findByLabelText("Legal entity name");
+    const save = screen.getByRole("button", { name: "Save privacy settings" });
+    expect(save).toBeDisabled();
+    await user.type(name, "X");
+    expect(save).toBeEnabled();
+    await user.clear(name);
+    expect(save).toBeDisabled();
+  });
+
+  it("shows the saved status next to Save and disables it again", async () => {
+    const user = userEvent.setup();
+    render(<PrivacySettingsPage />);
+    await user.type(await screen.findByLabelText("Legal entity name"), "Acme Labs GmbH");
+    const save = screen.getByRole("button", { name: "Save privacy settings" });
+    await user.click(save);
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("Privacy settings saved");
+    expect(status.parentElement).toBe(save.parentElement);
+    expect(save).toBeDisabled();
+    // a new edit hides the stale confirmation
+    await user.type(screen.getByLabelText("Legal entity name"), "!");
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("says Saving... with aria-busy while the save runs", async () => {
+    let finish: (value: CompanyAdmin) => void = () => {};
+    mocked.updateSettings.mockReturnValue(
+      new Promise<CompanyAdmin>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const user = userEvent.setup();
+    render(<PrivacySettingsPage />);
+    await user.type(await screen.findByLabelText("Legal entity name"), "Acme");
+    await user.click(screen.getByRole("button", { name: "Save privacy settings" }));
+    const busy = await screen.findByRole("button", { name: "Saving..." });
+    expect(busy).toHaveAttribute("aria-busy", "true");
+    expect(busy).toBeDisabled();
+    finish(makeCompany({ legal_name: "Acme" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Privacy settings saved");
+  });
+
+  it("asks the browser to confirm leaving only while there are unsaved edits", async () => {
+    const user = userEvent.setup();
+    render(<PrivacySettingsPage />);
+    const name = await screen.findByLabelText("Legal entity name");
+    const clean = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(clean);
+    expect(clean.defaultPrevented).toBe(false);
+    await user.type(name, "X");
+    const dirty = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(dirty);
+    expect(dirty.defaultPrevented).toBe(true);
+  });
+
+  it("warns when jobs are published and the privacy contact is empty", async () => {
+    vi.mocked(api.jobs.list).mockResolvedValue([publishedJob]);
+    const user = userEvent.setup();
+    render(<PrivacySettingsPage />);
+    const contact = await screen.findByLabelText("Privacy contact email");
+    expect(contact).toHaveAttribute("placeholder", "e.g. privacy@yourcompany.com");
+    expect(
+      await screen.findByText(/Jobs are published but no privacy contact is set/),
+    ).toBeInTheDocument();
+    await user.type(contact, "privacy@acme.dev");
+    expect(screen.queryByText(/Jobs are published but no privacy contact is set/)).toBeNull();
+  });
+
+  it("does not warn about the contact while no job is published", async () => {
+    vi.mocked(api.jobs.list).mockResolvedValue([
+      { status: "draft" } as Awaited<ReturnType<typeof api.jobs.list>>[number],
+    ]);
+    render(<PrivacySettingsPage />);
+    await screen.findByLabelText("Privacy contact email");
+    await waitFor(() => expect(api.jobs.list).toHaveBeenCalled());
+    expect(screen.queryByText(/no privacy contact is set/)).toBeNull();
+  });
+
+  it("offers a short retention list with no month count twice", async () => {
+    render(<PrivacySettingsPage />);
+    const retention = await screen.findByLabelText("Keep applications for");
+    const labels = within(retention)
+      .getAllByRole("option")
+      .map((option) => option.textContent);
+    expect(labels).toEqual(["Default - 6 months", "3 months", "12 months", "24 months"]);
+  });
+
+  it("keeps a stored value outside the short list as its own option", async () => {
+    mocked.get.mockResolvedValue(makeCompany({ retention_months: 9 }));
+    render(<PrivacySettingsPage />);
+    const retention = await screen.findByLabelText("Keep applications for");
+    expect(retention).toHaveValue("9");
+    const values = within(retention)
+      .getAllByRole("option")
+      .map((option) => option.getAttribute("value"));
+    expect(values).toEqual(["", "3", "9", "12", "24"]);
+  });
+
+  it("shows a stored 6 months as the default option", async () => {
+    mocked.get.mockResolvedValue(makeCompany({ retention_months: 6 }));
+    render(<PrivacySettingsPage />);
+    expect(await screen.findByLabelText("Keep applications for")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Save privacy settings" })).toBeDisabled();
+  });
+});
+
 describe("PrivacySettingsPage in German", () => {
   const renderGerman = () =>
     render(
@@ -261,6 +388,7 @@ describe("PrivacySettingsPage in German", () => {
     );
     vi.mocked(accessLogApi).list.mockResolvedValue({ items: [], total: 0 });
     vi.mocked(team).list.mockResolvedValue([]);
+    vi.mocked(api.jobs.list).mockResolvedValue([]);
   });
   afterEach(() => window.localStorage.clear());
 
@@ -273,7 +401,7 @@ describe("PrivacySettingsPage in German", () => {
     expect(screen.getByLabelText("E-Mail-Adresse für Datenschutzanfragen")).toBeInTheDocument();
     const retention = screen.getByLabelText("Bewerbungen aufbewahren für");
     expect(within(retention).getByRole("option", { name: "Standard - 6 Monate" })).toBeInTheDocument();
-    expect(within(retention).getByRole("option", { name: "1 Monat" })).toBeInTheDocument();
+    expect(within(retention).getByRole("option", { name: "3 Monate" })).toBeInTheDocument();
     expect(within(retention).getByRole("option", { name: "12 Monate" })).toBeInTheDocument();
     expect(
       screen.getByText(/Bewerbungen werden 12 Monate nach einer Entscheidung automatisch gelöscht/),
@@ -292,7 +420,8 @@ describe("PrivacySettingsPage in German", () => {
   it("saves and confirms in German", async () => {
     const user = userEvent.setup();
     renderGerman();
-    await user.click(await screen.findByRole("button", { name: "Datenschutzeinstellungen speichern" }));
+    await user.selectOptions(await screen.findByLabelText("Bewerbungen aufbewahren für"), "24");
+    await user.click(screen.getByRole("button", { name: "Datenschutzeinstellungen speichern" }));
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Datenschutzeinstellungen gespeichert",
     );
