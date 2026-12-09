@@ -88,6 +88,90 @@ describe("SetupPage", () => {
     expect(push).toHaveBeenCalledWith("/admin");
   });
 
+  it("puts a 422 email error next to the email input and focuses it", async () => {
+    mocked.register.mockRejectedValueOnce(
+      new ApiError(422, "value is not a valid email address: The part after the @-sign", [
+        {
+          type: "value_error",
+          loc: ["body", "email"],
+          msg: "value is not a valid email address: The part after the @-sign is not valid",
+        },
+      ]),
+    );
+    render(<SetupPage />);
+    await userEvent.type(screen.getByLabelText("Work email"), "ines@fjord");
+    await userEvent.type(screen.getByLabelText("Password"), "correct-horse-battery");
+    await userEvent.type(screen.getByLabelText("Company name"), "Fjord");
+    await userEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+
+    const email = screen.getByLabelText("Work email");
+    await waitFor(() => expect(email).toHaveAttribute("aria-invalid", "true"));
+    expect(email).toHaveAccessibleDescription("Enter a full email address like name@company.com");
+    expect(email).toHaveFocus();
+    expect(screen.queryByText(/value is not a valid email/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Company name")).not.toHaveAttribute("aria-invalid");
+
+    // fixing the field clears its error
+    await userEvent.type(email, ".no");
+    expect(email).not.toHaveAttribute("aria-invalid");
+    expect(screen.queryByText(/Enter a full email address/)).not.toBeInTheDocument();
+  });
+
+  it("maps a 422 password error to the password input under the rule", async () => {
+    mocked.register.mockRejectedValueOnce(
+      new ApiError(422, "String should have at least 10 characters", [
+        { type: "string_too_short", loc: ["body", "password"], msg: "String should have..." },
+      ]),
+    );
+    render(<SetupPage />);
+    await userEvent.type(screen.getByLabelText("Work email"), "ines@fjord.no");
+    await userEvent.type(screen.getByLabelText("Password"), "0123456789");
+    await userEvent.type(screen.getByLabelText("Company name"), "Fjord");
+    await userEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+
+    const password = screen.getByLabelText("Password");
+    await waitFor(() => expect(password).toHaveAttribute("aria-invalid", "true"));
+    expect(password).toHaveAccessibleDescription("At least 10 characters Use at least 10 characters");
+    expect(password).toHaveFocus();
+  });
+
+  it("keeps the password rule visible and toggles showing the password", async () => {
+    render(<SetupPage />);
+    const password = screen.getByLabelText("Password");
+    expect(password).toHaveAccessibleDescription("At least 10 characters");
+    expect(password).toHaveAttribute("type", "password");
+
+    await userEvent.type(password, "short");
+    expect(screen.getByText("At least 10 characters")).toBeVisible();
+    expect(password).toHaveAccessibleDescription("At least 10 characters");
+
+    await userEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(password).toHaveAttribute("type", "text");
+    await userEvent.click(screen.getByRole("button", { name: "Hide password" }));
+    expect(password).toHaveAttribute("type", "password");
+  });
+
+  it("says it is creating while the request runs", async () => {
+    let finish: (value: Awaited<ReturnType<typeof api.register>>) => void = () => {};
+    mocked.register.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const { container } = render(<SetupPage />);
+    await userEvent.type(screen.getByLabelText("Work email"), "ines@fjord.no");
+    await userEvent.type(screen.getByLabelText("Password"), "correct-horse-battery");
+    await userEvent.type(screen.getByLabelText("Company name"), "Fjord");
+    await userEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+
+    expect(await screen.findByRole("button", { name: "Creating..." })).toBeDisabled();
+    expect(container.querySelector("form")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("status")).toHaveTextContent("Creating your workspace");
+    finish({ id: "u1", company_id: "c1", email: "ines@fjord.no", has_password: true, role: "admin" });
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/admin"));
+  });
+
   it("holds at check-your-inbox when the signup needs verification", async () => {
     mocked.register.mockResolvedValue({
       id: "u1",

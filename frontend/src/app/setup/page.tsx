@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 
-import { Check } from "lucide-react";
+import { Check, Eye, EyeOff, Loader2 } from "lucide-react";
 
 import { AuthShell } from "@/components/AuthShell";
 import { Captcha, isCaptchaError } from "@/components/Captcha";
@@ -23,6 +23,46 @@ import { homePath } from "@/lib/home";
 
 const inputCls =
   "h-10 w-full rounded-md border-[1.5px] border-edge bg-surface px-3.5 text-sm outline-none focus:border-accent";
+
+type Field = "email" | "password" | "company_name";
+type FieldErrors = Partial<Record<Field, string>>;
+
+const FIELD_ORDER: Field[] = ["email", "password", "company_name"];
+
+/** Plain copy per field for a 422, instead of the validator's own text
+ * ("value is not a valid email address: The part after the @-sign..."). */
+function plainFieldError(field: Field, type: string): string {
+  if (field === "email") return "Enter a full email address like name@company.com";
+  if (field === "password") {
+    return type === "string_too_long" ? "Use 128 characters or fewer" : "Use at least 10 characters";
+  }
+  return type === "string_too_long" ? "Use 200 characters or fewer" : "Enter your company name";
+}
+
+/** Maps FastAPI's validation list (`[{loc: ["body", "email"], type}]`) to
+ * the inputs it is about. Errors on fields the form does not show stay out. */
+function fieldErrorsFrom(err: unknown): FieldErrors {
+  if (!(err instanceof ApiError) || err.status !== 422 || !Array.isArray(err.body)) return {};
+  const errors: FieldErrors = {};
+  for (const entry of err.body as { loc?: unknown; type?: unknown }[]) {
+    const loc: unknown[] = Array.isArray(entry?.loc) ? entry.loc : [];
+    const field = loc[loc.length - 1];
+    if (typeof field === "string" && (FIELD_ORDER as string[]).includes(field)) {
+      const key = field as Field;
+      errors[key] ??= plainFieldError(key, typeof entry.type === "string" ? entry.type : "");
+    }
+  }
+  return errors;
+}
+
+function FieldError({ id, message }: { id: string; message: string | undefined }) {
+  if (!message) return null;
+  return (
+    <p id={id} className="text-[12.5px] leading-[18px] text-red-600 dark:text-red-400">
+      {message}
+    </p>
+  );
+}
 
 function toSlug(value: string): string {
   return value
@@ -124,6 +164,20 @@ function SetupForm() {
   const [limits, setLimits] = useState<InstanceLimits | null>(null);
   const [setupComplete, setSetupComplete] = useState(false);
   const [single, setSingle] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [showPassword, setShowPassword] = useState(false);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const companyRef = useRef<HTMLInputElement>(null);
+
+  function clearFieldError(field: Field) {
+    setFieldErrors((current) => {
+      if (!(field in current)) return current;
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
+  }
 
   const googlePending = searchParams.get("google") === "pending";
   const slug = toSlug(companyName);
@@ -179,6 +233,7 @@ function SetupForm() {
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setFieldErrors({});
     setBusy(true);
     const data = new FormData(event.currentTarget);
     const company_name = String(data.get("company_name") ?? "").trim();
@@ -201,6 +256,17 @@ function SetupForm() {
       }
       router.push("/admin");
     } catch (err) {
+      const byField = fieldErrorsFrom(err);
+      const first = FIELD_ORDER.find((field) => byField[field] !== undefined);
+      if (first) {
+        // each message sits under its own input; focus goes to the first one
+        setFieldErrors(byField);
+        setCaptchaError(null);
+        setBusy(false);
+        const refs = { email: emailRef, password: passwordRef, company_name: companyRef };
+        refs[first].current?.focus();
+        return;
+      }
       const message = err instanceof Error ? err.message : "Signup failed";
       const captcha = isCaptchaError(message);
       setCaptchaError(captcha);
@@ -315,32 +381,66 @@ function SetupForm() {
         </>
       ) : null}
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
+      <form onSubmit={handleSubmit} aria-busy={busy} className="flex flex-col gap-3.5">
         {googlePending ? null : (
           <>
-            <label className="flex flex-col gap-2">
-              <span className="text-[13.5px] font-medium">Work email</span>
+            <div className="flex flex-col gap-2">
+              <label htmlFor="email" className="text-[13.5px] font-medium">
+                Work email
+              </label>
               <input
+                ref={emailRef}
+                id="email"
                 name="email"
                 type="email"
                 autoComplete="email"
                 required
                 placeholder="you@company.com"
+                aria-invalid={fieldErrors.email ? true : undefined}
+                aria-describedby={fieldErrors.email ? "email-error" : undefined}
+                onChange={() => clearFieldError("email")}
                 className={inputCls}
               />
-            </label>
-            <label className="flex flex-col gap-2">
-              <span className="text-[13.5px] font-medium">Password</span>
-              <input
-                name="password"
-                type="password"
-                autoComplete="new-password"
-                minLength={10}
-                required
-                placeholder="10+ characters"
-                className={inputCls}
-              />
-            </label>
+              <FieldError id="email-error" message={fieldErrors.email} />
+            </div>
+            <div className="flex flex-col gap-2">
+              <label htmlFor="password" className="text-[13.5px] font-medium">
+                Password
+              </label>
+              <div className="relative">
+                <input
+                  ref={passwordRef}
+                  id="password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  minLength={10}
+                  required
+                  aria-invalid={fieldErrors.password ? true : undefined}
+                  aria-describedby={
+                    fieldErrors.password ? "password-hint password-error" : "password-hint"
+                  }
+                  onChange={() => clearFieldError("password")}
+                  className={`${inputCls} pr-11`}
+                />
+                <button
+                  type="button"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  onClick={() => setShowPassword((shown) => !shown)}
+                  className="absolute inset-y-0 right-0 inline-flex w-10 items-center justify-center rounded-r-md text-g500 hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  {showPassword ? (
+                    <EyeOff aria-hidden className="h-4 w-4" />
+                  ) : (
+                    <Eye aria-hidden className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+              <p id="password-hint" className="text-[12.5px] leading-[18px] text-g600">
+                At least 10 characters
+              </p>
+              <FieldError id="password-error" message={fieldErrors.password} />
+            </div>
           </>
         )}
         <div className="flex flex-col gap-2">
@@ -348,15 +448,22 @@ function SetupForm() {
             Company name
           </label>
           <input
+            ref={companyRef}
             id="company_name"
             name="company_name"
             type="text"
             required
             placeholder="Acme Labs"
             value={companyName}
-            onChange={(event) => setCompanyName(event.target.value)}
+            aria-invalid={fieldErrors.company_name ? true : undefined}
+            aria-describedby={fieldErrors.company_name ? "company_name-error" : undefined}
+            onChange={(event) => {
+              setCompanyName(event.target.value);
+              clearFieldError("company_name");
+            }}
             className={inputCls}
           />
+          <FieldError id="company_name-error" message={fieldErrors.company_name} />
           <SlugPreview slug={slug} single={single} />
         </div>
         {googlePending ? null : <Captcha onChange={setAltcha} error={captchaError} />}
@@ -365,12 +472,22 @@ function SetupForm() {
             {error}
           </p>
         ) : null}
+        <p role="status" className="sr-only">
+          {busy ? "Creating your workspace" : ""}
+        </p>
         <button
           type="submit"
           disabled={busy || expired}
           className="mt-1 inline-flex h-[42px] w-full items-center justify-center rounded-md bg-inverse text-[14.5px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
         >
-          {busy ? "…" : "Create workspace"}
+          {busy ? (
+            <span className="inline-flex items-center gap-2">
+              <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
+              Creating...
+            </span>
+          ) : (
+            "Create workspace"
+          )}
         </button>
       </form>
       {limits ? <WhatYouGet limits={limits} /> : null}
