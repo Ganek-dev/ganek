@@ -209,6 +209,64 @@ describe("BillingSettingsPage", () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith("https://billing.stripe.test/p"));
   });
 
+  it("calls out a failed payment with a button that opens the portal", async () => {
+    mockedCompany.plan.mockResolvedValue(makePlan({ plan: "team", limits: { max_live_jobs: null } }));
+    mockedBilling.get.mockResolvedValue(
+      makeBilling({ plan: "team", status: "past_due", can_manage: true }),
+    );
+    mockedBilling.portal.mockResolvedValue({ url: "https://billing.stripe.test/card" });
+    const user = userEvent.setup();
+    render(<BillingSettingsPage />);
+
+    const callout = await screen.findByTestId("billing-past-due");
+    expect(callout).toHaveTextContent("The last payment failed");
+    await user.click(screen.getByRole("button", { name: "Update card" }));
+    expect(mockedBilling.portal).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://billing.stripe.test/card"));
+  });
+
+  it("shows no failed-payment callout while the subscription is active", async () => {
+    mockedCompany.plan.mockResolvedValue(makePlan({ plan: "starter", limits: { max_live_jobs: 5 } }));
+    mockedBilling.get.mockResolvedValue(
+      makeBilling({ plan: "starter", status: "active", can_manage: true }),
+    );
+    render(<BillingSettingsPage />);
+
+    expect(await screen.findByTestId("billing-plan")).toHaveTextContent("Starter");
+    expect(screen.queryByTestId("billing-past-due")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Update card" })).toBeNull();
+  });
+
+  it("says why Manage billing is disabled when no Stripe customer exists", async () => {
+    mockedCompany.plan.mockResolvedValue(makePlan({ plan: "team", limits: { max_live_jobs: null } }));
+    mockedBilling.get.mockResolvedValue(makeBilling({ plan: "team", can_manage: false }));
+    render(<BillingSettingsPage />);
+
+    const manage = await screen.findByRole("button", { name: "Manage billing" });
+    expect(manage).toBeDisabled();
+    expect(manage).toHaveAccessibleDescription(/No Stripe billing account is linked/);
+  });
+
+  it("drops the trial label once no trial day is left", async () => {
+    const ended = new Date(Date.now() - 60_000).toISOString();
+    mockedCompany.plan.mockResolvedValue(makePlan());
+    mockedBilling.get.mockResolvedValue(makeBilling({ trial_ends_at: ended }));
+    render(<BillingSettingsPage />);
+
+    expect(await screen.findByTestId("billing-plan")).toHaveTextContent("Free");
+    expect(screen.getByTestId("billing-plan")).not.toHaveTextContent("Team trial");
+    expect(screen.queryByTestId("billing-trial")).toBeNull();
+  });
+
+  it("offers one primary choice when upgrading", async () => {
+    mockedCompany.plan.mockResolvedValue(makePlan());
+    mockedBilling.get.mockResolvedValue(makeBilling());
+    render(<BillingSettingsPage />);
+
+    expect(await screen.findByRole("button", { name: "Choose Team" })).toHaveClass("bg-accent");
+    expect(screen.getByRole("button", { name: "Choose Starter" })).not.toHaveClass("bg-accent");
+  });
+
   it("shows the Checkout error and stays on the page", async () => {
     mockedCompany.plan.mockResolvedValue(makePlan());
     mockedBilling.get.mockResolvedValue(makeBilling());
