@@ -150,9 +150,10 @@ describe("EmailsSettingsPage", () => {
     );
 
     const rejection = await screen.findByRole("region", { name: "Absage" });
-    expect(
-      screen.getByText("Den Link und die Datenschutz-Fußzeile fügt Ganek immer hinzu."),
-    ).toBeInTheDocument();
+    expect(within(rejection).getByTestId("sent-when")).toHaveTextContent(
+      "Wird gesendet, wenn Sie jemandem absagen.",
+    );
+    expect(within(rejection).getAllByRole("button", { name: /^Vorschau von / })).toHaveLength(3);
     expect(screen.getByRole("region", { name: "Bewerbung eingegangen" })).toBeInTheDocument();
     expect(within(rejection).getByText("Ganek-Standard")).toBeInTheDocument();
     expect(within(rejection).getByText("Standard")).toBeInTheDocument();
@@ -166,6 +167,9 @@ describe("EmailsSettingsPage", () => {
     const dialog = await screen.findByRole("dialog", { name: "A bearbeiten" });
     expect(within(dialog).getByLabelText("Betreff")).toHaveValue("About {{job_title}}");
     expect(within(dialog).getByText("Was die Platzhalter bedeuten")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Den Link und die Datenschutz-Fußzeile fügt Ganek immer hinzu."),
+    ).toBeInTheDocument();
     expect(within(dialog).getByText(/^Von Ganek ergänzt: der Kopf/)).toBeInTheDocument();
     await user.clear(within(dialog).getByLabelText("Betreff"));
     await user.paste("Hi {{first_name}}");
@@ -174,7 +178,7 @@ describe("EmailsSettingsPage", () => {
       within(dialog).getByRole("button", { name: "Meinten Sie {{candidate_first_name}}?" }),
     ).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Speichern" })).toBeDisabled();
-    expect(screen.queryByText(/Ganek default|Delete|Unknown placeholder/)).toBeNull();
+    expect(screen.queryByText(/Ganek default|Delete|Unknown placeholder|Sent when/)).toBeNull();
   });
 
   it("Ganek default can be made the default again when a custom one holds it", async () => {
@@ -250,14 +254,98 @@ describe("EmailsSettingsPage", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Template deleted");
   });
 
-  it("shows the explainer and leaves the title and tabs to the settings frame", async () => {
+  it("leaves the explainer to the editor and the title and tabs to the settings frame", async () => {
+    mocked.preview.mockResolvedValue({
+      kind: "rejection",
+      subject: "x",
+      text: "y",
+      html: "",
+      body: "y",
+      sample: {},
+    });
     render(<EmailsSettingsPage />);
     await screen.findByRole("heading", { name: "Application received" });
-    expect(
-      screen.getByText("The link and the privacy footer are always added by Ganek."),
-    ).toBeInTheDocument();
+    const explainer = "The link and the privacy footer are always added by Ganek.";
+    expect(screen.queryByText(explainer)).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
     expect(screen.queryByRole("navigation")).toBeNull();
+    const [, rowA] = within(section("Rejection")).getAllByRole("listitem");
+    await userEvent.click(within(rowA).getByRole("button", { name: "Edit" }));
+    await screen.findByRole("dialog", { name: "Edit A" });
+    expect(screen.getAllByText(explainer)).toHaveLength(1);
+  });
+
+  it("shows each row's subject and when each kind is sent", async () => {
+    render(<EmailsSettingsPage />);
+    await screen.findByRole("heading", { name: "Application received" });
+    expect(within(section("Interview")).getByTestId("sent-when")).toHaveTextContent(
+      "Sent when you move an applicant to Interview.",
+    );
+    expect(within(section("Rejection")).getByTestId("sent-when")).toHaveTextContent(
+      "Sent when you reject an applicant.",
+    );
+    expect(screen.getAllByTestId("sent-when").map((line) => line.textContent)).toEqual([
+      "Sent when someone applies to a job without an assessment.",
+      "Sent when someone applies to a job with an assessment, or when you send the assessment.",
+      "Sent shortly before an assessment link expires, or when you send a reminder.",
+      "Sent when you move an applicant to Interview.",
+      "Sent when you reject an applicant.",
+    ]);
+    const rows = within(section("Rejection")).getAllByRole("listitem");
+    expect(rows.map((row) => within(row).getByTestId("template-subject").textContent)).toEqual([
+      "Subject: Your application to {{company_name}}",
+      "Subject: About {{job_title}}",
+      "Subject: About {{job_title}}",
+    ]);
+  });
+
+  it("Preview opens the rendered email read-only without starting a template", async () => {
+    mocked.preview.mockResolvedValue({
+      kind: "stage_advance",
+      subject: "Next step: interviews at Acme Labs",
+      text: "Good news, Alex",
+      html: "<p>Good news, Alex</p>",
+      body: "Good news, Alex",
+      sample: {},
+    });
+    render(<EmailsSettingsPage />);
+    await screen.findByRole("heading", { name: "Application received" });
+    const [builtin] = within(section("Interview")).getAllByRole("listitem");
+    const open = within(builtin).getByRole("button", { name: "Preview Ganek default" });
+    await userEvent.click(open);
+    const dialog = await screen.findByRole("dialog", { name: "Preview: Ganek default" });
+    expect(mocked.preview).toHaveBeenCalledWith({
+      kind: "stage_advance",
+      subject: "Next step: interviews at {{company_name}}",
+      body: "Good news",
+    });
+    expect(await within(dialog).findByTitle("Email preview")).toBeInTheDocument();
+    expect(within(dialog).getByText("Next step: interviews at Acme Labs")).toBeInTheDocument();
+    expect(within(dialog).getByText("Sent when you move an applicant to Interview.")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Plain text" }));
+    expect(within(dialog).getByTestId("template-preview-text")).toHaveTextContent("Good news, Alex");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(open).toHaveFocus();
+    expect(mocked.create).not.toHaveBeenCalled();
+    expect(mocked.update).not.toHaveBeenCalled();
+  });
+
+  it("Preview on a custom template renders its saved text", async () => {
+    mocked.preview.mockRejectedValue(new Error("down"));
+    render(<EmailsSettingsPage />);
+    await screen.findByRole("heading", { name: "Application received" });
+    const [, rowA] = within(section("Rejection")).getAllByRole("listitem");
+    await userEvent.click(within(rowA).getByRole("button", { name: "Preview A" }));
+    const dialog = await screen.findByRole("dialog", { name: "Preview: A" });
+    expect(mocked.preview).toHaveBeenCalledWith({
+      kind: "rejection",
+      subject: "About {{job_title}}",
+      body: "Thanks {{candidate_first_name}}\n\nNot this time.",
+    });
+    expect(await within(dialog).findByText("Preview unavailable.")).toBeInTheDocument();
+    expect(mocked.create).not.toHaveBeenCalled();
   });
 
   it("Duplicate on Ganek default opens the editor prefilled with the built-in text", async () => {
