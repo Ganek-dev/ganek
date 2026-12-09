@@ -6,7 +6,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { Avatar, Chip, SubmittedBody } from "@/components/ScorecardParts";
-import { ScorecardForm } from "@/components/ScorecardForm";
+import { hasScorecardDraft, ScorecardForm } from "@/components/ScorecardForm";
 import {
   ApiError,
   RECOMMENDATION_LABELS,
@@ -149,7 +149,12 @@ export default function ReviewDetailPage() {
     review
       .get(applicationId)
       .then((out) => {
-        if (!cancelled) setData(out);
+        if (cancelled) return;
+        setData(out);
+        // a reload mid-edit comes back to the edit form with the kept draft
+        if (out.mine?.state === "submitted" && out.mine.can_edit) {
+          if (hasScorecardDraft(`${applicationId}:edit`)) setEditing(true);
+        }
       })
       .catch((err: unknown) => {
         if (!cancelled) fail(err);
@@ -285,6 +290,7 @@ export default function ReviewDetailPage() {
               <ScorecardForm
                 criteria={mine.criteria}
                 submitLabel="Submit scorecard"
+                draftKey={`${applicationId}:new`}
                 onSubmit={async (body) => {
                   await scorecards.submit(applicationId, body);
                   await load();
@@ -303,6 +309,8 @@ export default function ReviewDetailPage() {
                 criteria={mine.criteria}
                 initial={mine}
                 submitLabel="Save changes"
+                draftKey={`${applicationId}:edit`}
+                onCancel={() => setEditing(false)}
                 onSubmit={async (body) => {
                   await scorecards.submit(applicationId, body);
                   setEditing(false);
