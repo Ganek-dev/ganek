@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 import { Webhook } from "lucide-react";
 
-import { CopyButton } from "@/components/CopyButton";
+import { SecretRevealBanner } from "@/components/SecretRevealBanner";
 import {
   webhooks,
   type WebhookEndpoint,
@@ -148,16 +148,13 @@ export function WebhooksCard() {
       </p>
 
       {created ? (
-        <div
-          role="status"
-          className="mt-3 rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2.5 text-[12.5px] text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-200"
-        >
-          <p className="font-medium">{t("webhooks.created", { name: created.name })}</p>
-          <div className="mt-1.5 flex items-center gap-2">
-            <code className="min-w-0 flex-1 truncate font-mono text-[12px]">{created.secret}</code>
-            <CopyButton text={created.secret} label={t("webhooks.copySecret")} />
-          </div>
-        </div>
+        <SecretRevealBanner
+          key={created.id}
+          title={t("webhooks.created", { name: created.name })}
+          secret={created.secret}
+          copyLabel={t("webhooks.copySecret")}
+          onAcknowledge={() => setCreated(null)}
+        />
       ) : null}
 
       <form onSubmit={handleCreate} className="mt-3 flex flex-col gap-2">

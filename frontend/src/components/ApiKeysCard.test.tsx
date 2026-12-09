@@ -7,6 +7,8 @@ import { LocaleProvider } from "@/lib/i18n/locale";
 
 import { ApiKeysCard } from "./ApiKeysCard";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
 vi.mock("@/lib/api", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/api")>();
   return {
@@ -96,5 +98,7 @@ describe("ApiKeysCard in German", () => {
     expect(screen.getByRole("button", { name: "API-Schlüssel kopieren" })).toHaveTextContent(
       "Kopieren",
     );
+    await userEvent.click(screen.getByRole("button", { name: "Ich habe ihn gespeichert" }));
+    expect(screen.queryByText("gk_live_SECRET")).not.toBeInTheDocument();
   });
 });

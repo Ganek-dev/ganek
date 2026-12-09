@@ -7,6 +7,8 @@ import { LocaleProvider } from "@/lib/i18n/locale";
 
 import { WebhooksCard } from "./WebhooksCard";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
 vi.mock("@/lib/api", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/api")>();
   return {
