@@ -16,7 +16,7 @@ import {
   type ReviewQuizOutcome,
   type Scorecard,
 } from "@/lib/api";
-import { formatDateTime, relativeTime } from "@/lib/time";
+import { ageInWords, formatDateTime, relativeTime } from "@/lib/time";
 
 /** The judging view (scorecards spec 5.2): name, job, CV, screening answers,
  * quiz summary, own interview, then the scorecard form. Everything is read
@@ -31,9 +31,17 @@ const OUTCOME_LABELS: Record<ReviewQuizOutcome, string> = {
   unanswered: "Unanswered",
 };
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({
+  title,
+  id,
+  children,
+}: {
+  title: string;
+  id?: string;
+  children: React.ReactNode;
+}) {
   return (
-    <section className="mt-6">
+    <section id={id} className="mt-6 scroll-mt-4">
       <p className="font-mono text-[11px] tracking-[0.08em] text-g500 uppercase">{title}</p>
       <div className="mt-2">{children}</div>
     </section>
@@ -52,6 +60,20 @@ function answerText(answer: string | boolean | null): string {
 function quizSummaryLine(quiz: NonNullable<ReviewApplicationOut["quiz"]>): string {
   const base = `${quiz.correct} of ${quiz.total} correct`;
   return quiz.timed_out > 0 ? `${base}, ${quiz.timed_out} timed out` : base;
+}
+
+/** "Erika asked for your scorecard 4 days ago - Offer stage", while the
+ * caller's own request is open. */
+function requestLine(data: ReviewApplicationOut, now: Date): string | null {
+  const mine = data.mine;
+  if (!mine || mine.state !== "open") return null;
+  const who = data.scorecard_requested_by ?? "The hiring team";
+  const when =
+    new Date(mine.due_from).getTime() > now.getTime()
+      ? ", due after the interview"
+      : ` ${ageInWords(mine.due_from, now)}`;
+  const reminder = data.scorecard_reminded_at ? " - reminder sent" : "";
+  return `${who} asked for your scorecard${when}${reminder} - ${data.stage_label} stage`;
 }
 
 function NotAvailable() {
@@ -170,6 +192,7 @@ export default function ReviewDetailPage() {
   }
 
   const { mine, interview, quiz } = data;
+  const request = requestLine(data, new Date());
 
   return (
     <div>
@@ -182,6 +205,15 @@ export default function ReviewDetailPage() {
       </Link>
       <h1 className="mt-3 font-heading text-[22px] font-semibold">{data.candidate_name}</h1>
       <p className="text-[14px] text-g600">{data.job_title}</p>
+      {request ? (
+        <p className="mt-2 text-[13.5px] text-g600">
+          {request}
+          {" · "}
+          <a href="#your-scorecard" className="font-semibold text-accent-text hover:underline">
+            Go to scorecard
+          </a>
+        </p>
+      ) : null}
 
       {data.cv_url ? (
         <a
@@ -247,7 +279,7 @@ export default function ReviewDetailPage() {
       ) : null}
 
       {mine ? (
-        <Section title="Your scorecard">
+        <Section title="Your scorecard" id="your-scorecard">
           {mine.state === "open" ? (
             <div className="rounded-md border border-edge p-3">
               <ScorecardForm

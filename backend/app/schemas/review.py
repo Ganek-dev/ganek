@@ -43,6 +43,9 @@ class ReviewApplicationListItem(BaseModel):
     scorecard_state: State | None
     scorecard_due_from: datetime | None
     scorecard_submitted_at: datetime | None
+    # who asked (display label) and when the last reminder went out
+    scorecard_requested_by: str | None
+    scorecard_reminded_at: datetime | None
     interview_start: datetime | None
 
 
@@ -50,11 +53,14 @@ class ReviewApplicationOut(BaseModel):
     application_id: uuid.UUID
     candidate_name: str
     job_title: str
+    stage_label: str
     cv_url: str | None
     # question and answer only, not the recruiter-facing snapshot (0039)
     screening_answers: list[StatusScreeningAnswer]
     quiz: ReviewQuizSummary | None
     interview: ReviewInterview | None
     mine: ScorecardOut | None
+    scorecard_requested_by: str | None
+    scorecard_reminded_at: datetime | None
     others: list[ScorecardOut]
     hidden_until_submitted: bool

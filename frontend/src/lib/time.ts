@@ -20,6 +20,15 @@ export function relativeAge(iso: string, now: Date = new Date()): RelativeAge {
   return { unit: "w", n: Math.round(days / 7) };
 }
 
+/** Spelled-out relative age for reviewer copy ("just now", "1 hour ago",
+ * "4 days ago", "2 weeks ago"). */
+export function ageInWords(iso: string, now: Date = new Date()): string {
+  const { unit, n } = relativeAge(iso, now);
+  if (unit === "now") return "just now";
+  const word = { m: "minute", h: "hour", d: "day", w: "week" }[unit];
+  return `${n} ${word}${n === 1 ? "" : "s"} ago`;
+}
+
 /** "6 Dec": day and short month, no year, in `intlLocale` (day-first English
  * unless told otherwise). Local time of the viewer. */
 export function shortDay(value: string | Date, intlLocale = "en-GB"): string {
