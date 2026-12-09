@@ -17,13 +17,13 @@ describe("LanguageCard", () => {
     );
     const select = screen.getByRole("combobox", { name: "Interface language" });
     expect(select).toHaveValue("en");
-    expect(screen.queryByText(/German covers/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/stay in English/)).not.toBeInTheDocument();
 
     await userEvent.selectOptions(select, "de");
 
     expect(screen.getByRole("combobox", { name: "Sprache der Oberfläche" })).toHaveValue("de");
     expect(screen.getByText("Sprache")).toBeInTheDocument();
-    expect(screen.getByText(/bisher die Navigation/)).toBeInTheDocument();
+    expect(screen.getByText("Noch nicht übersetzte Bereiche bleiben vorerst auf Englisch.")).toBeInTheDocument();
     expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe("de");
   });
 

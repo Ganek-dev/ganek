@@ -48,8 +48,9 @@ function sameSnapshot(a: Snapshot, b: Snapshot): boolean {
 const selectCls =
   "h-8 rounded-md border border-edge bg-transparent px-2 text-[13px] outline-none focus:border-g400 disabled:opacity-40";
 
-export function AvailabilityCard() {
+export function AvailabilityCard({ headingLevel = 2 }: { headingLevel?: 2 | 3 } = {}) {
   const { t } = useLocale();
+  const Title = headingLevel === 3 ? "h3" : "h2";
   const [loaded, setLoaded] = useState(false);
   const [days, setDays] = useState<Partial<Record<DayKey, DayWindow>>>({});
   const [location, setLocation] = useState("");
@@ -171,8 +172,21 @@ export function AvailabilityCard() {
 
   if (!loaded) {
     return (
-      <div className="card p-5">
-        <div aria-busy="true" className="h-32 animate-pulse rounded-md bg-muted-fill" />
+      // mirrors the loaded card (header, seven day rows, location, save) so
+      // the swap does not move anything below it
+      <div className="card p-5" aria-busy="true">
+        <div className="h-5 w-48 animate-pulse rounded bg-muted-fill" />
+        <div className="mt-1.5 h-4 w-72 max-w-full animate-pulse rounded bg-muted-fill" />
+        <div className="mt-4 flex flex-col">
+          {DAYS.map((key) => (
+            <div key={key} className="flex h-12 items-center border-b border-edge last:border-b-0">
+              <div className="h-4 w-full animate-pulse rounded bg-muted-fill" />
+            </div>
+          ))}
+        </div>
+        <div className="mt-4 h-[62px] animate-pulse rounded-md bg-muted-fill" />
+        <div className="mt-1.5 h-[18px] w-64 max-w-full animate-pulse rounded bg-muted-fill" />
+        <div className="mt-4 h-8 w-32 animate-pulse rounded-md bg-muted-fill" />
       </div>
     );
   }
@@ -188,12 +202,12 @@ export function AvailabilityCard() {
           leave: t("unsaved.leave"),
         }}
       />
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h2 className="card-title flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <Title className="card-title flex items-center gap-1.5">
             <Clock aria-hidden className="h-4 w-4 text-g500" />
             {t("availability.title")}
-          </h2>
+          </Title>
           <p className="mt-0.5 text-[12.5px] text-g500">{t("availability.description")}</p>
         </div>
         <span className="inline-flex h-6 shrink-0 items-center rounded-full border border-edge px-2.5 text-[11px] font-medium text-g500">

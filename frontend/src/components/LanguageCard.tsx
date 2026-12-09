@@ -3,12 +3,14 @@
 import { useLocale } from "@/lib/i18n/locale";
 import { LOCALE_NAMES, LOCALES, isLocale } from "@/lib/i18n/messages";
 
-/** Account page: the admin UI language for this browser. */
-export function LanguageCard() {
+/** Account page: the admin UI language for this browser. `headingLevel` 3
+ * nests the title under a page subhead. */
+export function LanguageCard({ headingLevel = 2 }: { headingLevel?: 2 | 3 }) {
   const { locale, setLocale, t } = useLocale();
+  const Title = headingLevel === 3 ? "h3" : "h2";
   return (
     <div className="card p-5">
-      <h2 className="card-title">{t("language.title")}</h2>
+      <Title className="card-title">{t("language.title")}</Title>
       <p className="mt-0.5 text-[12.5px] text-g500">{t("language.description")}</p>
       <label className="mt-4 flex max-w-[260px] flex-col gap-1.5">
         <span className="text-[13px] font-medium">{t("language.label")}</span>

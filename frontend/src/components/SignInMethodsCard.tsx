@@ -24,6 +24,7 @@ export function SignInMethodsCard({
   oidcName,
   locked = false,
   onUserChange,
+  headingLevel = 2,
 }: {
   user: UserOut;
   /** Google sign-in is configured on this instance */
@@ -33,8 +34,11 @@ export function SignInMethodsCard({
   /** demo instance or operator impersonation: read-only */
   locked?: boolean;
   onUserChange: (user: UserOut) => void;
+  /** 3 nests the title under a page subhead */
+  headingLevel?: 2 | 3;
 }) {
   const { t } = useLocale();
+  const Title = headingLevel === 3 ? "h3" : "h2";
   const [confirming, setConfirming] = useState<SignInMethod | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +76,7 @@ export function SignInMethodsCard({
 
   return (
     <div className="card p-5">
-      <h2 className="card-title">{t("signIn.title")}</h2>
+      <Title className="card-title">{t("signIn.title")}</Title>
       <p className="mt-0.5 text-[12.5px] text-g500">{t("signIn.description")}</p>
       <ul className="mt-4 divide-y divide-edge rounded-md border border-edge">
         {rows.map((row) => {
