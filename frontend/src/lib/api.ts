@@ -1343,6 +1343,10 @@ export interface InterviewPublic {
   scheduled_start: string | null;
   /** Room or video link; "" when the interviewer set none. */
   location: string;
+  /** Booked and its end has passed: the page shows the past state, no actions. */
+  completed?: boolean;
+  /** The candidate status page; set only once completed. */
+  status_url?: string | null;
 }
 
 export const publicInterviews = {

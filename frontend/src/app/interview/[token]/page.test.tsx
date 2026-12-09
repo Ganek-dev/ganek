@@ -285,6 +285,49 @@ describe("InterviewBookingPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("a completed interview renders the past state without actions", async () => {
+    mocked.get.mockResolvedValue(
+      interview({
+        status: "booked",
+        scheduled_start: SLOT_A,
+        location: "https://meet.example/x",
+        available_slots: [],
+        completed: true,
+        status_url: "https://acme.example/application/st-tok",
+      }),
+    );
+    render(<InterviewBookingPage />);
+    expect(
+      await screen.findByRole("heading", { name: "Your interview took place on Tue, Jan 5" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "See your application status" })).toHaveAttribute(
+      "href",
+      "https://acme.example/application/st-tok",
+    );
+    expect(screen.queryByRole("heading", { name: "You're booked in" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reschedule" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancel interview" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Open link" })).toBeNull();
+    expect(screen.queryByText(/Download \.ics/)).toBeNull();
+    expect(screen.queryByText(/Reschedule or cancel any time/)).toBeNull();
+  });
+
+  it("a cancel refused as already-happened reloads into the past state", async () => {
+    mocked.get.mockResolvedValueOnce(interview({ status: "booked", scheduled_start: SLOT_A }));
+    mocked.get.mockResolvedValueOnce(
+      interview({ status: "booked", scheduled_start: SLOT_A, completed: true, status_url: null }),
+    );
+    mocked.cancel.mockRejectedValueOnce(new ApiError(409, "already-happened"));
+    render(<InterviewBookingPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Cancel interview" }));
+    await userEvent.click(screen.getByRole("button", { name: "Yes, cancel" }));
+    expect(
+      await screen.findByRole("heading", { name: "Your interview took place on Tue, Jan 5" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("link", { name: "See your application status" })).toBeNull();
+  });
+
   it("renders the invalid state on 404", async () => {
     mocked.get.mockRejectedValue(new ApiError(404, "Interview not found"));
     render(<InterviewBookingPage />);

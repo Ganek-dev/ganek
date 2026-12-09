@@ -153,6 +153,10 @@ class NotBookedError(Exception):
     """Reschedule attempted before any slot was booked."""
 
 
+class AlreadyHappenedError(Exception):
+    """Reschedule or candidate cancel of an interview whose end has passed."""
+
+
 LOCK_TIMEOUT_MS = 8000  # tests shrink this to force the timeout path
 
 
@@ -519,6 +523,8 @@ async def reschedule(db: AsyncSession, interview: Interview, *, start: datetime)
     replaces the old event in both calendars; the route mails it."""
     if interview.status is not InterviewStatus.BOOKED:
         raise NotBookedError  # cheap pre-lock fast path
+    if interview.is_completed():
+        raise AlreadyHappenedError  # a finished round is not moved into a new one
     start = start.astimezone(UTC)
     await _require_available(db, interview, start)  # slot set before the lock, as in book()
     await _lock_interviewer(db, interview.interviewer_user_id)
@@ -541,6 +547,9 @@ async def candidate_cancel(db: AsyncSession, interview: Interview) -> Interview:
     The route mails the interviewer's cancel notice."""
     if interview.status is InterviewStatus.CANCELLED:
         return interview
+    if interview.is_completed():
+        # cancelling afterwards would dismiss the interviewer's scorecard
+        raise AlreadyHappenedError
     interview.status = InterviewStatus.CANCELLED
     activity.record(
         db,

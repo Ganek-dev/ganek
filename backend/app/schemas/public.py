@@ -420,3 +420,7 @@ class InterviewPublicOut(BaseModel):
     available_slots: list[datetime]
     scheduled_start: datetime | None
     location: str
+    # booked and its end has passed: the page shows the past state, no actions
+    completed: bool = False
+    # the candidate status page, set only once completed (the next step after the round)
+    status_url: str | None = None

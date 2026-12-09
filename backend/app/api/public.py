@@ -1236,6 +1236,7 @@ async def _interview_public(
 ) -> InterviewPublicOut:
     candidate = interview.application.candidate
     display = interview.interviewer.display_label  # display name, else email local part
+    completed = interview.is_completed()
     return InterviewPublicOut(
         company_name=company.name,
         brand_primary=(company.theme or {}).get("primary_color"),
@@ -1251,6 +1252,12 @@ async def _interview_public(
         available_slots=await interviews_service.live_slots(db, interview),
         scheduled_start=interview.scheduled_start,
         location=interview.location,
+        completed=completed,
+        status_url=(
+            urls.status_url(company, create_status_token(interview.application_id))
+            if completed
+            else None
+        ),
     )
 
 
@@ -1391,6 +1398,10 @@ async def interview_reschedule(
         interview = await interviews_service.reschedule(db, interview, start=payload.start)
     except interviews_service.NotBookedError:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="not-booked") from None
+    except interviews_service.AlreadyHappenedError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="already-happened"
+        ) from None
     except interviews_service.SlotUnavailableError:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="slot-taken") from None
     except interviews_service.LockBusyError:
@@ -1411,6 +1422,10 @@ async def interview_cancel(token: str, db: DbSession) -> InterviewPublicOut:
     notice = interviews_service.cancel_notice_fields(interview)  # before the status flips
     try:
         interview = await interviews_service.candidate_cancel(db, interview)
+    except interviews_service.AlreadyHappenedError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="already-happened"
+        ) from None
     except interviews_service.LockBusyError:
         raise _scheduling_unavailable() from None
     company = await _interview_company(db, interview)

@@ -14,7 +14,15 @@ from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 from app.core.security import create_interview_token, read_interview_token
-from app.models import Application, Company, EmailOutbox, Interview, InterviewStatus, User
+from app.models import (
+    Application,
+    Company,
+    EmailOutbox,
+    Interview,
+    InterviewStatus,
+    Scorecard,
+    User,
+)
 from app.services import interviews as interviews_service
 from tests.db import database_reachable, s3_reachable
 from tests.helpers import upload_pdf
@@ -442,6 +450,8 @@ async def test_reschedule_and_cancel(
         f"/api/v1/public/interviews/{token}/reschedule", json={"start": slots[2]}
     )
     assert moved.status_code == 200, moved.text
+    assert moved.json()["completed"] is False
+    assert moved.json()["status_url"] is None
     # both are the same instant, but scheduled_start is normalized to UTC
     # while the offered slot carries the interviewer's local offset.
     assert datetime.fromisoformat(moved.json()["scheduled_start"]) == datetime.fromisoformat(
@@ -462,6 +472,61 @@ async def test_reschedule_and_cancel(
     context = await client.get(f"/api/v1/public/interviews/{token}")
     assert context.json()["status"] == "cancelled"
     assert context.json()["available_slots"] == []
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_past_interview_cannot_be_rescheduled_or_cancelled(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A5-1: once start plus duration has passed, the candidate cannot move
+    the finished round into a new one or cancel it (which would dismiss
+    the interviewer's scorecard)."""
+    token, slots = await _booking_token(client, db_session, monkeypatch)
+    interview_id = read_interview_token(token)
+    base = f"/api/v1/public/interviews/{token}"
+    assert (await client.post(f"{base}/book", json={"start": slots[0]})).status_code == 200
+
+    # move the booking two days into the past (45 minutes long, so it is over)
+    past = datetime.now(UTC) - timedelta(days=2)
+    await db_session.execute(
+        text("UPDATE interviews SET scheduled_start = :start WHERE id = :id"),
+        {"start": past, "id": interview_id},
+    )
+    await db_session.commit()
+
+    context = await client.get(base)
+    assert context.status_code == 200
+    assert context.json()["completed"] is True
+    assert "/application/" in context.json()["status_url"]
+    assert context.json()["status"] == "booked"
+
+    async def scorecards() -> list[tuple[object, object]]:
+        rows = (
+            await db_session.execute(
+                select(Scorecard.id, Scorecard.dismissed_at).where(
+                    Scorecard.interview_id == interview_id
+                )
+            )
+        ).all()
+        return [(row.id, row.dismissed_at) for row in rows]
+
+    before = await scorecards()
+    assert before, "booking requests the interviewer's scorecard"
+
+    moved = await client.post(f"{base}/reschedule", json={"start": slots[2]})
+    assert moved.status_code == 409
+    assert moved.json()["detail"] == "already-happened"
+    cancelled = await client.post(f"{base}/cancel")
+    assert cancelled.status_code == 409
+    assert cancelled.json()["detail"] == "already-happened"
+
+    db_session.expire_all()
+    row = (
+        await db_session.execute(select(Interview).where(Interview.id == interview_id))
+    ).scalar_one()
+    assert row.status is InterviewStatus.BOOKED
+    assert row.ics_sequence == 0
+    assert await scorecards() == before
 
 
 async def test_bad_token_404s(client: AsyncClient) -> None:

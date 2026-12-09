@@ -334,7 +334,13 @@ export default function InterviewBookingPage() {
       setConfirmingCancel(false);
     } catch (err) {
       if (seq !== requestSeq.current) return; // superseded by a newer request
-      setError(writeErrorCopy(err, "cancel"));
+      if (err instanceof ApiError && err.detail === "already-happened") {
+        // the interview ended while the page was open: show the past state
+        setConfirmingCancel(false);
+        load();
+      } else {
+        setError(writeErrorCopy(err, "cancel"));
+      }
     } finally {
       setBusy(false);
     }
@@ -398,7 +404,9 @@ export default function InterviewBookingPage() {
     );
   }
 
-  const showGrid = interview.status === "pending" || (interview.status === "booked" && rescheduling);
+  const past = interview.status === "booked" && interview.completed === true;
+  const showGrid =
+    !past && (interview.status === "pending" || (interview.status === "booked" && rescheduling));
 
   return (
     <InterviewFrame style={brandStyle(interview.brand_primary)}>
@@ -415,6 +423,31 @@ export default function InterviewBookingPage() {
             <p className="mt-2 text-[13px] text-g500">
               If a new time is needed, {interview.company_name} will send you a fresh link.
             </p>
+          </div>
+        ) : past ? (
+          <div className="card mt-6 p-6 text-center">
+            <Check aria-hidden className="mx-auto h-8 w-8 text-g400" />
+            <h1 className="mt-3 font-heading text-lg font-semibold">
+              {interview.scheduled_start
+                ? `Your interview took place on ${
+                    dayLabel(interview.scheduled_start, localZone).weekday
+                  }, ${dayLabel(interview.scheduled_start, localZone).date}`
+                : "Your interview took place"}
+            </h1>
+            <p className="mt-1 text-[13.5px] text-g500">
+              {interview.title} · {interview.job_title}
+            </p>
+            <p className="mt-3 text-[13px] text-g500">
+              {interview.company_name} will be in touch about the next step.
+            </p>
+            {interview.status_url ? (
+              <a
+                href={interview.status_url}
+                className="mt-4 inline-flex h-9 items-center rounded-md border border-edge px-4 text-[13.5px] font-medium hover:bg-muted-fill/50"
+              >
+                See your application status
+              </a>
+            ) : null}
           </div>
         ) : (
           <>
