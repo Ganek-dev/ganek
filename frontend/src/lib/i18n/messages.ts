@@ -377,7 +377,9 @@ const en = {
   "branding.logo": "Logo",
   "branding.logoAlt": "Company logo",
   "branding.logoHint":
-    "PNG, JPG, or SVG · max 2 MB · shown on all candidate pages · on the careers page a wide logo keeps its shape, up to 160px wide",
+    "PNG, JPG or SVG, max 2 MB",
+  "branding.logoHintMore":
+    "Shown on every candidate page. On the careers page a wide logo keeps its shape, up to 160px wide.",
   "branding.headlineHint":
     "Your company description is the headline of the careers page. It is {count} characters long and candidates see only the first three lines, about {limit} characters.",
   "branding.logoTooLarge": "Logo must be 2 MB or smaller",
@@ -405,6 +407,8 @@ const en = {
   "branding.radiusRound": "Round",
   "branding.careersPage": "Careers page",
   "branding.copyCareersUrl": "Copy careers URL",
+  "branding.openCareers": "Open",
+  "branding.openCareersLabel": "Open careers page",
   "branding.copyFailed": "Couldn't copy to clipboard",
   "branding.save": "Save theme",
   "branding.theme": "Theme",
@@ -829,7 +833,9 @@ const de: Messages = {
   "branding.logo": "Logo",
   "branding.logoAlt": "Firmenlogo",
   "branding.logoHint":
-    "PNG, JPG oder SVG · max. 2 MB · auf allen Seiten für Bewerberinnen und Bewerber sichtbar · auf der Karriereseite behält ein breites Logo seine Form, bis 160 px Breite",
+    "PNG, JPG oder SVG, max. 2 MB",
+  "branding.logoHintMore":
+    "Auf allen Seiten für Bewerberinnen und Bewerber sichtbar. Auf der Karriereseite behält ein breites Logo seine Form, bis 160 px Breite.",
   "branding.headlineHint":
     "Die Unternehmensbeschreibung ist die Überschrift der Karriereseite. Sie ist {count} Zeichen lang, und Bewerberinnen und Bewerber sehen nur die ersten drei Zeilen, etwa {limit} Zeichen.",
   "branding.logoTooLarge": "Das Logo darf höchstens 2 MB groß sein",
@@ -857,6 +863,8 @@ const de: Messages = {
   "branding.radiusRound": "Rund",
   "branding.careersPage": "Karriereseite",
   "branding.copyCareersUrl": "URL der Karriereseite kopieren",
+  "branding.openCareers": "Öffnen",
+  "branding.openCareersLabel": "Karriereseite öffnen",
   "branding.copyFailed": "Kopieren in die Zwischenablage fehlgeschlagen",
   "branding.save": "Design speichern",
   "branding.theme": "Design",

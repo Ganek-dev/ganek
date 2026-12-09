@@ -343,6 +343,13 @@ h4 {
   outline-offset: 2px;
 }
 
+/* a visually hidden control (logo upload, the radius segments) hands the
+   ring to the label that wraps it, so the keyboard focus stays visible */
+.admin-focus label:has(> input.sr-only:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 /* an applicant row fills its clipped card edge to edge: draw the ring inside */
 .admin-focus [data-row]:focus-visible {
   outline-offset: -2px;

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { Check, Clock } from "lucide-react";
+import { Check, Clock, Loader2 } from "lucide-react";
 
 import { CopyButton } from "@/components/CopyButton";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -24,10 +24,9 @@ import { useLocale } from "@/lib/i18n/locale";
  * Remove asks first and names the consequence: a verified domain stops
  * routing the moment it is gone, so every link to it breaks. */
 
-const labelCls = "text-[13.5px] font-semibold";
 const hintCls = "text-[12.5px] leading-[18px] text-g500";
 const btnCls =
-  "inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50";
+  "inline-flex h-8 items-center gap-1.5 rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50";
 
 function errorText(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : fallback;
@@ -76,7 +75,7 @@ export function CustomDomainCard() {
   if (loadFailed) {
     return (
       <div className="card p-4">
-        <p className={labelCls}>{t("customDomain.title")}</p>
+        <h2 className="card-title">{t("customDomain.title")}</h2>
         <p className={hintCls}>{t("customDomain.loadFailed")}</p>
       </div>
     );
@@ -97,7 +96,7 @@ export function CustomDomainCard() {
     <div className="card space-y-3 p-4" data-testid="custom-domain-card">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <p className={labelCls}>{t("customDomain.title")}</p>
+          <h2 className="card-title">{t("customDomain.title")}</h2>
           <p className={hintCls}>{t("customDomain.hint")}</p>
         </div>
         {state.status === "verified" ? (
@@ -150,8 +149,14 @@ export function CustomDomainCard() {
               autoCapitalize="none"
               className="h-9 min-w-0 flex-1 rounded-md border border-edge bg-transparent px-3 font-mono text-[13px] outline-none focus:border-g400"
             />
-            <button type="submit" disabled={busy || input.trim() === ""} className={btnCls}>
-              {busy ? "…" : t("customDomain.add")}
+            <button
+              type="submit"
+              disabled={busy || input.trim() === ""}
+              aria-busy={busy || undefined}
+              className={btnCls}
+            >
+              {busy ? <Loader2 aria-hidden className="h-3.5 w-3.5 animate-spin" /> : null}
+              {t("customDomain.add")}
             </button>
           </form>
         ) : (
@@ -179,9 +184,11 @@ export function CustomDomainCard() {
                     t("customDomain.verifyFailed"),
                   )
                 }
+                aria-busy={busy || undefined}
                 className={btnCls}
               >
-                {busy ? "…" : t("customDomain.verify")}
+                {busy ? <Loader2 aria-hidden className="h-3.5 w-3.5 animate-spin" /> : null}
+                {t("customDomain.verify")}
               </button>
             ) : null}
             <button
