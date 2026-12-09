@@ -291,6 +291,28 @@ describe("InterviewBookingPage", () => {
     expect(
       await screen.findByRole("heading", { name: /isn't valid anymore/ }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("main")).toHaveClass("candidate-focus");
+  });
+
+  it("shows the reschedule footer only once booked, at readable size", async () => {
+    const { unmount } = render(<InterviewBookingPage />);
+    await screen.findByRole("heading", { name: "Pick a time, Marta" });
+    expect(screen.getByRole("main")).toHaveClass("candidate-focus");
+    expect(screen.queryByText(/Reschedule or cancel any time/)).not.toBeInTheDocument();
+    unmount();
+    mocked.get.mockResolvedValue(interview({ status: "booked", scheduled_start: SLOT_A }));
+    render(<InterviewBookingPage />);
+    await screen.findByRole("heading", { name: "You're booked in" });
+    const footer = screen.getByText(/Reschedule or cancel any time/);
+    expect(footer).toHaveClass("text-[12px]", "text-g500");
+  });
+
+  it("colours the interviewer initials and meeting link with the readable brand text", async () => {
+    mocked.get.mockResolvedValue(interview({ location: "https://meet.example/x" }));
+    render(<InterviewBookingPage />);
+    const link = await screen.findByRole("link", { name: /meet\.example\/x/ });
+    expect(link).toHaveClass("text-brand-text");
+    expect(screen.getByText("DK")).toHaveClass("text-brand-text");
   });
 });
 

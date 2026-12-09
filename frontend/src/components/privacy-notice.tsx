@@ -28,7 +28,7 @@ export function PrivacyNotice({
   const contact = notice.privacy_contact_email;
   return (
     <main
-      className="min-h-screen bg-surface text-foreground"
+      className="candidate-focus min-h-screen bg-surface text-foreground"
       style={brandStyle(notice.brand_primary ?? undefined)}
     >
       <div className="mx-auto max-w-[720px] px-5 pt-10 pb-14 sm:px-6">
@@ -53,7 +53,7 @@ export function PrivacyNotice({
             </span>
           )}
           <span className="text-sm font-semibold">{notice.company_name}</span>
-          <span className="ml-auto font-mono text-[11px] text-g400">Careers · Privacy</span>
+          <span className="ml-auto font-mono text-[11px] text-g500">Careers · Privacy</span>
         </header>
 
         <h1 className="mt-8 font-heading text-[26px] leading-[1.2] font-semibold tracking-[-0.01em]">

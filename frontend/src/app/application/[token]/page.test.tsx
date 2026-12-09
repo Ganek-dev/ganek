@@ -78,6 +78,14 @@ describe("StatusPage", () => {
     // the server's day, read as that calendar day in any time zone
     expect(screen.getByText("expected by Aug 7")).toBeInTheDocument();
     expect(screen.getByText(/private to you/)).toBeInTheDocument();
+    // AA text: brand text uses the readable token, the decision date is body
+    // text, upcoming titles and the private-link note are --gray-500
+    expect(screen.getByRole("main")).toHaveClass("candidate-focus");
+    expect(screen.getByText("Under review")).toHaveClass("text-brand-text");
+    expect(screen.getByText("Decision")).toHaveClass("text-g500");
+    expect(screen.getByText("expected by Aug 7")).toHaveClass("text-[13.5px]", "text-g600");
+    expect(screen.getByText("expected by Aug 7")).not.toHaveClass("font-mono");
+    expect(screen.getByText(/private to you/)).toHaveClass("text-[12px]", "text-g500");
     // no score anywhere on a candidate surface
     expect(screen.queryByText(/%|score/i)).toBeNull();
   });
@@ -409,6 +417,7 @@ describe("StatusPage", () => {
     expect(
       await screen.findByRole("heading", { name: "This link has expired or is incomplete" }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("main")).toHaveClass("candidate-focus");
     expect(screen.getByText(/Your application is not affected\./)).toBeInTheDocument();
     expect(screen.getByLabelText("Email you applied with")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Email me fresh links" })).toBeInTheDocument();

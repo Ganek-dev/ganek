@@ -34,6 +34,12 @@ describe("PrivacyNotice", () => {
     );
   });
 
+  it("scopes the page with the candidate focus ring and a readable header tag", () => {
+    render(<PrivacyNotice notice={makeNotice()} backHref="/" />);
+    expect(screen.getByRole("main")).toHaveClass("candidate-focus");
+    expect(screen.getByText("Careers · Privacy")).toHaveClass("text-g500");
+  });
+
   it("names no calendar processor", () => {
     render(<PrivacyNotice notice={makeNotice()} backHref="/" />);
     expect(screen.queryByText(/Google/)).not.toBeInTheDocument();

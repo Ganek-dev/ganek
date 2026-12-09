@@ -77,7 +77,7 @@ function InterviewFrame({
   return (
     <main
       style={style}
-      className="flex min-h-screen justify-center bg-surface text-foreground px-4 py-10"
+      className="candidate-focus flex min-h-screen justify-center bg-surface text-foreground px-4 py-10"
     >
       <div data-testid="interview-body" className="w-full max-w-[760px]">
         {children}
@@ -342,7 +342,7 @@ export default function InterviewBookingPage() {
 
   if (invalid) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-surface text-foreground px-4">
+      <main className="candidate-focus flex min-h-screen items-center justify-center bg-surface text-foreground px-4">
         <div className="card max-w-[420px] p-6 text-center">
           <CalendarX2 aria-hidden className="mx-auto h-8 w-8 text-g400" />
           <h1 className="mt-3 font-heading text-lg font-semibold">
@@ -430,7 +430,7 @@ export default function InterviewBookingPage() {
             <div className="card mt-6 flex flex-wrap items-center gap-4 p-4">
               <div
                 aria-hidden
-                className="flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold text-brand"
+                className="flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold text-brand-text"
                 style={{
                   background: "color-mix(in oklab, var(--brand-primary) 12%, var(--surface))",
                 }}
@@ -448,7 +448,7 @@ export default function InterviewBookingPage() {
                     isUrl(interview.location) ? (
                       <a
                         href={interview.location}
-                        className="inline-flex items-center gap-1 font-medium text-brand hover:underline"
+                        className="inline-flex items-center gap-1 font-medium text-brand-text hover:underline"
                       >
                         <Link2 aria-hidden className="h-3.5 w-3.5" />
                         {interview.location.replace(/^https?:\/\//i, "")}
@@ -623,9 +623,11 @@ export default function InterviewBookingPage() {
               </div>
             ) : null}
 
-            <p className="mt-6 text-center font-mono text-[10.5px] text-g400">
-              Reschedule or cancel any time from this page or the invite email.
-            </p>
+            {interview.status === "booked" && !rescheduling ? (
+              <p className="mt-6 text-center font-mono text-[12px] text-g500">
+                Reschedule or cancel any time from this page or the invite email.
+              </p>
+            ) : null}
           </>
         )}
     </InterviewFrame>
