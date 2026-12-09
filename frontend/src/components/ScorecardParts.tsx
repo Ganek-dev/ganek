@@ -36,7 +36,7 @@ function Dots({ value }: { value: number | undefined }) {
         <span
           key={n}
           aria-hidden
-          className={`h-2 w-2 rounded-full ${n <= value ? "bg-inverse" : "border border-edge"}`}
+          className={`h-2 w-2 rounded-full ${n <= value ? "bg-inverse" : "border border-g500"}`}
         />
       ))}
     </span>

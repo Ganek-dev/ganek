@@ -191,3 +191,54 @@ describe("ScorecardForm", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 });
+
+describe("ScorecardForm anchored scale", () => {
+  beforeEach(() => window.sessionStorage.clear());
+
+  it("shows one legend and the picked cell's anchor word under its row", async () => {
+    render(<ScorecardForm criteria={criteria} onSubmit={vi.fn()} submitLabel="Submit scorecard" />);
+    expect(screen.getByTestId("rating-legend")).toHaveTextContent(
+      "1 no evidence - 2 some - 3 solid - 4 strong",
+    );
+    expect(screen.getByTestId("anchor-c1")).toHaveTextContent("");
+    await userEvent.click(
+      within(screen.getByRole("radiogroup", { name: "Communication" })).getByLabelText("3 of 4"),
+    );
+    expect(screen.getByTestId("anchor-c1")).toHaveTextContent("solid");
+    expect(screen.getByTestId("anchor-c2")).toHaveTextContent("");
+  });
+
+  it("counts rated criteria next to submit as rows are rated or cleared", async () => {
+    render(<ScorecardForm criteria={criteria} onSubmit={vi.fn()} submitLabel="Submit scorecard" />);
+    expect(screen.getByText("0 of 2 criteria rated")).toBeInTheDocument();
+    const first = screen.getByRole("radiogroup", { name: "Communication" });
+    await userEvent.click(within(first).getByLabelText("1 of 4"));
+    expect(screen.getByText("1 of 2 criteria rated")).toBeInTheDocument();
+    await userEvent.click(
+      within(screen.getByRole("radiogroup", { name: "Problem solving" })).getByLabelText("4 of 4"),
+    );
+    expect(screen.getByText("2 of 2 criteria rated")).toBeInTheDocument();
+    await userEvent.click(within(first).getByLabelText("Not assessed"));
+    expect(screen.getByText("1 of 2 criteria rated")).toBeInTheDocument();
+  });
+
+  it("styles Not assessed as a cell with a hidden native radio", () => {
+    render(<ScorecardForm criteria={criteria} onSubmit={vi.fn()} submitLabel="Submit scorecard" />);
+    const radio = within(screen.getByRole("radiogroup", { name: "Communication" })).getByLabelText(
+      "Not assessed",
+    );
+    expect(radio).toHaveClass("sr-only");
+    const cell = radio.closest("label");
+    expect(cell).toHaveClass("bg-inverse", "h-11", "sm:h-8");
+  });
+
+  it("makes cells, recommendations and submit 44px tall below sm", () => {
+    render(<ScorecardForm criteria={criteria} onSubmit={vi.fn()} submitLabel="Submit scorecard" />);
+    const cell = within(screen.getByRole("radiogroup", { name: "Communication" }))
+      .getByLabelText("2 of 4")
+      .closest("label");
+    expect(cell).toHaveClass("h-11", "w-11", "sm:h-8", "sm:w-8");
+    expect(screen.getByRole("button", { name: "Yes" })).toHaveClass("h-11", "sm:h-8");
+    expect(screen.getByRole("button", { name: "Submit scorecard" })).toHaveClass("h-11", "sm:h-8");
+  });
+});
