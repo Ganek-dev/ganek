@@ -1,11 +1,11 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { webhooks, type WebhookEndpoint } from "@/lib/api";
+import { ApiError, webhooks, type WebhookEndpoint } from "@/lib/api";
 import { LocaleProvider } from "@/lib/i18n/locale";
 
-import { WebhooksCard } from "./WebhooksCard";
+import { TEST_REFRESH_MS, WebhooksCard } from "./WebhooksCard";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
@@ -62,6 +62,56 @@ describe("WebhooksCard", () => {
     await waitFor(() => expect(mocked.remove).toHaveBeenCalledWith("h1"));
   });
 
+  it("moves focus into the remove confirm and Keep hands it back", async () => {
+    render(<WebhooksCard />);
+    await userEvent.click(await screen.findByRole("button", { name: "Remove Slack" }));
+    const group = screen.getByRole("group", { name: "Remove Slack?" });
+    expect(document.activeElement).toBe(within(group).getByRole("button", { name: "Remove webhook" }));
+    await userEvent.click(within(group).getByRole("button", { name: "Keep" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove Slack" }));
+  });
+
+  it("re-reads the list after a test and retires the queued notice", async () => {
+    mocked.test.mockResolvedValue({ ...hook.last_delivery!, id: "d5", event: "ping", status: "queued", attempts: 0, last_error: null, response_status: null });
+    render(<WebhooksCard />);
+    const button = await screen.findByRole("button", { name: "Send test to Slack" });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      fireEvent.click(button);
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.getByText(/test delivery queued/i)).toBeInTheDocument();
+      mocked.list.mockResolvedValue([
+        {
+          ...hook,
+          last_delivery: { ...hook.last_delivery!, id: "d5", event: "ping", status: "delivered", last_error: null },
+        },
+      ]);
+      await act(async () => {
+        vi.advanceTimersByTime(TEST_REFRESH_MS);
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    await waitFor(() => expect(screen.queryByText(/test delivery queued/i)).not.toBeInTheDocument());
+    expect(screen.getByText(/ping delivered/)).toBeInTheDocument();
+  });
+
+  it("opens the add form on demand and Cancel closes it again", async () => {
+    render(<WebhooksCard />);
+    await screen.findByText("Slack");
+    expect(screen.queryByLabelText("Endpoint URL")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add webhook" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("Webhook name"));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByLabelText("Endpoint URL")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add webhook" }));
+  });
+
   it("keeps the plain test wording for a ping delivery", async () => {
     mocked.test.mockResolvedValue({ ...hook.last_delivery!, id: "d3", event: "ping", status: "queued", attempts: 0, last_error: null, response_status: null });
     render(<WebhooksCard />);
@@ -82,6 +132,7 @@ describe("WebhooksCard", () => {
     });
     render(<WebhooksCard />);
     await screen.findByText("Slack");
+    await userEvent.click(screen.getByRole("button", { name: "Add webhook" }));
     await userEvent.type(screen.getByLabelText("Webhook name"), "Zapier");
     await userEvent.type(screen.getByLabelText("Endpoint URL"), "https://hooks.zapier.com/x");
     // all three events start checked; keep only quiz.completed
@@ -98,14 +149,41 @@ describe("WebhooksCard", () => {
     expect(screen.getByRole("button", { name: "Copy signing secret" })).toBeInTheDocument();
   });
 
-  it("surfaces a rejected URL inline", async () => {
-    mocked.create.mockRejectedValueOnce(new Error("Webhook URLs must be https:// and name a host"));
+  it("stops an http URL in the client with an inline error", async () => {
     render(<WebhooksCard />);
     await screen.findByText("Slack");
-    await userEvent.type(screen.getByLabelText("Webhook name"), "Local");
-    await userEvent.type(screen.getByLabelText("Endpoint URL"), "http://localhost:9/x");
     await userEvent.click(screen.getByRole("button", { name: "Add webhook" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/https/);
+    await userEvent.type(screen.getByLabelText("Webhook name"), "Local");
+    await userEvent.type(screen.getByLabelText("Endpoint URL"), "http://hooks.example.com/x");
+    await userEvent.click(screen.getByRole("button", { name: "Add webhook" }));
+    const input = screen.getByLabelText("Endpoint URL");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAccessibleDescription(
+      "Use an https:// address, for example https://hooks.example.com/ganek.",
+    );
+    expect(input).toHaveFocus();
+    expect(mocked.create).not.toHaveBeenCalled();
+    await userEvent.type(input, "y");
+    expect(input).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("maps the server's private-address 422 to the URL field", async () => {
+    mocked.create.mockRejectedValueOnce(
+      new ApiError(422, "Value error, Webhook URLs must point at a public address"),
+    );
+    render(<WebhooksCard />);
+    await screen.findByText("Slack");
+    await userEvent.click(screen.getByRole("button", { name: "Add webhook" }));
+    await userEvent.type(screen.getByLabelText("Webhook name"), "Internal");
+    await userEvent.type(screen.getByLabelText("Endpoint URL"), "https://10.0.0.5/x");
+    await userEvent.click(screen.getByRole("button", { name: "Add webhook" }));
+    const input = screen.getByLabelText("Endpoint URL");
+    await waitFor(() =>
+      expect(input).toHaveAccessibleDescription(
+        "Use a public address. Local and private networks cannot be reached.",
+      ),
+    );
+    expect(screen.queryByText(/Value error/)).not.toBeInTheDocument();
   });
 });
 
@@ -130,6 +208,7 @@ describe("WebhooksCard in German", () => {
     const card = screen.getByTestId("webhooks-card");
     expect(card).toHaveTextContent("Prüfen Sie den Header X-Ganek-Signature");
     expect(within(card).getByText("X-Ganek-Signature")).toHaveClass("font-mono");
+    await userEvent.click(screen.getByRole("button", { name: "Webhook hinzufügen" }));
     expect(screen.getByLabelText("Name des Webhooks")).toBeInTheDocument();
     expect(screen.getByLabelText("Endpunkt-URL")).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Ereignisse" })).toBeInTheDocument();
@@ -142,7 +221,8 @@ describe("WebhooksCard in German", () => {
       "Test senden",
     );
     await userEvent.click(within(row).getByRole("button", { name: "Slack entfernen" }));
-    expect(screen.getByRole("button", { name: "Webhook entfernen" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Slack entfernen?" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Webhook entfernen" })).toHaveFocus();
     expect(screen.getByRole("button", { name: "Behalten" })).toBeInTheDocument();
   });
 

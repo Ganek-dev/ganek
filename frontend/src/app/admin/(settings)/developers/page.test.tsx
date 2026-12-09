@@ -150,6 +150,7 @@ describe("API keys card", () => {
     });
     render(<DevelopersPage />);
     await screen.findByText("Zapier");
+    await userEvent.click(screen.getByRole("button", { name: "New key" }));
     await userEvent.type(screen.getByLabelText("Key name"), "ATS sync");
     await userEvent.selectOptions(screen.getByLabelText("Scope"), "write");
     await userEvent.click(screen.getByRole("button", { name: "Create key" }));

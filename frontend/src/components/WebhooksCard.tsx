@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { Webhook } from "lucide-react";
+import { Plus, Webhook } from "lucide-react";
 
 import { SecretRevealBanner } from "@/components/SecretRevealBanner";
 import {
+  ApiError,
   webhooks,
   type WebhookEndpoint,
   type WebhookEndpointCreated,
@@ -19,12 +20,32 @@ import { INTL_LOCALES, type MessageKey } from "@/lib/i18n/messages";
  * application.created / stage.changed / quiz.completed, see the last
  * delivery per endpoint, send a realistic sample of the first subscribed
  * event, remove. The signing secret is readable once, right after
- * creation. */
+ * creation. The add form opens on demand and checks for https:// before
+ * the server does; the inline remove confirm takes focus (Keep hands it
+ * back to Remove). */
 
 const EVENTS: WebhookEvent[] = ["application.created", "stage.changed", "quiz.completed"];
 
 const inputCls =
-  "h-9 rounded-md border-[1.5px] border-edge bg-surface px-3 text-[13px] outline-none focus:border-accent";
+  "h-9 rounded-md border-[1.5px] border-edge bg-surface px-3 text-[13px] outline-none focus:border-accent aria-[invalid=true]:border-red-500";
+
+/** Row and secondary buttons: 36px tall on phones, compact from `sm` up. */
+const rowBtn = "inline-flex h-9 items-center rounded-md text-[12px] sm:h-7";
+
+/** After "Send test" the worker posts within seconds; one quiet re-read
+ * then refreshes the last-delivery line and retires the queued notice. */
+export const TEST_REFRESH_MS = 5_000;
+
+/** The server's own rule (services/webhooks.validate_url), minus the
+ * private-network check, which only the server can judge. */
+function isHttpsUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value.trim());
+    return parsed.protocol === "https:" && parsed.hostname !== "";
+  } catch {
+    return false;
+  }
+}
 
 const STATUS_LABEL: Record<DeliveryStatus, MessageKey> = {
   queued: "webhooks.statusQueued",
@@ -59,6 +80,13 @@ function LastDelivery({ delivery }: { delivery: WebhookEndpoint["last_delivery"]
   );
 }
 
+/** The field a FastAPI validation list points at (`loc: ["body", "name"]`). */
+function failedField(body: unknown): string | null {
+  if (!Array.isArray(body)) return null;
+  const loc = (body[0] as { loc?: unknown } | undefined)?.loc;
+  return Array.isArray(loc) && typeof loc[1] === "string" ? loc[1] : null;
+}
+
 export function WebhooksCard() {
   const { t } = useLocale();
   const [items, setItems] = useState<WebhookEndpoint[] | null>(null);
@@ -70,15 +98,45 @@ export function WebhooksCard() {
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [urlError, setUrlError] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const urlRef = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const removeRefs = useRef(new Map<string, HTMLButtonElement>());
+  const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // where focus goes after the next render: the open confirm, a Remove
+  // button handed back by Keep, or the Add webhook button after Cancel
+  const focusNext = useRef<"confirm" | "add" | { remove: string } | null>(null);
 
-  function reload() {
+  useEffect(() => {
+    const target = focusNext.current;
+    if (target === null) return;
+    focusNext.current = null;
+    if (target === "confirm") confirmRef.current?.focus();
+    else if (target === "add") addRef.current?.focus();
+    else removeRefs.current.get(target.remove)?.focus();
+  });
+
+  function reload(clearNotice = false) {
     webhooks
       .list()
-      .then(setItems)
+      .then((list) => {
+        setItems(list);
+        if (clearNotice) setNotice(null);
+      })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : t("webhooks.loadFailed")));
   }
 
-  useEffect(reload, []);
+  useEffect(() => {
+    reload();
+    return () => {
+      if (refreshTimer.current !== null) clearTimeout(refreshTimer.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function toggle(event: WebhookEvent) {
     setEvents((current) =>
@@ -86,10 +144,28 @@ export function WebhooksCard() {
     );
   }
 
+  function closeForm() {
+    setFormOpen(false);
+    setName("");
+    setUrl("");
+    setEvents([...EVENTS]);
+    setNameError(null);
+    setUrlError(null);
+    setCreateError(null);
+    focusNext.current = "add";
+  }
+
   async function handleCreate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setNameError(null);
+    setCreateError(null);
+    if (!isHttpsUrl(url)) {
+      setUrlError(t("webhooks.urlHttps"));
+      urlRef.current?.focus();
+      return;
+    }
+    setUrlError(null);
     setBusy(true);
-    setError(null);
     try {
       const hook = await webhooks.create({
         name: name.trim(),
@@ -100,9 +176,19 @@ export function WebhooksCard() {
       setName("");
       setUrl("");
       setEvents([...EVENTS]);
+      setFormOpen(false);
       reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("webhooks.addFailed"));
+      if (err instanceof ApiError && err.status === 422) {
+        // the server's URL guard and the name bounds are the known 422s
+        if (/https/i.test(err.detail)) setUrlError(t("webhooks.urlHttps"));
+        else if (/public/i.test(err.detail)) setUrlError(t("webhooks.urlPublic"));
+        else if (failedField(err.body) === "name") setNameError(t("webhooks.nameInvalid"));
+        else setCreateError(err.detail);
+        if (/https|public/i.test(err.detail)) urlRef.current?.focus();
+      } else {
+        setCreateError(err instanceof Error ? err.message : t("webhooks.addFailed"));
+      }
     } finally {
       setBusy(false);
     }
@@ -118,9 +204,24 @@ export function WebhooksCard() {
           : t("webhooks.sampleQueued", { event: delivery.event }),
       );
       reload();
+      if (refreshTimer.current !== null) clearTimeout(refreshTimer.current);
+      refreshTimer.current = setTimeout(() => {
+        refreshTimer.current = null;
+        reload(true);
+      }, TEST_REFRESH_MS);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("webhooks.testFailed"));
     }
+  }
+
+  function openConfirm(id: string) {
+    setConfirmId(id);
+    focusNext.current = "confirm";
+  }
+
+  function keep(id: string) {
+    setConfirmId(null);
+    focusNext.current = { remove: id };
   }
 
   async function handleRemove(id: string) {
@@ -140,6 +241,17 @@ export function WebhooksCard() {
       <div className="flex items-center gap-2">
         <Webhook aria-hidden className="h-4 w-4 text-g500" />
         <p className="text-[13.5px] font-semibold">{t("webhooks.title")}</p>
+        {formOpen ? null : (
+          <button
+            ref={addRef}
+            type="button"
+            onClick={() => setFormOpen(true)}
+            className={`${rowBtn} ml-auto gap-1.5 border border-edge px-3 text-g700 hover:bg-muted-fill`}
+          >
+            <Plus aria-hidden className="h-3.5 w-3.5" />
+            {t("webhooks.add")}
+          </button>
+        )}
       </div>
       <p className="mt-1 text-[12.5px] leading-[18px] text-g500">
         {richText(t("webhooks.description"), {
@@ -157,54 +269,99 @@ export function WebhooksCard() {
         />
       ) : null}
 
-      <form onSubmit={handleCreate} className="mt-3 flex flex-col gap-2">
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="flex flex-col gap-1">
-            <span className="text-[12px] text-g500">{t("webhooks.name")}</span>
-            <input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              required
-              maxLength={100}
-              placeholder="Slack"
-              className={`${inputCls} w-40`}
-            />
-          </label>
-          <label className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="text-[12px] text-g500">{t("webhooks.url")}</span>
-            <input
-              value={url}
-              onChange={(event) => setUrl(event.target.value)}
-              required
-              type="url"
-              placeholder="https://hooks.example.com/ganek"
-              className={`${inputCls} w-full`}
-            />
-          </label>
-        </div>
-        <fieldset className="flex flex-wrap items-center gap-3">
-          <legend className="sr-only">{t("webhooks.events")}</legend>
-          {EVENTS.map((event) => (
-            <label key={event} className="flex items-center gap-1.5 text-[12.5px] text-g700">
-              <input
-                type="checkbox"
-                checked={events.includes(event)}
-                onChange={() => toggle(event)}
-                aria-label={event}
-                className="h-3.5 w-3.5 accent-current"
-              />
-              <span className="font-mono">{event}</span>
+      {formOpen ? (
+        <form onSubmit={handleCreate} noValidate className="mt-3 flex flex-col gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+            <div className="flex flex-col gap-1">
+              <label htmlFor="webhook-name-input" className="text-[12px] text-g500">
+              {t("webhooks.name")}
             </label>
-          ))}
-          <button
-            type="submit"
-            disabled={busy || name.trim() === "" || url.trim() === "" || events.length === 0}
-            className="ml-auto inline-flex h-9 items-center rounded-md bg-inverse px-3 text-[13px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
-          >
-            {t("webhooks.add")}
-          </button>
-        </fieldset>
-      </form>
+              <input
+                id="webhook-name-input"
+                value={name}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  setNameError(null);
+                }}
+                autoFocus
+                required
+                maxLength={100}
+                placeholder="Slack"
+                aria-invalid={nameError ? true : undefined}
+                aria-describedby={nameError ? "webhook-name-error" : undefined}
+                className={`${inputCls} w-full sm:w-40`}
+              />
+              {nameError ? (
+                <span id="webhook-name-error" className="text-[12px] text-red-600 dark:text-red-400">
+                  {nameError}
+                </span>
+              ) : null}
+            </div>
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <label htmlFor="webhook-url-input" className="text-[12px] text-g500">
+              {t("webhooks.url")}
+            </label>
+              <input
+                id="webhook-url-input"
+                ref={urlRef}
+                value={url}
+                onChange={(event) => {
+                  setUrl(event.target.value);
+                  setUrlError(null);
+                }}
+                required
+                type="url"
+                inputMode="url"
+                placeholder="https://hooks.example.com/ganek"
+                aria-invalid={urlError ? true : undefined}
+                aria-describedby={urlError ? "webhook-url-error" : undefined}
+                className={`${inputCls} w-full`}
+              />
+              {urlError ? (
+                <span id="webhook-url-error" className="text-[12px] text-red-600 dark:text-red-400">
+                  {urlError}
+                </span>
+              ) : null}
+            </div>
+          </div>
+          <fieldset className="flex flex-wrap items-center gap-3">
+            <legend className="sr-only">{t("webhooks.events")}</legend>
+            {EVENTS.map((event) => (
+              <label key={event} className="flex items-center gap-1.5 text-[12.5px] text-g700">
+                <input
+                  type="checkbox"
+                  checked={events.includes(event)}
+                  onChange={() => toggle(event)}
+                  aria-label={event}
+                  className="h-3.5 w-3.5 accent-current"
+                />
+                <span className="font-mono">{event}</span>
+              </label>
+            ))}
+            <span className="ml-auto flex items-center gap-2">
+              <button
+                type="submit"
+                disabled={busy || name.trim() === "" || url.trim() === "" || events.length === 0}
+                className="inline-flex h-9 items-center rounded-md bg-inverse px-3 text-[13px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
+              >
+                {t("webhooks.add")}
+              </button>
+              <button
+                type="button"
+                onClick={closeForm}
+                className="inline-flex h-9 items-center rounded-md px-3 text-[13px] text-g700 hover:bg-muted-fill"
+              >
+                {t("webhooks.cancel")}
+              </button>
+            </span>
+          </fieldset>
+          {createError ? (
+            <p role="alert" className="text-[12.5px] text-red-600 dark:text-red-400">
+              {createError}
+            </p>
+          ) : null}
+        </form>
+      ) : null}
 
       {error ? (
         <p role="alert" className="mt-2 text-[12.5px] text-red-600 dark:text-red-400">
@@ -225,43 +382,52 @@ export function WebhooksCard() {
         <ul className="mt-3 divide-y divide-divider">
           {items.map((hook) => (
             <li key={hook.id} className="flex flex-col gap-1 py-2.5">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <div className="flex flex-col gap-x-3 gap-y-1 sm:flex-row sm:flex-wrap sm:items-center">
                 <span className="text-[13px] font-medium">{hook.name}</span>
                 <span className="min-w-0 truncate font-mono text-[11.5px] text-g500">
                   {hook.url}
                 </span>
-                <span className="ml-auto flex items-center gap-1.5">
+                <span className="flex items-center gap-1.5 sm:ml-auto">
                   <button
                     type="button"
                     aria-label={t("webhooks.sendTestTo", { name: hook.name })}
                     onClick={() => void handleTest(hook.id)}
-                    className="inline-flex h-7 items-center rounded-md border border-edge px-2.5 text-[12px] text-g700 hover:bg-muted-fill"
+                    className={`${rowBtn} border border-edge px-2.5 text-g700 hover:bg-muted-fill`}
                   >
                     {t("webhooks.sendTest")}
                   </button>
                   {confirmId === hook.id ? (
-                    <>
+                    <span
+                      role="group"
+                      aria-label={t("webhooks.confirmGroup", { name: hook.name })}
+                      className="flex items-center gap-1.5"
+                    >
                       <button
+                        ref={confirmRef}
                         type="button"
                         onClick={() => void handleRemove(hook.id)}
-                        className="inline-flex h-7 items-center rounded-md bg-red-600 px-2.5 text-[12px] font-semibold text-white hover:bg-red-700"
+                        className={`${rowBtn} bg-red-600 px-2.5 font-semibold text-white hover:bg-red-700`}
                       >
                         {t("webhooks.removeConfirm")}
                       </button>
                       <button
                         type="button"
-                        onClick={() => setConfirmId(null)}
-                        className="inline-flex h-7 items-center rounded-md border border-edge px-2.5 text-[12px] text-g700"
+                        onClick={() => keep(hook.id)}
+                        className={`${rowBtn} border border-edge px-2.5 text-g700`}
                       >
                         {t("webhooks.keep")}
                       </button>
-                    </>
+                    </span>
                   ) : (
                     <button
+                      ref={(node) => {
+                        if (node) removeRefs.current.set(hook.id, node);
+                        else removeRefs.current.delete(hook.id);
+                      }}
                       type="button"
                       aria-label={t("webhooks.removeName", { name: hook.name })}
-                      onClick={() => setConfirmId(hook.id)}
-                      className="inline-flex h-7 items-center rounded-md border border-edge px-2.5 text-[12px] text-g700 hover:border-red-400 hover:text-red-600"
+                      onClick={() => openConfirm(hook.id)}
+                      className={`${rowBtn} border border-edge px-2.5 text-g700 hover:border-red-400 hover:text-red-600`}
                     >
                       {t("webhooks.remove")}
                     </button>
