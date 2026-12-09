@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, api } from "@/lib/api";
+import { ApiError, api, publicInvites } from "@/lib/api";
 
 import LoginPage from "./page";
 
@@ -25,10 +25,12 @@ vi.mock("@/lib/api", async (importOriginal) => {
       providers: vi.fn(),
       me: vi.fn(),
     },
+    publicInvites: { ...original.publicInvites, get: vi.fn() },
   };
 });
 
 const mocked = vi.mocked(api);
+const mockedInvites = vi.mocked(publicInvites);
 
 describe("LoginPage", () => {
   beforeEach(() => {
@@ -36,6 +38,7 @@ describe("LoginPage", () => {
     search = new URLSearchParams();
     mocked.providers.mockResolvedValue({ google: false, mode: "single" });
     mocked.me.mockRejectedValue(new ApiError(401, "Not authenticated"));
+    mockedInvites.get.mockRejectedValue(new ApiError(404, "Invite not found"));
     mocked.login.mockResolvedValue({
       id: "u1",
       company_id: "c1",
@@ -115,6 +118,73 @@ describe("LoginPage", () => {
       }),
     );
     expect(push).toHaveBeenCalledWith("/admin");
+  });
+
+  it("names the invited account and company when next is an invite", async () => {
+    search = new URLSearchParams({ next: "/invite/abc.def-1", email: "sam@globex.example" });
+    mockedInvites.get.mockResolvedValue({
+      email: "sam@globex.example",
+      company_name: "ACME Ganek",
+      role: "member",
+      existing_account: true,
+    });
+    render(<LoginPage />);
+    expect(screen.getByLabelText("Email")).toHaveValue("sam@globex.example");
+    expect(
+      await screen.findByRole("heading", {
+        name: "Sign in as sam@globex.example to join ACME Ganek",
+      }),
+    ).toBeInTheDocument();
+    expect(mockedInvites.get).toHaveBeenCalledWith("abc.def-1");
+    await waitFor(() => expect(mocked.providers).toHaveBeenCalled());
+    expect(screen.queryByRole("link", { name: /Create a workspace/ })).not.toBeInTheDocument();
+  });
+
+  it("fills the email from the invite when the link carries none", async () => {
+    search = new URLSearchParams({ next: "/invite/abc.def-1" });
+    mockedInvites.get.mockResolvedValue({
+      email: "sam@globex.example",
+      company_name: "ACME Ganek",
+      role: "member",
+      existing_account: true,
+      already_member: true,
+    });
+    render(<LoginPage />);
+    expect(
+      await screen.findByRole("heading", {
+        name: "Sign in as sam@globex.example to go to ACME Ganek",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Email")).toHaveValue("sam@globex.example");
+  });
+
+  it("still says sign in to join when the invite cannot be loaded", async () => {
+    search = new URLSearchParams({ next: "/invite/abc.def-1", email: "sam@globex.example" });
+    render(<LoginPage />);
+    await waitFor(() => expect(mockedInvites.get).toHaveBeenCalled());
+    expect(screen.getByRole("heading", { name: "Sign in to join" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Email")).toHaveValue("sam@globex.example");
+    expect(screen.queryByRole("link", { name: /Create a workspace/ })).not.toBeInTheDocument();
+  });
+
+  it("ignores the email param and the invite lookup when next is not an invite", async () => {
+    search = new URLSearchParams({ next: "/review", email: "sam@globex.example" });
+    render(<LoginPage />);
+    await waitFor(() => expect(mocked.providers).toHaveBeenCalled());
+    expect(screen.getByLabelText("Email")).toHaveValue("");
+    expect(mockedInvites.get).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("heading", { name: "Sign in to review a candidate" }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps next on the Forgot? link so a reset finds the way back", async () => {
+    search = new URLSearchParams({ next: "/invite/abc.def-1" });
+    render(<LoginPage />);
+    expect(screen.getByRole("link", { name: "Forgot?" })).toHaveAttribute(
+      "href",
+      "/reset?next=%2Finvite%2Fabc.def-1",
+    );
   });
 
   it("returns to a team-invite page passed as next", async () => {

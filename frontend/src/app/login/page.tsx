@@ -8,7 +8,7 @@ import { Suspense, useEffect, useState } from "react";
 import { AuthShell } from "@/components/AuthShell";
 import { GoogleButton } from "@/components/GoogleButton";
 import { SsoButton } from "@/components/SsoButton";
-import { api } from "@/lib/api";
+import { api, publicInvites, type PublicInvite } from "@/lib/api";
 import { homePath, isReviewNext, safeNext } from "@/lib/home";
 
 /** Login, handoff screen 13a. Google and single sign-on (OpenID Connect)
@@ -16,7 +16,10 @@ import { homePath, isReviewNext, safeNext } from "@/lib/home";
  * backend redirects back here with ?error=<code> when a flow can't complete.
  * A set-up single-mode instance names its company and drops the "create a
  * workspace" link (registration is closed there); a signed-in visitor goes
- * home. */
+ * home. Opened from a team invite (`?next=/invite/<token>&email=<invited>`)
+ * it names the invited account and the company, prefills the email and
+ * offers no new workspace; "Forgot?" keeps `next` so a reset finds the way
+ * back. */
 
 const inputCls =
   "h-10 w-full rounded-md border-[1.5px] border-edge bg-surface px-3.5 text-sm outline-none focus:border-accent";
@@ -48,6 +51,30 @@ function LoginForm() {
   const oauthError = OAUTH_ERRORS[searchParams.get("error") ?? ""] ?? null;
   const next = safeNext(searchParams.get("next"));
   const reviewing = isReviewNext(next);
+  // safeNext only lets a team-invite path through with this prefix
+  const inviteToken = next?.startsWith("/invite/") ? next.slice("/invite/".length) : null;
+  const [invite, setInvite] = useState<PublicInvite | null>(null);
+  const [email, setEmail] = useState(() =>
+    inviteToken ? (searchParams.get("email") ?? "").trim() : "",
+  );
+
+  useEffect(() => {
+    if (!inviteToken) return;
+    let cancelled = false;
+    publicInvites
+      .get(inviteToken)
+      .then((loaded) => {
+        if (cancelled || !loaded) return;
+        setInvite(loaded);
+        setEmail((current) => current || loaded.email);
+      })
+      .catch(() => {
+        /* the invite page itself explains a dead link; keep the plain form */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [inviteToken]);
 
   useEffect(() => {
     let cancelled = false;
@@ -178,14 +205,18 @@ function LoginForm() {
   return (
     <AuthShell
       title={
-        reviewing
-          ? "Sign in to review a candidate"
-          : companyName
-            ? `Log in to ${companyName}`
-            : "Log in to your workspace"
+        invite
+          ? `Sign in as ${invite.email} to ${invite.already_member ? "go to" : "join"} ${invite.company_name}`
+          : inviteToken
+            ? "Sign in to join"
+            : reviewing
+              ? "Sign in to review a candidate"
+              : companyName
+                ? `Log in to ${companyName}`
+                : "Log in to your workspace"
       }
       footer={
-        setupComplete || reviewing ? undefined : (
+        setupComplete || reviewing || inviteToken ? undefined : (
           <>
             New to Ganek?{" "}
             <Link href="/setup" className="font-medium text-accent-text hover:underline">
@@ -261,6 +292,8 @@ function LoginForm() {
             type="email"
             autoComplete="email"
             required
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
             placeholder="you@company.com"
             className={inputCls}
           />
@@ -270,7 +303,10 @@ function LoginForm() {
             <label htmlFor="password" className="text-[13.5px] font-medium">
               Password
             </label>
-            <Link href="/reset" className="text-xs text-accent-text hover:underline">
+            <Link
+              href={next ? `/reset?next=${encodeURIComponent(next)}` : "/reset"}
+              className="text-xs text-accent-text hover:underline"
+            >
               Forgot?
             </Link>
           </div>

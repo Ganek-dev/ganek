@@ -259,3 +259,38 @@ def test_team_invite_email_content(monkeypatch: pytest.MonkeyPatch) -> None:
     html = sent["html"]
     assert html is not None
     assert "Accept invite" in html and "#7E14FF" in html
+    # a brand-new account sets a password; it is never told to sign in
+    assert "Accept the invite and set your password" in sent["body"]
+    assert "existing Ganek account" not in sent["body"]
+    assert "existing Ganek account" not in html
+
+
+def test_team_invite_email_for_existing_account_says_sign_in(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sent: dict[str, str | None] = {}
+
+    def _capture(
+        *, to: str, subject: str, body: str, html: str | None = None, ref: str | None = None
+    ) -> None:
+        sent.update({"to": to, "subject": subject, "body": body, "html": html})
+
+    monkeypatch.setattr(email_service, "send_email", _capture)
+    email_service.send_team_invite(
+        to="sam@globex.example",
+        company_name="Acme Labs",
+        inviter_email="grumpy@ganek-ci.dev",
+        role="member",
+        invite_url="http://localhost:3000/invite/tok123",
+        expires_at=datetime(2026, 8, 2, tzinfo=UTC),
+        brand_primary="#7E14FF",
+        existing_account=True,
+    )
+    body = sent["body"]
+    html = sent["html"]
+    assert body is not None and html is not None
+    assert "Sign in with your existing Ganek account to join" in body
+    assert "http://localhost:3000/invite/tok123" in body
+    assert "set your password" not in body
+    assert "Sign in with your existing Ganek account to join" in html
+    assert "Sign in to join" in html and "Accept invite" not in html

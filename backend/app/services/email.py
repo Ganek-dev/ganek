@@ -370,8 +370,12 @@ def send_team_invite(
     invite_url: str,
     expires_at: datetime,
     brand_primary: str | None,
+    existing_account: bool = False,
 ) -> None:
-    """Team invite (D6): join-the-workspace link for a future recruiter/admin."""
+    """Team invite (D6): join-the-workspace link for a future recruiter/admin.
+
+    An invitee who already has a Ganek account (in another company) signs in
+    to join, so the email says that instead of "set your password"."""
     brand = brand_primary or DEFAULT_BRAND_PRIMARY
     brand_fg = _brand_foreground(brand)
     safe_company = escape(company_name)
@@ -379,6 +383,14 @@ def send_team_invite(
     role_label = ROLE_LABELS.get(role, role)
     valid_until = f"{expires_at:%a}, {expires_at:%b} {expires_at.day}"
     subject = f"You're invited to join {company_name} on Ganek"
+    if existing_account:
+        action_line = f"Sign in with your existing Ganek account to join: {invite_url}"
+        action_html = _paragraph("Sign in with your existing Ganek account to join.")
+        button_label = "Sign in to join"
+    else:
+        action_line = f"Accept the invite and set your password: {invite_url}"
+        action_html = ""
+        button_label = "Accept invite"
 
     body = (
         f"Hi,\n"
@@ -386,7 +398,7 @@ def send_team_invite(
         f"{inviter_email} invited you to join {company_name}'s hiring workspace\n"
         f"on Ganek as {role_label}.\n"
         f"\n"
-        f"Accept the invite and set your password: {invite_url}\n"
+        f"{action_line}\n"
         f"\n"
         f"Invite valid until {valid_until}.\n"
         f"\n"
@@ -400,10 +412,11 @@ def send_team_invite(
             f"{safe_company}'s hiring workspace as "
             f'<b style="font-weight: 600;">{role_label}</b>.'
         )
+        + action_html
         + f'<a href="{invite_url}" style="margin-top: 22px; display: block; text-align: center; '
         f"height: 46px; line-height: 46px; background: {brand}; color: {brand_fg}; "
         f'border-radius: 10px; font-size: 15px; font-weight: 600; text-decoration: none;">'
-        f"Accept invite</a>"
+        f"{button_label}</a>"
         f'<div style="margin-top: 12px; text-align: center; font-family: monospace; '
         f'font-size: 11px; color: #a1a1aa;">invite valid until {valid_until}</div>'
     )

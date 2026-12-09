@@ -119,6 +119,8 @@ async def _queue_invite_email(
         invite_url=urls.invite_url(company, create_invite_token(invite.id)),
         expires_at=invite.expires_at,
         brand_primary=(company.theme or {}).get("primary_color"),
+        # an existing account signs in to join; a new one sets a password
+        existing_account=await invites_service.account_for_email(db, invite.email) is not None,
     )
 
 

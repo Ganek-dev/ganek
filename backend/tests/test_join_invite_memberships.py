@@ -203,3 +203,20 @@ async def test_invite_reports_already_member_when_the_account_has_a_seat(
     await _login(client, bob["email"])
     resp = await client.post("/api/v1/auth/join-invite", json={"token": token})
     assert resp.status_code == 409
+
+
+@pytest.mark.usefixtures("migrated_db", "multi_mode")
+async def test_invite_email_tells_an_existing_account_to_sign_in(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services import email as email_service
+
+    sent: list[dict[str, Any]] = []
+    monkeypatch.setattr(email_service, "send_team_invite", lambda **kw: sent.append(kw))
+
+    bob = await _register(client, "bob")
+    await _register(client, "alice")
+    await _invite(client, bob["email"])
+    await _invite(client, f"newbie-{uuid4().hex[:8]}@ganek-ci.dev")
+
+    assert [kw["existing_account"] for kw in sent] == [True, False]
