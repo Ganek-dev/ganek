@@ -3,7 +3,7 @@
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Avatar, Chip, SubmittedBody } from "@/components/ScorecardParts";
 import { hasScorecardDraft, ScorecardForm } from "@/components/ScorecardForm";
@@ -12,6 +12,7 @@ import {
   RECOMMENDATION_LABELS,
   review,
   scorecards,
+  type ReviewApplicationListItem,
   type ReviewApplicationOut,
   type ReviewQuizOutcome,
   type Scorecard,
@@ -22,7 +23,17 @@ import { ageInWords, formatDateTime, relativeTime } from "@/lib/time";
  * quiz summary, own interview, then the scorecard form. Everything is read
  * from GET /review/applications/{id} and re-read after every write, so
  * `others` and `hidden_until_submitted` always come from the server. Quiz
- * outcomes are information only: no pass/fail reading anywhere. */
+ * outcomes are information only: no pass/fail reading anywhere. After a
+ * submit, save or decline focus lands on the "Your scorecard" heading and a
+ * status line says what happened and how long the scorecard stays editable. */
+
+/** Mirrors scorecards_service.EDIT_WINDOW on the backend. */
+const EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+function editableUntil(row: Scorecard): string | null {
+  if (!row.submitted_at) return null;
+  return formatDateTime(new Date(new Date(row.submitted_at).getTime() + EDIT_WINDOW_MS).toISOString());
+}
 
 const OUTCOME_LABELS: Record<ReviewQuizOutcome, string> = {
   correct: "Correct",
@@ -34,15 +45,23 @@ const OUTCOME_LABELS: Record<ReviewQuizOutcome, string> = {
 function Section({
   title,
   id,
+  headingRef,
   children,
 }: {
   title: string;
   id?: string;
+  headingRef?: React.Ref<HTMLHeadingElement>;
   children: React.ReactNode;
 }) {
   return (
     <section id={id} className="mt-6 scroll-mt-4">
-      <p className="font-mono text-[11px] tracking-[0.08em] text-g500 uppercase">{title}</p>
+      <h2
+        ref={headingRef}
+        tabIndex={headingRef ? -1 : undefined}
+        className="font-mono text-[11px] font-normal tracking-[0.08em] text-g500 uppercase outline-none"
+      >
+        {title}
+      </h2>
       <div className="mt-2">{children}</div>
     </section>
   );
@@ -94,7 +113,17 @@ function NotAvailable() {
   );
 }
 
-function ReadOnlyCard({ row, onEdit }: { row: Scorecard; onEdit?: () => void }) {
+function ReadOnlyCard({
+  row,
+  onEdit,
+  own = false,
+}: {
+  row: Scorecard;
+  onEdit?: () => void;
+  /** the caller's own card: say how long it stays editable */
+  own?: boolean;
+}) {
+  const until = own && row.can_edit ? editableUntil(row) : null;
   return (
     <div className="rounded-md border border-edge px-3 py-2">
       <div className="flex items-center gap-2">
@@ -115,8 +144,24 @@ function ReadOnlyCard({ row, onEdit }: { row: Scorecard; onEdit?: () => void }) 
           ) : null}
         </span>
       </div>
+      {own && row.state === "submitted" ? (
+        <p className="mt-1 text-[11.5px] text-g500">
+          {until ? `Editable until ${until}` : "Locked 24 hours after submitting"}
+        </p>
+      ) : null}
       <SubmittedBody row={row} />
     </div>
+  );
+}
+
+function nextWaiting(
+  items: ReviewApplicationListItem[] | undefined,
+  current: string,
+): ReviewApplicationListItem | null {
+  if (!Array.isArray(items)) return null;
+  return (
+    items.find((item) => item.scorecard_state === "open" && item.application_id !== current) ??
+    null
   );
 }
 
@@ -127,6 +172,17 @@ export default function ReviewDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [announcement, setAnnouncement] = useState("");
+  const [next, setNext] = useState<ReviewApplicationListItem | null>(null);
+  // set by a write; the next render that shows the result moves focus
+  const focusHeading = useRef(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (!focusHeading.current || !headingRef.current) return;
+    focusHeading.current = false;
+    headingRef.current.focus();
+  });
 
   const fail = useCallback((err: unknown) => {
     if (err instanceof ApiError && err.status === 404) setMissing(true);
@@ -135,14 +191,42 @@ export default function ReviewDetailPage() {
 
   // Re-read after every write: `others` and `hidden_until_submitted` come
   // from the server, never from the client.
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<ReviewApplicationOut | null> => {
     try {
-      setData(await review.get(applicationId));
+      const out = await review.get(applicationId);
+      setData(out);
       setError(null);
+      return out;
     } catch (err) {
       fail(err);
+      return null;
     }
   }, [applicationId, fail]);
+
+  /** After a write: announce it, move focus to the heading and offer the
+   * next candidate still waiting for this reviewer. */
+  const settled = useCallback(
+    async (out: ReviewApplicationOut | null, verb: "submitted" | "saved" | "declined") => {
+      const mine = out?.mine;
+      if (verb === "declined") {
+        setAnnouncement("Declined. You will not be asked for this scorecard again.");
+      } else {
+        const until = mine && mine.can_edit ? editableUntil(mine) : null;
+        setAnnouncement(
+          until
+            ? `Scorecard ${verb}. You can edit it until ${until}.`
+            : `Scorecard ${verb}.`,
+        );
+      }
+      focusHeading.current = true;
+      try {
+        setNext(nextWaiting(await review.list(), applicationId));
+      } catch {
+        setNext(null);
+      }
+    },
+    [applicationId],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -198,6 +282,7 @@ export default function ReviewDetailPage() {
 
   const { mine, interview, quiz } = data;
   const request = requestLine(data, new Date());
+  const requester = data.scorecard_requested_by ?? "the hiring team";
 
   return (
     <div>
@@ -284,20 +369,32 @@ export default function ReviewDetailPage() {
       ) : null}
 
       {mine ? (
-        <Section title="Your scorecard" id="your-scorecard">
+        <Section title="Your scorecard" id="your-scorecard" headingRef={headingRef}>
+          <p role="status" className="text-[13px] text-g600 empty:hidden">
+            {announcement}
+          </p>
+          {announcement && next ? (
+            <Link
+              href={`/review/${next.application_id}`}
+              className="mb-2 inline-flex h-11 items-center gap-1.5 text-[13px] font-semibold text-accent-text hover:underline sm:h-8"
+            >
+              Next waiting candidate: {next.candidate_name}
+            </Link>
+          ) : null}
           {mine.state === "open" ? (
             <div className="rounded-md border border-edge p-3">
               <ScorecardForm
                 criteria={mine.criteria}
                 submitLabel="Submit scorecard"
+                declinePrompt={`Tell ${requester} you can't assess ${data.candidate_name}?`}
                 draftKey={`${applicationId}:new`}
                 onSubmit={async (body) => {
                   await scorecards.submit(applicationId, body);
-                  await load();
+                  await settled(await load(), "submitted");
                 }}
                 onDecline={async () => {
                   await scorecards.decline(applicationId);
-                  await load();
+                  await settled(await load(), "declined");
                 }}
               />
             </div>
@@ -309,17 +406,25 @@ export default function ReviewDetailPage() {
                 criteria={mine.criteria}
                 initial={mine}
                 submitLabel="Save changes"
+                busyLabel="Saving"
                 draftKey={`${applicationId}:edit`}
                 onCancel={() => setEditing(false)}
                 onSubmit={async (body) => {
                   await scorecards.submit(applicationId, body);
                   setEditing(false);
-                  await load();
+                  await settled(await load(), "saved");
                 }}
               />
             </div>
           ) : (
-            <ReadOnlyCard row={mine} onEdit={() => setEditing(true)} />
+            <ReadOnlyCard
+              row={mine}
+              own
+              onEdit={() => {
+                setAnnouncement("");
+                setEditing(true);
+              }}
+            />
           )}
         </Section>
       ) : null}

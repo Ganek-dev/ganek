@@ -232,6 +232,7 @@ export function ScorecardsCard({
                     criteria={row.criteria}
                     initial={row}
                     submitLabel="Save changes"
+                    busyLabel="Saving"
                     onSubmit={async (body) => {
                       await scorecards.submit(applicationId, body);
                       setEditingId(null);

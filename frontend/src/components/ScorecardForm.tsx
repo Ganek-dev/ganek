@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import {
   RECOMMENDATION_LABELS,
@@ -17,7 +17,9 @@ import { UnsavedChangesGuard } from "./UnsavedChangesGuard";
  * failed submit keeps everything the user typed and shows the error inline.
  * With a `draftKey` the typed work is kept in sessionStorage (this tab only,
  * nothing on the server), restored on mount and cleared after a successful
- * submit, decline or Cancel; leaving with unsaved work asks first. */
+ * submit, decline or Cancel; leaving with unsaved work asks first. Submit
+ * stays enabled: without a recommendation it says why and focuses that
+ * group. Declining is final, so it asks inline before anything is sent. */
 
 const RECOMMENDATIONS: Recommendation[] = ["strong_no", "no", "yes", "strong_yes"];
 const CELLS = [1, 2, 3, 4];
@@ -42,6 +44,11 @@ interface Draft {
 }
 
 const DRAFT_PREFIX = "ganek.scorecard-draft.";
+
+/** Mirrors the backend's comment limit (schemas/scorecards.py). */
+export const COMMENT_MAX = 4000;
+const COMMENT_COUNTER_FROM = 3500;
+const PICK_RECOMMENDATION = "Pick a recommendation to submit";
 
 function readDraft(key: string): Draft | null {
   try {
@@ -100,6 +107,8 @@ export function ScorecardForm({
   onSubmit,
   onDecline,
   submitLabel,
+  busyLabel = "Submitting",
+  declinePrompt = "Tell the hiring team you can't assess this candidate?",
   draftKey,
   onCancel,
 }: {
@@ -108,6 +117,10 @@ export function ScorecardForm({
   onSubmit: (body: ScorecardFormBody) => Promise<void>;
   onDecline?: () => Promise<void>;
   submitLabel: string;
+  /** Shown on the submit button while the request runs. */
+  busyLabel?: string;
+  /** The inline question asked before a decline is sent. */
+  declinePrompt?: string;
   /** Keep typed work in sessionStorage under this key and guard leaving. */
   draftKey?: string;
   /** Show a Cancel button; the kept draft is dropped before it runs. */
@@ -132,6 +145,13 @@ export function ScorecardForm({
   const [comment, setComment] = useState(restored?.comment ?? start.comment);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [recommendationError, setRecommendationError] = useState(false);
+  const [confirmingDecline, setConfirmingDecline] = useState(false);
+  const recommendationRef = useRef<HTMLDivElement>(null);
+  const keepRef = useRef<HTMLButtonElement>(null);
+  const declineRef = useRef<HTMLButtonElement>(null);
+  // after Keep scorecard, hand focus back to the decline control
+  const returnFocus = useRef(false);
   // set once the work is saved or dropped, so nothing is written back
   const [settled, setSettled] = useState(false);
 
@@ -175,12 +195,25 @@ export function ScorecardForm({
 
   const ratedCount = criteria.filter((c) => ratings[c.id] !== undefined).length;
 
+  useEffect(() => {
+    if (confirmingDecline) keepRef.current?.focus();
+    else if (returnFocus.current) {
+      returnFocus.current = false;
+      declineRef.current?.focus();
+    }
+  }, [confirmingDecline]);
+
   return (
     <form
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (recommendation === null || busy) return;
+        if (busy) return;
+        if (recommendation === null) {
+          setRecommendationError(true);
+          recommendationRef.current?.focus();
+          return;
+        }
         const picked = recommendation;
         const trimmed = comment.trim();
         void run(
@@ -258,14 +291,26 @@ export function ScorecardForm({
       })}
 
       <div>
-        <p className="text-[13px] font-medium">Recommendation</p>
-        <div className="mt-1.5 flex flex-wrap gap-1.5">
+        <p id={`${uid}-recommendation`} className="text-[13px] font-medium">
+          Recommendation <span className="font-normal text-g500">(required)</span>
+        </p>
+        <div
+          ref={recommendationRef}
+          role="group"
+          tabIndex={-1}
+          aria-labelledby={`${uid}-recommendation`}
+          aria-describedby={recommendationError ? `${uid}-recommendation-error` : undefined}
+          className="mt-1.5 flex flex-wrap gap-1.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
           {RECOMMENDATIONS.map((value) => (
             <button
               key={value}
               type="button"
               aria-pressed={recommendation === value}
-              onClick={() => setRecommendation(value)}
+              onClick={() => {
+                setRecommendation(value);
+                setRecommendationError(false);
+              }}
               className={`inline-flex h-11 items-center rounded-md border px-3 text-[12.5px] font-medium sm:h-8 ${
                 recommendation === value
                   ? "border-inverse bg-inverse text-inverse-foreground"
@@ -276,24 +321,48 @@ export function ScorecardForm({
             </button>
           ))}
         </div>
+        {recommendationError ? (
+          <p
+            id={`${uid}-recommendation-error`}
+            role="alert"
+            className="mt-1 text-[12px] text-red-600 dark:text-red-400"
+          >
+            {PICK_RECOMMENDATION}
+          </p>
+        ) : null}
       </div>
 
-      <textarea
-        aria-label="Comment"
-        value={comment}
-        onChange={(event) => setComment(event.target.value)}
-        rows={3}
-        placeholder="Comment (optional)"
-        className="w-full rounded-md border border-edge bg-surface px-2.5 py-2 text-[13px] outline-none focus:border-accent"
-      />
+      <div>
+        <label htmlFor={`${uid}-comment`} className="text-[13px] font-medium">
+          Notes for the hiring team <span className="font-normal text-g500">(optional)</span>
+        </label>
+        <p id={`${uid}-comment-hint`} className="text-[11.5px] text-g500">
+          The hiring team and other reviewers on this candidate read these. The candidate never
+          does.
+        </p>
+        <textarea
+          id={`${uid}-comment`}
+          aria-describedby={`${uid}-comment-hint`}
+          value={comment}
+          maxLength={COMMENT_MAX}
+          onChange={(event) => setComment(event.target.value)}
+          rows={3}
+          className="mt-1.5 w-full rounded-md border border-edge bg-surface px-2.5 py-2 text-[13px] outline-none focus:border-accent"
+        />
+        {comment.length >= COMMENT_COUNTER_FROM ? (
+          <p aria-live="polite" className="text-right text-[11.5px] text-g500">
+            {comment.length} of {COMMENT_MAX} characters
+          </p>
+        ) : null}
+      </div>
 
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="submit"
-          disabled={busy || recommendation === null}
+          disabled={busy}
           className="inline-flex h-11 items-center sm:h-8 rounded-md bg-inverse px-3 text-[12.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
         >
-          {submitLabel}
+          {busy ? busyLabel : submitLabel}
         </button>
         {onCancel ? (
           <button
@@ -311,17 +380,57 @@ export function ScorecardForm({
         <span aria-live="polite" className="text-[12px] text-g500">
           {ratedCount} of {criteria.length} criteria rated
         </span>
-        {onDecline ? (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void run(onDecline, "Failed to decline")}
-            className="text-[12px] text-g500 hover:underline disabled:opacity-50"
-          >
-            I did not assess this candidate
-          </button>
-        ) : null}
       </div>
+
+      {onDecline ? (
+        <div className="border-t border-divider pt-3">
+          {confirmingDecline ? (
+            <div role="group" aria-labelledby={`${uid}-decline`} className="space-y-2">
+              <p id={`${uid}-decline`} className="text-[13px] font-medium">
+                {declinePrompt}
+              </p>
+              <p className="text-[12px] text-g500">You will not be able to submit a scorecard after this.</p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      await onDecline();
+                      setConfirmingDecline(false);
+                    }, "Failed to decline")
+                  }
+                  className="inline-flex h-11 items-center rounded-md bg-inverse px-3 text-[12.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50 sm:h-8"
+                >
+                  Confirm
+                </button>
+                <button
+                  ref={keepRef}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setConfirmingDecline(false);
+                    returnFocus.current = true;
+                  }}
+                  className="inline-flex h-11 items-center rounded-md border border-edge bg-surface px-3 text-[12.5px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50 sm:h-8"
+                >
+                  Keep scorecard
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              ref={declineRef}
+              type="button"
+              disabled={busy}
+              onClick={() => setConfirmingDecline(true)}
+              className="inline-flex h-11 items-center text-[12.5px] text-g600 hover:underline disabled:opacity-50"
+            >
+              I did not assess this candidate
+            </button>
+          )}
+        </div>
+      ) : null}
 
       {error ? (
         <p role="alert" className="text-[12.5px] text-red-600 dark:text-red-400">

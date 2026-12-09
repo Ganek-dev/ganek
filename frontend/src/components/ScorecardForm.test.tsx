@@ -22,7 +22,7 @@ describe("ScorecardForm", () => {
     await userEvent.click(within(first).getByLabelText("3 of 4"));
     expect(within(screen.getByRole("radiogroup", { name: "Problem solving" })).getByLabelText("Not assessed")).toBeChecked();
     await userEvent.click(screen.getByRole("button", { name: "Strong yes" }));
-    await userEvent.type(screen.getByLabelText("Comment"), "  Great  ");
+    await userEvent.type(screen.getByLabelText(/Notes for the hiring team/), "  Great  ");
     await userEvent.click(screen.getByRole("button", { name: "Submit scorecard" }));
 
     expect(onSubmit).toHaveBeenCalledWith({
@@ -43,15 +43,50 @@ describe("ScorecardForm", () => {
     expect(onSubmit).toHaveBeenCalledWith({ ratings: {}, recommendation: "no", comment: null });
   });
 
-  it("disables submit until a recommendation is picked", async () => {
-    render(<ScorecardForm criteria={criteria} onSubmit={vi.fn()} submitLabel="Submit scorecard" />);
+  it("keeps submit enabled and explains a missing recommendation at the group", async () => {
+    const onSubmit = vi.fn();
+    render(<ScorecardForm criteria={criteria} onSubmit={onSubmit} submitLabel="Submit scorecard" />);
     const submit = screen.getByRole("button", { name: "Submit scorecard" });
-    expect(submit).toBeDisabled();
+    expect(submit).toBeEnabled();
+    expect(screen.getByText("(required)")).toBeInTheDocument();
+    await userEvent.click(submit);
+    expect(onSubmit).not.toHaveBeenCalled();
+    const group = screen.getByRole("group", { name: "Recommendation (required)" });
+    expect(group).toHaveFocus();
+    expect(screen.getByRole("alert")).toHaveTextContent("Pick a recommendation to submit");
+    expect(group).toHaveAccessibleDescription("Pick a recommendation to submit");
     const yes = screen.getByRole("button", { name: "Yes" });
-    expect(yes).toHaveAttribute("aria-pressed", "false");
     await userEvent.click(yes);
     expect(yes).toHaveAttribute("aria-pressed", "true");
-    expect(submit).toBeEnabled();
+    expect(screen.queryByText("Pick a recommendation to submit")).not.toBeInTheDocument();
+  });
+
+  it("says Submitting on the button while the request runs", async () => {
+    let finish: () => void = () => {};
+    const onSubmit = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    render(<ScorecardForm criteria={criteria} onSubmit={onSubmit} submitLabel="Submit scorecard" />);
+    await userEvent.click(screen.getByRole("button", { name: "Yes" }));
+    await userEvent.click(screen.getByRole("button", { name: "Submit scorecard" }));
+    expect(screen.getByRole("button", { name: "Submitting" })).toBeDisabled();
+    finish();
+    expect(await screen.findByRole("button", { name: "Submit scorecard" })).toBeEnabled();
+  });
+
+  it("labels the comment, caps it at 4000 and counts from 3500", async () => {
+    render(
+      <ScorecardForm
+        criteria={criteria}
+        initial={{ ratings: {}, recommendation: "yes", comment: "x".repeat(3499) }}
+        onSubmit={vi.fn()}
+        submitLabel="Save"
+      />,
+    );
+    const box = screen.getByLabelText("Notes for the hiring team (optional)");
+    expect(box).toHaveAttribute("maxlength", "4000");
+    expect(box).toHaveAccessibleDescription(/The candidate never does/);
+    expect(screen.queryByText(/of 4000 characters/)).not.toBeInTheDocument();
+    await userEvent.type(box, "y");
+    expect(screen.getByText("3500 of 4000 characters")).toBeInTheDocument();
   });
 
   it("prefills from initial", () => {
@@ -67,17 +102,17 @@ describe("ScorecardForm", () => {
       within(screen.getByRole("radiogroup", { name: "Problem solving" })).getByLabelText("4 of 4"),
     ).toBeChecked();
     expect(screen.getByRole("button", { name: "Yes" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByLabelText("Comment")).toHaveValue("Solid");
+    expect(screen.getByLabelText(/Notes for the hiring team/)).toHaveValue("Solid");
   });
 
   it("keeps the typed input and shows the error when submit fails", async () => {
     const onSubmit = vi.fn().mockRejectedValue(new Error("Edit window closed"));
     render(<ScorecardForm criteria={criteria} onSubmit={onSubmit} submitLabel="Save" />);
     await userEvent.click(screen.getByRole("button", { name: "Yes" }));
-    await userEvent.type(screen.getByLabelText("Comment"), "keep me");
+    await userEvent.type(screen.getByLabelText(/Notes for the hiring team/), "keep me");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Edit window closed");
-    expect(screen.getByLabelText("Comment")).toHaveValue("keep me");
+    expect(screen.getByLabelText(/Notes for the hiring team/)).toHaveValue("keep me");
     expect(screen.getByRole("button", { name: "Yes" })).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -91,7 +126,39 @@ describe("ScorecardForm", () => {
       <ScorecardForm criteria={criteria} onSubmit={vi.fn()} onDecline={onDecline} submitLabel="Save" />,
     );
     await userEvent.click(screen.getByText("I did not assess this candidate"));
+    expect(onDecline).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
     expect(onDecline).toHaveBeenCalled();
+  });
+
+  it("asks before declining; Keep scorecard sends nothing and keeps the work", async () => {
+    const onDecline = vi.fn().mockResolvedValue(undefined);
+    const onSubmit = vi.fn();
+    render(
+      <ScorecardForm
+        criteria={criteria}
+        onSubmit={onSubmit}
+        onDecline={onDecline}
+        declinePrompt="Tell Erika you can't assess Ada?"
+        submitLabel="Save"
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Strong yes" }));
+    const decline = screen.getByRole("button", { name: "I did not assess this candidate" });
+    expect(decline).toHaveClass("h-11");
+    await userEvent.click(decline);
+    const ask = screen.getByRole("group", { name: "Tell Erika you can't assess Ada?" });
+    const keep = within(ask).getByRole("button", { name: "Keep scorecard" });
+    expect(keep).toHaveFocus();
+    await userEvent.click(keep);
+    expect(onDecline).not.toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.queryByRole("group", { name: /can't assess/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "I did not assess this candidate" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Strong yes" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   it("keeps typed work across a remount and clears it after a successful submit", async () => {
@@ -103,7 +170,7 @@ describe("ScorecardForm", () => {
       within(screen.getByRole("radiogroup", { name: "Communication" })).getByLabelText("2 of 4"),
     );
     await userEvent.click(screen.getByRole("button", { name: "Strong no" }));
-    await userEvent.type(screen.getByLabelText("Comment"), "half written");
+    await userEvent.type(screen.getByLabelText(/Notes for the hiring team/), "half written");
     first.unmount();
     expect(hasScorecardDraft("a1:new")).toBe(true);
 
@@ -117,7 +184,7 @@ describe("ScorecardForm", () => {
       "aria-pressed",
       "true",
     );
-    expect(screen.getByLabelText("Comment")).toHaveValue("half written");
+    expect(screen.getByLabelText(/Notes for the hiring team/)).toHaveValue("half written");
 
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onSubmit).toHaveBeenCalledWith({
@@ -167,7 +234,7 @@ describe("ScorecardForm", () => {
         draftKey="a1:edit"
       />,
     );
-    await userEvent.type(screen.getByLabelText("Comment"), "never mind");
+    await userEvent.type(screen.getByLabelText(/Notes for the hiring team/), "never mind");
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onCancel).toHaveBeenCalled();
     expect(onSubmit).not.toHaveBeenCalled();
@@ -187,8 +254,8 @@ describe("ScorecardForm", () => {
         "Not assessed",
       ),
     ).toBeChecked();
-    expect(screen.getByLabelText("Comment")).toHaveValue("");
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.getByLabelText(/Notes for the hiring team/)).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Yes" })).toHaveAttribute("aria-pressed", "false");
   });
 });
 

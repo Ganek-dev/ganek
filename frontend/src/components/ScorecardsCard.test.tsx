@@ -272,6 +272,8 @@ describe("ScorecardsCard", () => {
     mockedCards.list.mockResolvedValue([row({ reviewer_user_id: "u-me", reviewer_label: "Me" })]);
     render(<ScorecardsCard applicationId="app1" />);
     await userEvent.click(await screen.findByText("I did not assess this candidate"));
+    expect(mockedCards.decline).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
     expect(mockedCards.decline).toHaveBeenCalledWith("app1");
   });
 
@@ -290,7 +292,7 @@ describe("ScorecardsCard", () => {
     ]);
     render(<ScorecardsCard applicationId="app1" />);
     await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
-    expect(screen.getByLabelText("Comment")).toHaveValue("meh");
+    expect(screen.getByLabelText(/Notes for the hiring team/)).toHaveValue("meh");
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(mockedCards.submit).toHaveBeenCalledWith("app1", {
       ratings: { c1: 3 },
