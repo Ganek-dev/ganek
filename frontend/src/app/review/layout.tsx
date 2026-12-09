@@ -1,14 +1,39 @@
 "use client";
 
+import * as MenuPrimitive from "@radix-ui/react-dropdown-menu";
 import { ChevronDown, LogOut, UserRound } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { CompanySwitcher } from "@/components/CompanySwitcher";
 import { Wordmark } from "@/components/Wordmark";
 import { api, ApiError, companyApi, type UserOut } from "@/lib/api";
 import { safeNext } from "@/lib/home";
+import { useHeldTitle } from "@/lib/use-held-title";
+
+/** Tab titles for the shell's own routes. A candidate's scorecard names its
+ * tab itself ("<candidate> - Scorecard - Ganek"), it knows the name. */
+function reviewTitle(pathname: string | null): string | null {
+  if (pathname === "/review") return "Your candidates - Ganek";
+  if (pathname === "/review/account") return "Account - Ganek";
+  return null;
+}
+
+const MENU_ITEM =
+  "flex w-full cursor-default items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] outline-none data-[highlighted]:bg-muted-fill focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)] max-sm:min-h-11";
+
+/** The header frame, shared by the loading state so nothing jumps when
+ * /auth/me resolves. */
+function HeaderFrame({ children }: { children: React.ReactNode }) {
+  return (
+    <header className="border-b border-divider bg-surface">
+      <div className="mx-auto flex h-14 max-w-[960px] items-center gap-3 px-4 sm:gap-4 sm:px-5">
+        {children}
+      </div>
+    </header>
+  );
+}
 
 /** Reduced shell for reviewers (scorecards spec 5.2): company name, the
  * "Your candidates" title and an account menu. A staff surface, so no
@@ -20,7 +45,8 @@ export default function ReviewLayout({ children }: { children: React.ReactNode }
   const [user, setUser] = useState<UserOut | null>(null);
   const [company, setCompany] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const pathname = usePathname();
+  useHeldTitle(user ? reviewTitle(pathname) : null);
 
   useEffect(() => {
     if (loadFailed) return; // retry re-arms by flipping this back
@@ -73,73 +99,95 @@ export default function ReviewLayout({ children }: { children: React.ReactNode }
   }
   if (!user) {
     return (
-      <main className="flex min-h-screen items-center justify-center">
-        <div className="h-6 w-32 animate-pulse rounded-md bg-muted-fill" />
-      </main>
+      <div aria-busy="true" className="min-h-screen bg-background">
+        <HeaderFrame>
+          <Wordmark className="text-lg" accentClassName="text-accent-text" />
+          <span
+            data-testid="review-header-skeleton"
+            aria-hidden
+            className="h-4 w-24 animate-pulse rounded bg-muted-fill"
+          />
+          <span aria-hidden className="ml-auto h-9 w-11 animate-pulse rounded-md bg-muted-fill sm:w-36" />
+        </HeaderFrame>
+        <main className="mx-auto max-w-[960px] px-4 py-7 sm:px-5">
+          <div aria-hidden className="h-24 animate-pulse rounded-md bg-muted-fill" />
+        </main>
+      </div>
     );
   }
 
   const label = user.display_label || user.display_name || user.email;
+  const onList = pathname === "/review";
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="border-b border-divider bg-surface">
-        <div className="mx-auto flex h-14 max-w-[960px] items-center gap-4 px-5">
-          <Wordmark className="text-lg" />
-          <CompanySwitcher
-            tone="light"
-            impersonating={Boolean(user.impersonation_expires_at)}
-            fallback={
-              company ? (
-                <span className="truncate text-[13.5px] font-medium text-g600">{company}</span>
-              ) : (
-                <span aria-hidden className="h-4 w-24 animate-pulse rounded bg-muted-fill" />
-              )
-            }
-          />
-          <Link
-            href="/review"
-            className="ml-2 text-[13.5px] font-semibold hover:text-accent"
-          >
-            Your candidates
-          </Link>
-          <div className="relative ml-auto">
-            <button
-              type="button"
-              aria-expanded={menuOpen}
-              aria-haspopup="true"
-              onClick={() => setMenuOpen((open) => !open)}
-              className="inline-flex h-9 items-center gap-2 rounded-md border border-edge px-3 text-[13px] font-medium hover:bg-muted-fill/50"
+    <div className="admin-focus min-h-screen bg-background">
+      <HeaderFrame>
+        {/* the Wordmark is the home link; a multi-seat switcher is a menu
+            of its own, so it sits beside the link, never inside it */}
+        <Link
+          href="/review"
+          aria-label="Ganek home"
+          className="inline-flex shrink-0 items-center rounded-md max-sm:min-h-11"
+        >
+          <Wordmark className="text-lg" accentClassName="text-accent-text" />
+        </Link>
+        <CompanySwitcher
+          tone="light"
+          impersonating={Boolean(user.impersonation_expires_at)}
+          fallback={
+            company ? (
+              <span className="min-w-0 truncate text-[13.5px] font-medium text-g600">
+                {company}
+              </span>
+            ) : (
+              <span aria-hidden className="h-4 w-24 animate-pulse rounded bg-muted-fill" />
+            )
+          }
+        />
+        {/* below sm the Wordmark link does this job: the header keeps room
+            for the company name */}
+        <Link
+          href="/review"
+          aria-current={onList ? "page" : undefined}
+          className={`ml-2 hidden shrink-0 rounded-sm text-[13.5px] font-semibold underline-offset-[6px] hover:text-accent-text sm:inline ${
+            onList ? "text-accent-text underline decoration-2" : ""
+          }`}
+        >
+          Your candidates
+        </Link>
+        <MenuPrimitive.Root>
+          <MenuPrimitive.Trigger className="ml-auto inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-md border border-edge px-2.5 text-[13px] font-medium hover:bg-muted-fill/50 data-[state=open]:bg-muted-fill/50 sm:h-9 sm:px-3">
+            <UserRound size={15} aria-hidden />
+            {/* below sm the name stays in the accessible name only */}
+            <span className="sr-only max-w-[160px] truncate sm:not-sr-only">{label}</span>
+            <ChevronDown size={14} aria-hidden />
+          </MenuPrimitive.Trigger>
+          <MenuPrimitive.Portal>
+            <MenuPrimitive.Content
+              align="end"
+              sideOffset={6}
+              className="z-50 flex w-48 flex-col rounded-md border border-edge bg-surface p-1.5 text-left text-foreground shadow-lg"
             >
-              <UserRound size={15} aria-hidden />
-              <span className="max-w-[160px] truncate">{label}</span>
-              <ChevronDown size={14} aria-hidden />
-            </button>
-            {menuOpen ? (
-              <div className="card absolute right-0 z-10 mt-1.5 flex w-48 flex-col p-1.5">
-                <Link
-                  href="/review/account"
-                  onClick={() => setMenuOpen(false)}
-                  className="rounded-md px-2.5 py-2 text-[13px] hover:bg-muted-fill/50"
-                >
+              <MenuPrimitive.Item asChild className={MENU_ITEM}>
+                <Link href="/review/account">
+                  <UserRound size={14} aria-hidden />
                   Account
                 </Link>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void api.logout().then(() => router.replace("/login"));
-                  }}
-                  className="flex items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] hover:bg-muted-fill/50"
-                >
-                  <LogOut size={14} aria-hidden />
-                  Sign out
-                </button>
-              </div>
-            ) : null}
-          </div>
-        </div>
-      </header>
-      <main className="mx-auto max-w-[960px] px-5 py-7">{children}</main>
+              </MenuPrimitive.Item>
+              <MenuPrimitive.Item
+                className={MENU_ITEM}
+                onSelect={() => {
+                  void api.logout().then(() => router.replace("/login"));
+                }}
+              >
+                <LogOut size={14} aria-hidden />
+                Sign out
+              </MenuPrimitive.Item>
+            </MenuPrimitive.Content>
+          </MenuPrimitive.Portal>
+        </MenuPrimitive.Root>
+      </HeaderFrame>
+      <main className="mx-auto max-w-[960px] px-4 py-7 sm:px-5">{children}</main>
     </div>
   );
 }

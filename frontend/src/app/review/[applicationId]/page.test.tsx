@@ -146,6 +146,18 @@ describe("ReviewDetailPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("names the candidate in the tab title, and the scorecard before the read lands", async () => {
+    document.title = "Ganek";
+    let resolve: (out: ReturnType<typeof detail>) => void = () => {};
+    mockedReview.get.mockReturnValue(new Promise((r) => (resolve = r)));
+    const { unmount } = render(<ReviewDetailPage />);
+    await waitFor(() => expect(document.title).toBe("Scorecard - Ganek"));
+    resolve(detail());
+    await waitFor(() => expect(document.title).toBe("Ada Lovelace - Scorecard - Ganek"));
+    unmount();
+    expect(document.title).toBe("Ganek");
+  });
+
   it("mints a fresh CV link on every click and opens it", async () => {
     const tab = { opener: {}, location: { href: "" }, close: vi.fn() };
     const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
