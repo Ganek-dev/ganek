@@ -1,8 +1,10 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, api, companyApi, stats } from "@/lib/api";
+
+import { LOCALE_STORAGE_KEY } from "@/lib/i18n/locale";
 
 import ReviewLayout from "./layout";
 
@@ -217,5 +219,36 @@ describe("ReviewLayout", () => {
     } finally {
       window.history.pushState({}, "", "/");
     }
+  });
+});
+
+describe("ReviewLayout in German", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    nav.pathname = "/review";
+    document.title = "Ganek";
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, "de");
+    mockedApi.me.mockResolvedValue(reviewer);
+    mockedCompany.summary.mockResolvedValue({
+      slug: "acme",
+      name: "Acme Labs",
+      mode: "single",
+      screening_questions: [],
+      scorecard_template: [],
+    });
+  });
+  afterEach(() => window.localStorage.removeItem(LOCALE_STORAGE_KEY));
+
+  it("follows the stored language, html lang included, and resets lang on leave", async () => {
+    const { unmount } = render(
+      <ReviewLayout>
+        <p>page content</p>
+      </ReviewLayout>,
+    );
+    expect(await screen.findByRole("link", { name: "Ihre Bewerbenden" })).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe("de");
+    await waitFor(() => expect(document.title).toBe("Ihre Bewerbenden - Ganek"));
+    unmount();
+    expect(document.documentElement.lang).toBe("en");
   });
 });

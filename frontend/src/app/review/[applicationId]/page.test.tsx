@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   ApiError,
@@ -10,6 +10,8 @@ import {
   type ReviewApplicationOut,
   type Scorecard,
 } from "@/lib/api";
+
+import { LOCALE_STORAGE_KEY, LocaleProvider } from "@/lib/i18n/locale";
 
 import ReviewDetailPage from "./page";
 
@@ -490,5 +492,40 @@ describe("ReviewDetailPage", () => {
     render(<ReviewDetailPage />);
     expect(await screen.findByLabelText(/Notes for the hiring team/)).toHaveValue("changed my mind");
     expect(screen.getByRole("button", { name: "Save changes" })).toBeInTheDocument();
+  });
+});
+
+describe("ReviewDetailPage in German", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.sessionStorage.clear();
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, "de");
+  });
+  afterEach(() => window.localStorage.removeItem(LOCALE_STORAGE_KEY));
+
+  it("renders the judging view and the form in German", async () => {
+    mockedReview.get.mockResolvedValue(
+      detail({
+        mine: card({ due_from: new Date(Date.now() - 4 * 86_400_000).toISOString() }),
+        scorecard_requested_by: "Erika",
+      }),
+    );
+    render(
+      <LocaleProvider>
+        <ReviewDetailPage />
+      </LocaleProvider>,
+    );
+    expect(await screen.findByRole("heading", { name: "Ada Lovelace" })).toBeInTheDocument();
+    expect(
+      screen.getByText(/Erika hat Ihre Bewertung vor 4 Tagen angefragt - Phase Offer/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("6 von 8 richtig, bei 2 Zeit abgelaufen")).toBeInTheDocument();
+    expect(screen.getByText(/3\. Nov\. 2026, 10:00/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bewertung abgeben" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "3 von 4" })).toBeInTheDocument();
+    expect(screen.getByText("0 von 1 Kriterien bewertet")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Ich habe diese Person nicht bewertet" }),
+    ).toBeInTheDocument();
   });
 });

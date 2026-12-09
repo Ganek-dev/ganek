@@ -75,10 +75,20 @@ const LocaleContext = createContext<LocaleContextValue>({
   t: (key, vars) => translate(DEFAULT_LOCALE, key, vars),
 });
 
-export function LocaleProvider({ children }: { children: React.ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>(() =>
+/** `fixed` pins the locale for a subtree (a shared component on a page
+ * that is not translated yet stays English); without it the stored
+ * choice applies. */
+export function LocaleProvider({
+  children,
+  fixed,
+}: {
+  children: React.ReactNode;
+  fixed?: Locale;
+}) {
+  const [stored, setLocaleState] = useState<Locale>(() =>
     typeof window === "undefined" ? DEFAULT_LOCALE : readStoredLocale(),
   );
+  const locale = fixed ?? stored;
 
   const setLocale = useCallback((next: Locale) => {
     storeLocale(next);
@@ -118,6 +128,23 @@ export function formatAge(
 ): string {
   const { unit, n } = relativeAge(iso, now);
   return t(AGE_KEYS[unit], { n });
+}
+
+/** "4 days ago" / "vor 4 Tagen": the age spelled out in the admin
+ * language, for sentences ("Asked by Erika 4 days ago"). */
+export function formatAgeWords(
+  locale: Locale,
+  t: (key: MessageKey, vars?: Record<string, string | number>) => string,
+  iso: string,
+  now: Date = new Date(),
+): string {
+  const { unit, n } = relativeAge(iso, now);
+  if (unit === "now") return t("time.justNow");
+  const intlUnit = ({ m: "minute", h: "hour", d: "day", w: "week" } as const)[unit];
+  return new Intl.RelativeTimeFormat(INTL_LOCALES[locale], { numeric: "always" }).format(
+    -n,
+    intlUnit,
+  );
 }
 
 /** Render a translated template whose `{name}` placeholders are React

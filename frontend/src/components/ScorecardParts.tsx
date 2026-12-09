@@ -1,8 +1,19 @@
-import { type Scorecard } from "@/lib/api";
+import { type Recommendation, type Scorecard } from "@/lib/api";
+import { useLocale } from "@/lib/i18n/locale";
+import type { MessageKey } from "@/lib/i18n/messages";
 
 /** Read-only scorecard pieces shared by the candidate panel (ScorecardsCard)
  * and the reviewer page. The recommendation chip is deliberately neutral
- * (no red/green scoring). */
+ * (no red/green scoring). Copy follows the locale provider: the reviewer
+ * portal is translated, the admin candidate panel pins English. */
+
+/** Catalog keys for `RECOMMENDATION_LABELS` (lib/api), in the same order. */
+export const RECOMMENDATION_KEYS: Record<Recommendation, MessageKey> = {
+  strong_no: "scorecard.recStrongNo",
+  no: "scorecard.recNo",
+  yes: "scorecard.recYes",
+  strong_yes: "scorecard.recStrongYes",
+};
 
 function initials(label: string): string {
   const parts = label.split(/[\s@.]+/).filter(Boolean);
@@ -29,9 +40,15 @@ export function Chip({ children }: { children: React.ReactNode }) {
 }
 
 function Dots({ value }: { value: number | undefined }) {
-  if (value === undefined) return <span className="text-[11.5px] text-g500">Not assessed</span>;
+  const { t } = useLocale();
+  if (value === undefined)
+    return <span className="text-[11.5px] text-g500">{t("scorecard.notAssessed")}</span>;
   return (
-    <span className="inline-flex items-center gap-1" role="img" aria-label={`${value} of 4`}>
+    <span
+      className="inline-flex items-center gap-1"
+      role="img"
+      aria-label={t("scorecard.ofFour", { value })}
+    >
       {[1, 2, 3, 4].map((n) => (
         <span
           key={n}

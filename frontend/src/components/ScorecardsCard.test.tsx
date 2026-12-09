@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, scorecards, team, type Scorecard, type TeamUser, type UserOut } from "@/lib/api";
 
+import { LOCALE_STORAGE_KEY } from "@/lib/i18n/locale";
+
 import { ScorecardsCard } from "./ScorecardsCard";
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -192,6 +194,20 @@ describe("ScorecardsCard", () => {
     expect(screen.getByText("Not assessed")).toBeInTheDocument();
     expect(screen.getByText(/edited/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+  });
+
+  it("stays English on the untranslated applicant page when German is picked", async () => {
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, "de");
+    try {
+      mockedCards.list.mockResolvedValue([
+        row({ state: "submitted", recommendation: "yes", submitted_at: "2026-10-02T10:00:00Z" }),
+      ]);
+      render(<ScorecardsCard applicationId="app1" />);
+      expect(await screen.findAllByText("Not assessed")).not.toHaveLength(0);
+      expect(screen.queryByText("Nicht bewertet")).not.toBeInTheDocument();
+    } finally {
+      window.localStorage.removeItem(LOCALE_STORAGE_KEY);
+    }
   });
 
   it("shows after the interview for an auto-request whose interview is ahead", async () => {

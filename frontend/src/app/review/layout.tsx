@@ -10,13 +10,18 @@ import { CompanySwitcher } from "@/components/CompanySwitcher";
 import { Wordmark } from "@/components/Wordmark";
 import { api, ApiError, companyApi, type UserOut } from "@/lib/api";
 import { safeNext } from "@/lib/home";
+import { LocaleProvider, useLocale } from "@/lib/i18n/locale";
+import type { MessageKey } from "@/lib/i18n/messages";
 import { useHeldTitle } from "@/lib/use-held-title";
 
 /** Tab titles for the shell's own routes. A candidate's scorecard names its
  * tab itself ("<candidate> - Scorecard - Ganek"), it knows the name. */
-function reviewTitle(pathname: string | null): string | null {
-  if (pathname === "/review") return "Your candidates - Ganek";
-  if (pathname === "/review/account") return "Account - Ganek";
+function reviewTitle(
+  pathname: string | null,
+  t: (key: MessageKey) => string,
+): string | null {
+  if (pathname === "/review") return `${t("review.yourCandidates")} - Ganek`;
+  if (pathname === "/review/account") return `${t("account.title")} - Ganek`;
   return null;
 }
 
@@ -39,14 +44,33 @@ function HeaderFrame({ children }: { children: React.ReactNode }) {
  * "Your candidates" title and an account menu. A staff surface, so no
  * per-company brand vars. A reviewer session is 403 on every staff route,
  * so this shell calls only /auth/me and /company/summary - no stats, no
- * providers, none of the admin layout's banners. */
+ * providers, none of the admin layout's banners.
+ * The whole portal (queue, Account, scorecard page) is translated, so it
+ * follows the language picked on its Account page and `<html lang>`
+ * follows it too (the admin keeps "en" for its honest mix). */
 export default function ReviewLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <LocaleProvider>
+      <ReviewShell>{children}</ReviewShell>
+    </LocaleProvider>
+  );
+}
+
+function ReviewShell({ children }: { children: React.ReactNode }) {
+  const { locale, t } = useLocale();
   const router = useRouter();
   const [user, setUser] = useState<UserOut | null>(null);
   const [company, setCompany] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const pathname = usePathname();
-  useHeldTitle(user ? reviewTitle(pathname) : null);
+  useHeldTitle(user ? reviewTitle(pathname, t) : null);
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    return () => {
+      document.documentElement.lang = "en";
+    };
+  }, [locale]);
 
   useEffect(() => {
     if (loadFailed) return; // retry re-arms by flipping this back
@@ -81,17 +105,14 @@ export default function ReviewLayout({ children }: { children: React.ReactNode }
     return (
       <main className="flex min-h-screen items-center justify-center bg-background px-6">
         <div className="max-w-[380px] text-center">
-          <h1 className="font-heading text-[20px] font-semibold">Can&apos;t reach the backend</h1>
-          <p className="mt-2 text-[14px] leading-[21px] text-g600">
-            Your session could not be loaded. The API may be restarting - try again in a
-            moment.
-          </p>
+          <h1 className="font-heading text-[20px] font-semibold">{t("review.backendTitle")}</h1>
+          <p className="mt-2 text-[14px] leading-[21px] text-g600">{t("review.backendBody")}</p>
           <button
             type="button"
             onClick={() => setLoadFailed(false)}
             className="mt-5 inline-flex h-9 items-center rounded-md border-[1.5px] border-edge px-4 text-[13.5px] font-semibold hover:border-accent hover:text-accent"
           >
-            Retry
+            {t("review.retry")}
           </button>
         </div>
       </main>
@@ -126,7 +147,7 @@ export default function ReviewLayout({ children }: { children: React.ReactNode }
             of its own, so it sits beside the link, never inside it */}
         <Link
           href="/review"
-          aria-label="Ganek home"
+          aria-label={t("review.home")}
           className="inline-flex shrink-0 items-center rounded-md max-sm:min-h-11"
         >
           <Wordmark className="text-lg" accentClassName="text-accent-text" />
@@ -153,7 +174,7 @@ export default function ReviewLayout({ children }: { children: React.ReactNode }
             onList ? "text-accent-text underline decoration-2" : ""
           }`}
         >
-          Your candidates
+          {t("review.yourCandidates")}
         </Link>
         <MenuPrimitive.Root>
           <MenuPrimitive.Trigger className="ml-auto inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-md border border-edge px-2.5 text-[13px] font-medium hover:bg-muted-fill/50 data-[state=open]:bg-muted-fill/50 sm:h-9 sm:px-3">
@@ -171,7 +192,7 @@ export default function ReviewLayout({ children }: { children: React.ReactNode }
               <MenuPrimitive.Item asChild className={MENU_ITEM}>
                 <Link href="/review/account">
                   <UserRound size={14} aria-hidden />
-                  Account
+                  {t("account.title")}
                 </Link>
               </MenuPrimitive.Item>
               <MenuPrimitive.Item
@@ -181,7 +202,7 @@ export default function ReviewLayout({ children }: { children: React.ReactNode }
                 }}
               >
                 <LogOut size={14} aria-hidden />
-                Sign out
+                {t("review.signOut")}
               </MenuPrimitive.Item>
             </MenuPrimitive.Content>
           </MenuPrimitive.Portal>
