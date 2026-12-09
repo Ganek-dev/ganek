@@ -43,6 +43,41 @@
     ";font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;overflow:hidden";
   script.parentNode.insertBefore(container, script.nextSibling);
 
+  // Brand as text must stay readable on the widget background: mix it toward
+  // black (light) or white (dark) until it reaches WCAG AA 4.5:1. Same rule
+  // as readableOn() in src/lib/brand.ts, which the admin preview uses.
+  function luminance(hex) {
+    var n = parseInt(hex.slice(1), 16);
+    var rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(function (c) {
+      c = c / 255;
+      return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+  }
+  function contrast(a, b) {
+    var la = luminance(a);
+    var lb = luminance(b);
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+  }
+  function readableOn(color, surface) {
+    var n = parseInt(color.slice(1), 16);
+    var rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    var target = luminance(surface) > 0.18 ? 0 : 255;
+    for (var step = 0; step <= 100; step++) {
+      var hex =
+        "#" +
+        rgb
+          .map(function (c) {
+            return Math.round(c + (target - c) * (step / 100))
+              .toString(16)
+              .padStart(2, "0");
+          })
+          .join("");
+      if (contrast(hex, surface) >= 4.5) return hex;
+    }
+    return target ? "#ffffff" : "#000000";
+  }
+
   function el(tag, css, text) {
     var node = document.createElement(tag);
     if (css) node.style.cssText = css;
@@ -57,7 +92,7 @@
     })
     .then(function (feed) {
       var brand = /^#[0-9a-fA-F]{6}$/.test(feed.brand_primary || "")
-        ? feed.brand_primary
+        ? readableOn(feed.brand_primary, palette.bg)
         : palette.fg;
       var head = el(
         "div",
