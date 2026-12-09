@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
-import { Check, TriangleAlert } from "lucide-react";
+import { Check, ExternalLink, Loader2, TriangleAlert } from "lucide-react";
 
 import { BrandingPreview, BrandingPreviewCompact } from "@/components/BrandingPreview";
 import { CopyButton } from "@/components/CopyButton";
@@ -66,7 +66,6 @@ const SWATCHES: { hex: string; label: MessageKey }[] = [
 /** How long "Logo removed - Undo" stays up before the server hears of it. */
 const LOGO_UNDO_MS = 8000;
 
-const labelCls = "text-[13.5px] font-semibold";
 const hintCls = "text-[12.5px] leading-[18px] text-g500";
 
 /** "7.1:1", floored to one decimal so a value never reads as passing a
@@ -370,8 +369,9 @@ export default function BrandingPage() {
                 </div>
               )}
               <div className="min-w-0 flex-1">
-                <p className={labelCls}>{t("branding.logo")}</p>
+                <h2 className="card-title">{t("branding.logo")}</h2>
                 <p className={hintCls}>{t("branding.logoHint")}</p>
+                <p className="text-[11.5px] leading-4 text-g500">{t("branding.logoHintMore")}</p>
               </div>
               {company.logo_url ? (
                 <button
@@ -383,8 +383,12 @@ export default function BrandingPage() {
                   {t("branding.remove")}
                 </button>
               ) : null}
-              <label className="inline-flex h-8 cursor-pointer items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill">
-                {logoBusy ? "…" : company.logo_url ? t("branding.replace") : t("branding.upload")}
+              <label
+                aria-busy={logoBusy || undefined}
+                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill"
+              >
+                {logoBusy ? <Loader2 aria-hidden className="h-3.5 w-3.5 animate-spin" /> : null}
+                {company.logo_url ? t("branding.replace") : t("branding.upload")}
                 <input
                   type="file"
                   accept="image/png,image/jpeg,image/svg+xml,.png,.jpg,.jpeg,.svg"
@@ -423,7 +427,7 @@ export default function BrandingPage() {
 
           <div className="card space-y-4 p-4">
             <div>
-              <p className={labelCls}>{t("branding.theme")}</p>
+              <h2 className="card-title">{t("branding.theme")}</h2>
               <p className={hintCls}>{t("branding.themeHint")}</p>
             </div>
 
@@ -514,26 +518,32 @@ export default function BrandingPage() {
               <p id={radiusId} className="text-[13px] font-medium text-g700">
                 {t("branding.radius")}
               </p>
+              {/* native radios styled as a segmented control: one tab stop,
+                  arrow keys move the selection (the browser's radio group) */}
               <div
                 role="radiogroup"
                 aria-labelledby={radiusId}
                 className="inline-flex rounded-md border border-edge p-0.5"
               >
                 {RADIUS_OPTIONS.map((option) => (
-                  <button
+                  <label
                     key={option.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={radius === option.value}
-                    onClick={() => changeRadius(option.value)}
-                    className={`inline-flex h-7 items-center rounded-[6px] px-3 text-[12.5px] font-medium ${
+                    className={`inline-flex h-7 cursor-pointer items-center rounded-[6px] px-3 text-[12.5px] font-medium ${
                       radius === option.value
                         ? "bg-inverse text-inverse-foreground"
                         : "text-g500 hover:text-g700"
                     }`}
                   >
+                    <input
+                      type="radio"
+                      name={radiusId}
+                      value={option.value}
+                      checked={radius === option.value}
+                      onChange={() => changeRadius(option.value)}
+                      className="sr-only"
+                    />
                     {t(option.label)}
-                  </button>
+                  </label>
                 ))}
               </div>
             </div>
@@ -543,9 +553,13 @@ export default function BrandingPage() {
                 type="button"
                 onClick={save}
                 disabled={busy || !dirty || !validColor}
-                className="inline-flex h-9 items-center rounded-md bg-accent px-4 text-[13.5px] font-semibold text-white hover:brightness-[0.94] disabled:opacity-50"
+                aria-busy={busy || undefined}
+                // neutral, so the brand colour is the only colour on this page
+                // that changes with the theme
+                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-inverse px-4 text-[13.5px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
               >
-                {busy ? "…" : t("branding.save")}
+                {busy ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : null}
+                {t("branding.save")}
               </button>
               {dirty ? (
                 <>
@@ -574,9 +588,9 @@ export default function BrandingPage() {
             </div>
           </div>
 
-          <div className="card flex items-center gap-3 p-4">
+          <div className="card flex flex-wrap items-center gap-3 p-4">
             <div className="min-w-0 flex-1">
-              <p className={labelCls}>{t("branding.careersPage")}</p>
+              <h2 className="card-title">{t("branding.careersPage")}</h2>
               <p className="mt-1 font-mono text-[13px] text-g700">
                 {careersDisplay(company.mode, company.slug, company.careers_domain)}
               </p>
@@ -587,6 +601,16 @@ export default function BrandingPage() {
               className="inline-flex h-8 items-center gap-1.5 rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill"
               onError={() => setError(t("branding.copyFailed"))}
             />
+            <a
+              href={careersUrl(company.mode, company.slug, company.careers_domain)}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={t("branding.openCareersLabel")}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill"
+            >
+              {t("branding.openCareers")}
+              <ExternalLink aria-hidden className="h-3 w-3" />
+            </a>
           </div>
 
           <CustomDomainCard />

@@ -366,11 +366,12 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
       locator.evaluate((el) => getComputedStyle(el).borderRadius);
     await expect(previewApply).toBeVisible();
     const radiusGroup = page.getByRole("radiogroup", { name: "Corner radius" });
-    await radiusGroup.getByRole("radio", { name: "Sharp" }).click();
+    // native radios, sr-only inside segment labels: a user clicks the label
+    await radiusGroup.locator("label", { hasText: /^Sharp$/ }).click();
     await expect.poll(() => radiusOf(previewApply), "sharp preview").toBe("4px");
-    await radiusGroup.getByRole("radio", { name: "Round" }).click();
+    await radiusGroup.locator("label", { hasText: /^Round$/ }).click();
     await expect.poll(() => radiusOf(previewApply), "round preview").toBe("14px");
-    await radiusGroup.getByRole("radio", { name: "Default" }).click();
+    await radiusGroup.locator("label", { hasText: /^Default$/ }).click();
     await expect.poll(() => radiusOf(previewApply), "default preview").toBe("10px");
     // the preview is forced into one theme at a time; the switch never
     // touches the admin page's own theme

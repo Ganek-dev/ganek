@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -107,10 +107,7 @@ describe("BrandingPage", () => {
     // near-black default: white text 17.7:1
     expect(screen.getByText("Button text is readable (17.7:1)")).toBeInTheDocument();
     expect(screen.getByLabelText("Brand color")).toHaveValue("#18181b");
-    expect(screen.getByRole("radio", { name: "Default" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    expect(screen.getByRole("radio", { name: "Default" })).toBeChecked();
   });
 
   it("hydrates saved theme values", async () => {
@@ -119,7 +116,7 @@ describe("BrandingPage", () => {
     );
     render(<BrandingPage />);
     expect(await screen.findByLabelText("Brand color")).toHaveValue("#E4572E");
-    expect(screen.getByRole("radio", { name: "Round" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "Round" })).toBeChecked();
   });
 
   it("saves color and radius, sending null for defaults", async () => {
@@ -301,6 +298,86 @@ describe("BrandingPage", () => {
     expect(mocked.removeLogo).not.toHaveBeenCalled();
   });
 
+  it("moves the radius selection with the arrow keys from one tab stop", async () => {
+    const user = userEvent.setup();
+    render(<BrandingPage />);
+    const def = await screen.findByRole("radio", { name: "Default" });
+    const group = screen.getByRole("radiogroup", { name: "Corner radius" });
+    // native radios share one name, so the browser gives the group one tab stop
+    const names = within(group)
+      .getAllByRole("radio")
+      .map((radio) => radio.getAttribute("name"));
+    expect(new Set(names).size).toBe(1);
+    def.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByRole("radio", { name: "Round" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Round" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Save theme" })).toBeEnabled();
+    await user.keyboard("{ArrowLeft}");
+    expect(screen.getByRole("radio", { name: "Default" })).toBeChecked();
+  });
+
+  it("heads every card with one h2 card title", async () => {
+    render(<BrandingPage />);
+    await screen.findByLabelText("Brand color");
+    const preview = screen.getByRole("complementary");
+    const titles = screen
+      .getAllByRole("heading", { level: 2 })
+      .filter((heading) => !preview.contains(heading));
+    expect(titles.map((heading) => heading.textContent)).toEqual(["Logo", "Theme", "Careers page"]);
+    for (const heading of titles) expect(heading).toHaveClass("card-title");
+  });
+
+  it("keeps the Save label while saving, with a busy spinner", async () => {
+    let finish: (value: CompanyAdmin) => void = () => {};
+    mocked.updateBranding.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    render(<BrandingPage />);
+    await userEvent.click(await screen.findByRole("radio", { name: "Round" }));
+    const save = screen.getByRole("button", { name: "Save theme" });
+    await userEvent.click(save);
+    expect(save).toHaveAttribute("aria-busy", "true");
+    expect(save).toHaveTextContent(/^Save theme$/);
+    await act(async () => finish(makeCompany({ theme: { radius: "round" } })));
+    expect(save).not.toHaveAttribute("aria-busy");
+  });
+
+  it("keeps the Upload label while a logo uploads", async () => {
+    let finish: (value: CompanyAdmin) => void = () => {};
+    mocked.uploadLogo.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    render(<BrandingPage />);
+    const label = (await screen.findByText("Upload")).closest("label")!;
+    const input = label.querySelector("input")!;
+    await userEvent.upload(input, new File(["x"], "logo.png", { type: "image/png" }));
+    expect(label).toHaveAttribute("aria-busy", "true");
+    expect(label).toHaveTextContent(/^Upload$/);
+    await act(async () => finish(makeCompany()));
+    expect(label).not.toHaveAttribute("aria-busy");
+  });
+
+  it("uses a neutral Save so the brand is the only colour that changes", async () => {
+    render(<BrandingPage />);
+    const save = await screen.findByRole("button", { name: "Save theme" });
+    expect(save).toHaveClass("bg-inverse", "text-inverse-foreground");
+    expect(save).not.toHaveClass("bg-accent");
+  });
+
+  it("offers Open next to Copy for the careers page", async () => {
+    render(<BrandingPage />);
+    const open = await screen.findByRole("link", { name: "Open careers page" });
+    expect(open).toHaveAttribute("href", `${window.location.origin}/c/acme`);
+    expect(open).toHaveAttribute("target", "_blank");
+    expect(open).toHaveAttribute("rel", "noopener noreferrer");
+    expect(open).toHaveTextContent("Open");
+    const copy = screen.getByRole("button", { name: "Copy careers URL" });
+    expect(copy.parentElement).toContainElement(open);
+  });
+
+  it("splits the logo hint into a short format line and a quieter second line", async () => {
+    render(<BrandingPage />);
+    expect(await screen.findByText("PNG, JPG or SVG, max 2 MB")).toBeInTheDocument();
+    expect(screen.getByText(/^Shown on every candidate page\./)).toHaveClass("text-[11.5px]");
+  });
+
   it("keeps Save off until the theme changes, and offers Reset", async () => {
     mocked.get.mockResolvedValue(makeCompany({ theme: { primary_color: "#E4572E" } }));
     render(<BrandingPage />);
@@ -318,7 +395,7 @@ describe("BrandingPage", () => {
     expect(save).toBeEnabled();
     expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Reset" }));
-    expect(screen.getByRole("radio", { name: "Default" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "Default" })).toBeChecked();
     expect(save).toBeDisabled();
     expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
 
@@ -449,7 +526,7 @@ describe("BrandingPage in German", () => {
     expect(readout).toHaveTextContent("Links und Timer: wir verwenden #18181b auf Hell und");
     expect(readout).toHaveTextContent("Dunkel 1,0:1 - zu niedrig");
     expect(screen.getByRole("radiogroup", { name: "Eckenradius" })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "Standard" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "Standard" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "Eckig" })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Rund" })).toBeInTheDocument();
     expect(screen.getByText("Karriereseite")).toBeInTheDocument();

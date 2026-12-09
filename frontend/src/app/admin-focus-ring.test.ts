@@ -68,6 +68,18 @@ describe("admin: one focus ring", () => {
     expect(read("components/JobForm.tsx").match(/data-field/g)).toHaveLength(2);
   });
 
+  it("a visually hidden input hands a 2px ring to the label that wraps it", () => {
+    const rule = css.match(
+      /\.admin-focus label:has\(> input\.sr-only:focus-visible\)\s*\{([^}]*)\}/,
+    );
+    expect(rule).not.toBeNull();
+    expect(rule![1]).toContain("outline: 2px solid var(--focus-ring)");
+    expect(rule![1]).toContain("outline-offset: 2px");
+    // Branding: logo upload and the corner radius segments are such labels
+    const branding = read("app/admin/(settings)/branding/page.tsx");
+    expect(branding.match(/className="sr-only"/g)?.length).toBeGreaterThanOrEqual(2);
+  });
+
   it("the applicants page and the dialog content carry the scope", () => {
     expect(read("app/admin/applicants/page.tsx")).toMatch(/<section className="admin-focus /);
     expect(read("components/ui/dialog.tsx")).toContain("shadow-lg admin-focus ");
