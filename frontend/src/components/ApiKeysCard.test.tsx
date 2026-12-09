@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { apiKeys, type ApiKey } from "@/lib/api";
+import { ApiError, apiKeys, type ApiKey } from "@/lib/api";
 import { LocaleProvider } from "@/lib/i18n/locale";
 
 import { ApiKeysCard } from "./ApiKeysCard";
@@ -29,6 +29,64 @@ describe("ApiKeysCard", () => {
     expect(screen.getByTestId("api-keys-card")).toHaveTextContent(
       "lists applicants, exports and fetches CVs",
     );
+  });
+
+  const live: ApiKey = {
+    id: "k9",
+    name: "HRIS sync",
+    prefix: "gk_live_ef56",
+    scope: "read",
+    created_at: "2026-10-01T10:00:00Z",
+    last_used_at: null,
+    revoked_at: null,
+  };
+
+  it("moves focus into the revoke confirm and Keep hands it back", async () => {
+    mocked.list.mockResolvedValue([live]);
+    render(<ApiKeysCard />);
+    await userEvent.click(await screen.findByRole("button", { name: "Revoke HRIS sync" }));
+    const group = screen.getByRole("group", { name: "Revoke HRIS sync?" });
+    const confirm = within(group).getByRole("button", { name: "Revoke key" });
+    expect(document.activeElement).toBe(confirm);
+
+    await userEvent.click(within(group).getByRole("button", { name: "Keep" }));
+    expect(screen.queryByRole("group", { name: "Revoke HRIS sync?" })).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Revoke HRIS sync" }));
+  });
+
+  it("keeps the create form closed until New key, and Cancel closes it again", async () => {
+    mocked.list.mockResolvedValue([]);
+    render(<ApiKeysCard />);
+    await screen.findByText("No keys yet.");
+    expect(screen.queryByLabelText("Key name")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create key" })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "New key" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("Key name"));
+    await userEvent.type(screen.getByLabelText("Key name"), "Draft");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByLabelText("Key name")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "New key" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "New key" }));
+    expect(screen.getByLabelText("Key name")).toHaveValue("");
+  });
+
+  it("shows a rejected name next to the field, not as a raw server message", async () => {
+    mocked.list.mockResolvedValue([]);
+    mocked.create.mockRejectedValueOnce(
+      new ApiError(422, "String should have at most 100 characters", [
+        { loc: ["body", "name"], msg: "String should have at most 100 characters" },
+      ]),
+    );
+    render(<ApiKeysCard />);
+    await userEvent.click(await screen.findByRole("button", { name: "New key" }));
+    await userEvent.type(screen.getByLabelText("Key name"), "Zapier");
+    await userEvent.click(screen.getByRole("button", { name: "Create key" }));
+    const input = screen.getByLabelText("Key name");
+    await vi.waitFor(() => expect(input).toHaveAttribute("aria-invalid", "true"));
+    expect(input).toHaveAccessibleDescription("Give the key a name of up to 100 characters.");
+    expect(screen.queryByText("String should have at most 100 characters")).not.toBeInTheDocument();
   });
 });
 
@@ -72,6 +130,7 @@ describe("ApiKeysCard in German", () => {
     renderGerman();
     const card = screen.getByTestId("api-keys-card");
     expect(within(card).getByText("API-Schlüssel")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Neuer Schlüssel" }));
     expect(card).toHaveTextContent("read listet Bewerbungen auf");
     expect(within(card).getByText("write", { selector: "p > span" })).toHaveClass("font-mono");
     expect(screen.getByLabelText("Name des Schlüssels")).toBeInTheDocument();
@@ -81,7 +140,8 @@ describe("ApiKeysCard in German", () => {
     expect(screen.getByText("widerrufen am 5. Okt.")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Zapier widerrufen" }));
-    expect(screen.getByRole("button", { name: "Schlüssel widerrufen" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Zapier widerrufen?" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Schlüssel widerrufen" })).toHaveFocus();
     expect(screen.getByRole("button", { name: "Behalten" })).toBeInTheDocument();
   });
 
@@ -90,6 +150,7 @@ describe("ApiKeysCard in German", () => {
     mocked.create.mockResolvedValue({ ...keys[0], secret: "gk_live_SECRET" });
     renderGerman();
     expect(await screen.findByText("Noch keine Schlüssel.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Neuer Schlüssel" }));
     await userEvent.type(screen.getByLabelText("Name des Schlüssels"), "Zapier");
     await userEvent.click(screen.getByRole("button", { name: "Schlüssel erstellen" }));
     expect(await screen.findByRole("status")).toHaveTextContent(

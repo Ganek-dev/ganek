@@ -1,21 +1,26 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { KeyRound } from "lucide-react";
+import { KeyRound, Plus } from "lucide-react";
 
 import { SecretRevealBanner } from "@/components/SecretRevealBanner";
-import { apiKeys, type ApiKey, type ApiKeyCreated, type ApiKeyScope } from "@/lib/api";
+import { ApiError, apiKeys, type ApiKey, type ApiKeyCreated, type ApiKeyScope } from "@/lib/api";
 import { richText, useLocale } from "@/lib/i18n/locale";
 import { INTL_LOCALES } from "@/lib/i18n/messages";
 
 /** Developers page card (card D4 part A): mint, list and revoke the
  * company's API keys. The secret is readable once, right after creation;
  * the list only ever shows the prefix. Revoked keys stay listed, struck
- * through, so the trail matches the activity log. */
+ * through, so the trail matches the activity log. The create form opens on
+ * demand, and the inline revoke confirm takes focus (Keep hands it back to
+ * Revoke) so screen readers hear the question. */
 
 const inputCls =
-  "h-9 rounded-md border-[1.5px] border-edge bg-surface px-3 text-[13px] outline-none focus:border-accent";
+  "h-9 rounded-md border-[1.5px] border-edge bg-surface px-3 text-[13px] outline-none focus:border-accent aria-[invalid=true]:border-red-500";
+
+/** Row and secondary buttons: 36px tall on phones, compact from `sm` up. */
+const rowBtn = "inline-flex h-9 items-center rounded-md text-[12px] sm:h-7";
 
 export function ApiKeysCard() {
   const { locale, t } = useLocale();
@@ -26,6 +31,24 @@ export function ApiKeysCard() {
   const [created, setCreated] = useState<ApiKeyCreated | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const newKeyRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const revokeRefs = useRef(new Map<string, HTMLButtonElement>());
+  // where focus goes after the next render: the open confirm, a Revoke
+  // button handed back by Keep, or the New key button after Cancel
+  const focusNext = useRef<"confirm" | "newKey" | { revoke: string } | null>(null);
+
+  useEffect(() => {
+    const target = focusNext.current;
+    if (target === null) return;
+    focusNext.current = null;
+    if (target === "confirm") confirmRef.current?.focus();
+    else if (target === "newKey") newKeyRef.current?.focus();
+    else revokeRefs.current.get(target.revoke)?.focus();
+  });
 
   function reload() {
     apiKeys
@@ -47,17 +70,39 @@ export function ApiKeysCard() {
   async function handleCreate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setError(null);
+    setNameError(null);
+    setCreateError(null);
     try {
       const key = await apiKeys.create({ name: name.trim(), scope });
       setCreated(key);
       setName("");
+      setFormOpen(false);
       reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("apiKeys.createFailed"));
+      if (err instanceof ApiError && err.status === 422) setNameError(t("apiKeys.nameInvalid"));
+      else setCreateError(err instanceof Error ? err.message : t("apiKeys.createFailed"));
     } finally {
       setBusy(false);
     }
+  }
+
+  function closeForm() {
+    setFormOpen(false);
+    setName("");
+    setScope("read");
+    setNameError(null);
+    setCreateError(null);
+    focusNext.current = "newKey";
+  }
+
+  function openConfirm(id: string) {
+    setConfirmId(id);
+    focusNext.current = "confirm";
+  }
+
+  function keep(id: string) {
+    setConfirmId(null);
+    focusNext.current = { revoke: id };
   }
 
   async function handleRevoke(id: string) {
@@ -77,6 +122,17 @@ export function ApiKeysCard() {
       <div className="flex items-center gap-2">
         <KeyRound aria-hidden className="h-4 w-4 text-g500" />
         <p className="text-[13.5px] font-semibold">{t("apiKeys.title")}</p>
+        {formOpen ? null : (
+          <button
+            ref={newKeyRef}
+            type="button"
+            onClick={() => setFormOpen(true)}
+            className={`${rowBtn} ml-auto gap-1.5 border border-edge px-3 text-g700 hover:bg-muted-fill`}
+          >
+            <Plus aria-hidden className="h-3.5 w-3.5" />
+            {t("apiKeys.new")}
+          </button>
+        )}
       </div>
       <p className="mt-1 text-[12.5px] leading-[18px] text-g500">
         {richText(t("apiKeys.description"), {
@@ -95,37 +151,71 @@ export function ApiKeysCard() {
         />
       ) : null}
 
-      <form onSubmit={handleCreate} className="mt-3 flex flex-wrap items-end gap-2">
-        <label className="flex flex-col gap-1">
-          <span className="text-[12px] text-g500">{t("apiKeys.name")}</span>
-          <input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            required
-            maxLength={100}
-            placeholder="Zapier"
-            className={`${inputCls} w-44`}
-          />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-[12px] text-g500">{t("apiKeys.scope")}</span>
-          <select
-            value={scope}
-            onChange={(event) => setScope(event.target.value as ApiKeyScope)}
-            className={inputCls}
-          >
-            <option value="read">read</option>
-            <option value="write">write</option>
-          </select>
-        </label>
-        <button
-          type="submit"
-          disabled={busy || name.trim() === ""}
-          className="inline-flex h-9 items-center rounded-md bg-inverse px-3 text-[13px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
+      {formOpen ? (
+        <form
+          onSubmit={handleCreate}
+          noValidate
+          className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start"
         >
-          {t("apiKeys.create")}
-        </button>
-      </form>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="api-key-name-input" className="text-[12px] text-g500">
+              {t("apiKeys.name")}
+            </label>
+            <input
+                id="api-key-name-input"
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value);
+                setNameError(null);
+              }}
+              autoFocus
+              required
+              maxLength={100}
+              placeholder="Zapier"
+              aria-invalid={nameError ? true : undefined}
+              aria-describedby={nameError ? "api-key-name-error" : undefined}
+              className={`${inputCls} w-full sm:w-44`}
+            />
+            {nameError ? (
+              <span id="api-key-name-error" className="text-[12px] text-red-600 dark:text-red-400">
+                {nameError}
+              </span>
+            ) : null}
+          </div>
+          <label className="flex flex-col gap-1">
+            <span className="text-[12px] text-g500">{t("apiKeys.scope")}</span>
+            <select
+              value={scope}
+              onChange={(event) => setScope(event.target.value as ApiKeyScope)}
+              className={inputCls}
+            >
+              <option value="read">read</option>
+              <option value="write">write</option>
+            </select>
+          </label>
+          <div className="flex items-center gap-2 sm:mt-[22px]">
+            <button
+              type="submit"
+              disabled={busy || name.trim() === ""}
+              className="inline-flex h-9 items-center rounded-md bg-inverse px-3 text-[13px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
+            >
+              {t("apiKeys.create")}
+            </button>
+            <button
+              type="button"
+              onClick={closeForm}
+              className="inline-flex h-9 items-center rounded-md px-3 text-[13px] text-g700 hover:bg-muted-fill"
+            >
+              {t("apiKeys.cancel")}
+            </button>
+          </div>
+          {createError ? (
+            <p role="alert" className="text-[12.5px] text-red-600 dark:text-red-400 sm:basis-full">
+              {createError}
+            </p>
+          ) : null}
+        </form>
+      ) : null}
 
       {error ? (
         <p role="alert" className="mt-2 text-[12.5px] text-red-600 dark:text-red-400">
@@ -156,28 +246,37 @@ export function ApiKeysCard() {
                   : t("apiKeys.lastUsed", { date: formatDate(key.last_used_at) })}
               </span>
               {key.revoked_at ? null : confirmId === key.id ? (
-                <span className="flex items-center gap-1.5">
+                <span
+                  role="group"
+                  aria-label={t("apiKeys.confirmGroup", { name: key.name })}
+                  className="flex items-center gap-1.5"
+                >
                   <button
+                    ref={confirmRef}
                     type="button"
                     onClick={() => void handleRevoke(key.id)}
-                    className="inline-flex h-7 items-center rounded-md bg-red-600 px-2.5 text-[12px] font-semibold text-white hover:bg-red-700"
+                    className={`${rowBtn} bg-red-600 px-2.5 font-semibold text-white hover:bg-red-700`}
                   >
                     {t("apiKeys.revokeConfirm")}
                   </button>
                   <button
                     type="button"
-                    onClick={() => setConfirmId(null)}
-                    className="inline-flex h-7 items-center rounded-md border border-edge px-2.5 text-[12px] text-g700"
+                    onClick={() => keep(key.id)}
+                    className={`${rowBtn} border border-edge px-2.5 text-g700`}
                   >
                     {t("apiKeys.keep")}
                   </button>
                 </span>
               ) : (
                 <button
+                  ref={(node) => {
+                    if (node) revokeRefs.current.set(key.id, node);
+                    else revokeRefs.current.delete(key.id);
+                  }}
                   type="button"
                   aria-label={t("apiKeys.revokeName", { name: key.name })}
-                  onClick={() => setConfirmId(key.id)}
-                  className="inline-flex h-7 items-center rounded-md border border-edge px-2.5 text-[12px] text-g700 hover:border-red-400 hover:text-red-600"
+                  onClick={() => openConfirm(key.id)}
+                  className={`${rowBtn} border border-edge px-2.5 text-g700 hover:border-red-400 hover:text-red-600`}
                 >
                   {t("apiKeys.revoke")}
                 </button>
