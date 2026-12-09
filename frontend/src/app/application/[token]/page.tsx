@@ -108,7 +108,7 @@ function StatusFrame({
   children: React.ReactNode;
 }) {
   return (
-    <main className="min-h-screen bg-surface text-foreground" style={style}>
+    <main className="candidate-focus min-h-screen bg-surface text-foreground" style={style}>
       <header className="border-b border-edge">
         <div
           data-testid="status-header"
@@ -258,7 +258,7 @@ function ExpiredLink({ token }: { token: string }) {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-surface px-6 py-16 text-foreground">
+    <main className="candidate-focus flex min-h-screen items-center justify-center bg-surface px-6 py-16 text-foreground">
       <div className="w-full max-w-[380px] text-center">
         <div className="font-mono text-xs tracking-[0.08em] text-g500">Status link</div>
         <h1 className="mt-3 font-heading text-[25px] leading-[1.2] font-semibold">
@@ -603,7 +603,7 @@ export default function StatusPage() {
               key: "review",
               state: "current",
               title: "Under review",
-              titleClass: "text-brand",
+              titleClass: "text-brand-text",
               detail: (
                 <span className="max-w-[380px] text-[13.5px] leading-5 text-g600">
                   The hiring team is looking at your application{together}. You&apos;ll hear
@@ -625,7 +625,7 @@ export default function StatusPage() {
             state: "upcoming",
             title: "Decision",
             detail: (
-              <span className="font-mono text-[11.5px] text-g400">
+              <span className="max-w-[380px] text-[13.5px] leading-5 text-g600">
                 {status.decision_overdue
                   ? `planned for ${formatDay(status.decision_expected_by)} - running late, you'll still hear back by email`
                   : `expected by ${formatDay(status.decision_expected_by)}`}
@@ -702,7 +702,7 @@ export default function StatusPage() {
                   className={
                     "text-[15px] leading-6 font-semibold " +
                     (step.state === "upcoming" || step.state === "muted"
-                      ? "text-g400"
+                      ? "text-g500"
                       : (step.titleClass ?? ""))
                   }
                 >
@@ -715,7 +715,7 @@ export default function StatusPage() {
         </div>
 
         <div className="mt-9 flex flex-col gap-2 border-t border-edge pt-5 sm:flex-row sm:items-center sm:justify-between">
-          <span className="font-mono text-[11px] text-g400">
+          <span className="font-mono text-[12px] text-g500">
             This link is private to you - no account needed.
           </span>
           {withdrawn || decided || confirming ? null : (
