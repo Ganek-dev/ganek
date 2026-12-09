@@ -6,6 +6,8 @@ import { ChevronDown, Loader2, Mail } from "lucide-react";
 
 import { api, team, type TeamInvite, type TeamUser, type UserRole } from "@/lib/api";
 import { Menu, MenuContent, MenuDotsTrigger, MenuItem } from "@/components/ui/menu";
+import { useLocale } from "@/lib/i18n/locale";
+import type { MessageKey } from "@/lib/i18n/messages";
 
 /** Team page, handoff screen 12: invite bar (email + role + Send invite),
  * member rows (avatar with initials, role select chip, active-X-ago, ⋯
@@ -17,7 +19,9 @@ import { Menu, MenuContent, MenuDotsTrigger, MenuItem } from "@/components/ui/me
  * and menu (or Resend and Revoke) indented under the avatar, so long
  * emails truncate instead of running under the controls.
  * Password-based member creation was replaced by email invites (D6);
- * an Owner role is still future work. */
+ * an Owner role is still future work. All copy follows the admin language. */
+
+type Translate = ReturnType<typeof useLocale>["t"];
 
 const inputCls =
   "h-9 w-full rounded-md border border-edge bg-transparent px-3 text-sm outline-none focus:border-g400";
@@ -30,10 +34,10 @@ const AVATAR_PALETTE = [
   { bg: "bg-violet-100 dark:bg-violet-950", text: "text-violet-700 dark:text-violet-300" },
 ];
 
-const ROLE_LABELS: Record<UserRole, string> = {
-  admin: "Admin",
-  member: "Member",
-  reviewer: "Reviewer",
+const ROLE_LABELS: Record<UserRole, MessageKey> = {
+  admin: "team.roleAdmin",
+  member: "team.roleMember",
+  reviewer: "team.roleReviewer",
 };
 
 function displayName(user: { email: string; display_name?: string | null; display_label?: string }): string {
@@ -62,42 +66,43 @@ function avatarTone(email: string): (typeof AVATAR_PALETTE)[number] {
   return AVATAR_PALETTE[hash % AVATAR_PALETTE.length];
 }
 
-function relativeActivity(iso: string | null, now: Date = new Date()): string {
-  if (iso === null) return "never logged in";
+function relativeActivity(t: Translate, iso: string | null, now: Date = new Date()): string {
+  if (iso === null) return t("team.neverLoggedIn");
   const diff = now.getTime() - new Date(iso).getTime();
   const minutes = Math.round(diff / 60_000);
-  if (minutes < 2) return "active now";
-  if (minutes < 60) return `active ${minutes}m ago`;
+  if (minutes < 2) return t("team.activeNow");
+  if (minutes < 60) return t("team.activeMinutes", { n: minutes });
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `active ${hours}h ago`;
+  if (hours < 24) return t("team.activeHours", { n: hours });
   const days = Math.round(hours / 24);
-  if (days < 30) return `active ${days}d ago`;
+  if (days < 30) return t("team.activeDays", { n: days });
   const months = Math.round(days / 30);
-  return `active ${months}mo ago`;
+  return t("team.activeMonths", { n: months });
 }
 
-function inviteMeta(invite: TeamInvite, now: Date): string {
+function inviteMeta(t: Translate, invite: TeamInvite, now: Date): string {
   const invitedDays = Math.max(
     0,
     Math.floor((now.getTime() - new Date(invite.created_at).getTime()) / 86_400_000),
   );
-  const invited = invitedDays === 0 ? "invited today" : `invited ${invitedDays}d ago`;
+  const invited =
+    invitedDays === 0 ? t("team.invitedToday") : t("team.invitedDays", { n: invitedDays });
   const expiresDays = Math.ceil(
     (new Date(invite.expires_at).getTime() - now.getTime()) / 86_400_000,
   );
-  const expires = expiresDays <= 0 ? "expired" : `expires in ${expiresDays}d`;
-  return `${invited} · ${ROLE_LABELS[invite.role]} · ${expires}`;
+  const expires =
+    expiresDays <= 0 ? t("team.inviteExpired") : t("team.expiresDays", { n: expiresDays });
+  return `${invited} · ${t(ROLE_LABELS[invite.role])} · ${expires}`;
 }
 
 /** One line under the invite role select, phrased against Member. */
-const ROLE_HINTS: Record<UserRole, string> = {
-  member: "Member - runs day-to-day recruiting and reviews applicants",
-  admin: "Admin - everything a Member does, plus jobs, questions, team and branding",
-  reviewer: "Reviewer - sees only the applicants you hand them",
+const ROLE_HINTS: Record<UserRole, MessageKey> = {
+  member: "team.hintMember",
+  admin: "team.hintAdmin",
+  reviewer: "team.hintReviewer",
 };
 
-const SELF_REASON =
-  "This is you. Ask another admin to change your role, deactivate or remove you.";
+const ROLES: readonly UserRole[] = ["member", "admin", "reviewer"];
 
 type Confirm =
   | { kind: "deactivate" | "anonymize" | "seat"; id: string }
@@ -115,11 +120,13 @@ const confirmKeep =
 function ConfirmRow({
   text,
   yes,
+  keep,
   onYes,
   onKeep,
 }: {
   text: string;
   yes: string;
+  keep: string;
   onYes: () => void;
   onKeep: () => void;
 }) {
@@ -130,7 +137,7 @@ function ConfirmRow({
         {yes}
       </button>
       <button type="button" onClick={onKeep} className={confirmKeep}>
-        Keep
+        {keep}
       </button>
     </div>
   );
@@ -149,6 +156,7 @@ function errorText(err: unknown, fallback: string): string {
 }
 
 export default function TeamPage() {
+  const { t } = useLocale();
   const [users, setUsers] = useState<TeamUser[] | null>(null);
   const [invites, setInvites] = useState<TeamInvite[] | null>(null);
   const [meId, setMeId] = useState<string | null>(null);
@@ -181,12 +189,12 @@ export default function TeamPage() {
     team
       .list()
       .then(setUsers)
-      .catch((err: unknown) => setError(errorText(err, "Failed to load team")));
+      .catch((err: unknown) => setError(errorText(err, t("team.loadFailed"))));
     team
       .listInvites()
       .then(setInvites)
-      .catch((err: unknown) => setError(errorText(err, "Failed to load invites")));
-  }, []);
+      .catch((err: unknown) => setError(errorText(err, t("team.invitesLoadFailed"))));
+  }, [t]);
   useEffect(reload, [reload]);
 
   /** Every action starts from a clean slate: no old notice, no old error. */
@@ -228,10 +236,10 @@ export default function TeamPage() {
       await team.invite(email, inviteRole);
       form.reset();
       setInviteRole("member");
-      setNotice({ text: `Invite sent to ${email}` });
+      setNotice({ text: t("team.inviteSent", { email }) });
       reload();
     } catch (err) {
-      setError(errorText(err, "Failed to send invite"));
+      setError(errorText(err, t("team.inviteFailed")));
     } finally {
       setBusy(false);
     }
@@ -243,16 +251,16 @@ export default function TeamPage() {
       user.id,
       () => team.update(user.id, { role }),
       {
-        text: `Role changed to ${ROLE_LABELS[role]} for ${user.email}`,
+        text: t("team.roleChanged", { role: t(ROLE_LABELS[role]), email: user.email }),
         undo: () =>
           void rowAction(
             user.id,
             () => team.update(user.id, { role: previous }),
-            `Role changed back to ${ROLE_LABELS[previous]} for ${user.email}`,
-            "Undo failed",
+            t("team.roleChangedBack", { role: t(ROLE_LABELS[previous]), email: user.email }),
+            t("team.undoFailed"),
           ),
       },
-      "Role change failed",
+      t("team.roleFailed"),
     );
   }
 
@@ -261,22 +269,22 @@ export default function TeamPage() {
   const subtitle =
     users === null
       ? null
-      : `${memberCount} member${memberCount === 1 ? "" : "s"}` +
+      : t(memberCount === 1 ? "team.subtitleOne" : "team.subtitleMany", { count: memberCount }) +
         (pendingCount > 0
-          ? ` · ${pendingCount} pending invite${pendingCount === 1 ? "" : "s"}`
+          ? ` · ${t(pendingCount === 1 ? "team.pendingOne" : "team.pendingMany", { count: pendingCount })}`
           : "");
 
   return (
     <section className="space-y-4">
       <div>
-        <h1 className="font-heading text-[22px] font-semibold tracking-[-0.01em]">Team</h1>
+        <h1 className="font-heading text-[22px] font-semibold tracking-[-0.01em]">{t("nav.team")}</h1>
         {subtitle === null ? (
           <p className="mt-1 h-[19.5px]">
             <span
               aria-hidden
               className="inline-block h-3 w-40 animate-pulse rounded-sm bg-muted-fill align-middle"
             />
-            <span className="sr-only">Loading team</span>
+            <span className="sr-only">{t("team.loading")}</span>
           </p>
         ) : (
           <p className="mt-1 text-[13px] text-g500">{subtitle}</p>
@@ -298,7 +306,7 @@ export default function TeamPage() {
                 onClick={notice.undo}
                 className="font-medium underline underline-offset-2 hover:no-underline"
               >
-                Undo
+                {t("team.undo")}
               </button>
             ) : null}
           </span>
@@ -307,8 +315,7 @@ export default function TeamPage() {
 
       {demo ? (
         <p role="note" className="card px-3.5 py-3 text-[13px] text-g600">
-          Inviting teammates is off on the demo workspace: an invite would email a real
-          person and hand them the shared login.
+          {t("team.demoOff")}
         </p>
       ) : (
         <form onSubmit={sendInvite} className="card space-y-2 p-3.5">
@@ -317,8 +324,8 @@ export default function TeamPage() {
               name="email"
               type="email"
               required
-              aria-label="Invite email"
-              placeholder="colleague@company.com"
+              aria-label={t("team.inviteEmail")}
+              placeholder={t("team.invitePlaceholder")}
               className={`${inputCls} min-w-[220px] flex-1`}
             />
             <div className="relative">
@@ -326,13 +333,15 @@ export default function TeamPage() {
                 name="role"
                 value={inviteRole}
                 onChange={(event) => setInviteRole(event.target.value as UserRole)}
-                aria-label="Invite role"
+                aria-label={t("team.inviteRole")}
                 aria-describedby="invite-role-hint"
                 className="inline-flex h-9 appearance-none items-center rounded-md border border-edge bg-surface pr-8 pl-3 text-[13px] font-medium text-g700 outline-none focus:border-g400"
               >
-                <option value="member">Member</option>
-                <option value="admin">Admin</option>
-                <option value="reviewer">Reviewer</option>
+                {ROLES.map((role) => (
+                  <option key={role} value={role}>
+                    {t(ROLE_LABELS[role])}
+                  </option>
+                ))}
               </select>
               <ChevronDown
                 aria-hidden
@@ -347,15 +356,15 @@ export default function TeamPage() {
               {busy ? (
                 <>
                   <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
-                  <span className="sr-only">Sending invite</span>
+                  <span className="sr-only">{t("team.sendingInvite")}</span>
                 </>
               ) : (
-                "Send invite"
+                t("team.sendInvite")
               )}
             </button>
           </div>
           <p id="invite-role-hint" className="text-[12.5px] text-g500">
-            {ROLE_HINTS[inviteRole]}
+            {t(ROLE_HINTS[inviteRole])}
           </p>
         </form>
       )}
@@ -392,12 +401,12 @@ export default function TeamPage() {
                         </span>
                         {isSelf ? (
                           <span className="inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded-full border border-edge bg-muted-fill px-2 text-[11px] font-medium text-g700">
-                            You
+                            {t("team.you")}
                           </span>
                         ) : null}
                         {!user.is_active ? (
                           <span className="inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded-full border border-edge bg-muted-fill px-2 text-[11px] font-medium text-g500">
-                            deactivated
+                            {t("team.deactivatedBadge")}
                           </span>
                         ) : null}
                       </div>
@@ -409,7 +418,7 @@ export default function TeamPage() {
                       </p>
                       {isSelf ? (
                         <p id={reasonId} className="mt-0.5 text-[12px] text-g500">
-                          {SELF_REASON}
+                          {t("team.selfReason")}
                         </p>
                       ) : null}
                     </div>
@@ -417,16 +426,18 @@ export default function TeamPage() {
                   <div className="flex w-full items-center gap-3 pl-[46px] sm:w-auto sm:gap-3.5 sm:pl-0">
                     <div className="relative shrink-0">
                       <select
-                        aria-label={`Role for ${user.email}`}
+                        aria-label={t("team.roleFor", { email: user.email })}
                         aria-describedby={isSelf ? reasonId : undefined}
                         value={user.role}
                         disabled={isSelf}
                         onChange={(event) => changeRole(user, event.target.value as UserRole)}
                         className="inline-flex h-[30px] appearance-none items-center rounded-sm border border-edge bg-surface pr-7 pl-3 text-[12.5px] font-medium text-g700 outline-none focus:border-g400 disabled:opacity-60"
                       >
-                        <option value="member">Member</option>
-                        <option value="admin">Admin</option>
-                        <option value="reviewer">Reviewer</option>
+                        {ROLES.map((role) => (
+                          <option key={role} value={role}>
+                            {t(ROLE_LABELS[role])}
+                          </option>
+                        ))}
                       </select>
                       <ChevronDown
                         aria-hidden
@@ -434,10 +445,10 @@ export default function TeamPage() {
                       />
                     </div>
                     <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-g500 sm:w-[110px] sm:flex-none sm:text-right">
-                      {relativeActivity(user.last_login_at, now)}
+                      {relativeActivity(t, user.last_login_at, now)}
                     </span>
                     <Menu>
-                      <MenuDotsTrigger label={`Actions for ${user.email}`} />
+                      <MenuDotsTrigger label={t("team.actionsFor", { email: user.email })} />
                       <MenuContent>
                         {user.in_other_companies ? (
                           // the account is shared with another company: only
@@ -447,7 +458,7 @@ export default function TeamPage() {
                             onSelect={() => setConfirm({ kind: "seat", id: user.id })}
                             className="text-danger data-[disabled]:opacity-50"
                           >
-                            Remove from company…
+                            {t("team.removeFromCompany")}
                           </MenuItem>
                         ) : (
                           <>
@@ -459,20 +470,20 @@ export default function TeamPage() {
                                   : void rowAction(
                                       user.id,
                                       () => team.update(user.id, { is_active: true }),
-                                      `${user.email} reactivated`,
-                                      "Reactivate failed",
+                                      t("team.reactivated", { email: user.email }),
+                                      t("team.reactivateFailed"),
                                     )
                               }
                               className="data-[disabled]:opacity-50"
                             >
-                              {user.is_active ? "Deactivate…" : "Reactivate"}
+                              {user.is_active ? t("team.deactivate") : t("team.reactivate")}
                             </MenuItem>
                             <MenuItem
                               disabled={isSelf}
                               onSelect={() => setConfirm({ kind: "anonymize", id: user.id })}
                               className="text-danger data-[disabled]:opacity-50"
                             >
-                              Remove &amp; anonymize…
+                              {t("team.removeAnonymize")}
                             </MenuItem>
                           </>
                         )}
@@ -481,14 +492,15 @@ export default function TeamPage() {
                   </div>
                   {confirm?.id === user.id && confirm.kind === "deactivate" ? (
                     <ConfirmRow
-                      text={`Deactivate ${user.email}? They can no longer sign in until you reactivate them.`}
-                      yes="Yes, deactivate"
+                      text={t("team.confirmDeactivate", { email: user.email })}
+                      yes={t("team.yesDeactivate")}
+                      keep={t("team.keep")}
                       onYes={() =>
                         void rowAction(
                           user.id,
                           () => team.update(user.id, { is_active: false }),
-                          `${user.email} deactivated`,
-                          "Deactivate failed",
+                          t("team.deactivated", { email: user.email }),
+                          t("team.deactivateFailed"),
                         )
                       }
                       onKeep={() => setConfirm(null)}
@@ -496,14 +508,15 @@ export default function TeamPage() {
                   ) : null}
                   {confirm?.id === user.id && confirm.kind === "anonymize" ? (
                     <ConfirmRow
-                      text={`Remove ${user.email}? Their account is wiped and deactivated - this cannot be undone.`}
-                      yes="Yes, remove"
+                      text={t("team.confirmAnonymize", { email: user.email })}
+                      yes={t("team.yesRemove")}
+                      keep={t("team.keep")}
                       onYes={() =>
                         void rowAction(
                           user.id,
                           () => team.anonymize(user.id),
-                          "Removed",
-                          "Remove failed",
+                          t("team.removed"),
+                          t("team.removeFailed"),
                         )
                       }
                       onKeep={() => setConfirm(null)}
@@ -511,14 +524,15 @@ export default function TeamPage() {
                   ) : null}
                   {confirm?.id === user.id && confirm.kind === "seat" ? (
                     <ConfirmRow
-                      text={`Remove ${user.email} from this company? They keep their account and their other companies.`}
-                      yes="Yes, remove"
+                      text={t("team.confirmSeat", { email: user.email })}
+                      yes={t("team.yesRemove")}
+                      keep={t("team.keep")}
                       onYes={() =>
                         void rowAction(
                           user.id,
                           () => team.removeFromCompany(user.id),
-                          "Removed from the company",
-                          "Remove failed",
+                          t("team.removedFromCompany"),
+                          t("team.removeFailed"),
                         )
                       }
                       onKeep={() => setConfirm(null)}
@@ -546,11 +560,11 @@ export default function TeamPage() {
                         {invite.email}
                       </span>
                       <span className="inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2 text-[11px] font-medium text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
-                        invite pending
+                        {t("team.invitePending")}
                       </span>
                     </div>
                     <p className="mt-0.5 font-mono text-[11px] text-g500">
-                      {inviteMeta(invite, now)}
+                      {inviteMeta(t, invite, now)}
                     </p>
                   </div>
                 </div>
@@ -561,32 +575,33 @@ export default function TeamPage() {
                       void rowAction(
                         invite.id,
                         () => team.resendInvite(invite.id),
-                        `Invite re-sent to ${invite.email}`,
-                        "Failed to resend invite",
+                        t("team.inviteResent", { email: invite.email }),
+                        t("team.resendFailed"),
                       )
                     }
                     className="inline-flex h-[30px] items-center rounded-sm border border-edge bg-surface px-2.5 text-[12.5px] font-medium text-g700 hover:bg-muted-fill"
                   >
-                    Resend
+                    {t("team.resend")}
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirm({ kind: "revoke", id: invite.id })}
                     className="inline-flex h-[30px] items-center rounded-sm px-2.5 text-[12.5px] font-medium text-red-600 hover:bg-muted-fill dark:text-red-400"
                   >
-                    Revoke
+                    {t("team.revoke")}
                   </button>
                 </div>
                 {confirm?.id === invite.id && confirm.kind === "revoke" ? (
                   <ConfirmRow
-                    text={`Revoke the invite to ${invite.email}? Their invite link stops working.`}
-                    yes="Yes, revoke"
+                    text={t("team.confirmRevoke", { email: invite.email })}
+                    yes={t("team.yesRevoke")}
+                    keep={t("team.keep")}
                     onYes={() =>
                       void rowAction(
                         invite.id,
                         () => team.revokeInvite(invite.id),
-                        `Invite to ${invite.email} revoked`,
-                        "Failed to revoke invite",
+                        t("team.inviteRevoked", { email: invite.email }),
+                        t("team.revokeFailed"),
                       )
                     }
                     onKeep={() => setConfirm(null)}
@@ -600,17 +615,17 @@ export default function TeamPage() {
       )}
 
       <div className="flex flex-wrap gap-5 text-[12.5px] leading-[19px] text-g500">
-        <span>
-          <b className="font-semibold text-g700">Admin</b> - jobs, questions, team, branding
-        </span>
-        <span>
-          <b className="font-semibold text-g700">Member</b> - day-to-day recruiting, applicant
-          review
-        </span>
-        <span>
-          <b className="font-semibold text-g700">Reviewer</b> - sees only candidates handed to
-          them for an interview or a scorecard
-        </span>
+        {(
+          [
+            ["admin", "team.legendAdmin"],
+            ["member", "team.legendMember"],
+            ["reviewer", "team.legendReviewer"],
+          ] as const
+        ).map(([role, legend]) => (
+          <span key={role}>
+            <b className="font-semibold text-g700">{t(ROLE_LABELS[role])}</b> - {t(legend)}
+          </span>
+        ))}
       </div>
     </section>
   );

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { billingApi, companyApi, type BillingOut, type PlanOut } from "@/lib/api";
+import { LocaleProvider } from "@/lib/i18n/locale";
 
 import BillingSettingsPage from "./page";
 
@@ -67,6 +68,56 @@ describe("BillingSettingsPage", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    window.localStorage.clear();
+  });
+
+  it("speaks German with German dates when the admin language is German", async () => {
+    window.localStorage.setItem("ganek.admin.locale", "de");
+    mockedCompany.plan.mockResolvedValue(
+      makePlan({ plan: "starter", limits: { max_live_jobs: 5 }, live_jobs: 2 }),
+    );
+    mockedBilling.get.mockResolvedValue(
+      makeBilling({
+        plan: "starter",
+        status: "past_due",
+        current_period_end: "2027-01-15T12:00:00Z",
+        can_manage: true,
+      }),
+    );
+    render(
+      <LocaleProvider>
+        <BillingSettingsPage />
+      </LocaleProvider>,
+    );
+
+    expect(await screen.findByText("Aktueller Tarif")).toBeInTheDocument();
+    expect(screen.getByText("2 von 5 Stellen live")).toBeInTheDocument();
+    expect(screen.getByTestId("billing-status")).toHaveTextContent(
+      "Abo: Zahlung fehlgeschlagen - Stripe versucht die Karte erneut, verlängert sich am 15.1.2027",
+    );
+    expect(screen.getByRole("button", { name: "Abrechnung verwalten" })).toBeEnabled();
+    expect(screen.queryByText(/Manage billing|Current plan/)).toBeNull();
+  });
+
+  it("shows the trial end as a German date with the German days left", async () => {
+    window.localStorage.setItem("ganek.admin.locale", "de");
+    const ends = new Date(Date.now() + 3 * 86_400_000 - 60_000).toISOString();
+    mockedCompany.plan.mockResolvedValue(
+      makePlan({ limits: { max_live_jobs: null }, trial_ends_at: ends }),
+    );
+    mockedBilling.get.mockResolvedValue(makeBilling({ trial_ends_at: ends }));
+    render(
+      <LocaleProvider>
+        <BillingSettingsPage />
+      </LocaleProvider>,
+    );
+
+    const trial = await screen.findByTestId("billing-trial");
+    expect(trial).toHaveTextContent(
+      `noch 3 Tage, endet am ${new Date(ends).toLocaleDateString("de-DE")}.`,
+    );
+    expect(screen.getByTestId("billing-plan")).toHaveTextContent("Team-Testphase");
+    expect(screen.getByRole("button", { name: "Team wählen" })).toBeInTheDocument();
   });
 
   it("opens Stripe Checkout for the chosen plan and interval", async () => {

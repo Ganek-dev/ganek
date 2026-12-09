@@ -430,7 +430,7 @@ test("recruiter logs in, reviews the applicant, and advances the stage", async (
         };
       };
       const privacy = await frame("/admin/privacy", false);
-      expect(await frame("/admin/emails", true), "Emails frame").toEqual(privacy);
+      expect(await frame("/admin/hiring", true), "Hiring frame").toEqual(privacy);
       expect(await frame("/admin/account", false), "Account frame").toEqual(privacy);
     } finally {
       await page.evaluate(() => window.localStorage.removeItem("ganek.admin.locale"));

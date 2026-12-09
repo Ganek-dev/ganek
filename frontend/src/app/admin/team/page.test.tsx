@@ -1,8 +1,9 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, api, team, type TeamInvite, type TeamUser } from "@/lib/api";
+import { LocaleProvider } from "@/lib/i18n/locale";
 
 import TeamPage from "./page";
 
@@ -65,6 +66,45 @@ describe("TeamPage", () => {
     mocked.removeFromCompany.mockResolvedValue(undefined);
     mockedApi.providers.mockResolvedValue({ google: false, mode: "single" });
     mockedApi.me.mockResolvedValue({ ...admin, company_id: "c1", has_password: true } as never);
+  });
+
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("speaks German on every row and in the notices when the admin language is German", async () => {
+    window.localStorage.setItem("ganek.admin.locale", "de");
+    render(
+      <LocaleProvider>
+        <TeamPage />
+      </LocaleProvider>,
+    );
+    expect(await screen.findByText("2 Mitglieder · 1 offene Einladung")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Team" })).toBeInTheDocument();
+    expect(screen.getByText("aktiv vor 1 Std.")).toBeInTheDocument();
+    expect(screen.getByText("nie angemeldet")).toBeInTheDocument();
+    expect(screen.getByText("Einladung offen")).toBeInTheDocument();
+    expect(screen.getByText("eingeladen vor 2 T. · Mitglied · läuft in 5 T. ab")).toBeInTheDocument();
+    expect(screen.getByText("Sie")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Einladung senden" })).toBeInTheDocument();
+    expect(screen.getByText(/^Mitglied - erledigt das tägliche Recruiting/)).toBeInTheDocument();
+
+    const select = screen.getByLabelText("Rolle für dana.kowalska@x.dev");
+    expect(within(select).getByRole("option", { name: "Prüfer" })).toBeInTheDocument();
+    await userEvent.selectOptions(select, "admin");
+    const status = await screen.findByRole("status");
+    await waitFor(() =>
+      expect(status).toHaveTextContent("Rolle von dana.kowalska@x.dev auf Admin geändert"),
+    );
+    expect(within(status).getByRole("button", { name: "Rückgängig" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Widerrufen" }));
+    expect(
+      screen.getByText(
+        "Einladung an sofia@x.dev widerrufen? Der Einladungslink funktioniert dann nicht mehr.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Send invite|pending invite|never logged in/)).toBeNull();
   });
 
   async function openMemberMenu() {

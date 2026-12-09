@@ -5,6 +5,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ApiError, emailTemplates, type EmailTemplatePreview, type TemplateKind } from "@/lib/api";
 import { placeholderHelp, placeholderIssue, type PlaceholderIssue } from "@/lib/email-placeholders";
+import { useLocale } from "@/lib/i18n/locale";
+import type { MessageKey } from "@/lib/i18n/messages";
 
 /** The template editor (card "Candidate emails", PR 3): name, subject, a
  * plain-paragraph body, placeholder chips that insert at the cursor, and a
@@ -19,22 +21,20 @@ import { placeholderHelp, placeholderIssue, type PlaceholderIssue } from "@/lib/
  * scripts, opaque origin), with the plain-text part one toggle away.
  * Closing with unsaved changes (Escape, overlay, Close, Cancel) asks
  * "Discard changes?" first, and focus goes back to the button that opened
- * the editor (`returnFocusTo`), since the dialog has no Radix trigger. */
+ * the editor (`returnFocusTo`), since the dialog has no Radix trigger.
+ * Its copy follows the admin language; the template text and the preview
+ * stay as written (candidate emails are not translated here). */
 
-export const EXPLAINER = "The link and the privacy footer are always added by Ganek.";
 const DEBOUNCE_MS = 400;
 
 /** The fixed parts the renderer wraps around the template, per kind
  * (backend email_render._action_block + email_frame.card_html). */
-export const ADDED_BY_GANEK: Record<TemplateKind, string> = {
-  application_received: "the header, the sign-off and the privacy footer",
-  quiz_invite:
-    "the brand bar, the quiz details, the Start the assessment button with the link validity and the privacy footer",
-  quiz_reminder:
-    "the brand bar, the link expiry notice, the Take it now button and the privacy footer",
-  stage_advance:
-    "the brand bar, the sign-off, the application status link and the privacy footer",
-  rejection: "the header, the See open positions button, the sign-off and the privacy footer",
+export const ADDED_BY_GANEK: Record<TemplateKind, MessageKey> = {
+  application_received: "emails.addedApplicationReceived",
+  quiz_invite: "emails.addedQuizInvite",
+  quiz_reminder: "emails.addedQuizReminder",
+  stage_advance: "emails.addedStageAdvance",
+  rejection: "emails.addedRejection",
 };
 
 type PreviewFormat = "html" | "text";
@@ -75,6 +75,7 @@ export function EmailTemplateEditor({
   /** the button that opened the editor; focus returns there on close */
   returnFocusTo?: HTMLElement | null;
 }) {
+  const { t } = useLocale();
   const [name, setName] = useState(initial.name);
   const [subject, setSubject] = useState(initial.subject);
   const [body, setBody] = useState(initial.body);
@@ -106,8 +107,8 @@ export function EmailTemplateEditor({
 
   const textBlank = !subject.trim() || !body.trim();
   const issues: Record<Field, PlaceholderIssue | null> = {
-    subject: placeholderIssue("subject", subject, placeholders),
-    body: placeholderIssue("body", body, placeholders),
+    subject: placeholderIssue("subject", subject, placeholders, t),
+    body: placeholderIssue("body", body, placeholders, t),
   };
   const hasIssue = issues.subject !== null || issues.body !== null;
 
@@ -204,7 +205,7 @@ export function EmailTemplateEditor({
             onClick={() => applySuggestion(field, issue.token, issue.suggestion as string)}
             className="mt-0.5 font-medium text-g700 underline underline-offset-2 hover:text-foreground"
           >
-            {`Did you mean {{${issue.suggestion}}}?`}
+            {t("emails.didYouMean", { token: `{{${issue.suggestion}}}` })}
           </button>
         ) : null}
       </div>
@@ -235,7 +236,7 @@ export function EmailTemplateEditor({
       else await emailTemplates.create({ kind, ...payload });
       onSaved();
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "Save failed");
+      setSaveError(err instanceof Error ? err.message : t("emails.saveFailed"));
     } finally {
       setSaving(false);
     }
@@ -249,12 +250,16 @@ export function EmailTemplateEditor({
       }}
     >
       <DialogContent className="max-w-2xl" onCloseAutoFocus={returnFocus}>
-        <DialogTitle>{initial.id ? `Edit ${initial.name}` : `New ${label} template`}</DialogTitle>
-        <DialogDescription>{EXPLAINER}</DialogDescription>
+        <DialogTitle>
+          {initial.id
+            ? t("emails.editTitle", { name: initial.name })
+            : t("emails.newTitle", { label })}
+        </DialogTitle>
+        <DialogDescription>{t("emails.explainer")}</DialogDescription>
         <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
           <div className="space-y-3">
             <label className="block text-[13px] font-medium text-g700">
-              Name
+              {t("emails.name")}
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -263,7 +268,7 @@ export function EmailTemplateEditor({
               />
             </label>
             <label className="block text-[13px] font-medium text-g700">
-              Subject
+              {t("emails.subject")}
               <input
                 ref={subjectRef}
                 value={subject}
@@ -279,7 +284,7 @@ export function EmailTemplateEditor({
             </label>
             {fieldError("subject")}
             <label className="block text-[13px] font-medium text-g700">
-              Body
+              {t("emails.body")}
               <textarea
                 ref={bodyRef}
                 value={body}
@@ -294,9 +299,9 @@ export function EmailTemplateEditor({
               />
             </label>
             {fieldError("body")}
-            <div className="flex flex-wrap gap-1.5" aria-label="Placeholders">
+            <div className="flex flex-wrap gap-1.5" aria-label={t("emails.placeholders")}>
               {placeholders.map((placeholder) => {
-                const help = placeholderHelp(placeholder);
+                const help = placeholderHelp(placeholder, t);
                 const example = sample?.[placeholder] || help.example;
                 return (
                   <button
@@ -314,18 +319,18 @@ export function EmailTemplateEditor({
             </div>
             <details className="text-[12px] text-g600">
               <summary className="cursor-pointer font-medium text-g700">
-                What the placeholders mean
+                {t("emails.placeholdersMeaning")}
               </summary>
               <dl className="mt-1.5 space-y-1">
                 {placeholders.map((placeholder) => {
-                  const help = placeholderHelp(placeholder);
+                  const help = placeholderHelp(placeholder, t);
                   const example = sample?.[placeholder] || help.example;
                   return (
                     <div key={placeholder} id={`${ids}-ph-${placeholder}`}>
                       <dt className="inline font-mono text-[11px] text-g700">{`{{${placeholder}}}`}</dt>{" "}
                       <dd className="inline">
                         {help.label}
-                        {example ? `, for example ${example}` : ""}
+                        {example ? t("emails.forExample", { example }) : ""}
                       </dd>
                     </div>
                   );
@@ -333,21 +338,21 @@ export function EmailTemplateEditor({
               </dl>
             </details>
             <p className="text-[11.5px] text-g500">
-              The first paragraph is the heading of the email. Paragraphs are separated by a blank line.
+              {t("emails.paragraphs")}
             </p>
           </div>
           <div>
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[13px] font-medium text-g700">Preview</p>
+              <p className="text-[13px] font-medium text-g700">{t("emails.preview")}</p>
               <div
                 role="group"
-                aria-label="Preview format"
+                aria-label={t("emails.previewFormat")}
                 className="inline-flex rounded-md border border-edge p-0.5"
               >
                 {(
                   [
-                    ["html", "Email"],
-                    ["text", "Plain text"],
+                    ["html", t("emails.formatEmail")],
+                    ["text", t("emails.formatText")],
                   ] as const
                 ).map(([value, text]) => (
                   <button
@@ -370,10 +375,10 @@ export function EmailTemplateEditor({
               </p>
             ) : null}
             {preview.kind === "error" ? (
-              <p className="mt-1 text-[12.5px] text-g600">Preview unavailable.</p>
+              <p className="mt-1 text-[12.5px] text-g600">{t("emails.previewUnavailable")}</p>
             ) : null}
             {preview.kind === "loading" && !stale ? (
-              <div aria-busy="true" aria-label="Loading preview" className="mt-1 space-y-2">
+              <div aria-busy="true" aria-label={t("emails.previewLoading")} className="mt-1 space-y-2">
                 <div className="h-5 w-48 animate-pulse rounded-sm bg-muted-fill" />
                 <div className="h-72 animate-pulse rounded-md bg-muted-fill" />
               </div>
@@ -385,14 +390,14 @@ export function EmailTemplateEditor({
                 className={stale ? "opacity-50" : undefined}
               >
                 <p className="mt-1 text-[13px] text-g600">
-                  Subject:{" "}
+                  {t("emails.previewSubject")}{" "}
                   <span className="font-medium text-foreground">{shown.subject}</span>
                 </p>
                 {format === "html" ? (
                   // empty sandbox: no scripts, no forms, no top navigation,
                   // an opaque origin; srcdoc inherits the page CSP
                   <iframe
-                    title="Email preview"
+                    title={t("emails.previewFrame")}
                     sandbox=""
                     srcDoc={shown.html}
                     className="mt-2 block h-72 w-full rounded-md border border-edge bg-white"
@@ -409,11 +414,11 @@ export function EmailTemplateEditor({
             ) : null}
             {preview.kind === "idle" ? (
               <p className="mt-1 text-[12.5px] text-g500">
-                Type a subject and a body to see the sample email.
+                {t("emails.previewIdle")}
               </p>
             ) : null}
             <p className="mt-2 text-[11.5px] leading-[16px] text-g500">
-              Added by Ganek: {ADDED_BY_GANEK[kind]}.
+              {t("emails.addedBy", { parts: t(ADDED_BY_GANEK[kind]) })}
             </p>
           </div>
         </div>
@@ -428,7 +433,7 @@ export function EmailTemplateEditor({
             onClick={requestClose}
             className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill"
           >
-            Cancel
+            {t("common.cancel")}
           </button>
           <button
             type="button"
@@ -437,7 +442,7 @@ export function EmailTemplateEditor({
             aria-busy={saving || undefined}
             className="inline-flex h-8 items-center rounded-md bg-accent px-3.5 text-[13px] font-semibold text-white hover:brightness-[0.94] disabled:opacity-50"
           >
-            {saving ? "Saving..." : "Save"}
+            {saving ? t("emails.saving") : t("emails.save")}
           </button>
         </div>
       </DialogContent>
@@ -462,8 +467,8 @@ export function EmailTemplateEditor({
             }
           }}
         >
-          <DialogTitle>Discard changes?</DialogTitle>
-          <DialogDescription>Your edits to this template are not saved.</DialogDescription>
+          <DialogTitle>{t("emails.discardTitle")}</DialogTitle>
+          <DialogDescription>{t("emails.discardBody")}</DialogDescription>
           <div className="mt-4 flex justify-end gap-2">
             <button
               ref={keepEditingRef}
@@ -471,7 +476,7 @@ export function EmailTemplateEditor({
               onClick={() => setConfirmingDiscard(false)}
               className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill"
             >
-              Keep editing
+              {t("unsaved.stay")}
             </button>
             <button
               type="button"
@@ -481,7 +486,7 @@ export function EmailTemplateEditor({
               }}
               className="inline-flex h-8 items-center rounded-md bg-red-600 px-3.5 text-[13px] font-semibold text-white hover:brightness-[0.94]"
             >
-              Discard
+              {t("emails.discard")}
             </button>
           </div>
         </DialogContent>

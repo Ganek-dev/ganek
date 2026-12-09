@@ -116,7 +116,7 @@ describe("SettingsLayout", () => {
 
   it("puts the not-translated line below the tabs, never above the title", async () => {
     window.localStorage.setItem("ganek.admin.locale", "de");
-    pathname = "/admin/emails";
+    pathname = "/admin/hiring";
     render(
       <LocaleProvider>
         <SettingsLayout>
@@ -152,7 +152,7 @@ describe("SettingsLayout", () => {
     expect(screen.queryByTestId("not-translated")).toBeNull();
     view.unmount();
     window.localStorage.clear();
-    pathname = "/admin/emails";
+    pathname = "/admin/hiring";
     render(
       <LocaleProvider>
         <SettingsLayout>

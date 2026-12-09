@@ -1178,7 +1178,7 @@ describe("AdminLayout in German", () => {
   });
 
   it("leaves the not-translated line of a settings page to the settings frame", async () => {
-    pathname = "/admin/emails";
+    pathname = "/admin/hiring";
     render(
       <AdminLayout>
         <p>page content</p>
