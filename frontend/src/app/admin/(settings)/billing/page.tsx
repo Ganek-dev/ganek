@@ -12,30 +12,35 @@ import {
   type BillingOut,
   type PlanOut,
 } from "@/lib/api";
-import { trialDaysLeft, trialDaysText } from "@/lib/trial";
+import { useLocale } from "@/lib/i18n/locale";
+import { INTL_LOCALES, type MessageKey } from "@/lib/i18n/messages";
+import { trialDaysLeft } from "@/lib/trial";
 
 /** Billing settings (card B1c). Exists only on a hosted instance with Stripe
  * configured (`billing_enabled`). Stripe holds the truth: choosing a plan
  * opens Stripe Checkout, everything after that (plan change, card,
  * invoices, cancel) opens the Stripe customer portal. No prices are shown
  * here; Checkout shows what the operator set up in Stripe. Without billing
- * the page sends the visitor to Branding instead of showing a dead end. */
+ * the page sends the visitor to Branding instead of showing a dead end.
+ * Copy and dates follow the admin language. */
 
-const PLAN_LABEL: Record<PlanOut["plan"], string> = {
-  free: "Free",
-  starter: "Starter",
-  team: "Team",
-  self_hosted: "Self-hosted",
+type Translate = ReturnType<typeof useLocale>["t"];
+
+const PLAN_LABEL: Record<PlanOut["plan"], MessageKey> = {
+  free: "billing.planFree",
+  starter: "billing.planStarter",
+  team: "billing.planTeam",
+  self_hosted: "billing.planSelfHosted",
 };
 
-const STATUS_LABEL: Record<string, string> = {
-  active: "Active",
-  trialing: "Trial",
-  past_due: "Payment failed - Stripe retries the card",
-  canceled: "Canceled",
-  unpaid: "Unpaid",
-  incomplete: "Payment not finished",
-  incomplete_expired: "Payment not finished",
+const STATUS_LABEL: Record<string, MessageKey> = {
+  active: "billing.statusActive",
+  trialing: "billing.statusTrialing",
+  past_due: "billing.statusPastDue",
+  canceled: "billing.statusCanceled",
+  unpaid: "billing.statusUnpaid",
+  incomplete: "billing.statusIncomplete",
+  incomplete_expired: "billing.statusIncomplete",
 };
 
 /** After Checkout the webhook flips the plan; poll this long for it. */
@@ -49,10 +54,10 @@ const primaryCls =
 const secondaryCls =
   "inline-flex h-9 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50";
 
-function limitText(plan: PlanOut): string {
+function limitText(t: Translate, plan: PlanOut): string {
   const max = plan.limits.max_live_jobs;
-  if (max === null) return `${plan.live_jobs} live jobs, no limit`;
-  return `${plan.live_jobs} of ${max} live ${max === 1 ? "job" : "jobs"}`;
+  if (max === null) return t("billing.limitNone", { live: plan.live_jobs });
+  return t(max === 1 ? "billing.limitOne" : "billing.limitMany", { live: plan.live_jobs, max });
 }
 
 interface Loaded {
@@ -67,6 +72,8 @@ async function loadBilling(): Promise<Loaded> {
 }
 
 function BillingSettings() {
+  const { locale, t } = useLocale();
+  const formatDate = (iso: string) => new Date(iso).toLocaleDateString(INTL_LOCALES[locale]);
   const searchParams = useSearchParams();
   const router = useRouter();
   const returnedFromCheckout = searchParams.get("checkout") === "success";
@@ -90,9 +97,9 @@ function BillingSettings() {
         else show(next);
       })
       .catch((err: unknown) =>
-        setError(err instanceof Error ? err.message : "Failed to load billing"),
+        setError(err instanceof Error ? err.message : t("billing.loadFailed")),
       );
-  }, [router, show]);
+  }, [router, show, t]);
 
   useEffect(() => {
     if (!returnedFromCheckout) return;
@@ -129,7 +136,7 @@ function BillingSettings() {
       await billingApi.startTrial();
       show(await loadBilling()); // the plan's limits now count the trial
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not start the trial");
+      setError(err instanceof Error ? err.message : t("billing.trialFailed"));
     } finally {
       setBusy(false);
     }
@@ -142,7 +149,7 @@ function BillingSettings() {
       const { url } = await open();
       window.location.assign(url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not reach Stripe");
+      setError(err instanceof Error ? err.message : t("billing.stripeFailed"));
       setBusy(false);
     }
   }
@@ -167,7 +174,9 @@ function BillingSettings() {
 
   const paid = plan.plan === "starter" || plan.plan === "team";
   const trialEnd = billing?.trial_ends_at ?? null;
-  const status = billing?.status ? (STATUS_LABEL[billing.status] ?? billing.status) : null;
+  const statusKey = billing?.status ? STATUS_LABEL[billing.status] : undefined;
+  const status = billing?.status ? (statusKey ? t(statusKey) : billing.status) : null;
+  const trialLeft = trialEnd ? trialDaysLeft(trialEnd) : 0;
 
   return (
     <section className="max-w-[680px] space-y-4">
@@ -179,34 +188,36 @@ function BillingSettings() {
 
       {waiting === true ? (
         <p role="status" data-testid="billing-waiting" className="text-sm text-g700">
-          Payment received. Waiting for Stripe to confirm the new plan...
+          {t("billing.waiting")}
         </p>
       ) : null}
       {waiting === false ? (
         <p role="status" data-testid="billing-slow" className="text-sm text-g700">
-          Stripe has not confirmed the new plan yet. It usually lands within a minute;
-          reload this page to check.
+          {t("billing.slow")}
         </p>
       ) : null}
 
       <div className="card space-y-2 p-4">
-        <p className={labelCls}>Current plan</p>
+        <p className={labelCls}>{t("billing.currentPlan")}</p>
         <p data-testid="billing-plan" className="text-[15px] font-semibold">
-          {trialEnd ? "Team trial" : PLAN_LABEL[plan.plan]}
+          {trialEnd ? t("billing.teamTrial") : t(PLAN_LABEL[plan.plan])}
         </p>
-        <p className={hintCls}>{limitText(plan)}</p>
+        <p className={hintCls}>{limitText(t, plan)}</p>
         {trialEnd ? (
           <p data-testid="billing-trial" className={hintCls}>
-            {trialDaysText(trialDaysLeft(trialEnd))}, ends{" "}
-            {new Date(trialEnd).toLocaleDateString()}. After it the company is on Free
-            again: no job is closed, new publishes wait until 1 job is live.
+            {t("billing.trialLine", {
+              left: t(trialLeft === 1 ? "shell.trialDayLeft" : "shell.trialDaysLeft", {
+                days: trialLeft,
+              }),
+              date: formatDate(trialEnd),
+            })}
           </p>
         ) : null}
         {status ? (
           <p data-testid="billing-status" className={hintCls}>
-            Subscription: {status}
+            {t("billing.subscription", { status })}
             {billing?.current_period_end && billing.status !== "canceled"
-              ? `, renews ${new Date(billing.current_period_end).toLocaleDateString()}`
+              ? t("billing.renews", { date: formatDate(billing.current_period_end) })
               : ""}
           </p>
         ) : null}
@@ -215,9 +226,7 @@ function BillingSettings() {
       {paid ? (
         <div className="card space-y-3 p-4">
           <p className={hintCls}>
-            Change the plan, update the card, download invoices or cancel in the Stripe
-            billing portal. Canceling never closes or deletes anything: jobs stay live,
-            new publishes wait until you are within the Free limit.
+            {t("billing.portalHint")}
           </p>
           <button
             type="button"
@@ -225,7 +234,7 @@ function BillingSettings() {
             disabled={busy || !billing?.can_manage}
             onClick={() => go(billingApi.portal)}
           >
-            Manage billing
+            {t("billing.manage")}
           </button>
         </div>
       ) : (
@@ -233,10 +242,9 @@ function BillingSettings() {
         {billing?.can_start_trial ? (
           <div className="card space-y-3 p-4">
             <div>
-              <p className={labelCls}>Try Team free</p>
+              <p className={labelCls}>{t("billing.tryTeam")}</p>
               <p className={hintCls}>
-                14 days of Team (no live job limit), no card needed. Once per company;
-                afterwards you are on Free again and nothing is closed.
+                {t("billing.tryTeamHint")}
               </p>
             </div>
             <button
@@ -245,20 +253,19 @@ function BillingSettings() {
               disabled={busy}
               onClick={startTrial}
             >
-              Start 14-day Team trial
+              {t("billing.startTrial")}
             </button>
           </div>
         ) : null}
         <div className="card space-y-3 p-4">
           <div>
-            <p className={labelCls}>Upgrade</p>
+            <p className={labelCls}>{t("billing.upgrade")}</p>
             <p className={hintCls}>
-              Starter allows 5 live jobs, Team has no limit. Payment and VAT are handled
-              by Stripe; prices are shown at checkout.
+              {t("billing.upgradeHint")}
             </p>
           </div>
           <fieldset className="flex gap-4 text-[13px]">
-            <legend className="sr-only">Billing interval</legend>
+            <legend className="sr-only">{t("billing.interval")}</legend>
             {(["month", "year"] as const).map((value) => (
               <label key={value} className="inline-flex items-center gap-1.5">
                 <input
@@ -268,7 +275,7 @@ function BillingSettings() {
                   checked={interval === value}
                   onChange={() => setInterval_(value)}
                 />
-                {value === "month" ? "Monthly" : "Yearly"}
+                {value === "month" ? t("billing.monthly") : t("billing.yearly")}
               </label>
             ))}
           </fieldset>
@@ -279,7 +286,7 @@ function BillingSettings() {
               disabled={busy}
               onClick={() => go(() => billingApi.checkout("starter", interval))}
             >
-              Choose Starter
+              {t("billing.chooseStarter")}
             </button>
             <button
               type="button"
@@ -287,7 +294,7 @@ function BillingSettings() {
               disabled={busy}
               onClick={() => go(() => billingApi.checkout("team", interval))}
             >
-              Choose Team
+              {t("billing.chooseTeam")}
             </button>
           </div>
           {billing?.can_manage ? (
@@ -297,7 +304,7 @@ function BillingSettings() {
               disabled={busy}
               onClick={() => go(billingApi.portal)}
             >
-              Past invoices
+              {t("billing.pastInvoices")}
             </button>
           ) : null}
         </div>

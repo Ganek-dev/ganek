@@ -3,16 +3,33 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { EmailTemplateEditor } from "@/components/EmailTemplateEditor";
-import { emailTemplates, type EmailKindInfo, type EmailTemplate } from "@/lib/api";
+import {
+  emailTemplates,
+  type EmailKindInfo,
+  type EmailTemplate,
+  type TemplateKind,
+} from "@/lib/api";
+import { useLocale } from "@/lib/i18n/locale";
+import type { MessageKey } from "@/lib/i18n/messages";
 
 /** Emails settings (card "Candidate emails", PR 3): the workspace's own
  * templates per candidate mail kind (the application confirmation and the
  * stage mails). "Ganek default" is the built-in text and stays available;
  * a custom template can be the kind's default and the Ganek default can
  * take it back. The editor opens from New template,
- * Duplicate and Edit. Admin-only like Privacy. */
+ * Duplicate and Edit. Admin-only like Privacy. The page copy and the
+ * kind names follow the admin language; template names and text stay as
+ * written. */
 
-export const EXPLAINER = "The link and the privacy footer are always added by Ganek.";
+/** Each kind's name in the admin language; an unknown kind keeps the
+ * server's label. */
+const KIND_LABELS: Record<TemplateKind, MessageKey> = {
+  application_received: "emails.kindApplicationReceived",
+  quiz_invite: "emails.kindQuizInvite",
+  quiz_reminder: "emails.kindQuizReminder",
+  stage_advance: "emails.kindStageAdvance",
+  rejection: "emails.kindRejection",
+};
 
 export type EditorTarget =
   | { kind: EmailKindInfo; template: EmailTemplate | null; duplicateOf: EmailTemplate | null }
@@ -22,6 +39,9 @@ const btn =
   "inline-flex h-7 items-center rounded-sm border border-edge bg-surface px-2.5 text-[12.5px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50";
 
 export default function EmailsSettingsPage() {
+  const { t } = useLocale();
+  const kindLabel = (kind: EmailKindInfo) =>
+    kind.kind in KIND_LABELS ? t(KIND_LABELS[kind.kind]) : kind.label;
   const [kinds, setKinds] = useState<EmailKindInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
@@ -45,9 +65,9 @@ export default function EmailsSettingsPage() {
       .list()
       .then((data) => setKinds(data.kinds))
       .catch((err: unknown) =>
-        setError(err instanceof Error ? err.message : "Failed to load templates"),
+        setError(err instanceof Error ? err.message : t("emails.loadFailed")),
       );
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void load();
@@ -61,7 +81,7 @@ export default function EmailsSettingsPage() {
       await load();
       setFlash(done);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "The change failed");
+      setError(err instanceof Error ? err.message : t("emails.changeFailed"));
     } finally {
       setBusy(false);
       setConfirming(null);
@@ -70,7 +90,7 @@ export default function EmailsSettingsPage() {
 
   return (
     <section className="max-w-[880px] space-y-4">
-      <p className="text-[12.5px] leading-[18px] text-g500">{EXPLAINER}</p>
+      <p className="text-[12.5px] leading-[18px] text-g500">{t("emails.explainer")}</p>
       {error ? (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
           {error}
@@ -83,7 +103,7 @@ export default function EmailsSettingsPage() {
       ) : null}
       {kinds === null ? (
         !error ? (
-          <div aria-busy="true" aria-label="Loading templates" className="space-y-2">
+          <div aria-busy="true" aria-label={t("emails.loading")} className="space-y-2">
             {Array.from({ length: 5 }, (_, i) => (
               <div key={i} className="h-24 animate-pulse rounded-lg bg-muted-fill" />
             ))}
@@ -91,13 +111,13 @@ export default function EmailsSettingsPage() {
         ) : null
       ) : (
         kinds.map((kind) => {
-          const hasCustomDefault = kind.templates.some((t) => t.is_default);
+          const hasCustomDefault = kind.templates.some((template) => template.is_default);
           const headingId = `emails-${kind.kind}`;
           return (
             <section key={kind.kind} aria-labelledby={headingId} className="card p-4">
               <div className="flex items-center justify-between">
                 <h2 id={headingId} className="card-title">
-                  {kind.label}
+                  {kindLabel(kind)}
                 </h2>
                 <button
                   type="button"
@@ -105,13 +125,13 @@ export default function EmailsSettingsPage() {
                   onClick={(event) => openEditor({ kind, template: null, duplicateOf: null }, event.currentTarget)}
                   className={btn}
                 >
-                  New template
+                  {t("emails.newTemplate")}
                 </button>
               </div>
               <ul className="mt-2 divide-y divide-divider">
                 <li className="flex flex-wrap items-center gap-2 py-2">
                   <span data-testid="template-name" className="text-[13px] font-medium">
-                    Ganek default
+                    {t("emails.ganekDefault")}
                   </span>
                   {!hasCustomDefault ? <DefaultBadge /> : null}
                   <span className="ml-auto flex gap-1.5">
@@ -122,12 +142,12 @@ export default function EmailsSettingsPage() {
                         onClick={() =>
                           void run(
                             () => emailTemplates.setBuiltinDefault(kind.kind),
-                            "Default updated",
+                            t("emails.defaultUpdated"),
                           )
                         }
                         className={btn}
                       >
-                        Set as default
+                        {t("emails.setDefault")}
                       </button>
                     ) : null}
                     <button
@@ -141,7 +161,7 @@ export default function EmailsSettingsPage() {
                           duplicateOf: {
                             id: "builtin",
                             kind: kind.kind,
-                            name: "Ganek default",
+                            name: t("emails.ganekDefault"),
                             subject: kind.builtin.subject,
                             body: kind.builtin.body,
                             is_default: !hasCustomDefault,
@@ -154,7 +174,7 @@ export default function EmailsSettingsPage() {
                       }
                       className={btn}
                     >
-                      Duplicate
+                      {t("emails.duplicate")}
                     </button>
                   </span>
                 </li>
@@ -168,17 +188,17 @@ export default function EmailsSettingsPage() {
                       {confirming === template.id ? (
                         <>
                           <span className="self-center text-[12.5px] text-g600">
-                            Delete {template.name}?
+                            {t("emails.confirmDelete", { name: template.name })}
                           </span>
                           <button
                             type="button"
                             disabled={busy}
                             onClick={() =>
-                              void run(() => emailTemplates.remove(template.id), "Template deleted")
+                              void run(() => emailTemplates.remove(template.id), t("emails.deleted"))
                             }
                             className="inline-flex h-7 items-center rounded-sm bg-red-600 px-2.5 text-[12.5px] font-medium text-white hover:brightness-[0.94] disabled:opacity-50"
                           >
-                            Yes, delete
+                            {t("emails.yesDelete")}
                           </button>
                           <button
                             type="button"
@@ -186,7 +206,7 @@ export default function EmailsSettingsPage() {
                             onClick={() => setConfirming(null)}
                             className={btn}
                           >
-                            Keep
+                            {t("emails.keep")}
                           </button>
                         </>
                       ) : (
@@ -198,12 +218,12 @@ export default function EmailsSettingsPage() {
                               onClick={() =>
                                 void run(
                                   () => emailTemplates.setDefault(template.id),
-                                  "Default updated",
+                                  t("emails.defaultUpdated"),
                                 )
                               }
                               className={btn}
                             >
-                              Set as default
+                              {t("emails.setDefault")}
                             </button>
                           ) : null}
                           <button
@@ -214,7 +234,7 @@ export default function EmailsSettingsPage() {
                             }
                             className={btn}
                           >
-                            Duplicate
+                            {t("emails.duplicate")}
                           </button>
                           <button
                             type="button"
@@ -224,7 +244,7 @@ export default function EmailsSettingsPage() {
                             }
                             className={btn}
                           >
-                            Edit
+                            {t("emails.edit")}
                           </button>
                           <button
                             type="button"
@@ -232,7 +252,7 @@ export default function EmailsSettingsPage() {
                             onClick={() => setConfirming(template.id)}
                             className={btn}
                           >
-                            Delete
+                            {t("emails.delete")}
                           </button>
                         </>
                       )}
@@ -249,7 +269,7 @@ export default function EmailsSettingsPage() {
           key={editorKey}
           open
           kind={editing.kind.kind}
-          label={editing.kind.label}
+          label={kindLabel(editing.kind)}
           placeholders={editing.kind.placeholders}
           initial={
             editing.template
@@ -261,7 +281,7 @@ export default function EmailsSettingsPage() {
                 }
               : editing.duplicateOf
                 ? {
-                    name: `${editing.duplicateOf.name} (copy)`,
+                    name: t("emails.copyName", { name: editing.duplicateOf.name }),
                     subject: editing.duplicateOf.subject,
                     body: editing.duplicateOf.body,
                   }
@@ -269,7 +289,7 @@ export default function EmailsSettingsPage() {
           }
           onSaved={() => {
             setEditing(null);
-            void load().then(() => setFlash("Template saved"));
+            void load().then(() => setFlash(t("emails.saved")));
           }}
           onCancel={() => setEditing(null)}
           returnFocusTo={editorTrigger}
@@ -280,9 +300,10 @@ export default function EmailsSettingsPage() {
 }
 
 function DefaultBadge() {
+  const { t } = useLocale();
   return (
     <span className="inline-flex h-5 items-center rounded-sm bg-muted-fill px-1.5 text-[11px] font-medium text-g600">
-      Default
+      {t("emails.defaultBadge")}
     </span>
   );
 }

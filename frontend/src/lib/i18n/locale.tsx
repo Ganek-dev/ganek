@@ -50,9 +50,12 @@ function storeLocale(locale: Locale) {
  * path here when its page is translated. */
 export const TRANSLATED_ADMIN_PATHS: readonly string[] = [
   "/admin/account",
+  "/admin/billing",
   "/admin/branding",
   "/admin/developers",
+  "/admin/emails",
   "/admin/privacy",
+  "/admin/team",
 ];
 
 export function isTranslatedAdminPage(pathname: string): boolean {

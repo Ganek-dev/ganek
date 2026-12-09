@@ -46,7 +46,10 @@ describe("LocaleProvider", () => {
     expect(isTranslatedAdminPage("/admin/privacy/")).toBe(true);
     expect(isTranslatedAdminPage("/admin")).toBe(false);
     expect(isTranslatedAdminPage("/admin/jobs")).toBe(false);
-    expect(isTranslatedAdminPage("/admin/team")).toBe(false);
+    expect(isTranslatedAdminPage("/admin/team")).toBe(true);
+    expect(isTranslatedAdminPage("/admin/emails")).toBe(true);
+    expect(isTranslatedAdminPage("/admin/billing")).toBe(true);
+    expect(isTranslatedAdminPage("/admin/hiring")).toBe(false);
   });
 
   it("starts from a stored locale and ignores an unknown one", () => {

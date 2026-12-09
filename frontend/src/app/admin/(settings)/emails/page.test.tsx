@@ -1,9 +1,10 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { emailTemplates, type EmailKindInfo, type EmailTemplate } from "@/lib/api";
+import { LocaleProvider } from "@/lib/i18n/locale";
 
 import EmailsSettingsPage from "./page";
 
@@ -99,6 +100,55 @@ describe("EmailsSettingsPage", () => {
     mocked.setDefault.mockResolvedValue(template({ id: "t-a", is_default: true }));
     mocked.remove.mockResolvedValue(undefined);
     mocked.setBuiltinDefault.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("speaks German on the list and in the editor when the admin language is German", async () => {
+    window.localStorage.setItem("ganek.admin.locale", "de");
+    mocked.preview.mockResolvedValue({
+      kind: "rejection",
+      subject: "About Backend Engineer",
+      text: "Thanks",
+      html: "",
+      body: "Thanks",
+      sample: {},
+    });
+    const user = userEvent.setup();
+    render(
+      <LocaleProvider>
+        <EmailsSettingsPage />
+      </LocaleProvider>,
+    );
+
+    const rejection = await screen.findByRole("region", { name: "Absage" });
+    expect(
+      screen.getByText("Den Link und die Datenschutz-Fußzeile fügt Ganek immer hinzu."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Bewerbung eingegangen" })).toBeInTheDocument();
+    expect(within(rejection).getByText("Ganek-Standard")).toBeInTheDocument();
+    expect(within(rejection).getByText("Standard")).toBeInTheDocument();
+    // template names stay as written
+    const rowA = within(rejection).getByText("A").closest("li") as HTMLElement;
+    await user.click(within(rowA).getByRole("button", { name: "Löschen" }));
+    expect(within(rowA).getByText("A löschen?")).toBeInTheDocument();
+    await user.click(within(rowA).getByRole("button", { name: "Behalten" }));
+
+    await user.click(within(rowA).getByRole("button", { name: "Bearbeiten" }));
+    const dialog = await screen.findByRole("dialog", { name: "A bearbeiten" });
+    expect(within(dialog).getByLabelText("Betreff")).toHaveValue("About {{job_title}}");
+    expect(within(dialog).getByText("Was die Platzhalter bedeuten")).toBeInTheDocument();
+    expect(within(dialog).getByText(/^Von Ganek ergänzt: der Kopf/)).toBeInTheDocument();
+    await user.clear(within(dialog).getByLabelText("Betreff"));
+    await user.paste("Hi {{first_name}}");
+    expect(within(dialog).getByText("Unbekannter Platzhalter: first_name")).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Meinten Sie {{candidate_first_name}}?" }),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Speichern" })).toBeDisabled();
+    expect(screen.queryByText(/Ganek default|Delete|Unknown placeholder/)).toBeNull();
   });
 
   it("Ganek default can be made the default again when a custom one holds it", async () => {
