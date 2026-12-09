@@ -3,6 +3,8 @@ import uuid
 from fastapi import APIRouter, HTTPException, status
 
 from app.api.deps import AdminUser, DbSession, StaffCompany
+from app.core.config import settings
+from app.core.ratelimit import rate_limit
 from app.schemas.webhooks import (
     DeliveryOut,
     WebhookEndpointCreate,
@@ -108,3 +110,23 @@ async def list_webhook_deliveries(
     if rows is None:
         raise _not_found()
     return [DeliveryOut.model_validate(row) for row in rows]
+
+
+@router.post(
+    "/{endpoint_id}/deliveries/{delivery_id}/redeliver",
+    response_model=DeliveryOut,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[rate_limit("redeliver", lambda: settings.rate_limit_redeliver_per_minute)],
+)
+async def redeliver_webhook_delivery(
+    endpoint_id: uuid.UUID,
+    delivery_id: uuid.UUID,
+    db: DbSession,
+    company: StaffCompany,
+    _admin: AdminUser,
+) -> DeliveryOut:
+    """Send one past delivery again as a new delivery with the same data."""
+    delivery = await webhooks_service.redeliver(db, company, endpoint_id, delivery_id)
+    if delivery is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Delivery not found")
+    return DeliveryOut.model_validate(delivery)

@@ -672,3 +672,57 @@ async def test_rotated_secret_signs_at_once_and_the_old_one_no_longer_does(
     timestamp = int(headers["X-Ganek-Timestamp"])
     assert headers["X-Ganek-Signature"] == webhooks.sign(new_secret, timestamp, body)
     assert headers["X-Ganek-Signature"] != webhooks.sign(hook["secret"], timestamp, body)
+
+
+@pytestmark_db
+@pytest.mark.usefixtures("migrated_db", "multi_mode")
+async def test_history_is_tenant_scoped_newest_first_and_redeliver_queues_a_copy(
+    client: AsyncClient, ctx: Any
+) -> None:
+    await _register(client)
+    hook = (
+        await client.post(
+            "/api/v1/webhooks",
+            json={
+                "name": "Zap",
+                "url": "https://hooks.example.com/zap",
+                "events": ["stage.changed"],
+            },
+        )
+    ).json()
+    first = (await client.post(f"/api/v1/webhooks/{hook['id']}/test")).json()
+    second = (await client.post(f"/api/v1/webhooks/{hook['id']}/test")).json()
+    history = (await client.get(f"/api/v1/webhooks/{hook['id']}/deliveries")).json()
+    assert [d["id"] for d in history] == [second["id"], first["id"]]
+
+    again = await client.post(f"/api/v1/webhooks/{hook['id']}/deliveries/{first['id']}/redeliver")
+    assert again.status_code == 202, again.text
+    copy = again.json()
+    assert copy["id"] not in (first["id"], second["id"])
+    assert copy["event"] == first["event"] and copy["status"] == "queued"
+    assert copy["attempts"] == 0
+    assert (await _queued_payload(ctx, copy["id"])) == (await _queued_payload(ctx, first["id"]))
+    history = (await client.get(f"/api/v1/webhooks/{hook['id']}/deliveries")).json()
+    assert [d["id"] for d in history] == [copy["id"], second["id"], first["id"]]
+
+    missing = await client.post(f"/api/v1/webhooks/{hook['id']}/deliveries/{uuid4()}/redeliver")
+    assert missing.status_code == 404
+
+    # another company sees neither the history nor can it redeliver
+    await _register(client)
+    assert (await client.get(f"/api/v1/webhooks/{hook['id']}/deliveries")).status_code == 404
+    foreign = await client.post(f"/api/v1/webhooks/{hook['id']}/deliveries/{first['id']}/redeliver")
+    assert foreign.status_code == 404
+    own = (
+        await client.post(
+            "/api/v1/webhooks",
+            json={
+                "name": "Own",
+                "url": "https://hooks.example.com/own",
+                "events": ["stage.changed"],
+            },
+        )
+    ).json()
+    crossed = await client.post(f"/api/v1/webhooks/{own['id']}/deliveries/{first['id']}/redeliver")
+    assert crossed.status_code == 404
+    assert (await client.get(f"/api/v1/webhooks/{own['id']}/deliveries")).json() == []

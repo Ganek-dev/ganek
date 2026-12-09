@@ -264,6 +264,33 @@ async def list_deliveries(
     return list(rows.scalars().all())
 
 
+async def redeliver(
+    db: AsyncSession, company: Company, endpoint_id: uuid.UUID, delivery_id: uuid.UUID
+) -> WebhookDelivery | None:
+    """Queue a fresh copy of one past delivery (same event, same data) as a
+    new row, so the log keeps the original attempt next to the new one. The
+    copy has its own delivery id; ``data.id`` stays, for de-duplication."""
+    endpoint = await get_endpoint(db, company, endpoint_id)
+    if endpoint is None:
+        return None
+    original = (
+        await db.execute(
+            select(WebhookDelivery).where(
+                WebhookDelivery.id == delivery_id,
+                WebhookDelivery.endpoint_id == endpoint.id,
+                WebhookDelivery.company_id == company.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if original is None:
+        return None
+    data = dict(original.payload.get("data", {}))
+    rows = await _queue(
+        db, company_id=company.id, endpoints=[endpoint], event=original.event, data=data
+    )
+    return rows[0]
+
+
 async def queue_test(
     db: AsyncSession, company: Company, endpoint_id: uuid.UUID
 ) -> WebhookDelivery | None:

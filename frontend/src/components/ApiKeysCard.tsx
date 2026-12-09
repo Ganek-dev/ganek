@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { KeyRound, Plus } from "lucide-react";
+import { ExternalLink, KeyRound, Plus } from "lucide-react";
 
 import { SecretRevealBanner } from "@/components/SecretRevealBanner";
 import { ApiError, apiKeys, type ApiKey, type ApiKeyCreated, type ApiKeyScope } from "@/lib/api";
 import { richText, useLocale } from "@/lib/i18n/locale";
 import { INTL_LOCALES } from "@/lib/i18n/messages";
+import { EMBED_DOCS_URL } from "@/lib/share-links";
 
 /** Developers page card (card D4 part A): mint, list and revoke the
  * company's API keys. The secret is readable once, right after creation;
@@ -159,12 +160,21 @@ export function ApiKeysCard() {
       <div className="flex items-center gap-2">
         <KeyRound aria-hidden className="h-4 w-4 text-g500" />
         <h2 className="card-title">{t("apiKeys.title")}</h2>
+        <a
+          href={`${EMBED_DOCS_URL}#api-keys`}
+          target="_blank"
+          rel="noreferrer"
+          className="ml-auto inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium text-accent-text hover:underline"
+        >
+          {t("apiKeys.docs")}
+          <ExternalLink aria-hidden className="h-3 w-3" />
+        </a>
         {formOpen ? null : (
           <button
             ref={newKeyRef}
             type="button"
             onClick={() => setFormOpen(true)}
-            className={`${rowBtn} ml-auto gap-1.5 border border-edge px-3 text-g700 hover:bg-muted-fill`}
+            className={`${rowBtn} gap-1.5 border border-edge px-3 text-g700 hover:bg-muted-fill`}
           >
             <Plus aria-hidden className="h-3.5 w-3.5" />
             {t("apiKeys.new")}
