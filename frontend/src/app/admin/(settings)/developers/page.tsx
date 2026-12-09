@@ -8,13 +8,15 @@ import { ApiKeysCard } from "@/components/ApiKeysCard";
 import { CopyButton } from "@/components/CopyButton";
 import { WebhooksCard } from "@/components/WebhooksCard";
 import { companyApi, publicJobsFeed, type JobsFeed } from "@/lib/api";
+import { brandTextValue, readableOn, SURFACE_DARK, SURFACE_LIGHT } from "@/lib/brand";
 import { useLocale } from "@/lib/i18n/locale";
 import type { MessageKey } from "@/lib/i18n/messages";
 
 /** Developers page, handoff screen 25: the public jobs API (no auth, CORS,
- * cached 60s) and the embed widget snippet with a live preview. Careers
- * pages on Ganek stay SSR with Google Jobs structured data - the widget is
- * for the company's own marketing site. */
+ * cached 60s) and the embed widget snippet with a live preview. API keys
+ * and webhooks come first; the preview sits right under its controls and
+ * follows the chosen widget theme, with the brand as text kept readable on
+ * that theme's surface (same rule as public/embed/jobs.js). */
 
 type WidgetTheme = "auto" | "light" | "dark";
 
@@ -24,11 +26,20 @@ const THEME_LABEL: Record<WidgetTheme, MessageKey> = {
   dark: "developers.themeDark",
 };
 
-function sampleJson(slug: string, origin: string): string {
+/** Sample feed response: the company's first live job when there is one,
+ * otherwise a placeholder role. */
+function sampleJson(slug: string, origin: string, feed: JobsFeed | null): string {
+  if (feed !== null && feed.jobs.length > 0) {
+    return JSON.stringify(
+      { company: feed.company, brand_primary: feed.brand_primary, jobs: [feed.jobs[0]] },
+      null,
+      2,
+    );
+  }
   return JSON.stringify(
     {
-      company: "Your Company",
-      brand_primary: "#7E14FF",
+      company: feed?.company ?? "Your Company",
+      brand_primary: feed?.brand_primary ?? "#7E14FF",
       jobs: [
         {
           title: "Senior Frontend Engineer",
@@ -99,96 +110,113 @@ export default function DevelopersPage() {
     (showTags ? "" : ` data-tags="false"`) +
     `></script>`;
 
+  // brand as text, readable on the preview surface of the chosen theme;
+  // "auto" follows the admin's own scheme through --theme-dark-mix
+  const brand = feed?.brand_primary ?? null;
+  const titleColor =
+    brand === null
+      ? undefined
+      : theme === "light"
+        ? readableOn(brand, SURFACE_LIGHT)
+        : theme === "dark"
+          ? readableOn(brand, SURFACE_DARK)
+          : brandTextValue(brand);
+
   return (
     <section className="max-w-[880px] space-y-4">
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_360px]">
-        <div className="space-y-4">
-          <div className="card p-4">
-            <div className="flex items-center justify-between">
-              <p className="text-[13.5px] font-semibold">{t("developers.apiTitle")}</p>
-              <a
-                href={feedUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-[12px] font-medium text-accent-text hover:underline"
-              >
-                {t("developers.openFeed")}
-                <ArrowUpRight aria-hidden className="h-3 w-3" />
-              </a>
-            </div>
-            <p className="mt-1 text-[12.5px] leading-[18px] text-g500">
-              {t("developers.apiDescription")}
-            </p>
-            <div className="mt-3 flex items-center gap-2">
-              <span className="inline-flex h-6 items-center rounded-md bg-emerald-100 px-2 font-mono text-[11px] font-bold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-                GET
-              </span>
-              <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-g700">
-                {feedUrl}
-              </code>
-              <CopyButton text={feedUrl} label={t("developers.copyFeed")} />
-            </div>
-            <pre className="mt-3 overflow-x-auto rounded-md border border-edge bg-muted-fill/50 p-3 font-mono text-[11.5px] leading-[17px] text-g700">
-              {sampleJson(slug, origin)}
-            </pre>
-          </div>
+      <ApiKeysCard />
+      <WebhooksCard />
+      <div className="card p-4">
+        <div className="flex items-center justify-between">
+          <p className="text-[13.5px] font-semibold">{t("developers.apiTitle")}</p>
+          <a
+            href={feedUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 text-[12px] font-medium text-accent-text hover:underline"
+          >
+            {t("developers.openFeed")}
+            <ArrowUpRight aria-hidden className="h-3 w-3" />
+          </a>
+        </div>
+        <p className="mt-1 text-[12.5px] leading-[18px] text-g500">
+          {t("developers.apiDescription")}
+        </p>
+        <div className="mt-3 flex items-center gap-2">
+          <span className="inline-flex h-6 items-center rounded-md bg-emerald-100 px-2 font-mono text-[11px] font-bold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+            GET
+          </span>
+          <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-g700">
+            {feedUrl}
+          </code>
+          <CopyButton text={feedUrl} label={t("developers.copyFeed")} />
+        </div>
+        <details className="mt-3">
+          <summary className="cursor-pointer text-[12.5px] font-medium text-g700 hover:underline">
+            {t("developers.showSample")}
+          </summary>
+          <pre className="mt-2 overflow-x-auto rounded-md border border-edge bg-muted-fill/50 p-3 font-mono text-[11.5px] leading-[17px] text-g700">
+            {sampleJson(slug, origin, feed)}
+          </pre>
+        </details>
+      </div>
 
-          <div className="card p-4">
-            <p className="text-[13.5px] font-semibold">{t("developers.widgetTitle")}</p>
-            <p className="mt-1 text-[12.5px] leading-[18px] text-g500">
-              {t("developers.widgetDescription")}
-            </p>
-            <div className="mt-3 flex items-center gap-2">
-              <code className="min-w-0 flex-1 overflow-x-auto rounded-md border border-edge bg-muted-fill/50 p-2.5 font-mono text-[11.5px] whitespace-nowrap text-g700">
-                {snippet}
-              </code>
-              <CopyButton text={snippet} label={t("developers.copySnippet")} />
-            </div>
-            <div className="mt-3 flex flex-wrap items-center gap-4">
-              <div
-                role="radiogroup"
-                aria-label={t("developers.themeLabel")}
-                className="inline-flex rounded-md border border-edge p-0.5"
-              >
-                {(["auto", "light", "dark"] as const).map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    role="radio"
-                    aria-checked={theme === option}
-                    onClick={() => setTheme(option)}
-                    className={`inline-flex h-7 items-center rounded-[6px] px-3 text-[12.5px] font-medium ${
-                      theme === option
-                        ? "bg-inverse text-inverse-foreground"
-                        : "text-g500 hover:text-g700"
-                    }`}
-                  >
-                    {t(THEME_LABEL[option])}
-                  </button>
-                ))}
-              </div>
-              <label className="flex items-center gap-2 text-[13px] text-g700">
-                <input
-                  type="checkbox"
-                  checked={showTags}
-                  onChange={(event) => setShowTags(event.target.checked)}
-                  className="h-4 w-4 accent-current"
-                />
-                {t("developers.showTags")}
-              </label>
-            </div>
-            <p className="mt-3 text-[12px] leading-[18px] text-g500">
-              {t("developers.widgetNote")}
-            </p>
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1fr_360px]">
+        <div className="card p-4">
+          <p className="text-[13.5px] font-semibold">{t("developers.widgetTitle")}</p>
+          <p className="mt-1 text-[12.5px] leading-[18px] text-g500">
+            {t("developers.widgetDescription")}
+          </p>
+          <div className="mt-3 flex items-center gap-2">
+            <code className="min-w-0 flex-1 overflow-x-auto rounded-md border border-edge bg-muted-fill/50 p-2.5 font-mono text-[11.5px] whitespace-nowrap text-g700">
+              {snippet}
+            </code>
+            <CopyButton text={snippet} label={t("developers.copySnippet")} />
           </div>
-
-          <ApiKeysCard />
-          <WebhooksCard />
+          <div className="mt-3 flex flex-wrap items-center gap-4">
+            <div
+              role="radiogroup"
+              aria-label={t("developers.themeLabel")}
+              className="inline-flex rounded-md border border-edge p-0.5"
+            >
+              {(["auto", "light", "dark"] as const).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  role="radio"
+                  aria-checked={theme === option}
+                  onClick={() => setTheme(option)}
+                  className={`inline-flex h-7 items-center rounded-[6px] px-3 text-[12.5px] font-medium ${
+                    theme === option
+                      ? "bg-inverse text-inverse-foreground"
+                      : "text-g500 hover:text-g700"
+                  }`}
+                >
+                  {t(THEME_LABEL[option])}
+                </button>
+              ))}
+            </div>
+            <label className="flex items-center gap-2 text-[13px] text-g700">
+              <input
+                type="checkbox"
+                checked={showTags}
+                onChange={(event) => setShowTags(event.target.checked)}
+                className="h-4 w-4 accent-current"
+              />
+              {t("developers.showTags")}
+            </label>
+          </div>
+          <p className="mt-3 text-[12px] leading-[18px] text-g500">
+            {t("developers.widgetNote")}
+          </p>
         </div>
 
         <aside aria-label={t("developers.previewLabel")} className="space-y-2">
           <p className="font-mono text-[11px] text-g500">{t("developers.previewCaption")}</p>
-          <div className="card overflow-hidden" data-testid="widget-preview">
+          <div
+            className={`card overflow-hidden text-foreground ${theme === "auto" ? "" : `theme-${theme}`}`}
+            data-testid="widget-preview"
+          >
             <div className="flex items-baseline justify-between border-b border-divider px-4 py-3">
               <span className="text-[14px] font-semibold">{t("developers.previewHeading")}</span>
               <span className="text-[12px] text-g500">
@@ -212,7 +240,7 @@ export default function DevelopersPage() {
                 <div key={job.slug} className="border-t border-divider px-4 py-3 first:border-t-0">
                   <p
                     className="text-[13.5px] font-semibold"
-                    style={{ color: feed.brand_primary ?? undefined }}
+                    style={{ color: titleColor }}
                   >
                     {job.title}
                   </p>

@@ -10,6 +10,7 @@ import {
   type ApiKey,
   type JobsFeed,
 } from "@/lib/api";
+import { contrastRatio, readableOn, SURFACE_DARK, SURFACE_LIGHT } from "@/lib/brand";
 import { LocaleProvider } from "@/lib/i18n/locale";
 
 import DevelopersPage from "./page";
@@ -101,6 +102,69 @@ describe("DevelopersPage", () => {
     expect(screen.getByText(/data-workspace/).textContent).toContain('data-tags="false"');
     // hiding tags also hides them in the preview
     expect(screen.getByTestId("widget-preview")).not.toHaveTextContent("react");
+  });
+
+  /** jsdom reports inline colors as rgb(); compare against a hex. */
+  const rgb = (hex: string) => {
+    const n = Number.parseInt(hex.slice(1), 16);
+    return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+  };
+
+  it("keeps the brand title readable on the dark preview and scopes the theme", async () => {
+    mockedFeed.mockResolvedValue({ ...feed, brand_primary: "#6d28d9" });
+    render(<DevelopersPage />);
+    const preview = await screen.findByTestId("widget-preview");
+    expect(preview.className).not.toMatch(/theme-(light|dark)/);
+
+    await userEvent.click(screen.getByRole("radio", { name: "dark" }));
+    expect(preview).toHaveClass("theme-dark");
+    const expected = readableOn("#6d28d9", SURFACE_DARK);
+    expect(contrastRatio(expected, SURFACE_DARK)).toBeGreaterThanOrEqual(4.5);
+    const title = within(preview).getByText("Senior Frontend Engineer");
+    expect(title.style.color).toBe(rgb(expected));
+  });
+
+  it("darkens a pale brand on the light preview", async () => {
+    mockedFeed.mockResolvedValue({ ...feed, brand_primary: "#fde047" });
+    render(<DevelopersPage />);
+    const preview = await screen.findByTestId("widget-preview");
+    await userEvent.click(screen.getByRole("radio", { name: "light" }));
+    expect(preview).toHaveClass("theme-light");
+    const expected = readableOn("#fde047", SURFACE_LIGHT);
+    expect(expected).not.toBe("#fde047");
+    expect(within(preview).getByText("Senior Frontend Engineer").style.color).toBe(
+      rgb(expected),
+    );
+  });
+
+  it("folds the sample response, built from the first real job", async () => {
+    render(<DevelopersPage />);
+    const summary = await screen.findByText("Show sample response");
+    const details = summary.closest("details");
+    expect(details).not.toBeNull();
+    expect(details).not.toHaveAttribute("open");
+    expect(details).toHaveTextContent('"company": "Acme Labs"');
+    expect(details).toHaveTextContent(
+      '"apply_url": "http://localhost/c/acmelabs/jobs/senior-frontend-engineer"',
+    );
+    expect(details).not.toHaveTextContent("Your Company");
+  });
+
+  it("puts API keys first and the preview right after the widget controls", async () => {
+    render(<DevelopersPage />);
+    const preview = await screen.findByTestId("widget-preview");
+    const keys = await screen.findByText("New key");
+    const api = screen.getByText("Jobs API");
+    const radios = screen.getByRole("radiogroup", { name: "Widget theme" });
+    const follows = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(keys, api)).toBe(true);
+    expect(follows(radios, preview)).toBe(true);
+    expect(
+      screen.getByText(
+        "Your Ganek careers page already shows up in Google Jobs. Use the widget on your own site.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("shows the empty state when there are no published roles", async () => {

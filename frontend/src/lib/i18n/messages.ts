@@ -237,7 +237,8 @@ const en = {
   "developers.themeDark": "dark",
   "developers.showTags": "Show tags",
   "developers.widgetNote":
-    "Careers pages on Ganek stay SSR with Google Jobs structured data - the widget is for your marketing site.",
+    "Your Ganek careers page already shows up in Google Jobs. Use the widget on your own site.",
+  "developers.showSample": "Show sample response",
   "developers.previewLabel": "Widget preview",
   "developers.previewCaption": "Widget preview - your live roles",
   "developers.previewHeading": "Open positions",
@@ -688,7 +689,8 @@ const de: Messages = {
   "developers.themeDark": "Dunkel",
   "developers.showTags": "Tags anzeigen",
   "developers.widgetNote":
-    "Karriereseiten auf Ganek bleiben serverseitig gerendert, mit strukturierten Daten für Google Jobs - das Widget ist für Ihre Marketing-Website.",
+    "Ihre Ganek-Karriereseite erscheint bereits in Google Jobs. Nutzen Sie das Widget auf Ihrer eigenen Website.",
+  "developers.showSample": "Beispielantwort anzeigen",
   "developers.previewLabel": "Widget-Vorschau",
   "developers.previewCaption": "Widget-Vorschau - Ihre aktuellen Stellen",
   "developers.previewHeading": "Offene Stellen",
