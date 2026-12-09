@@ -66,6 +66,84 @@ function StepMarker({ state, last }: { state: StepState; last: boolean }) {
   );
 }
 
+const SENT_NOTICE = "If that address has an open application, we've emailed your links.";
+
+/** The dead end for an expired or cut-off status link (card "Status links: a
+ * fresh link in every candidate email and a way to get one back"): centred
+ * like JobGone, says the application is safe, and mails fresh links to the
+ * address on file. The answer never says whether there was an application. */
+function ExpiredLink({ token }: { token: string }) {
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const email = String(new FormData(event.currentTarget).get("email") ?? "").trim();
+    setBusy(true);
+    setError(null);
+    publicApplications
+      .requestLinks(token, email)
+      .then(() => setSent(true))
+      .catch((err: unknown) =>
+        setError(
+          err instanceof ApiError && err.status === 429
+            ? "Too many tries. Wait a minute, then try again."
+            : "We couldn't send that just now. Try again in a moment.",
+        ),
+      )
+      .finally(() => setBusy(false));
+  }
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-surface px-6 py-16 text-foreground">
+      <div className="w-full max-w-[380px] text-center">
+        <div className="font-mono text-xs tracking-[0.08em] text-g500">Status link</div>
+        <h1 className="mt-3 font-heading text-[25px] leading-[1.2] font-semibold">
+          This link has expired or is incomplete
+        </h1>
+        <p className="mt-2.5 text-[14.5px] leading-[22px] text-g600 [text-wrap:pretty]">
+          Your application is not affected. Enter the email you applied with and we&apos;ll
+          send you fresh links.
+        </p>
+        {sent ? (
+          <p
+            role="status"
+            className="mt-6 rounded-md border border-edge px-4 py-3 text-[14.5px] leading-[22px] text-foreground"
+          >
+            {SENT_NOTICE}
+          </p>
+        ) : (
+          <form onSubmit={submit} className="mt-6 flex flex-col gap-3 text-left">
+            <label className="flex flex-col gap-2">
+              <span className="text-[13.5px] font-medium">Email you applied with</span>
+              <input
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                className="h-11 w-full rounded-md border-[1.5px] border-edge bg-transparent px-3.5 text-[15px] text-foreground"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={busy}
+              className="flex h-11 w-full items-center justify-center rounded-md bg-brand text-[15px] font-semibold text-brand-foreground hover:brightness-[0.94] disabled:bg-muted-fill disabled:text-g500 disabled:hover:brightness-100"
+            >
+              {busy ? "Sending..." : "Email me fresh links"}
+            </button>
+            {error ? (
+              <p role="alert" className="text-sm" style={{ color: RED }}>
+                {error}
+              </p>
+            ) : null}
+          </form>
+        )}
+      </div>
+    </main>
+  );
+}
+
 export default function StatusPage() {
   const params = useParams<{ token: string }>();
   const token = params.token;
@@ -128,19 +206,7 @@ export default function StatusPage() {
       .finally(() => setBusy(false));
   }, [token, load]);
 
-  if (invalid) {
-    return (
-      <main className="mx-auto flex min-h-screen max-w-[560px] flex-col justify-center px-5 py-16">
-        <h1 className="font-heading text-[22px] font-semibold">
-          This status link is not valid
-        </h1>
-        <p className="mt-2 text-[15px] leading-[23px] text-g600">
-          Double-check the link from your application confirmation - status links also
-          expire after a while.
-        </p>
-      </main>
-    );
-  }
+  if (invalid) return <ExpiredLink token={token} />;
   if (status === null) {
     return (
       <main className="mx-auto max-w-[560px] px-6 py-16" aria-busy="true">

@@ -302,14 +302,29 @@ def _signoff(company_name: str, lead: str) -> tuple[str, str]:
     return text, html
 
 
+def _with_status_link(signoff: tuple[str, str], status_url: object) -> tuple[str, str]:
+    """A sign-off followed by the quiet status link, when there is one."""
+    sign_text, sign_html = signoff
+    if not status_url:
+        return sign_text, sign_html
+    text = f"Track your application: {status_url}\n\n" + sign_text
+    html = sign_html + (
+        f'<div style="margin-top: 16px; font-family: monospace; font-size: 11px; '
+        f'color: #a1a1aa;"><a href="{escape(str(status_url))}" style="color: #a1a1aa; '
+        f'text-decoration: underline;">application status</a></div>'
+    )
+    return text, html
+
+
 def _action_block(
     kind: str, context: dict[str, Any], values: dict[str, str], brand: str, brand_fg: str
 ) -> tuple[str, str]:
     """(text, html) of the fixed block that follows the body for this kind."""
     company = values["company_name"]
     if kind == "application_received":
-        # no action block: the sign-off alone
-        return _signoff(company, "Thanks again,")
+        # the sign-off, then the status link (card "Status links: a fresh
+        # link in every candidate email"), quiet like the stage mail's
+        return _with_status_link(_signoff(company, "Thanks again,"), context.get("status_url"))
     if kind == "quiz_invite":
         rows: list[tuple[str, str]] = [(values["question_count"], "questions, single choice")]
         if values["time_per_question"]:
@@ -361,17 +376,9 @@ def _action_block(
         )
         return text, html
     if kind == "stage_advance":
-        status_url = context.get("status_url")
-        sign_text, sign_html = _signoff(company, "Looking forward to it,")
-        text = (f"Track your application: {status_url}\n\n" if status_url else "") + sign_text
-        html = sign_html + (
-            f'<div style="margin-top: 16px; font-family: monospace; font-size: 11px; '
-            f'color: #a1a1aa;"><a href="{escape(str(status_url))}" style="color: #a1a1aa; '
-            f'text-decoration: underline;">application status</a></div>'
-            if status_url
-            else ""
+        return _with_status_link(
+            _signoff(company, "Looking forward to it,"), context.get("status_url")
         )
-        return text, html
     careers_url = str(context.get("careers_url") or "")
     sign_text, sign_html = _signoff(company, "All the best,")
     text = f"See open positions: {careers_url}\n\n" + sign_text

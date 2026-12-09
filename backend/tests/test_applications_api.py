@@ -3,10 +3,12 @@ from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient, Response
+from itsdangerous import SignatureExpired
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.core import security
 from app.core.config import settings
 from app.models import EmailOutbox
 from app.services import email as email_service
@@ -283,6 +285,98 @@ async def test_apply_sends_confirmation_email(
     assert len(sent) == 1
     assert sent[0]["to"] == email
     assert sent[0]["job_title"] == "Backend Engineer"
+    # card "Status links: a fresh link in every candidate email": the
+    # confirmation carries a status link that opens the status page
+    status_url = sent[0]["status_url"]
+    assert "/application/" in status_url
+    token = status_url.rsplit("/", 1)[1]
+    page = await client.get(f"/api/v1/public/applications/{token}")
+    assert page.status_code == 200, page.text
+    assert page.json()["job_title"] == "Backend Engineer"
+
+
+async def _apply_once(client: AsyncClient, company_slug: str, job_slug: str, email: str) -> str:
+    """Applies with ``email``; returns the status token."""
+    key = await _uploaded_cv(client, company_slug, job_slug)
+    resp = await client.post(
+        f"/api/v1/public/companies/{company_slug}/jobs/{job_slug}/apply",
+        json=_submission(key, email=email),
+    )
+    assert resp.status_code == 201, resp.text
+    return str(resp.json()["status_token"])
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_status_link_recovery_mails_fresh_links_and_answers_the_same(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Card "Status links: a fresh link in every candidate email and a way to
+    get one back": the invalid page's form mails fresh links for the open
+    application, and the answer is identical for an unknown address."""
+    resent: list[dict[str, object]] = []
+    monkeypatch.setattr(email_service, "send_private_links", lambda **kwargs: resent.append(kwargs))
+    company_slug, job_slug = await _publishing_company(client)
+    email = f"jane-{uuid4().hex[:8]}@ganek-ci.dev"
+    token = await _apply_once(client, company_slug, job_slug, email)
+
+    known = await client.post(
+        f"/api/v1/public/applications/{token}/links", json={"email": email.upper()}
+    )
+    assert known.status_code == 202, known.text
+    assert len(resent) == 1
+    mail = resent[0]
+    assert mail["to"] == email
+    assert mail["requested"] is True
+    fresh = str(mail["status_url"]).rsplit("/", 1)[1]
+    assert (await client.get(f"/api/v1/public/applications/{fresh}")).status_code == 200
+
+    unknown = await client.post(
+        f"/api/v1/public/applications/{token}/links",
+        json={"email": f"nobody-{uuid4().hex[:8]}@ganek-ci.dev"},
+    )
+    assert (unknown.status_code, unknown.json()) == (known.status_code, known.json())
+    assert len(resent) == 1
+
+    # throttled per application like the duplicate-apply resend
+    again = await client.post(f"/api/v1/public/applications/{token}/links", json={"email": email})
+    assert (again.status_code, again.json()) == (known.status_code, known.json())
+    assert len(resent) == 1
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_status_link_recovery_scopes_to_the_company_a_genuine_token_names(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An expired but genuine token names its company: only that company
+    mails. A cut-off token names nothing: every open application mails."""
+    resent: list[dict[str, object]] = []
+    monkeypatch.setattr(email_service, "send_private_links", lambda **kwargs: resent.append(kwargs))
+    email = f"jane-{uuid4().hex[:8]}@ganek-ci.dev"
+    first_slug, first_job = await _publishing_company(client)
+    second_slug, second_job = await _publishing_company(client)
+    token = await _apply_once(client, first_slug, first_job, email)
+    await _apply_once(client, second_slug, second_job, email)
+
+    real_loads = security._status_serializer.loads
+
+    def expired(raw: str, max_age: int | None = None) -> object:
+        if max_age is not None:
+            raise SignatureExpired("expired")
+        return real_loads(raw)
+
+    monkeypatch.setattr(security._status_serializer, "loads", expired)
+    assert (await client.get(f"/api/v1/public/applications/{token}")).status_code == 404
+    resp = await client.post(f"/api/v1/public/applications/{token}/links", json={"email": email})
+    assert resp.status_code == 202
+    assert [str(m["company_name"]).lower().replace(" ", "-") for m in resent] == [first_slug]
+
+    resent.clear()
+    resp = await client.post(
+        f"/api/v1/public/applications/{token[:12]}/links", json={"email": email}
+    )
+    assert resp.status_code == 202
+    # the first company's application is inside its resend window already
+    assert [str(m["company_name"]).lower().replace(" ", "-") for m in resent] == [second_slug]
 
 
 @pytest.mark.usefixtures("migrated_db", "seeded_bank", "bucket", "multi_mode")

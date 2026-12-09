@@ -19,6 +19,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       withdraw: vi.fn(),
       requestData: vi.fn(),
       requestDeletion: vi.fn(),
+      requestLinks: vi.fn(),
       cvUploadTicket: vi.fn(),
       replaceCv: vi.fn(),
     },
@@ -195,11 +196,43 @@ describe("StatusPage", () => {
     expect(screen.queryByRole("button", { name: "Withdraw application" })).toBeNull();
   });
 
-  it("shows an invalid-link message on 404", async () => {
+  it("shows the expired-link dead end with the email form on 404", async () => {
     const { ApiError } = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
     mocked.status.mockRejectedValue(new ApiError(404, "Not found"));
     render(<StatusPage />);
-    expect(await screen.findByText(/link is not valid/i)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "This link has expired or is incomplete" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Your application is not affected\./)).toBeInTheDocument();
+    expect(screen.getByLabelText("Email you applied with")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Email me fresh links" })).toBeInTheDocument();
+  });
+
+  it("mails fresh links and shows the neutral confirmation", async () => {
+    const { ApiError } = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+    mocked.status.mockRejectedValue(new ApiError(404, "Not found"));
+    mocked.requestLinks.mockResolvedValue({ status: "received" });
+    const user = userEvent.setup();
+    render(<StatusPage />);
+    await user.type(await screen.findByLabelText("Email you applied with"), " marta@example.com ");
+    await user.click(screen.getByRole("button", { name: "Email me fresh links" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "If that address has an open application, we've emailed your links.",
+    );
+    expect(mocked.requestLinks).toHaveBeenCalledWith("status-tok", "marta@example.com");
+    expect(screen.queryByLabelText("Email you applied with")).toBeNull();
+  });
+
+  it("keeps the form and says so when the recovery is rate limited", async () => {
+    const { ApiError } = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+    mocked.status.mockRejectedValue(new ApiError(404, "Not found"));
+    mocked.requestLinks.mockRejectedValue(new ApiError(429, "slow down"));
+    const user = userEvent.setup();
+    render(<StatusPage />);
+    await user.type(await screen.findByLabelText("Email you applied with"), "marta@example.com");
+    await user.click(screen.getByRole("button", { name: "Email me fresh links" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Too many tries/);
+    expect(screen.getByLabelText("Email you applied with")).toBeInTheDocument();
   });
 });
 

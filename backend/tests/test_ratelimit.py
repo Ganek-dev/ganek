@@ -105,3 +105,20 @@ def test_client_ip_honors_forwarded_header() -> None:
         client = type("c", (), {"host": "172.18.0.3"})()
 
     assert ratelimit.client_ip(FakeRequest()) == "203.0.113.7"  # type: ignore[arg-type]
+
+
+@pytest.mark.usefixtures("limited", "migrated_db")
+async def test_status_link_recovery_is_rate_limited(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Card "Status links: a fresh link in every candidate email": the
+    recovery form sits in the public bucket like the other status routes."""
+    monkeypatch.setattr(settings, "rate_limit_public_per_minute", 2)
+    statuses = []
+    for _ in range(3):
+        resp = await client.post(
+            "/api/v1/public/applications/not-a-token/links",
+            json={"email": "rl-links@ganek-ci.dev"},
+        )
+        statuses.append(resp.status_code)
+    assert statuses == [202, 202, 429]

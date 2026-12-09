@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import queue
 from app.core.config import settings
+from app.core.security import create_status_token
 from app.models import Company, EmailOutbox, EmailStatus
 from app.services import email as email_service
 from app.services import email_render, email_templates, quotas, suppression
@@ -173,21 +174,42 @@ def mask_capability_links(text: str, payload: dict[str, Any]) -> str:
     return text
 
 
+def fresh_status_url(url: str, application_id: uuid.UUID) -> str:
+    """The same status link with a token minted now (card "Status links: a
+    fresh link in every candidate email"). Status tokens live 30 days, so a
+    link minted at queue time is already older when a held or retried row
+    goes out; the candidate always gets the full lifetime from delivery.
+    A preview placeholder stays as it is."""
+    base, _, token = url.rpartition("/")
+    if not base or token == email_templates.PREVIEW_LINK_PLACEHOLDER:
+        return url
+    return f"{base}/{create_status_token(application_id)}"
+
+
+def _send_kwargs(row: EmailOutbox) -> dict[str, Any]:
+    kwargs = _deserialize(row.payload)
+    status_url = kwargs.get("status_url")
+    if isinstance(status_url, str) and status_url and row.application_id is not None:
+        kwargs["status_url"] = fresh_status_url(status_url, row.application_id)
+    return kwargs
+
+
 def dispatch(row: EmailOutbox) -> None:
     """Actually send one outbox row (sync transport). Raises on transport errors."""
     sender: Callable[..., None] = getattr(email_service, SENDER_NAMES[row.kind])
     token = email_service.current_outbox_id.set(str(row.id))
     rendered_token = email_service.last_rendered.set(None)
+    kwargs = _send_kwargs(row)
     try:
-        sender(**_deserialize(row.payload))
+        sender(**kwargs)
     finally:
         # keep what the sender rendered even when the transport failed: the
         # timeline shows the attempted mail next to its state (PR 4)
         rendered = email_service.last_rendered.get()
         if rendered is not None:
             subject, text = rendered
-            row.rendered_subject = mask_capability_links(subject, row.payload)
-            row.rendered_text = mask_capability_links(text, row.payload)
+            row.rendered_subject = mask_capability_links(subject, kwargs)
+            row.rendered_text = mask_capability_links(text, kwargs)
         email_service.last_rendered.reset(rendered_token)
         email_service.current_outbox_id.reset(token)
 

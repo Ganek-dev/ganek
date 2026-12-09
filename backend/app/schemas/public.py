@@ -285,6 +285,18 @@ class PrivacyRequestReceipt(BaseModel):
     status: Literal["received"]
 
 
+class StatusLinksRequest(BaseModel):
+    """The invalid status page's recovery form: the address applied with."""
+
+    email: EmailStr
+
+
+class StatusLinksReceipt(BaseModel):
+    """Always the same answer, whether or not a mail went out."""
+
+    status: Literal["received"]
+
+
 class QuizOptionOut(BaseModel):
     key: str
     text_md: str

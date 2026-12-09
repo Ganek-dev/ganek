@@ -156,6 +156,18 @@ def read_status_token(token: str) -> uuid.UUID | None:
         return None
 
 
+def read_status_token_any_age(token: str) -> uuid.UUID | None:
+    """The application a genuine status token names, however old (card
+    "Status links: a fresh link in every candidate email"). Only for
+    recovery: it decides which company mails fresh links to the address on
+    file, never what the page shows."""
+    try:
+        raw: str = _status_serializer.loads(token)
+        return uuid.UUID(raw)
+    except (BadSignature, ValueError):
+        return None
+
+
 def create_preview_token(job_id: uuid.UUID) -> str:
     return _preview_serializer.dumps(str(job_id))
 

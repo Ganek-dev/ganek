@@ -9,21 +9,26 @@ never shows them, so typing someone else's email reveals nothing.
 Throttled per application through the outbox itself (one mail per
 RESEND_WINDOW), so it holds across workers without redis and a retried
 submit cannot flood an inbox.
+
+The invalid status page asks for the address too (``recover``): status
+links live 30 days, a decision can come later.
 """
 
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core import urls
-from app.core.security import create_quiz_token, create_status_token
+from app.core.security import create_quiz_token, create_status_token, read_status_token_any_age
 from app.models import Application, ApplicationStage, Candidate, Company, EmailOutbox, Job
+from app.models.application import CLOSED_STAGES
 from app.models.quiz import AttemptStatus
 from app.services import company as company_service
 from app.services import outbox as outbox_service
+from app.services import quotas
 
 KIND = "private_links"
 RESEND_WINDOW = timedelta(hours=1)
@@ -77,6 +82,68 @@ async def resend(db: AsyncSession, company_id: uuid.UUID, job_id: uuid.UUID, ema
     ).scalar_one_or_none()
     if application is None:
         return False
+    return await _queue(db, company, job, application, requested=False)
+
+
+async def recover(db: AsyncSession, token: str, email: str) -> int:
+    """Mail fresh links for every open application of ``email`` (card
+    "Status links: a fresh link in every candidate email and a way to get
+    one back"). Returns how many mails were queued; callers answer the same
+    whatever it is.
+
+    A genuine token, however old, names the application and so the company:
+    only that company's applications qualify. A token that is not genuine
+    (cut off by a mail client, mistyped) names nothing, so every company
+    where the address has an open application mails its own links. Either
+    way the links go only to the address on file and never onto the page,
+    and each application is throttled like the duplicate-apply resend."""
+    address = email.strip().lower()
+    query = (
+        select(Application)
+        .join(Candidate, Candidate.id == Application.candidate_id)
+        .where(
+            Candidate.company_id == Application.company_id,
+            func.lower(Candidate.email) == address,
+            Application.stage.not_in(CLOSED_STAGES),
+        )
+        .options(
+            selectinload(Application.candidate),
+            selectinload(Application.job),
+            selectinload(Application.quiz_attempts),
+        )
+        .order_by(Application.created_at)
+    )
+    known_id = read_status_token_any_age(token)
+    if known_id is not None:
+        known = await db.get(Application, known_id)
+        if known is not None:
+            query = query.where(Application.company_id == known.company_id)
+    applications = list((await db.execute(query)).scalars())
+    companies: dict[uuid.UUID, Company | None] = {}
+    queued = 0
+    for application in applications:
+        if application.company_id not in companies:
+            company = await db.get(Company, application.company_id)
+            if company is not None and company.suspended_at is not None:
+                company = None
+            if company is not None:
+                try:
+                    # emails are counted where they are queued: a pre-check only
+                    await quotas.guard(db, company, quotas.EMAILS, consume=False)
+                except quotas.QuotaExceeded:
+                    company = None
+            companies[application.company_id] = company
+        company = companies[application.company_id]
+        if company is None:
+            continue
+        if await _queue(db, company, application.job, application, requested=True):
+            queued += 1
+    return queued
+
+
+async def _queue(
+    db: AsyncSession, company: Company, job: Job, application: Application, *, requested: bool
+) -> bool:
     now = datetime.now(UTC)
     if await _recently_sent(db, application.id, now):
         return False
@@ -107,5 +174,6 @@ async def resend(db: AsyncSession, company_id: uuid.UUID, job_id: uuid.UUID, ema
         brand_primary=(company.theme or {}).get("primary_color"),
         controller_name=company_service.controller_name(company),
         privacy_url=urls.privacy_notice_url(company),
+        requested=requested,
     )
     return row is not None
