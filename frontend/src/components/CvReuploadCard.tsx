@@ -85,7 +85,7 @@ export function CvReuploadCard({
             type="button"
             onClick={() => inputRef.current?.click()}
             disabled={busy !== null}
-            className="mt-3 rounded-md bg-brand px-3 py-1.5 text-[13px] font-medium text-brand-foreground disabled:opacity-60"
+            className="mt-3 inline-flex min-h-11 items-center rounded-md bg-brand px-4 text-[13px] font-medium text-brand-foreground disabled:opacity-60"
           >
             {busy === null ? "Choose a new PDF" : `Uploading - ${Math.round(busy * 100)}%`}
           </button>

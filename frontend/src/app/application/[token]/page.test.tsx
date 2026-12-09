@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -367,13 +367,31 @@ describe("StatusPage", () => {
     await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
 
     await userEvent.click(screen.getByRole("button", { name: "Withdraw application" }));
-    expect(mocked.withdraw).not.toHaveBeenCalled(); // first click only arms the confirm
+    expect(mocked.withdraw).not.toHaveBeenCalled(); // first click only opens the confirm
+    const panel = screen.getByRole("group", { name: "Withdraw your application?" });
+    expect(panel).toHaveTextContent("You can't undo this. ACME Ganek will see that you withdrew.");
+    expect(within(panel).getByRole("button", { name: "Keep my application" })).toHaveFocus();
 
     mocked.status.mockResolvedValue(makeStatus({ stage: "withdrawn" }));
     await userEvent.click(screen.getByRole("button", { name: /Yes, withdraw/ }));
     await waitFor(() => expect(mocked.withdraw).toHaveBeenCalledWith("status-tok"));
     expect(await screen.findByText(/Withdrawn at your request/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Withdraw application" })).toBeNull();
+    const done = screen.getByRole("status");
+    expect(done).toHaveTextContent("Your application is withdrawn. ACME Ganek has been told.");
+    await waitFor(() => expect(done).toHaveFocus());
+  });
+
+  it("Keep my application closes the confirm, sends nothing and returns focus", async () => {
+    render(<StatusPage />);
+    await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
+    await userEvent.click(screen.getByRole("button", { name: "Withdraw application" }));
+    await userEvent.click(screen.getByRole("button", { name: "Keep my application" }));
+    expect(mocked.withdraw).not.toHaveBeenCalled();
+    expect(screen.queryByRole("group", { name: "Withdraw your application?" })).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Withdraw application" })).toHaveFocus(),
+    );
   });
 
   it("shows the decided state without a withdraw action", async () => {
@@ -457,21 +475,71 @@ describe("StatusPage privacy actions", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Ask for my data to be deleted" }),
     );
+    expect(mocked.requestDeletion).not.toHaveBeenCalled(); // asks first
+    const panel = screen.getByRole("group", { name: "Ask for your data to be deleted?" });
+    expect(panel).toHaveTextContent(
+      "If they delete your data, your application ends with it.",
+    );
+    expect(within(panel).getByRole("button", { name: "Keep my data" })).toHaveFocus();
+    await userEvent.click(within(panel).getByRole("button", { name: "Send deletion request" }));
     await waitFor(() => expect(mocked.requestDeletion).toHaveBeenCalledWith("status-tok"));
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "We've sent your request to ACME Ganek.",
+    const receipt = await screen.findByRole("status");
+    expect(receipt).toHaveTextContent("We've sent your request to ACME Ganek.");
+    await waitFor(() => expect(receipt).toHaveFocus());
+  });
+
+  it("Keep my data closes the deletion confirm without a request", async () => {
+    render(<StatusPage />);
+    await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
+    await userEvent.click(screen.getByRole("button", { name: "Ask for my data to be deleted" }));
+    await userEvent.click(screen.getByRole("button", { name: "Keep my data" }));
+    expect(mocked.requestDeletion).not.toHaveBeenCalled();
+    expect(screen.queryByRole("group")).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Ask for my data to be deleted" })).toHaveFocus(),
     );
   });
 
-  it("withdrawn stage adds the honest retention line", async () => {
+  it("a decided application's deletion confirm does not mention ending it", async () => {
+    mocked.status.mockResolvedValue(makeStatus({ stage: "rejected" }));
+    render(<StatusPage />);
+    await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
+    await userEvent.click(screen.getByRole("button", { name: "Ask for my data to be deleted" }));
+    const panel = screen.getByRole("group", { name: "Ask for your data to be deleted?" });
+    expect(panel).toHaveTextContent("They decide and reply within a month.");
+    expect(panel).not.toHaveTextContent(/application ends/);
+  });
+
+  it("every control is 44px tall and the footer stacks below sm", async () => {
+    render(<StatusPage />);
+    await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
+    for (const name of [
+      "Withdraw application",
+      "Request a copy of my data",
+      "Ask for my data to be deleted",
+    ]) {
+      expect(screen.getByRole("button", { name })).toHaveClass("min-h-11");
+    }
+    const footer = screen.getByText(/This link is private to you/).parentElement;
+    expect(footer).toHaveClass("flex-col", "sm:flex-row");
+    await userEvent.click(screen.getByRole("button", { name: "Withdraw application" }));
+    const panel = screen.getByRole("group", { name: "Withdraw your application?" });
+    for (const button of within(panel).getAllByRole("button")) {
+      expect(button).toHaveClass("min-h-11");
+    }
+    expect(within(panel).getByRole("button", { name: "Keep my application" }).parentElement)
+      .toHaveClass("flex-col", "sm:flex-row");
+  });
+
+  it("withdrawn stage shows one retention paragraph with the notice linked", async () => {
     mocked.status.mockResolvedValue(makeStatus({ stage: "withdrawn" }));
     render(<StatusPage />);
     await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
-    expect(
-      screen.getByText(
-        /ACME Ganek keeps your data for up to 6 months unless you request deletion/,
-      ),
-    ).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "privacy notice" });
+    expect(link.closest("p")).toHaveTextContent(
+      "Your application is withdrawn. ACME Ganek keeps your data for up to 6 months, as described in the privacy notice, then deletes it. You can ask for deletion sooner.",
+    );
+    expect(screen.queryByText(/kept for the period described/)).toBeNull();
   });
 
   it("request failure shows plain copy, never the raw server message", async () => {
@@ -490,6 +558,7 @@ describe("StatusPage privacy actions", () => {
     render(<StatusPage />);
     await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
     await userEvent.click(screen.getByRole("button", { name: "Ask for my data to be deleted" }));
+    await userEvent.click(screen.getByRole("button", { name: "Send deletion request" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Too many tries. Wait a minute, then try again.",
     );
