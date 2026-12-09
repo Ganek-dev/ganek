@@ -233,6 +233,12 @@ class StatusQuizOut(BaseModel):
     timed_out: int
     total: int
     completed_at: datetime | None
+    # the candidate's own assessment link while it can still be taken, minted
+    # fresh for this application; None once completed, expired or decided
+    url: str | None = None
+    # an expired link that is still the latest attempt: its quiz page asks
+    # for a new link through the reissue route (27c)
+    reissue_url: str | None = None
 
 
 class StatusScreeningAnswer(BaseModel):
@@ -253,6 +259,9 @@ class StatusInterviewOut(BaseModel):
     title: str
     scheduled_start: datetime | None
     duration_minutes: int
+    # the booking page (pick a time, or reschedule a booked round) while the
+    # round is not over and the application is open; None otherwise
+    url: str | None = None
 
 
 class ApplicationStatusOut(BaseModel):

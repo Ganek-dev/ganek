@@ -897,19 +897,6 @@ async def application_status(token: str, db: DbSession) -> ApplicationStatusOut:
     company = (
         await db.execute(select(Company).where(Company.id == application.company_id))
     ).scalar_one()
-    attempt = application.quiz_attempt
-    answered, timed_out = await _progress(db, attempt) if attempt is not None else (0, 0)
-    quiz = (
-        StatusQuizOut(
-            status=attempt.status.value,
-            answered=answered,
-            timed_out=timed_out,
-            total=len(attempt.question_ids),
-            completed_at=attempt.completed_at,
-        )
-        if attempt is not None
-        else None
-    )
     shown_stage = application.stage.value
     decision_on = decision_dates.decision_expected_on(application, company)
     if (
@@ -917,6 +904,31 @@ async def application_status(token: str, db: DbSession) -> ApplicationStatusOut:
         and await scheduled_emails.scheduled_rejection(db, application) is not None
     ):
         shown_stage = await scheduled_emails.stage_before_rejection(db, application)
+    # next actions live on the page only while the application is open: the
+    # links are minted for this application's own attempt and interviews
+    actionable = shown_stage not in {stage.value for stage in CLOSED_STAGES}
+    now = datetime.now(UTC)
+    attempt = application.quiz_attempt
+    answered, timed_out = await _progress(db, attempt) if attempt is not None else (0, 0)
+    quiz = None
+    if attempt is not None:
+        quiz_status = attempt.status
+        if quiz_status is AttemptStatus.PENDING and now > attempt.expires_at:
+            quiz_status = AttemptStatus.EXPIRED  # not swept yet: say it as it is
+        quiz_link = urls.quiz_url(company, create_quiz_token(attempt.id)) if actionable else None
+        quiz = StatusQuizOut(
+            status=quiz_status.value,
+            answered=answered,
+            timed_out=timed_out,
+            total=len(attempt.question_ids),
+            completed_at=attempt.completed_at,
+            url=(
+                quiz_link
+                if quiz_status in (AttemptStatus.PENDING, AttemptStatus.IN_PROGRESS)
+                else None
+            ),
+            reissue_url=quiz_link if quiz_status is AttemptStatus.EXPIRED else None,
+        )
     return ApplicationStatusOut(
         company_name=company.name,
         brand_primary=(company.theme or {}).get("primary_color"),
@@ -946,6 +958,11 @@ async def application_status(token: str, db: DbSession) -> ApplicationStatusOut:
                 title=interview.title,
                 scheduled_start=interview.scheduled_start,
                 duration_minutes=interview.duration_minutes,
+                url=(
+                    urls.interview_url(company, create_interview_token(interview.id))
+                    if actionable and not interview.is_completed(now)
+                    else None
+                ),
             )
             for interview in await interviews_service.list_for_application(
                 db, company, application.id

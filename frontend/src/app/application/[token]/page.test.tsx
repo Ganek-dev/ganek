@@ -159,6 +159,194 @@ describe("StatusPage", () => {
     expect(screen.queryByText(/round/)).toBeNull();
   });
 
+  describe("one current step and next actions", () => {
+    const currentSteps = (container: HTMLElement) =>
+      Array.from(container.querySelectorAll('[aria-current="step"]')).map((el) =>
+        el.getAttribute("data-step"),
+      );
+
+    it("an interview to pick marks only the interview current, with a Pick a time button", async () => {
+      mocked.status.mockResolvedValue(
+        makeStatus({
+          interviews: [
+            {
+              round_number: 1,
+              status: "pending",
+              completed: false,
+              title: "Hiring manager interview",
+              scheduled_start: null,
+              duration_minutes: 30,
+              url: "https://jobs.example/interview/int-tok",
+            },
+          ],
+        }),
+      );
+      const { container } = render(<StatusPage />);
+      const pick = await screen.findByRole("link", { name: "Pick a time" });
+      expect(pick).toHaveAttribute("href", "https://jobs.example/interview/int-tok");
+      expect(screen.getByText("Hiring manager interview")).toBeInTheDocument();
+      expect(currentSteps(container)).toEqual(["interview-1"]);
+      expect(screen.getByText("Review")).toBeInTheDocument();
+      expect(screen.queryByText("Under review")).toBeNull();
+      expect(screen.queryByText(/link in your email/)).toBeNull();
+    });
+
+    it("a booked upcoming interview offers Reschedule and keeps review upcoming", async () => {
+      mocked.status.mockResolvedValue(
+        makeStatus({
+          interviews: [
+            {
+              round_number: 1,
+              status: "booked",
+              completed: false,
+              title: "Team interview",
+              scheduled_start: "2027-01-05T13:00:00Z",
+              duration_minutes: 45,
+              url: "https://jobs.example/interview/int-tok",
+            },
+          ],
+        }),
+      );
+      const { container } = render(<StatusPage />);
+      const reschedule = await screen.findByRole("link", { name: "Reschedule" });
+      expect(reschedule).toHaveAttribute("href", "https://jobs.example/interview/int-tok");
+      expect(screen.getByText("Team interview")).toBeInTheDocument();
+      expect(currentSteps(container)).toEqual(["interview-1"]);
+    });
+
+    it("once the interview is over only the review is current", async () => {
+      mocked.status.mockResolvedValue(
+        makeStatus({
+          interviews: [
+            {
+              round_number: 1,
+              status: "booked",
+              completed: true,
+              title: "Team interview",
+              scheduled_start: "2026-07-28T09:00:00Z",
+              duration_minutes: 45,
+              url: null,
+            },
+          ],
+        }),
+      );
+      const { container } = render(<StatusPage />);
+      await screen.findByText("Interview completed");
+      expect(currentSteps(container)).toEqual(["review"]);
+      expect(screen.getByText("Under review")).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Reschedule" })).toBeNull();
+    });
+
+    it("an open assessment has a Start assessment button and is the only current step", async () => {
+      mocked.status.mockResolvedValue(
+        makeStatus({
+          quiz: {
+            status: "pending",
+            answered: 0,
+            timed_out: 0,
+            total: 12,
+            completed_at: null,
+            url: "https://jobs.example/quiz/quiz-tok",
+            reissue_url: null,
+          },
+        }),
+      );
+      const { container } = render(<StatusPage />);
+      const start = await screen.findByRole("link", { name: "Start assessment" });
+      expect(start).toHaveAttribute("href", "https://jobs.example/quiz/quiz-tok");
+      expect(currentSteps(container)).toEqual(["quiz"]);
+    });
+
+    it("an assessment in progress says Continue assessment", async () => {
+      mocked.status.mockResolvedValue(
+        makeStatus({
+          quiz: {
+            status: "in_progress",
+            answered: 3,
+            timed_out: 0,
+            total: 12,
+            completed_at: null,
+            url: "https://jobs.example/quiz/quiz-tok",
+          },
+        }),
+      );
+      render(<StatusPage />);
+      expect(await screen.findByRole("link", { name: "Continue assessment" })).toBeInTheDocument();
+    });
+
+    it("an expired assessment offers a new link when the reissue route allows it", async () => {
+      mocked.status.mockResolvedValue(
+        makeStatus({
+          quiz: {
+            status: "expired",
+            answered: 0,
+            timed_out: 0,
+            total: 12,
+            completed_at: null,
+            url: null,
+            reissue_url: "https://jobs.example/quiz/old-tok",
+          },
+        }),
+      );
+      const { container } = render(<StatusPage />);
+      const ask = await screen.findByRole("link", { name: "Ask for a new assessment link" });
+      expect(ask).toHaveAttribute("href", "https://jobs.example/quiz/old-tok");
+      expect(screen.queryByRole("link", { name: "Start assessment" })).toBeNull();
+      expect(currentSteps(container)).toEqual(["review"]);
+    });
+
+    it("an expired assessment without a reissue route offers no link", async () => {
+      mocked.status.mockResolvedValue(
+        makeStatus({
+          quiz: {
+            status: "expired",
+            answered: 0,
+            timed_out: 0,
+            total: 12,
+            completed_at: null,
+          },
+        }),
+      );
+      render(<StatusPage />);
+      await screen.findByText("Assessment link expired");
+      expect(screen.queryByRole("link", { name: /new assessment link/ })).toBeNull();
+    });
+
+    it("a decided application says the review in the past tense, with no actions", async () => {
+      mocked.status.mockResolvedValue(
+        makeStatus({
+          stage: "hired",
+          interviews: [
+            {
+              round_number: 1,
+              status: "pending",
+              completed: false,
+              title: "Team interview",
+              scheduled_start: null,
+              duration_minutes: 45,
+              url: "https://jobs.example/interview/int-tok",
+            },
+          ],
+        }),
+      );
+      const { container } = render(<StatusPage />);
+      expect(
+        await screen.findByText("Your application was reviewed together with your assessment."),
+      ).toBeInTheDocument();
+      expect(screen.getByText("Reviewed")).toBeInTheDocument();
+      expect(screen.queryByText(/is looking at your application/)).toBeNull();
+      expect(screen.queryByRole("link", { name: "Pick a time" })).toBeNull();
+      expect(currentSteps(container)).toEqual([]);
+    });
+
+    it("withdrawn copy says the company has been told", async () => {
+      mocked.status.mockResolvedValue(makeStatus({ stage: "withdrawn" }));
+      render(<StatusPage />);
+      expect(await screen.findByText("ACME Ganek has been told you withdrew.")).toBeInTheDocument();
+      expect(screen.queryByText(/no longer see your application/)).toBeNull();
+    });
+  });
+
   it("skips the assessment step when the job had no quiz", async () => {
     mocked.status.mockResolvedValue(makeStatus({ quiz: null }));
     render(<StatusPage />);

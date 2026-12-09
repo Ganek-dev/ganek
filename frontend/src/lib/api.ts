@@ -1282,6 +1282,12 @@ export interface StatusQuiz {
   timed_out: number;
   total: number;
   completed_at: string | null;
+  /** The candidate's own assessment link while it can be taken (open
+   * application, not completed, not expired). */
+  url?: string | null;
+  /** An expired link that is still the latest attempt: its page asks for a
+   * new link. */
+  reissue_url?: string | null;
 }
 
 export interface ApplicationStatus {
@@ -1316,6 +1322,9 @@ export interface StatusInterview {
   title: string;
   scheduled_start: string | null;
   duration_minutes: number;
+  /** The booking page (pick a time or reschedule) while the round is not
+   * over and the application is open. */
+  url?: string | null;
 }
 
 export interface InterviewPublic {
