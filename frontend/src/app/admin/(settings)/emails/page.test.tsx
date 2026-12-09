@@ -141,6 +141,14 @@ describe("EmailsSettingsPage", () => {
     expect(within(builtin).getByRole("button", { name: "Duplicate" })).toBeInTheDocument();
   });
 
+  it("styles every kind heading as a card title", async () => {
+    render(<EmailsSettingsPage />);
+    await screen.findByRole("heading", { name: "Application received" });
+    for (const heading of screen.getAllByRole("heading", { level: 2 })) {
+      expect(heading).toHaveClass("card-title");
+    }
+  });
+
   it("Set as default calls the endpoint and refetches", async () => {
     render(<EmailsSettingsPage />);
     await screen.findByRole("heading", { name: "Application received" });

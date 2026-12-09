@@ -75,6 +75,16 @@ describe("AccountPage", () => {
     expect(screen.getAllByText(/admin/i).length).toBeGreaterThan(0);
   });
 
+  it("heads every card with an h2 card title", async () => {
+    render(<AccountPage />);
+    await screen.findByRole("textbox", { name: "Email" });
+    const titles = screen.getAllByRole("heading", { level: 2 });
+    expect(titles.map((heading) => heading.textContent)).toEqual(
+      expect.arrayContaining(["Profile", "Password"]),
+    );
+    for (const heading of titles) expect(heading).toHaveClass("card-title");
+  });
+
   it("changes the password when confirmation matches", async () => {
     render(<AccountPage />);
     await userEvent.type(screen.getByLabelText("Current password"), "old-password-1");

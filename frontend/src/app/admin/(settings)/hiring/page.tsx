@@ -54,7 +54,7 @@ function errorMessage(err: unknown): string {
 function CardHeader({ id, title, dirty }: { id: string; title: string; dirty: boolean }) {
   return (
     <div className="flex min-h-5 flex-wrap items-center justify-between gap-2">
-      <h2 id={id} className="text-[13.5px] font-semibold">
+      <h2 id={id} className="card-title">
         {title}
       </h2>
       {dirty ? (
@@ -532,27 +532,33 @@ export default function HiringSettingsPage() {
           className="mt-3 space-y-2"
         >
           {OPTIONS.map((option) => (
-            <button
+            <label
               key={option.value}
-              type="button"
-              role="radio"
-              aria-checked={mode === option.value}
-              disabled={mode === null}
-              onClick={() => {
-                setMode(option.value);
-                setModeStatus(null);
-              }}
-              className={`block w-full rounded-md border p-3 text-left disabled:opacity-60 ${
+              className={`block w-full rounded-md border p-3 text-left ${
+                mode === null ? "cursor-default opacity-60" : "cursor-pointer"
+              } ${
                 mode === option.value
                   ? "border-accent bg-accent/5"
                   : "border-edge hover:bg-muted-fill"
               }`}
             >
+              <input
+                type="radio"
+                name="hiring-reissue"
+                value={option.value}
+                checked={mode === option.value}
+                disabled={mode === null}
+                onChange={() => {
+                  setMode(option.value);
+                  setModeStatus(null);
+                }}
+                className="sr-only"
+              />
               <span className="block text-[13.5px] font-medium">{option.title}</span>
               <span className="mt-0.5 block text-[12.5px] leading-[18px] text-g500">
                 {option.description}
               </span>
-            </button>
+            </label>
           ))}
         </div>
         <p id="reissue-scope" className="mt-2 text-[12.5px] leading-[18px] text-g600">

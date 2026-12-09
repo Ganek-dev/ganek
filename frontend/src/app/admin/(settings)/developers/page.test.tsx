@@ -104,6 +104,29 @@ describe("DevelopersPage", () => {
     expect(screen.getByTestId("widget-preview")).not.toHaveTextContent("react");
   });
 
+  it("moves the widget theme with the arrow keys from one tab stop", async () => {
+    const user = userEvent.setup();
+    render(<DevelopersPage />);
+    const auto = await screen.findByRole("radio", { name: "auto" });
+    const light = screen.getByRole("radio", { name: "light" });
+    expect(auto).toBeChecked();
+    expect(auto).toHaveAttribute("type", "radio");
+    expect(light.getAttribute("name")).toBe(auto.getAttribute("name"));
+    auto.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(light).toBeChecked();
+    expect(light).toHaveFocus();
+    expect(screen.getByText(/data-workspace/).textContent).toContain('data-theme="light"');
+  });
+
+  it("heads every card with an h2 card title", async () => {
+    render(<DevelopersPage />);
+    await screen.findByText(/data-workspace="acmelabs"/);
+    const titles = screen.getAllByRole("heading", { level: 2 });
+    expect(titles.length).toBeGreaterThanOrEqual(4);
+    for (const heading of titles) expect(heading).toHaveClass("card-title");
+  });
+
   /** jsdom reports inline colors as rgb(); compare against a hex. */
   const rgb = (hex: string) => {
     const n = Number.parseInt(hex.slice(1), 16);

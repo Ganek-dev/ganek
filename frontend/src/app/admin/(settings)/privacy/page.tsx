@@ -15,7 +15,6 @@ import { formatAge, useLocale } from "@/lib/i18n/locale";
 
 const RETENTION_DEFAULT = 6;
 
-const labelCls = "text-[13.5px] font-semibold";
 const hintCls = "text-[12.5px] leading-[18px] text-g500";
 const inputCls =
   "h-9 w-full rounded-md border border-edge bg-transparent px-3 text-[13.5px] outline-none focus:border-g400";
@@ -131,7 +130,7 @@ export default function PrivacySettingsPage() {
 
       <div className="card space-y-4 p-4">
         <div>
-          <p className={labelCls}>{t("privacy.controllerTitle")}</p>
+          <h2 className="card-title">{t("privacy.controllerTitle")}</h2>
           <p className={hintCls}>{t("privacy.controllerHint")}</p>
         </div>
         <div>
@@ -170,7 +169,7 @@ export default function PrivacySettingsPage() {
 
       <div className="card space-y-3 p-4">
         <div>
-          <p className={labelCls}>{t("privacy.retentionTitle")}</p>
+          <h2 className="card-title">{t("privacy.retentionTitle")}</h2>
           <p className={hintCls}>{t("privacy.retentionHint")}</p>
         </div>
         <div>
@@ -213,7 +212,7 @@ export default function PrivacySettingsPage() {
 
       <div className="card space-y-3 p-4">
         <div>
-          <p className={labelCls}>{t("privacy.policyTitle")}</p>
+          <h2 className="card-title">{t("privacy.policyTitle")}</h2>
           <p className={hintCls}>{t("privacy.policyHint")}</p>
         </div>
         <div>
@@ -233,7 +232,7 @@ export default function PrivacySettingsPage() {
       </div>
 
       <div className="card space-y-1 p-4">
-        <p className={labelCls}>{t("privacy.scanTitle")}</p>
+        <h2 className="card-title">{t("privacy.scanTitle")}</h2>
         <p className={hintCls}>
           {company.cv_scanning_configured ? t("privacy.scanOn") : t("privacy.scanOff")}
         </p>
@@ -241,7 +240,7 @@ export default function PrivacySettingsPage() {
 
       <div className="card space-y-3 p-4">
         <div>
-          <p className={labelCls}>{t("privacy.deliveryTitle")}</p>
+          <h2 className="card-title">{t("privacy.deliveryTitle")}</h2>
           <p className={hintCls}>
             {company.smtp_configured ? t("privacy.smtpOn") : t("privacy.smtpOff")}
           </p>

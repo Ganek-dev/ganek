@@ -51,18 +51,13 @@ describe("HiringSettingsPage", () => {
 
   it("defaults to manual when no setting is stored", async () => {
     render(<HiringSettingsPage />);
-    expect(await screen.findByRole("radio", { name: /Ask the team first/ })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    expect(await screen.findByRole("radio", { name: /Ask the team first/ })).toBeChecked();
   });
 
   it("hydrates a stored auto setting", async () => {
     mocked.get.mockResolvedValue(makeCompany({ quiz_expired_reissue: "auto" }));
     render(<HiringSettingsPage />);
-    expect(
-      await screen.findByRole("radio", { name: /Re-issue automatically/ }),
-    ).toHaveAttribute("aria-checked", "true");
+    expect(await screen.findByRole("radio", { name: /Re-issue automatically/ })).toBeChecked();
   });
 
   it("picks without saving, then saves auto, and manual as null (reset to default)", async () => {
@@ -93,10 +88,7 @@ describe("HiringSettingsPage", () => {
     const links = card("Expired assessment links");
     await userEvent.click(links.getByRole("button", { name: "Save link re-issue" }));
     expect(await links.findByRole("alert")).toHaveTextContent("boom");
-    expect(screen.getByRole("radio", { name: /Re-issue automatically/ })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    expect(screen.getByRole("radio", { name: /Re-issue automatically/ })).toBeChecked();
     expect(links.getByText("Unsaved changes")).toBeInTheDocument();
   });
 
@@ -106,11 +98,37 @@ describe("HiringSettingsPage", () => {
     await userEvent.click(screen.getByRole("radio", { name: /Re-issue automatically/ }));
     const links = card("Expired assessment links");
     await userEvent.click(links.getByRole("button", { name: "Discard link re-issue changes" }));
-    expect(screen.getByRole("radio", { name: /Ask the team first/ })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    expect(screen.getByRole("radio", { name: /Ask the team first/ })).toBeChecked();
     expect(links.queryByText("Unsaved changes")).not.toBeInTheDocument();
+  });
+
+  it("moves the re-issue pick with the arrow keys from one tab stop", async () => {
+    const user = userEvent.setup();
+    render(<HiringSettingsPage />);
+    const manual = await screen.findByRole("radio", { name: /Ask the team first/, checked: true });
+    const auto = screen.getByRole("radio", { name: /Re-issue automatically/ });
+    // native radios sharing one name: the browser keeps only the checked one
+    // in the Tab order
+    expect(manual).toHaveAttribute("type", "radio");
+    expect(auto.getAttribute("name")).toBe(manual.getAttribute("name"));
+    manual.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(auto).toBeChecked();
+    expect(auto).toHaveFocus();
+    expect(card("Expired assessment links").getByText("Unsaved changes")).toBeInTheDocument();
+    await user.keyboard("{ArrowUp}");
+    expect(manual).toBeChecked();
+  });
+
+  it("heads every card with one h2 card title", async () => {
+    render(<HiringSettingsPage />);
+    await screen.findByRole("radio", { name: /Ask the team first/, checked: true });
+    const titles = screen.getAllByRole("heading", { level: 2 });
+    expect(titles.length).toBeGreaterThanOrEqual(5);
+    for (const heading of titles) expect(heading).toHaveClass("card-title");
+    for (const region of screen.getAllByRole("region")) {
+      expect(within(region).getAllByRole("heading", { level: 2 })).toHaveLength(1);
+    }
   });
 
   it("says the re-issue choice applies to every job", async () => {

@@ -121,7 +121,7 @@ export function ApiKeysCard() {
     <div className="card p-4" data-testid="api-keys-card">
       <div className="flex items-center gap-2">
         <KeyRound aria-hidden className="h-4 w-4 text-g500" />
-        <p className="text-[13.5px] font-semibold">{t("apiKeys.title")}</p>
+        <h2 className="card-title">{t("apiKeys.title")}</h2>
         {formOpen ? null : (
           <button
             ref={newKeyRef}

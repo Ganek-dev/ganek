@@ -72,7 +72,7 @@ export function SignInMethodsCard({
 
   return (
     <div className="card p-5">
-      <p className="text-sm font-semibold">{t("signIn.title")}</p>
+      <h2 className="card-title">{t("signIn.title")}</h2>
       <p className="mt-0.5 text-[12.5px] text-g500">{t("signIn.description")}</p>
       <ul className="mt-4 divide-y divide-edge rounded-md border border-edge">
         {rows.map((row) => {

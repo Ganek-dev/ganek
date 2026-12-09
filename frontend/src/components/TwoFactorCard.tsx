@@ -88,7 +88,7 @@ export function TwoFactorCard({ user, onUserChange, locked = false }: Props) {
     <div className="card p-5">
       <div className="flex items-center justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-sm font-semibold">{t("mfa.title")}</p>
+          <h2 className="card-title">{t("mfa.title")}</h2>
           <p className="mt-0.5 text-[12.5px] text-g500">
             {enabled ? t("mfa.on", { count: user.recovery_codes_left ?? 0 }) : t("mfa.off")}
           </p>
@@ -220,7 +220,7 @@ export function TwoFactorCard({ user, onUserChange, locked = false }: Props) {
 
       <div className="mt-5 flex items-center justify-between gap-4 border-t border-divider pt-4">
         <div className="min-w-0">
-          <p className="text-sm font-semibold">{t("sessions.title")}</p>
+          <h3 className="text-sm font-semibold">{t("sessions.title")}</h3>
           <p className="mt-0.5 text-[12.5px] text-g500">
             {signedOut ? t("sessions.done") : t("sessions.hint")}
           </p>
