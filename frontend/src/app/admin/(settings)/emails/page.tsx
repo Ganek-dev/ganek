@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { EmailDeliveryCard } from "@/components/EmailDeliveryCard";
 import { EmailTemplateEditor } from "@/components/EmailTemplateEditor";
 import {
   emailTemplates,
@@ -19,7 +20,8 @@ import type { MessageKey } from "@/lib/i18n/messages";
  * take it back. The editor opens from New template,
  * Duplicate and Edit. Admin-only like Privacy. The page copy and the
  * kind names follow the admin language; template names and text stay as
- * written. */
+ * written. Email delivery status and the test send sit on top (moved
+ * from Privacy, decision 2026-12-08). */
 
 /** Each kind's name in the admin language; an unknown kind keeps the
  * server's label. */
@@ -90,6 +92,7 @@ export default function EmailsSettingsPage() {
 
   return (
     <section className="max-w-[880px] space-y-4">
+      <EmailDeliveryCard />
       <p className="text-[12.5px] leading-[18px] text-g500">{t("emails.explainer")}</p>
       {error ? (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
