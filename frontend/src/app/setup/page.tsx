@@ -103,7 +103,7 @@ function WhatYouGet({ limits }: { limits: InstanceLimits }) {
     >
       <h2
         id="what-you-get"
-        className="font-mono text-[10.5px] font-medium tracking-wide text-g500 uppercase"
+        className="font-mono text-[11px] font-medium tracking-wide text-g500 uppercase"
       >
         What you get
       </h2>
@@ -136,7 +136,7 @@ function SlugPreview({ slug, single }: { slug: string; single: boolean }) {
   }
   if (slug === "") {
     return (
-      <p className="mt-0.5 font-mono text-[11.5px] text-g400">
+      <p className="mt-0.5 font-mono text-[11.5px] text-g500">
         your careers page URL will show here
       </p>
     );
@@ -313,7 +313,7 @@ function SetupForm() {
         title="Check your inbox"
         subtitle={`We sent a verification link to ${pendingEmail}. Your workspace activates when you click it.`}
         footer={
-          <Link href="/login" className="font-medium text-accent hover:underline">
+          <Link href="/login" className="font-medium text-accent-text hover:underline">
             ← Back to log in
           </Link>
         }
@@ -331,7 +331,7 @@ function SetupForm() {
               /* quiet by design - reveals nothing about which signups exist */
             });
           }}
-          className="inline-flex h-9 items-center justify-center rounded-md border-[1.5px] border-edge px-4 text-[13.5px] font-semibold hover:border-accent hover:text-accent disabled:opacity-50"
+          className="inline-flex h-9 items-center justify-center rounded-md border-[1.5px] border-edge px-4 text-[13.5px] font-semibold hover:border-accent hover:text-accent-text disabled:opacity-50"
         >
           {resent ? "Link resent" : "Resend the link"}
         </button>
@@ -353,7 +353,7 @@ function SetupForm() {
         single ? undefined : (
           <>
             Already have one?{" "}
-            <Link href="/login" className="font-medium text-accent hover:underline">
+            <Link href="/login" className="font-medium text-accent-text hover:underline">
               Log in
             </Link>
           </>
@@ -383,7 +383,7 @@ function SetupForm() {
           <GoogleButton label="Sign up with Google" />
           <div className="flex items-center gap-3 pt-2">
             <span aria-hidden className="h-px flex-1 bg-edge" />
-            <span className="font-mono text-[10.5px] tracking-wide text-g400 uppercase">
+            <span className="font-mono text-[11px] tracking-wide text-g500 uppercase">
               or with email
             </span>
             <span aria-hidden className="h-px flex-1 bg-edge" />
@@ -463,7 +463,7 @@ function SetupForm() {
                   type="button"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                   onClick={() => setShowPassword((shown) => !shown)}
-                  className="absolute inset-y-0 right-0 inline-flex w-10 items-center justify-center rounded-r-md text-g500 hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+                  className="absolute inset-y-0 right-0 inline-flex w-10 items-center justify-center rounded-r-md text-g500 hover:text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
                 >
                   {showPassword ? (
                     <EyeOff aria-hidden className="h-4 w-4" />
@@ -527,7 +527,7 @@ function SetupForm() {
         </button>
       </form>
       {limits ? <WhatYouGet limits={limits} /> : null}
-      <p className="text-center font-mono text-[10.5px] leading-4 text-g400">
+      <p className="text-center font-mono text-[11px] leading-4 text-g500">
         Open source · self-hostable · no candidate accounts, ever
       </p>
     </AuthShell>

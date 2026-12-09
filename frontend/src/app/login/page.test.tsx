@@ -57,6 +57,24 @@ describe("LoginPage", () => {
     );
   });
 
+  it("uses the dark-safe accent text token on its links", async () => {
+    render(<LoginPage />);
+    await waitFor(() => expect(mocked.providers).toHaveBeenCalled());
+    for (const name of ["Forgot?", /Create a workspace/]) {
+      const link = screen.getByRole("link", { name });
+      expect(link).toHaveClass("text-accent-text");
+      expect(link).not.toHaveClass("text-accent");
+    }
+  });
+
+  it("keeps the email divider at 11px in a gray that passes AA", async () => {
+    mocked.providers.mockResolvedValue({ google: true, mode: "single" });
+    render(<LoginPage />);
+    const divider = await screen.findByText(/or with email/i);
+    expect(divider).toHaveClass("text-[11px]", "text-g500");
+    expect(divider).not.toHaveClass("text-g400");
+  });
+
   it("shows the Google button when the instance has OAuth configured", async () => {
     mocked.providers.mockResolvedValue({ google: true, mode: "single" });
     render(<LoginPage />);
