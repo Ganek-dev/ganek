@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { ScorecardCriterion } from "@/lib/api";
@@ -30,21 +31,82 @@ describe("ScorecardTemplateEditor", () => {
   it("remove drops the row and keeps the other ids", async () => {
     const onChange = vi.fn();
     render(<ScorecardTemplateEditor value={[A, B]} onChange={onChange} emptyHint={HINT} />);
-    await userEvent.click(screen.getAllByRole("button", { name: "Remove" })[0]!);
+    await userEvent.click(screen.getByRole("button", { name: "Remove criterion 1" }));
     expect(last(onChange)).toEqual([B]);
   });
 
   it("move down swaps and round-trips ids", async () => {
     const onChange = vi.fn();
     render(<ScorecardTemplateEditor value={[A, B]} onChange={onChange} emptyHint={HINT} />);
-    await userEvent.click(screen.getAllByRole("button", { name: "Move down" })[0]!);
+    await userEvent.click(screen.getByRole("button", { name: "Move criterion 1 down" }));
     expect(last(onChange)).toEqual([B, A]);
   });
 
   it("disables the first Move up and the last Move down", () => {
     render(<ScorecardTemplateEditor value={[A, B]} onChange={vi.fn()} emptyHint={HINT} />);
-    expect(screen.getAllByRole("button", { name: "Move up" })[0]).toBeDisabled();
-    expect(screen.getAllByRole("button", { name: "Move down" })[1]).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Move criterion 1 up" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Move criterion 2 down" })).toBeDisabled();
+  });
+
+  it("numbers every row in a visible header with its actions", () => {
+    render(<ScorecardTemplateEditor value={[A, B]} onChange={vi.fn()} emptyHint={HINT} />);
+    const row = screen.getByRole("group", { name: "Criterion 2" });
+    expect(within(row).getByText("Criterion 2")).toBeVisible();
+    expect(within(row).getByRole("button", { name: "Move criterion 2 up" })).toBeEnabled();
+    expect(within(row).getByRole("button", { name: "Remove criterion 2" })).toBeInTheDocument();
+    // the actions sit in the header, so the fields take the full row width
+    const label = within(row).getByLabelText("Criterion label");
+    expect(label.closest("label")!.parentElement!.className).not.toMatch(/\bflex\b/);
+  });
+
+  it("gives icon buttons a 36px target below sm", () => {
+    render(<ScorecardTemplateEditor value={[A]} onChange={vi.fn()} emptyHint={HINT} />);
+    const button = screen.getByRole("button", { name: "Remove criterion 1" });
+    expect(button.className).toMatch(/(^| )h-9 w-9 /);
+    expect(button.className).toMatch(/\bsm:h-7\b/);
+  });
+
+  function Host({ initial }: { initial: ScorecardCriterion[] }) {
+    const [value, setValue] = useState(initial);
+    return <ScorecardTemplateEditor value={value} onChange={setValue} emptyHint={HINT} />;
+  }
+
+  it("reorder keeps focus on the moved row", async () => {
+    const user = userEvent.setup();
+    render(<Host initial={[A, B, { id: "", label: "Ownership", hint: "" }]} />);
+    await user.click(screen.getByRole("button", { name: "Move criterion 3 up" }));
+    expect(screen.getAllByLabelText("Criterion label").map((el) => (el as HTMLInputElement).value)).toEqual([
+      "Problem solving",
+      "Ownership",
+      "Communication",
+    ]);
+    expect(screen.getByRole("button", { name: "Move criterion 2 up" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    // now first: Move up is disabled, so focus stays in the row on Move down
+    expect(screen.getAllByLabelText("Criterion label")[0]).toHaveValue("Ownership");
+    expect(screen.getByRole("button", { name: "Move criterion 1 down" })).toHaveFocus();
+  });
+
+  it("keeps a typed label with its row through a reorder of unsaved rows", async () => {
+    const user = userEvent.setup();
+    render(<Host initial={[]} />);
+    await user.click(screen.getByRole("button", { name: "Add criterion" }));
+    await user.click(screen.getByRole("button", { name: "Add criterion" }));
+    await user.type(screen.getAllByLabelText("Criterion label")[1]!, "Second");
+    await user.click(screen.getByRole("button", { name: "Move criterion 2 up" }));
+    expect(screen.getAllByLabelText("Criterion label")[0]).toHaveValue("Second");
+    expect(screen.getByRole("button", { name: "Move criterion 1 down" })).toHaveFocus();
+  });
+
+  it("shows a counter near the limit", () => {
+    const { rerender } = render(
+      <ScorecardTemplateEditor value={[{ ...A, label: "x".repeat(99) }]} onChange={vi.fn()} emptyHint={HINT} />,
+    );
+    expect(screen.queryByText("99/120")).toBeNull();
+    rerender(
+      <ScorecardTemplateEditor value={[{ ...A, label: "x".repeat(120) }]} onChange={vi.fn()} emptyHint={HINT} />,
+    );
+    expect(screen.getByLabelText("Criterion label")).toHaveAccessibleDescription("120/120");
   });
 
   it("edits label and hint, keeping the id", () => {
@@ -66,10 +128,10 @@ describe("ScorecardTemplateEditor", () => {
     const onChange = vi.fn();
     render(<ScorecardTemplateEditor value={[A]} onChange={onChange} emptyHint={HINT} />);
     fireEvent.change(screen.getByLabelText("Criterion label"), { target: { value: "x".repeat(121) } });
-    expect(screen.getByText("Keep labels under 120 characters")).toBeInTheDocument();
+    expect(screen.getByText("Labels can be up to 120 characters")).toBeInTheDocument();
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Criterion label"), { target: { value: "ok" } });
-    expect(screen.queryByText("Keep labels under 120 characters")).not.toBeInTheDocument();
+    expect(screen.queryByText("Labels can be up to 120 characters")).not.toBeInTheDocument();
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 

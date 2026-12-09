@@ -9,6 +9,7 @@ import {
   ScreeningQuestionsEditor,
   firstScreeningProblem,
   newLocalQuestion,
+  optionProblem,
   questionProblem,
 } from "./ScreeningQuestionsEditor";
 
@@ -210,8 +211,63 @@ describe("ScreeningQuestionsEditor", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     rerender(<ScreeningQuestionsEditor value={[PERMIT, bad]} onChange={vi.fn()} showProblems />);
     const row = screen.getByRole("group", { name: "Question 2" });
-    expect(within(row).getByRole("alert")).toHaveTextContent("Options must be different");
+    // said once, at the repeated option, not again at the bottom of the row
+    expect(within(row).getAllByRole("alert").map((el) => el.textContent)).toEqual([
+      "Same as option 1",
+    ]);
+    expect(within(row).getByLabelText("Option 2")).toHaveAttribute("aria-invalid", "true");
     expect(within(screen.getByRole("group", { name: "Question 1" })).queryByRole("alert")).toBeNull();
+  });
+
+  it("flags a duplicate option when the field is left, at that option", async () => {
+    const user = userEvent.setup();
+    const dup = { ...DAYS, options: ["Berlin", "Berlin"] };
+    render(<ScreeningQuestionsEditor value={[dup]} onChange={vi.fn()} />);
+    const second = screen.getByLabelText("Option 2");
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.click(second);
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.tab();
+    expect(second).toHaveAttribute("aria-invalid", "true");
+    expect(second).toHaveAccessibleDescription("Same as option 1");
+    expect(screen.getByLabelText("Option 1")).not.toHaveAttribute("aria-invalid");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+  });
+
+  it("flags an empty option and an empty prompt when they are left", async () => {
+    const user = userEvent.setup();
+    render(<ScreeningQuestionsEditor value={[{ ...DAYS, prompt: "", options: ["", "1-2"] }]} onChange={vi.fn()} />);
+    await user.click(screen.getByLabelText("Prompt"));
+    await user.click(screen.getByLabelText("Option 1"));
+    expect(screen.getByLabelText("Prompt")).toHaveAttribute("aria-invalid", "true");
+    await user.tab();
+    expect(screen.getByLabelText("Option 1")).toHaveAccessibleDescription(
+      "Fill in or remove this option",
+    );
+    expect(screen.getAllByRole("alert").map((el) => el.textContent)).toEqual([
+      "Add a prompt",
+      "Fill in or remove this option",
+    ]);
+  });
+
+  it("optionProblem marks only the repeat and trims like the server", () => {
+    expect(optionProblem(["0", " 0 "], 0)).toBeNull();
+    expect(optionProblem(["0", " 0 "], 1)).toBe("Same as option 1");
+    expect(optionProblem(["0", " "], 1)).toBe("Fill in or remove this option");
+  });
+
+  it("labels the options with a visible Options heading", () => {
+    render(<ScreeningQuestionsEditor value={[DAYS]} onChange={vi.fn()} />);
+    const group = screen.getByRole("group", { name: "Options" });
+    expect(within(group).getByText("Options")).toBeVisible();
+    expect(within(group).getByLabelText("Option 1")).toBeInTheDocument();
+  });
+
+  it("gives icon buttons a 36px target below sm", () => {
+    render(<ScreeningQuestionsEditor value={[DAYS]} onChange={vi.fn()} />);
+    const button = screen.getByRole("button", { name: "Remove question 1" });
+    expect(button.className).toMatch(/(^| )h-9 w-9 /);
+    expect(button.className).toMatch(/\bsm:h-7\b/);
   });
 
   it("has no reset button without onReset and caps the list at twenty", () => {

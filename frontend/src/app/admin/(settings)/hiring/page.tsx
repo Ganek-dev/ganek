@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { ScorecardTemplateEditor, hasBlankLabel } from "@/components/ScorecardTemplateEditor";
 import { UnsavedChangesGuard } from "@/components/UnsavedChangesGuard";
 import {
   ScreeningQuestionsEditor,
   firstScreeningProblem,
+  focusFirstScreeningProblem,
 } from "@/components/ScreeningQuestionsEditor";
 import { companyApi, type ScorecardCriterion, type ScreeningQuestion } from "@/lib/api";
 
@@ -250,10 +252,13 @@ export default function HiringSettingsPage() {
 
   async function saveDefaults() {
     if (defaults === null) return;
-    const problem = firstScreeningProblem(defaults);
-    if (problem) {
-      setShowScreeningProblems(true);
-      setDefaultsStatus({ kind: "error", message: problem });
+    if (firstScreeningProblem(defaults)) {
+      // the message sits at the marked field; focus goes there, nothing repeats it
+      flushSync(() => {
+        setShowScreeningProblems(true);
+        setDefaultsStatus(null);
+      });
+      focusFirstScreeningProblem();
       return;
     }
     setDefaultsStatus({ kind: "saving" });
@@ -480,7 +485,8 @@ export default function HiringSettingsPage() {
           dirty={scorecardDirty}
         />
         <p className="mt-1 text-[12.5px] leading-[18px] text-g500">
-          The criteria reviewers rate. Existing jobs keep their own list.
+          New jobs copy these. Reviewers rate each criterion from 1 to 4 in their portal.
+          Existing jobs keep their own list.
         </p>
         {scorecard === null ? (
           <div aria-busy="true" className="mt-3 h-16 animate-pulse rounded-md bg-muted-fill" />
@@ -493,7 +499,7 @@ export default function HiringSettingsPage() {
                 setScorecardStatus(null);
               }}
               showBlank={showBlank}
-              emptyHint="New jobs copy these criteria."
+              emptyHint="No criteria yet."
             />
           </div>
         )}

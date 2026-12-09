@@ -205,9 +205,11 @@ describe("HiringSettingsPage default screening questions", () => {
     await userEvent.clear(prompt);
     await userEvent.click(screen.getByRole("button", { name: "Save default questions" }));
     expect(mocked.updateSettings).not.toHaveBeenCalled();
-    expect(
-      card("Default screening questions").getByText("Question 1: Add a prompt"),
-    ).toBeInTheDocument();
+    // said once, at the field, and focus goes there
+    expect(card("Default screening questions").getAllByRole("alert").map((el) => el.textContent)).toEqual([
+      "Add a prompt",
+    ]);
+    expect(screen.getByLabelText("Prompt")).toHaveFocus();
   });
 });
 
@@ -268,7 +270,7 @@ describe("HiringSettingsPage default scorecard", () => {
   it("explains the copy rule and shows the empty hint", async () => {
     mocked.get.mockResolvedValue({ ...makeCompany(), scorecard_template: [] });
     render(<HiringSettingsPage />);
-    expect(await screen.findByText("New jobs copy these criteria.")).toBeInTheDocument();
+    expect(await screen.findByText("No criteria yet.")).toBeInTheDocument();
   });
 });
 
