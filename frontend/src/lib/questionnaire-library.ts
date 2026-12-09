@@ -1,4 +1,4 @@
-import type { Difficulty, QuestionOut } from "@/lib/api";
+import type { Difficulty, QuestionOut, ResolvedQuestion } from "@/lib/api";
 
 /** Pure helpers for the questionnaire builder's "Add from library" card. */
 
@@ -36,4 +36,15 @@ export function filterCompanyQuestions(
       (filters.difficulty === "" || row.difficulty === filters.difficulty) &&
       (needle === "" || row.prompt_md.toLowerCase().includes(needle)),
   );
+}
+
+/** Why the quiz engine will skip a ref in this set, or null when it is
+ * served: a ref the workspace cannot see (null), a retired question, or a
+ * bank question on the company blocklist. Mirrors the engine's filter, so
+ * the builder's totals count only what candidates get. */
+export function skipReason(question: ResolvedQuestion | null): string | null {
+  if (question === null) return "not visible to this workspace";
+  if (question.status === "retired") return "retired";
+  if (question.blocked) return "blocked company-wide";
+  return null;
 }

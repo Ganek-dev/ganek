@@ -11,6 +11,7 @@ import {
   ChevronDown,
   CircleAlert,
   CircleDashed,
+  Eye,
   GripVertical,
   Loader2,
   Search,
@@ -19,12 +20,14 @@ import {
 } from "lucide-react";
 
 import { DifficultyDots } from "@/components/DifficultyDots";
+import { QuestionnaireCandidatePreview } from "@/components/QuestionnaireCandidatePreview";
 import {
   QuestionnaireDeleteDialog,
   usedByLabel,
   type QuestionnaireDeleteRequest,
   jobsFromRefusal,
 } from "@/components/QuestionnaireDeleteDialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import {
   questionnaires,
@@ -37,7 +40,7 @@ import {
   type ResolvedQuestion,
 } from "@/lib/api";
 import { PromptPreview, promptPreviewText } from "@/lib/prompt-preview";
-import { dominantTag, filterCompanyQuestions } from "@/lib/questionnaire-library";
+import { dominantTag, filterCompanyQuestions, skipReason } from "@/lib/questionnaire-library";
 
 /** Questionnaire builder, handoff screen 16: editable title, difficulty-mix
  * summary, shuffle toggle and the ordered rows on the left: Move up / Move
@@ -126,15 +129,15 @@ function totalTimeLabel(seconds: number): string {
   return `~${minutes}m ${rest}s`;
 }
 
-/** Difficulty mix: a 7px track plus one 16px line (two below lg, where the
+/** Difficulty mix: a 7px track plus one 16px line (three below lg, where the
  * summary wraps), the same height in every state (loading, empty, filled),
  * so the shuffle label and the list card below never move while the set
  * resolves. The segments use the neutral gray ramp (g300 easy, g500 medium,
  * g700 hard: darker = harder, no red for hard). Below the track: the count
- * and total time, and the legend (a swatch and the count per level). Two
- * 16px lines below lg, one row at lg, each short enough for a 202px card (a
- * 390 viewport with a classic scrollbar): a wrapped third line would move the
- * cards below once the set lands. The empty set reads as a plain zero
+ * and time ("9 of 11 will be served · ~4 min at default limits"), and the
+ * legend (a swatch and the count per level). Below lg the count line has two
+ * lines reserved (the long form wraps once on a 202px card, a 390 viewport
+ * with a classic scrollbar) and the legend one; one row at lg. The empty set reads as a plain zero
  * summary: the list card carries the one empty state. */
 const MIX_TONES = {
   easy: "bg-g300",
@@ -151,35 +154,46 @@ function MixSwatch({ tone }: { tone: keyof typeof MIX_TONES }) {
   );
 }
 
-function MixBar({ items, pending }: { items: ResolvedQuestion[]; pending: boolean }) {
+/** `rows` is every ref of the set once resolved (null: not visible). Only
+ * the rows the quiz will serve count in the bar, the legend and the time;
+ * when some are skipped the count line says so ("9 of 11 will be served").
+ * The time is each question's own limit: a job can override it per
+ * question, hence "at default limits". */
+function MixBar({ rows, pending }: { rows: (ResolvedQuestion | null)[]; pending: boolean }) {
   if (pending) {
     return (
       <div aria-busy="true" aria-label="Loading difficulty mix">
         <div className="h-[7px] animate-pulse rounded-full bg-muted-fill" />
-        <div className="mt-2 h-8 w-72 max-w-full animate-pulse rounded-sm bg-muted-fill lg:h-4" />
+        <div className="mt-2 h-12 w-72 max-w-full animate-pulse rounded-sm bg-muted-fill lg:h-4" />
       </div>
     );
   }
+  const items = rows.filter((q): q is ResolvedQuestion => q !== null && skipReason(q) === null);
   const total = items.length;
+  const skipped = rows.length - total;
   const easy = items.filter((q) => q.difficulty <= 2).length;
   const medium = items.filter((q) => q.difficulty === 3).length;
   const hard = items.filter((q) => q.difficulty >= 4).length;
   const totalSeconds = items.reduce((sum, q) => sum + q.time_limit_seconds, 0);
+  const countLabel =
+    skipped > 0
+      ? `${total} of ${rows.length} will be served`
+      : `${total} question${total === 1 ? "" : "s"}`;
+  // an empty bar, not NaN widths, when nothing is served
+  const share = (n: number) => `${total === 0 ? 0 : (n / total) * 100}%`;
 
   return (
     <div>
       <div className="flex h-[7px] overflow-hidden rounded-full bg-muted-fill">
-        <span className={`block ${MIX_TONES.easy}`} style={{ width: `${(easy / total) * 100}%` }} />
-        <span
-          className={`block ${MIX_TONES.medium}`}
-          style={{ width: `${(medium / total) * 100}%` }}
-        />
-        <span className={`block ${MIX_TONES.hard}`} style={{ width: `${(hard / total) * 100}%` }} />
+        <span className={`block ${MIX_TONES.easy}`} style={{ width: share(easy) }} />
+        <span className={`block ${MIX_TONES.medium}`} style={{ width: share(medium) }} />
+        <span className={`block ${MIX_TONES.hard}`} style={{ width: share(hard) }} />
       </div>
       <div className="mt-2 font-mono text-[11px] leading-4 text-g500 lg:flex lg:items-center lg:gap-3">
-        <p className="whitespace-nowrap">
-          {total} question{total === 1 ? "" : "s"}
-          {total > 0 ? ` · ${totalTimeLabel(totalSeconds)} total` : ""}
+        {/* two lines reserved below lg: the long form wraps once there */}
+        <p className="min-h-8 lg:min-h-0 lg:whitespace-nowrap">
+          {countLabel}
+          {total > 0 ? ` · ${totalTimeLabel(totalSeconds)} at default limits` : ""}
         </p>
         <p aria-label="Difficulty mix" className="flex flex-wrap items-center gap-x-2">
           <span className="inline-flex items-center whitespace-nowrap">
@@ -295,6 +309,7 @@ function BuilderRow({
   onDragEnd,
   onDrop,
 }: BuilderRowProps) {
+  const skip = pending ? null : skipReason(question);
   return (
     <li
       data-ref={refId}
@@ -324,7 +339,9 @@ function BuilderRow({
         <div className="min-h-[60px] min-w-0 flex-1 lg:min-h-0">
           <p
             title={question ? promptPreviewText(question.prompt_md, Infinity) : undefined}
-            className="line-clamp-2 text-[13.5px] leading-5 font-medium [overflow-wrap:anywhere] lg:line-clamp-1"
+            className={`line-clamp-2 text-[13.5px] leading-5 font-medium [overflow-wrap:anywhere] lg:line-clamp-1 ${
+              skip ? "text-g500" : ""
+            }`}
           >
             {question ? <PromptPreview prompt={question.prompt_md} /> : `Missing question ${refId}`}
           </p>
@@ -334,15 +351,26 @@ function BuilderRow({
             <div className="mt-1 flex flex-nowrap items-center gap-2.5 font-mono text-[11px] leading-4 text-g500">
               <span className="shrink-0">{question.source === "seed" ? "bank" : "company"}</span>
               <DifficultyDots level={question.difficulty} />
-              <span className="min-w-0 truncate">{question.tags.slice(0, 3).join(" · ")}</span>
+              {/* a skipped row says why in place of its tags: the line
+                  never grows past one row */}
+              {skip ? (
+                <span
+                  title={`Skipped at quiz time - ${skip}`}
+                  className="min-w-0 truncate text-amber-700 dark:text-amber-400"
+                >
+                  Skipped at quiz time - {skip}
+                </span>
+              ) : (
+                <span className="min-w-0 truncate">{question.tags.slice(0, 3).join(" · ")}</span>
+              )}
               <span className="shrink-0 lg:hidden">{question.time_limit_seconds}s</span>
-              {question.status === "retired" ? (
-                <span className="shrink-0 text-amber-700 dark:text-amber-400">retired</span>
-              ) : null}
             </div>
           ) : (
-            <p className="mt-1 font-mono text-[11px] leading-4 text-amber-700 dark:text-amber-400">
-              not visible to this workspace - remove to clean up
+            <p
+              title="Skipped at quiz time - not visible to this workspace. Remove to clean up."
+              className="mt-1 truncate font-mono text-[11px] leading-4 text-amber-700 dark:text-amber-400"
+            >
+              Skipped at quiz time - not visible to this workspace
             </p>
           )}
         </div>
@@ -418,6 +446,7 @@ export default function QuestionnaireBuilderPage() {
   const [usedBy, setUsedBy] = useState<QuestionnaireJobRef[]>([]);
   const [deleteRequest, setDeleteRequest] = useState<QuestionnaireDeleteRequest | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [name, setName] = useState("");
   const [shuffle, setShuffle] = useState(false);
   const [refs, setRefs] = useState<string[]>([]);
@@ -675,6 +704,18 @@ export default function QuestionnaireBuilderPage() {
     [refs, resolved],
   );
   const resolving = refs.some((ref) => !(ref in resolved));
+  // every ref once asked about (null: not visible), for the honest totals
+  const settledRows = useMemo(
+    () =>
+      refs
+        .filter((ref) => ref in resolved)
+        .map((ref) => resolved[ref] ?? null),
+    [refs, resolved],
+  );
+  const served = useMemo(
+    () => attachedResolved.filter((row) => skipReason(row) === null),
+    [attachedResolved],
+  );
 
   // The library starts on the set's most common tag until the user picks one.
   const defaultTag = useMemo(() => dominantTag(attachedResolved) ?? "", [attachedResolved]);
@@ -1040,16 +1081,46 @@ export default function QuestionnaireBuilderPage() {
             )}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={askDelete}
-          disabled={loading}
-          className="inline-flex h-10 items-center gap-1.5 rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50 lg:h-8"
-        >
-          <Trash2 aria-hidden className="h-3.5 w-3.5" />
-          Delete
-        </button>
+        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+          <button
+            type="button"
+            aria-label="Preview as candidate"
+            onClick={() => setPreviewOpen(true)}
+            disabled={loading || resolving || served.length === 0}
+            className="inline-flex h-10 items-center gap-1.5 rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50 lg:h-8"
+          >
+            <Eye aria-hidden className="h-3.5 w-3.5" />
+            <span className="lg:hidden">Preview</span>
+            <span className="hidden lg:inline">Preview as candidate</span>
+          </button>
+          {/* destructive, so it reads as one: red text and border, not a
+              neutral button at the title's weight */}
+          <button
+            type="button"
+            onClick={askDelete}
+            disabled={loading}
+            className="inline-flex h-10 items-center gap-1.5 rounded-md border border-red-200 bg-surface px-3 text-[13px] font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 lg:h-8 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/40"
+          >
+            <Trash2 aria-hidden className="h-3.5 w-3.5" />
+            Delete
+          </button>
+        </div>
       </div>
+
+      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
+        {previewOpen ? (
+          <DialogContent
+            aria-describedby={undefined}
+            className="max-h-[85vh] max-w-[min(40rem,calc(100vw-2rem))] overflow-y-auto"
+          >
+            <QuestionnaireCandidatePreview
+              questions={served}
+              shuffle={shuffle}
+              titleAs={DialogTitle}
+            />
+          </DialogContent>
+        ) : null}
+      </Dialog>
 
       <QuestionnaireDeleteDialog
         request={deleteRequest}
@@ -1070,7 +1141,7 @@ export default function QuestionnaireBuilderPage() {
         <div className="min-w-0">
           <div className="card flex items-center gap-6 px-[18px] py-3.5">
             <div className="min-w-0 flex-1">
-              <MixBar items={attachedResolved} pending={loading || resolving} />
+              <MixBar rows={settledRows} pending={loading || resolving} />
             </div>
             <label className="flex shrink-0 items-center gap-2 text-[12.5px] text-g700">
               <span>Shuffle</span>

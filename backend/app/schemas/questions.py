@@ -150,3 +150,5 @@ class ResolvedQuestion(BaseModel):
     source: QuestionSource
     status: QuestionStatus
     blocked: bool = False  # on this company's blocklist (bank only)
+    # option texts for the builder's candidate preview; never correct_key
+    options: dict[str, str] = {}

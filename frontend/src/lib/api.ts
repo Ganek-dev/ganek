@@ -1537,6 +1537,9 @@ export interface ResolvedQuestion {
   source: "seed" | "company";
   status: "active" | "retired";
   blocked: boolean;
+  /** Option texts by key, for the builder's candidate preview. The answer
+   * key is never part of this shape. */
+  options?: Record<string, string>;
 }
 
 /** What a tag-auto quiz with these tags and levels can draw from right now

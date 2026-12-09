@@ -231,7 +231,9 @@ async def test_resolve_returns_bank_and_own_questions_in_order(
 
     bank_row = next(r for r in rows if r["id"] == "py-gil-1")
     assert bank_row["source"] == "seed"
-    assert "correct_key" not in bank_row  # resolve shape stays metadata-only
+    assert "correct_key" not in bank_row  # never the answer key
+    # the option texts, for the builder's candidate preview
+    assert isinstance(bank_row["options"], dict) and len(bank_row["options"]) >= 2
 
     company_row = next(r for r in rows if r["id"] == company_q["id"])
     assert company_row["source"] == "company"

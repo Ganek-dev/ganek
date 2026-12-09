@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   ApiError,
+  companyApi,
+  type CompanyAdmin,
   questionnaires,
   questions,
   type BankPage,
@@ -37,6 +39,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       list: vi.fn(),
       resolve: vi.fn(),
     },
+    companyApi: { ...original.companyApi, get: vi.fn() },
   };
 });
 
@@ -182,7 +185,7 @@ describe("QuestionnaireBuilderPage", () => {
     expect(await screen.findByText("What does the GIL prevent?")).toBeInTheDocument();
     expect(screen.getByText(/Which of these captures/)).toBeInTheDocument();
     // difficulty-mix summary: 1 easy (d2), 1 medium (d3), 0 hard, 35s total
-    expect(screen.getByText("2 questions · 35s total")).toBeInTheDocument();
+    expect(screen.getByText("2 questions · 35s at default limits")).toBeInTheDocument();
     const legend = screen.getByLabelText("Difficulty mix");
     expect(legend).toHaveTextContent(/^1 easy1 medium0 hard$/);
     expect(legend.querySelectorAll(".bg-g300, .bg-g500, .bg-g700")).toHaveLength(3);
@@ -462,11 +465,102 @@ describe("QuestionnaireBuilderPage", () => {
     // is not enough because the library sidebar also renders that prompt.
     await waitFor(() =>
       expect(
-        screen.queryAllByText(/not visible to this workspace - remove to clean up/),
+        screen.queryAllByText("Skipped at quiz time - not visible to this workspace"),
       ).toHaveLength(1),
     );
     expect(screen.getByText("Missing question ghost-ref")).toBeInTheDocument();
     expect(screen.queryByText("Missing question py-gil-1")).not.toBeInTheDocument();
+  });
+
+  describe("honest totals and candidate preview", () => {
+    const RETIRED: ResolvedQuestion = {
+      id: "old-ref-1",
+      prompt_md: "A question we stopped asking",
+      tags: ["python"],
+      difficulty: 4,
+      time_limit_seconds: 60,
+      source: "company",
+      status: "retired",
+      blocked: false,
+      options: { a: "Old A", b: "Old B" },
+    };
+    const WITH_OPTIONS: ResolvedQuestion[] = RESOLVED.map((row) => ({
+      ...row,
+      options: { a: `${row.id} first`, b: `${row.id} second`, c: `${row.id} third` },
+    }));
+
+    beforeEach(() => {
+      mockedQnr.get.mockResolvedValue(
+        baseQuestionnaire({ question_refs: ["py-gil-1", "old-ref-1", "js-closure-3"] }),
+      );
+      mockedQ.resolve.mockResolvedValue([WITH_OPTIONS[0]!, RETIRED, WITH_OPTIONS[1]!]);
+      vi.mocked(companyApi.get).mockResolvedValue({
+        name: "ACME",
+        theme: { primary_color: "#0f766e", radius: "round" },
+      } as CompanyAdmin);
+    });
+
+    it("labels a retired ref and leaves it out of the mix and the time", async () => {
+      render(<QuestionnaireBuilderPage />);
+      expect(
+        await screen.findByText("Skipped at quiz time - retired"),
+      ).toBeInTheDocument();
+      // 15s + 20s served; the retired 60s hard question counts nowhere
+      expect(
+        screen.getByText("2 of 3 will be served · 35s at default limits"),
+      ).toBeInTheDocument();
+      expect(screen.getByLabelText("Difficulty mix")).toHaveTextContent(
+        /^1 easy1 medium0 hard$/,
+      );
+    });
+
+    it("labels a blocked bank question as skipped", async () => {
+      mockedQ.resolve.mockResolvedValue([
+        { ...WITH_OPTIONS[0]!, blocked: true },
+        RETIRED,
+        WITH_OPTIONS[1]!,
+      ]);
+      render(<QuestionnaireBuilderPage />);
+      expect(
+        await screen.findByText("Skipped at quiz time - blocked company-wide"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText("1 of 3 will be served · 20s at default limits"),
+      ).toBeInTheDocument();
+    });
+
+    it("previews only served questions in the company brand, with no answer marked", async () => {
+      render(<QuestionnaireBuilderPage />);
+      await screen.findByText("Skipped at quiz time - retired");
+      await userEvent.click(screen.getByRole("button", { name: "Preview as candidate" }));
+      const dialog = await screen.findByRole("dialog", { name: "Preview as candidate" });
+      expect(within(dialog).getByText(/Question 1 of 2/)).toBeInTheDocument();
+      expect(within(dialog).getByText("What does the GIL prevent?")).toBeInTheDocument();
+      const options = within(dialog).getByRole("list", { name: "Options" });
+      expect(within(options).getAllByRole("listitem")).toHaveLength(3);
+      expect(options).toHaveTextContent("py-gil-1 first");
+      // the brand variables of the branding page wrap the question
+      await waitFor(() =>
+        expect(options.closest("[style]")).toHaveStyle({ "--brand-primary": "#0f766e" }),
+      );
+      // no correct-answer marker in the markup
+      expect(dialog.innerHTML).not.toMatch(/correct/i);
+
+      await userEvent.click(within(dialog).getByRole("button", { name: /Next/ }));
+      expect(within(dialog).getByText(/Question 2 of 2/)).toBeInTheDocument();
+      expect(within(dialog).getByText(/Which of these captures/)).toBeInTheDocument();
+      expect(within(dialog).getByRole("button", { name: /Next/ })).toBeDisabled();
+      // the retired question is never part of the preview
+      expect(within(dialog).queryByText("A question we stopped asking")).not.toBeInTheDocument();
+    });
+
+    it("cannot preview a set that serves nothing", async () => {
+      mockedQnr.get.mockResolvedValue(baseQuestionnaire({ question_refs: ["old-ref-1"] }));
+      mockedQ.resolve.mockResolvedValue([RETIRED]);
+      render(<QuestionnaireBuilderPage />);
+      expect(await screen.findByText("0 of 1 will be served")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Preview as candidate" })).toBeDisabled();
+    });
   });
 
   describe("autosave", () => {
@@ -647,7 +741,7 @@ describe("QuestionnaireBuilderPage", () => {
       });
       expect(await screen.findAllByText("What does the GIL prevent?")).not.toHaveLength(0);
       expect(screen.queryByLabelText("Loading question")).not.toBeInTheDocument();
-      expect(screen.getByText("2 questions · 35s total")).toBeInTheDocument();
+      expect(screen.getByText("2 questions · 35s at default limits")).toBeInTheDocument();
       expect(screen.getByLabelText("Difficulty mix")).toHaveTextContent("1 easy1 medium0 hard");
     });
 
