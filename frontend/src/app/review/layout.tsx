@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { CompanySwitcher } from "@/components/CompanySwitcher";
 import { Wordmark } from "@/components/Wordmark";
 import { api, ApiError, companyApi, type UserOut } from "@/lib/api";
+import { safeNext } from "@/lib/home";
 
 /** Reduced shell for reviewers (scorecards spec 5.2): company name, the
  * "Your candidates" title and an account menu. A staff surface, so no
@@ -34,7 +35,9 @@ export default function ReviewLayout({ children }: { children: React.ReactNode }
       })
       .catch((err: unknown) => {
         if (err instanceof ApiError && err.status === 401) {
-          router.replace("/login");
+          // keep the deep link: the request email opens one candidate
+          const next = safeNext(window.location.pathname);
+          router.replace(next ? `/login?next=${encodeURIComponent(next)}` : "/login");
           return;
         }
         setLoadFailed(true);

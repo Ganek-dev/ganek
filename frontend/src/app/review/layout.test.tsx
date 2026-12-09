@@ -113,4 +113,23 @@ describe("ReviewLayout", () => {
     );
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/login"));
   });
+
+  it("keeps the candidate deep link when sending a signed-out visitor to /login", async () => {
+    mockedApi.me.mockRejectedValue(new ApiError(401, "Not authenticated"));
+    window.history.pushState({}, "", "/review/3f2c9a1e-5b7d-4c2a-9e8f-1a2b3c4d5e6f");
+    try {
+      render(
+        <ReviewLayout>
+          <p>page content</p>
+        </ReviewLayout>,
+      );
+      await waitFor(() =>
+        expect(replace).toHaveBeenCalledWith(
+          "/login?next=%2Freview%2F3f2c9a1e-5b7d-4c2a-9e8f-1a2b3c4d5e6f",
+        ),
+      );
+    } finally {
+      window.history.pushState({}, "", "/");
+    }
+  });
 });

@@ -9,7 +9,7 @@ import { AuthShell } from "@/components/AuthShell";
 import { GoogleButton } from "@/components/GoogleButton";
 import { SsoButton } from "@/components/SsoButton";
 import { api } from "@/lib/api";
-import { homePath, safeNext } from "@/lib/home";
+import { homePath, isReviewNext, safeNext } from "@/lib/home";
 
 /** Login, handoff screen 13a. Google and single sign-on (OpenID Connect)
  * appear when the instance has them configured (providers flags); the
@@ -47,6 +47,7 @@ function LoginForm() {
 
   const oauthError = OAUTH_ERRORS[searchParams.get("error") ?? ""] ?? null;
   const next = safeNext(searchParams.get("next"));
+  const reviewing = isReviewNext(next);
 
   useEffect(() => {
     let cancelled = false;
@@ -176,9 +177,15 @@ function LoginForm() {
 
   return (
     <AuthShell
-      title={companyName ? `Log in to ${companyName}` : "Log in to your workspace"}
+      title={
+        reviewing
+          ? "Sign in to review a candidate"
+          : companyName
+            ? `Log in to ${companyName}`
+            : "Log in to your workspace"
+      }
       footer={
-        setupComplete ? undefined : (
+        setupComplete || reviewing ? undefined : (
           <>
             New to Ganek?{" "}
             <Link href="/setup" className="font-medium text-accent hover:underline">
