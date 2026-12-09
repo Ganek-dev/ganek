@@ -12,7 +12,7 @@ import {
 import { UnsavedChangesGuard } from "./UnsavedChangesGuard";
 
 /** The scorecard form: one rating row per criterion (four cells plus "Not
- * assessed"), a recommendation and a comment. Shared by the candidate panel
+ * assessed", a sixth cell), a shared anchor legend, a rated counter, a recommendation and a comment. Shared by the candidate panel
  * and the reviewer page, so it knows nothing about who is filling it in. A
  * failed submit keeps everything the user typed and shows the error inline.
  * With a `draftKey` the typed work is kept in sessionStorage (this tab only,
@@ -21,6 +21,19 @@ import { UnsavedChangesGuard } from "./UnsavedChangesGuard";
 
 const RECOMMENDATIONS: Recommendation[] = ["strong_no", "no", "yes", "strong_yes"];
 const CELLS = [1, 2, 3, 4];
+
+/** One shared meaning per rating, so two reviewers mean the same by "3". */
+export const RATING_ANCHORS: Record<number, string> = {
+  1: "no evidence",
+  2: "some",
+  3: "solid",
+  4: "strong",
+};
+
+const CELL_BASE =
+  "inline-flex h-11 cursor-pointer items-center justify-center rounded-md border text-[12.5px] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent sm:h-8";
+const CELL_ON = "border-inverse bg-inverse text-inverse-foreground";
+const CELL_OFF = "border-edge bg-surface text-g600 hover:bg-muted-fill";
 
 interface Draft {
   ratings: Record<string, number>;
@@ -160,6 +173,8 @@ export function ScorecardForm({
     });
   }
 
+  const ratedCount = criteria.filter((c) => ratings[c.id] !== undefined).length;
+
   return (
     <form
       className="space-y-4"
@@ -179,6 +194,16 @@ export function ScorecardForm({
         );
       }}
     >
+      {criteria.length > 0 ? (
+        <p data-testid="rating-legend" className="text-[11.5px] text-g500">
+          {CELLS.map((value, index) => (
+            <span key={value}>
+              {index > 0 ? " - " : null}
+              <span className="font-mono text-g600">{value}</span> {RATING_ANCHORS[value]}
+            </span>
+          ))}
+        </p>
+      ) : null}
       {criteria.map((criterion) => {
         const name = `${uid}-${criterion.id}`;
         const current = ratings[criterion.id];
@@ -196,11 +221,7 @@ export function ScorecardForm({
               {CELLS.map((value) => (
                 <label
                   key={value}
-                  className={`inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border font-mono text-[12.5px] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${
-                    current === value
-                      ? "border-inverse bg-inverse text-inverse-foreground"
-                      : "border-edge bg-surface text-g600 hover:bg-muted-fill"
-                  }`}
+                  className={`${CELL_BASE} w-11 font-mono sm:w-8 ${current === value ? CELL_ON : CELL_OFF}`}
                 >
                   <input
                     type="radio"
@@ -213,16 +234,25 @@ export function ScorecardForm({
                   {value}
                 </label>
               ))}
-              <label className="ml-1 inline-flex cursor-pointer items-center gap-1.5 text-[12px] text-g500">
+              <label
+                className={`${CELL_BASE} px-2.5 font-medium ${current === undefined ? CELL_ON : CELL_OFF}`}
+              >
                 <input
                   type="radio"
                   name={name}
                   checked={current === undefined}
                   onChange={() => setRating(criterion.id, null)}
+                  className="sr-only"
                 />
                 Not assessed
               </label>
             </div>
+            <p
+              data-testid={`anchor-${criterion.id}`}
+              className="mt-1 h-4 text-[11.5px] text-g500"
+            >
+              {current !== undefined ? RATING_ANCHORS[current] : ""}
+            </p>
           </div>
         );
       })}
@@ -236,7 +266,7 @@ export function ScorecardForm({
               type="button"
               aria-pressed={recommendation === value}
               onClick={() => setRecommendation(value)}
-              className={`inline-flex h-8 items-center rounded-md border px-3 text-[12.5px] font-medium ${
+              className={`inline-flex h-11 items-center rounded-md border px-3 text-[12.5px] font-medium sm:h-8 ${
                 recommendation === value
                   ? "border-inverse bg-inverse text-inverse-foreground"
                   : "border-edge bg-surface text-g600 hover:bg-muted-fill"
@@ -257,11 +287,11 @@ export function ScorecardForm({
         className="w-full rounded-md border border-edge bg-surface px-2.5 py-2 text-[13px] outline-none focus:border-accent"
       />
 
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <button
           type="submit"
           disabled={busy || recommendation === null}
-          className="inline-flex h-8 items-center rounded-md bg-inverse px-3 text-[12.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
+          className="inline-flex h-11 items-center sm:h-8 rounded-md bg-inverse px-3 text-[12.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
         >
           {submitLabel}
         </button>
@@ -273,11 +303,14 @@ export function ScorecardForm({
               settle();
               onCancel();
             }}
-            className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[12.5px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50"
+            className="inline-flex h-11 items-center rounded-md border border-edge bg-surface px-3 text-[12.5px] font-medium text-g700 sm:h-8 hover:bg-muted-fill disabled:opacity-50"
           >
             Cancel
           </button>
         ) : null}
+        <span aria-live="polite" className="text-[12px] text-g500">
+          {ratedCount} of {criteria.length} criteria rated
+        </span>
         {onDecline ? (
           <button
             type="button"
