@@ -79,6 +79,7 @@ async def register(payload: RegisterRequest, response: Response, db: DbSession) 
             company_name=payload.company_name,
             email=payload.email,
             password=payload.password,
+            display_name=payload.display_name,
         )
     except auth_service.RegistrationClosedError:
         raise HTTPException(

@@ -88,6 +88,47 @@ describe("SetupPage", () => {
     expect(push).toHaveBeenCalledWith("/admin");
   });
 
+  it("sends the owner's name when it is filled in", async () => {
+    render(<SetupPage />);
+    const name = screen.getByLabelText("Your name");
+    expect(name).not.toBeRequired();
+    expect(name).toHaveAccessibleDescription(/Optional/);
+    await userEvent.type(name, "  Ines Berg ");
+    await userEvent.type(screen.getByLabelText("Work email"), "jobs@fjord.example");
+    await userEvent.type(screen.getByLabelText("Password"), "correct-horse-battery");
+    await userEvent.type(screen.getByLabelText("Company name"), "Fjord");
+    await userEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+
+    await waitFor(() =>
+      expect(mocked.register).toHaveBeenCalledWith({
+        company_name: "Fjord",
+        email: "jobs@fjord.example",
+        password: "correct-horse-battery",
+        display_name: "Ines Berg",
+        altcha: null,
+      }),
+    );
+  });
+
+  it("omits the name when it is left blank or only spaces", async () => {
+    render(<SetupPage />);
+    await userEvent.type(screen.getByLabelText("Your name"), "   ");
+    await userEvent.type(screen.getByLabelText("Work email"), "jobs@fjord.example");
+    await userEvent.type(screen.getByLabelText("Password"), "correct-horse-battery");
+    await userEvent.type(screen.getByLabelText("Company name"), "Fjord");
+    await userEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+
+    await waitFor(() => expect(mocked.register).toHaveBeenCalled());
+    expect(mocked.register.mock.calls[0][0]).not.toHaveProperty("display_name");
+  });
+
+  it("does not ask for a name on the Google signup step", async () => {
+    search = new URLSearchParams("google=pending");
+    render(<SetupPage />);
+    await waitFor(() => expect(mocked.googleSignupPending).toHaveBeenCalled());
+    expect(screen.queryByLabelText("Your name")).not.toBeInTheDocument();
+  });
+
   it("puts a 422 email error next to the email input and focuses it", async () => {
     mocked.register.mockRejectedValueOnce(
       new ApiError(422, "value is not a valid email address: The part after the @-sign", [
