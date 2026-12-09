@@ -25,7 +25,14 @@ import { useHeldTitle } from "@/lib/use-held-title";
  * An email that already has an account (in another company) signs in and
  * joins instead (card "SSO + multi-company user membership", slice 7). A new
  * account can also be created through Google or the instance's OpenID
- * Connect provider (slice 11), which must vouch for the invited email. */
+ * Connect provider (slice 11), which must vouch for the invited email.
+ * Every dead end (expired, used, already a member, load failure, wrong
+ * account) offers a way on: a link or a button. */
+
+const primaryCls =
+  "inline-flex h-[42px] w-full items-center justify-center rounded-md bg-inverse text-[14.5px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50";
+const secondaryCls =
+  "inline-flex h-[42px] w-full items-center justify-center rounded-md border-[1.5px] border-edge text-[14.5px] font-semibold hover:bg-muted-fill disabled:opacity-50";
 
 const inputCls =
   "h-10 w-full rounded-md border-[1.5px] border-edge bg-surface px-3.5 text-sm outline-none focus:border-accent";
@@ -38,7 +45,8 @@ const ROLE_LABELS: Record<PublicInvite["role"], string> = {
 
 // what the role can do, said to the invitee (the Team page's role hints)
 const ROLE_MEANINGS: Record<PublicInvite["role"], string> = {
-  admin: "As an Admin you can do everything a Member does, plus jobs, questions, team and branding.",
+  admin:
+    "As an Admin you can do everything a Member does, plus jobs, questions, team and branding.",
   member: "As a Member you run day-to-day recruiting and review applicants.",
   reviewer: "As a Reviewer you see only the candidates you are asked to score.",
 };
@@ -48,7 +56,11 @@ function validUntil(expiresAt: string | null | undefined): string | null {
   if (!expiresAt) return null;
   const date = new Date(expiresAt);
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  return date.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
 }
 
 /** Who invited you where as what; the old line when the inviter is unknown. */
@@ -56,8 +68,8 @@ function InvitedLine({ invite }: { invite: PublicInvite }) {
   if (invite.inviter_label) {
     return (
       <>
-        <span className="font-medium text-g600">{invite.inviter_label}</span> invited you to join{" "}
-        {invite.company_name} as {ROLE_LABELS[invite.role]}.
+        <span className="font-medium text-g600">{invite.inviter_label}</span>{" "}
+        invited you to join {invite.company_name} as {ROLE_LABELS[invite.role]}.
       </>
     );
   }
@@ -79,10 +91,12 @@ const SIGN_IN_ERRORS: Record<string, string> = {
   "google-email-mismatch":
     "That Google account doesn't match this invite. Use the Google account for the invited email, or set a password instead.",
   "email-taken": "An account with this email already exists.",
-  "google-invalid": "Google sign-in didn't complete. Try again or set a password below.",
+  "google-invalid":
+    "Google sign-in didn't complete. Try again or set a password below.",
   "oidc-email-mismatch":
     "Your single sign-on account didn't confirm the invited email. Sign in there as the invited address, or set a password instead.",
-  "oidc-invalid": "Single sign-on didn't complete. Try again or set a password below.",
+  "oidc-invalid":
+    "Single sign-on didn't complete. Try again or set a password below.",
   "oidc-linked":
     "That single sign-on account already belongs to another Ganek account. Sign in with it instead, or set a password below.",
 };
@@ -94,6 +108,10 @@ function InviteAcceptForm() {
   const [invite, setInvite] = useState<PublicInvite | null>(null);
   const [dead, setDead] = useState<"invalid" | "expired" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // bumps to load the invite again after a network or server failure
+  const [attempt, setAttempt] = useState(0);
+  // Join answered 409: this account already has a seat there
+  const [joinedAlready, setJoinedAlready] = useState(false);
   const [busy, setBusy] = useState(false);
   const [google, setGoogle] = useState(false);
   // the OpenID Connect button label, or null when the instance has none
@@ -121,8 +139,11 @@ function InviteAcceptForm() {
     };
   }, []);
 
+  // the signed-in account matters for existing-account invites and for a
+  // used link (which then points the reader at their workspace)
+  const needsMe = Boolean(invite?.existing_account) || dead === "invalid";
   useEffect(() => {
-    if (!invite?.existing_account) return;
+    if (!needsMe) return;
     let cancelled = false;
     api
       .me()
@@ -135,18 +156,34 @@ function InviteAcceptForm() {
     return () => {
       cancelled = true;
     };
-  }, [invite]);
+  }, [needsMe]);
 
   useEffect(() => {
+    let cancelled = false;
     publicInvites
       .get(token)
-      .then(setInvite)
+      .then((loaded) => {
+        if (!cancelled) setInvite(loaded);
+      })
       .catch((err: unknown) => {
+        if (cancelled) return;
         if (err instanceof ApiError && err.status === 410) setDead("expired");
-        else if (err instanceof ApiError && err.status === 404) setDead("invalid");
-        else setError(err instanceof Error ? err.message : "Failed to load invite");
+        else if (err instanceof ApiError && err.status === 404)
+          setDead("invalid");
+        else
+          setError(
+            err instanceof Error ? err.message : "Failed to load invite",
+          );
       });
-  }, [token]);
+    return () => {
+      cancelled = true;
+    };
+  }, [token, attempt]);
+
+  function retryLoad() {
+    setError(null);
+    setAttempt((n) => n + 1);
+  }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -154,7 +191,10 @@ function InviteAcceptForm() {
     setBusy(true);
     const data = new FormData(event.currentTarget);
     try {
-      const user = await publicInvites.accept(token, String(data.get("password") ?? ""));
+      const user = await publicInvites.accept(
+        token,
+        String(data.get("password") ?? ""),
+      );
       router.push(homePath(user));
     } catch (err) {
       if (err instanceof ApiError && err.status === 410) {
@@ -162,7 +202,9 @@ function InviteAcceptForm() {
       } else if (err instanceof ApiError && err.status === 404) {
         setDead("invalid");
       } else {
-        setError(err instanceof Error ? err.message : "Failed to accept invite");
+        setError(
+          err instanceof Error ? err.message : "Failed to accept invite",
+        );
         setBusy(false);
       }
     }
@@ -180,10 +222,31 @@ function InviteAcceptForm() {
         setDead("expired");
       } else if (err instanceof ApiError && err.status === 404) {
         setDead("invalid");
+      } else if (err instanceof ApiError && err.status === 409) {
+        setJoinedAlready(true);
+        setBusy(false);
       } else {
         setError(err instanceof Error ? err.message : "Failed to join");
         setBusy(false);
       }
+    }
+  }
+
+  /** Open the inviting company: make its seat active when it is not. */
+  async function handleGoToCompany(companyName: string, user: UserOut) {
+    setError(null);
+    setBusy(true);
+    try {
+      const seats = await api.companies();
+      const seat = seats.find((s) => s.name === companyName);
+      const landed = seat ? await api.switchCompany(seat.company_id) : user;
+      clearSharedGets(); // the cached /me may name the previous company
+      router.push(homePath(landed));
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Couldn't open the workspace",
+      );
+      setBusy(false);
     }
   }
 
@@ -199,14 +262,32 @@ function InviteAcceptForm() {
     setBusy(false);
   }
 
-  if (dead !== null) {
+  if (dead === "expired") {
+    const inviter = invite?.inviter_label;
     return (
       <AuthShell
-        title={dead === "expired" ? "This invite has expired" : "Invite not found"}
+        title="This invite has expired"
         subtitle={
-          dead === "expired"
-            ? "Ask the person who invited you to resend it - invites stop working after 7 days."
-            : "This invite link is not valid anymore. It may have been revoked or already used."
+          <>
+            Ask{" "}
+            {inviter ? (
+              <span className="font-medium text-g600">{inviter}</span>
+            ) : (
+              "the person who invited you"
+            )}{" "}
+            to resend it - invites stop working after 7 days.
+          </>
+        }
+        footer={
+          <>
+            Already have an account?{" "}
+            <Link
+              href="/login"
+              className="font-medium text-foreground underline"
+            >
+              Log in
+            </Link>
+          </>
         }
       >
         {null}
@@ -214,18 +295,123 @@ function InviteAcceptForm() {
     );
   }
 
-  if (invite === null) {
+  if (dead === "invalid") {
     return (
-      <AuthShell title="Checking your invite…">
-        {error ? (
-          <p role="alert" className="text-center text-sm text-red-600 dark:text-red-400">
+      <AuthShell
+        title="Invite not found"
+        subtitle={
+          me
+            ? "This invite link was already used or withdrawn. If you used it, you're already in."
+            : "This invite link is not valid anymore. It may have been withdrawn or already used."
+        }
+      >
+        {me === undefined ? (
+          <div
+            aria-busy="true"
+            className="h-[42px] animate-pulse rounded-md bg-muted-fill"
+          />
+        ) : me ? (
+          <Link href={homePath(me)} className={primaryCls}>
+            Go to your workspace
+          </Link>
+        ) : (
+          <p className="text-center text-[13.5px] text-g500">
+            Already joined?{" "}
+            <Link
+              href="/login"
+              className="font-medium text-foreground underline"
+            >
+              Log in
+            </Link>
+          </p>
+        )}
+      </AuthShell>
+    );
+  }
+
+  if (invite === null) {
+    if (error) {
+      return (
+        <AuthShell title="Couldn't load your invite">
+          <p
+            role="alert"
+            className="text-center text-sm text-red-600 dark:text-red-400"
+          >
             {error}
           </p>
-        ) : (
+          <button type="button" onClick={retryLoad} className={primaryCls}>
+            Retry
+          </button>
+        </AuthShell>
+      );
+    }
+    return (
+      <AuthShell title="Checking your invite…">
+        {
           <div aria-busy="true" className="space-y-3">
             <div className="h-10 animate-pulse rounded-md bg-muted-fill" />
             <div className="h-10 animate-pulse rounded-md bg-muted-fill" />
           </div>
+        }
+      </AuthShell>
+    );
+  }
+
+  if (invite.existing_account && (invite.already_member || joinedAlready)) {
+    const signedInAsInvitee =
+      me != null && me.email.toLowerCase() === invite.email.toLowerCase();
+    return (
+      <AuthShell
+        title={`You're already on ${invite.company_name}`}
+        subtitle={
+          <>
+            <span className="font-mono text-[12.5px] text-g600">
+              {invite.email}
+            </span>{" "}
+            already has a seat there, so there is nothing to join.
+          </>
+        }
+      >
+        {error ? (
+          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+            {error}
+          </p>
+        ) : null}
+        {me === undefined ? (
+          <div
+            aria-busy="true"
+            className="h-[42px] animate-pulse rounded-md bg-muted-fill"
+          />
+        ) : signedInAsInvitee ? (
+          <button
+            type="button"
+            onClick={() => handleGoToCompany(invite.company_name, me)}
+            disabled={busy}
+            className={primaryCls}
+          >
+            {busy ? "…" : `Go to ${invite.company_name}`}
+          </button>
+        ) : me ? (
+          <>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              disabled={busy}
+              className={primaryCls}
+            >
+              Sign out to continue as {invite.email}
+            </button>
+            <Link href={homePath(me)} className={secondaryCls}>
+              Back to my workspace
+            </Link>
+          </>
+        ) : (
+          <Link
+            href={`/login?next=${encodeURIComponent(`/invite/${token}`)}`}
+            className={primaryCls}
+          >
+            Sign in to go to {invite.company_name}
+          </Link>
         )}
       </AuthShell>
     );
@@ -240,18 +426,26 @@ function InviteAcceptForm() {
         subtitle={
           <>
             <InvitedLine invite={invite} />{" "}
-            <span className="font-mono text-[12.5px] text-g600">{invite.email}</span> already
-            has a Ganek account, so you join with it.
+            <span className="font-mono text-[12.5px] text-g600">
+              {invite.email}
+            </span>{" "}
+            already has a Ganek account, so you join with it.
           </>
         }
       >
         <InviteDetails invite={invite} />
         {me === undefined ? (
-          <div aria-busy="true" className="h-[42px] animate-pulse rounded-md bg-muted-fill" />
+          <div
+            aria-busy="true"
+            className="h-[42px] animate-pulse rounded-md bg-muted-fill"
+          />
         ) : signedInAsInvitee ? (
           <>
             {error ? (
-              <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+              <p
+                role="alert"
+                className="text-sm text-red-600 dark:text-red-400"
+              >
                 {error}
               </p>
             ) : null}
@@ -271,17 +465,22 @@ function InviteAcceptForm() {
           <>
             <p className="text-sm text-g600">
               You&apos;re signed in as{" "}
-              <span className="font-mono text-[12.5px]">{me.email}</span>. Sign out and sign in
-              as <span className="font-mono text-[12.5px]">{invite.email}</span> to join.
+              <span className="font-mono text-[12.5px]">{me.email}</span>. Sign
+              out and sign in as{" "}
+              <span className="font-mono text-[12.5px]">{invite.email}</span> to
+              join.
             </p>
             <button
               type="button"
               onClick={handleSignOut}
               disabled={busy}
-              className="inline-flex h-[42px] w-full items-center justify-center rounded-md border-[1.5px] border-edge text-[14.5px] font-semibold hover:bg-muted-fill disabled:opacity-50"
+              className={primaryCls}
             >
-              Sign out
+              Sign out to continue as {invite.email}
             </button>
+            <Link href={homePath(me)} className={secondaryCls}>
+              Back to my workspace
+            </Link>
           </>
         ) : (
           <Link
@@ -301,8 +500,10 @@ function InviteAcceptForm() {
       subtitle={
         <>
           <InvitedLine invite={invite} /> Continue as{" "}
-          <span className="font-mono text-[12.5px] text-g600">{invite.email}</span> to get
-          started.
+          <span className="font-mono text-[12.5px] text-g600">
+            {invite.email}
+          </span>{" "}
+          to get started.
         </>
       }
     >
@@ -322,7 +523,9 @@ function InviteAcceptForm() {
             />
           ) : null}
           {google ? (
-            <GoogleButton href={`/api/v1/auth/google/start?invite=${encodeURIComponent(token)}`} />
+            <GoogleButton
+              href={`/api/v1/auth/google/start?invite=${encodeURIComponent(token)}`}
+            />
           ) : null}
           <div className="flex items-center gap-3 pt-2">
             <span aria-hidden className="h-px flex-1 bg-edge" />
