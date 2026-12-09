@@ -31,8 +31,11 @@ export default function EmailsSettingsPage() {
   // opening so it mounts with the prefilled text
   const [editing, setEditing] = useState<EditorTarget>(null);
   const [editorKey, setEditorKey] = useState(0);
+  // the button that opened the editor gets focus back when it closes
+  const [editorTrigger, setEditorTrigger] = useState<HTMLElement | null>(null);
 
-  function openEditor(target: EditorTarget) {
+  function openEditor(target: EditorTarget, trigger: HTMLElement) {
+    setEditorTrigger(trigger);
     setEditorKey((key) => key + 1);
     setEditing(target);
   }
@@ -99,7 +102,7 @@ export default function EmailsSettingsPage() {
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => openEditor({ kind, template: null, duplicateOf: null })}
+                  onClick={(event) => openEditor({ kind, template: null, duplicateOf: null }, event.currentTarget)}
                   className={btn}
                 >
                   New template
@@ -130,8 +133,9 @@ export default function EmailsSettingsPage() {
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() =>
-                        openEditor({
+                      onClick={(event) =>
+                        openEditor(
+                          {
                           kind,
                           template: null,
                           duplicateOf: {
@@ -144,7 +148,9 @@ export default function EmailsSettingsPage() {
                             created_at: "",
                             updated_at: "",
                           },
-                        })
+                          },
+                          event.currentTarget,
+                        )
                       }
                       className={btn}
                     >
@@ -203,7 +209,9 @@ export default function EmailsSettingsPage() {
                           <button
                             type="button"
                             disabled={busy}
-                            onClick={() => openEditor({ kind, template: null, duplicateOf: template })}
+                            onClick={(event) =>
+                              openEditor({ kind, template: null, duplicateOf: template }, event.currentTarget)
+                            }
                             className={btn}
                           >
                             Duplicate
@@ -211,7 +219,9 @@ export default function EmailsSettingsPage() {
                           <button
                             type="button"
                             disabled={busy}
-                            onClick={() => openEditor({ kind, template, duplicateOf: null })}
+                            onClick={(event) =>
+                              openEditor({ kind, template, duplicateOf: null }, event.currentTarget)
+                            }
                             className={btn}
                           >
                             Edit
@@ -262,6 +272,7 @@ export default function EmailsSettingsPage() {
             void load().then(() => setFlash("Template saved"));
           }}
           onCancel={() => setEditing(null)}
+          returnFocusTo={editorTrigger}
         />
       ) : null}
     </section>

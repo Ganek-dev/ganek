@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -192,5 +194,103 @@ describe("EmailTemplateEditor", () => {
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(mocked.create).not.toHaveBeenCalled();
+  });
+
+  it("scrolls inside a phone-sized viewport instead of growing past it", () => {
+    renderEditor({ name: "A", subject: "s", body: "b" });
+    const dialog = screen.getByRole("dialog", { name: "New Rejection template" });
+    expect(dialog).toHaveClass("max-h-[calc(100dvh-2rem)]", "overflow-y-auto");
+  });
+
+  it("Escape on a dirty editor asks before discarding", async () => {
+    const { onCancel } = renderEditor({ name: "A", subject: "s", body: "b" });
+    await userEvent.type(screen.getByLabelText("Subject"), "x");
+    await userEvent.keyboard("{Escape}");
+    const confirm = await screen.findByRole("alertdialog", { name: "Discard changes?" });
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Keep editing" })).toHaveFocus();
+
+    await userEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => expect(confirm).not.toBeInTheDocument());
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Subject")).toHaveValue("sx");
+    await waitFor(() => expect(screen.getByLabelText("Subject")).toHaveFocus());
+  });
+
+  it("Cancel on a dirty editor discards only after the confirm", async () => {
+    const { onCancel } = renderEditor({ name: "A", subject: "s", body: "b" });
+    await userEvent.type(screen.getByLabelText("Name"), "!");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onCancel).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole("button", { name: "Discard" }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("Escape on an untouched editor closes it at once", async () => {
+    const { onCancel } = renderEditor({ name: "A", subject: "s", body: "b" });
+    await userEvent.keyboard("{Escape}");
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("shows Saving... and aria-busy while the save is in flight", async () => {
+    let resolve: () => void = () => {};
+    mocked.update.mockImplementation(
+      () =>
+        new Promise((done) => {
+          resolve = () =>
+            done({
+              id: "t-a",
+              kind: "rejection",
+              name: "A",
+              subject: "s",
+              body: "b",
+              is_default: false,
+              created_at: "",
+              updated_at: "",
+            });
+        }),
+    );
+    const { onSaved } = renderEditor({ name: "A", subject: "s", body: "b" }, "t-a");
+    const save = screen.getByRole("button", { name: "Save" });
+    await waitFor(() => expect(save).toBeEnabled());
+    await userEvent.click(save);
+    expect(save).toHaveTextContent("Saving...");
+    expect(save).toHaveAttribute("aria-busy", "true");
+    resolve();
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(save).toHaveTextContent("Save");
+    expect(save).not.toHaveAttribute("aria-busy");
+  });
+
+  it("returns focus to the button that opened it", async () => {
+    function Harness() {
+      const [trigger, setTrigger] = useState<HTMLElement | null>(null);
+      return (
+        <>
+          <button type="button" onClick={(event) => setTrigger(event.currentTarget)}>
+            Edit
+          </button>
+          {trigger ? (
+            <EmailTemplateEditor
+              open
+              kind="rejection"
+              label="Rejection"
+              placeholders={PLACEHOLDERS}
+              initial={{ id: "t-a", name: "A", subject: "s", body: "b" }}
+              onSaved={() => setTrigger(null)}
+              onCancel={() => setTrigger(null)}
+              returnFocusTo={trigger}
+            />
+          ) : null}
+        </>
+      );
+    }
+    render(<Harness />);
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await screen.findByRole("dialog", { name: "Edit A" });
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Edit" })).toHaveFocus());
   });
 });

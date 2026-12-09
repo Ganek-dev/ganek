@@ -13,7 +13,10 @@ import { placeholderHelp } from "@/lib/email-placeholders";
  * server reports an unknown placeholder or a field is blank. The parent
  * re-keys the editor per opening so it mounts with `initial`. The preview
  * shows the branded HTML candidates receive in a sandboxed srcdoc frame (no
- * scripts, opaque origin), with the plain-text part one toggle away. */
+ * scripts, opaque origin), with the plain-text part one toggle away.
+ * Closing with unsaved changes (Escape, overlay, Close, Cancel) asks
+ * "Discard changes?" first, and focus goes back to the button that opened
+ * the editor (`returnFocusTo`), since the dialog has no Radix trigger. */
 
 export const EXPLAINER = "The link and the privacy footer are always added by Ganek.";
 const DEBOUNCE_MS = 400;
@@ -57,6 +60,7 @@ export function EmailTemplateEditor({
   initial,
   onSaved,
   onCancel,
+  returnFocusTo,
 }: {
   open: boolean;
   kind: TemplateKind;
@@ -65,6 +69,8 @@ export function EmailTemplateEditor({
   initial: { id?: string; name: string; subject: string; body: string };
   onSaved: () => void;
   onCancel: () => void;
+  /** the button that opened the editor; focus returns there on close */
+  returnFocusTo?: HTMLElement | null;
 }) {
   const [name, setName] = useState(initial.name);
   const [subject, setSubject] = useState(initial.subject);
@@ -73,6 +79,10 @@ export function EmailTemplateEditor({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [format, setFormat] = useState<PreviewFormat>("html");
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  const keepEditingRef = useRef<HTMLButtonElement>(null);
+  // where focus was when the discard confirm opened; Keep editing returns it
+  const beforeConfirm = useRef<HTMLElement | null>(null);
   const subjectRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const lastFocused = useRef<Field>("body");
@@ -123,6 +133,26 @@ export function EmailTemplateEditor({
   // the chip examples: the server's sample values once a preview arrived
   const sample = preview.kind === "ready" ? preview.preview.sample : undefined;
 
+  const dirty = name !== initial.name || subject !== initial.subject || body !== initial.body;
+
+  /** Escape, overlay, Close and Cancel all land here: unsaved edits ask first. */
+  function requestClose() {
+    if (saving) return;
+    if (dirty) {
+      beforeConfirm.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setConfirmingDiscard(true);
+    }
+    else onCancel();
+  }
+
+  function returnFocus(event: Event) {
+    if (returnFocusTo?.isConnected) {
+      event.preventDefault();
+      returnFocusTo.focus();
+    }
+  }
+
   const blank = !name.trim() || textBlank;
   const canSave = !blank && preview.kind !== "invalid" && preview.kind !== "loading" && !saving;
 
@@ -160,10 +190,10 @@ export function EmailTemplateEditor({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) onCancel();
+        if (!next) requestClose();
       }}
     >
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-w-2xl" onCloseAutoFocus={returnFocus}>
         <DialogTitle>{initial.id ? `Edit ${initial.name}` : `New ${label} template`}</DialogTitle>
         <DialogDescription>{EXPLAINER}</DialogDescription>
         <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -306,10 +336,10 @@ export function EmailTemplateEditor({
             {saveError}
           </p>
         ) : null}
-        <div className="mt-4 flex justify-end gap-2">
+        <div className="sticky -bottom-5 -mx-5 -mb-5 mt-4 flex justify-end gap-2 border-t border-edge bg-surface px-5 py-3">
           <button
             type="button"
-            onClick={onCancel}
+            onClick={requestClose}
             className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill"
           >
             Cancel
@@ -318,12 +348,58 @@ export function EmailTemplateEditor({
             type="button"
             onClick={() => void save()}
             disabled={!canSave}
+            aria-busy={saving || undefined}
             className="inline-flex h-8 items-center rounded-md bg-accent px-3.5 text-[13px] font-semibold text-white hover:brightness-[0.94] disabled:opacity-50"
           >
-            Save
+            {saving ? "Saving..." : "Save"}
           </button>
         </div>
       </DialogContent>
+      <Dialog
+        open={confirmingDiscard}
+        onOpenChange={(next) => {
+          if (!next) setConfirmingDiscard(false);
+        }}
+      >
+        <DialogContent
+          role="alertdialog"
+          showClose={false}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            keepEditingRef.current?.focus();
+          }}
+          onCloseAutoFocus={(event) => {
+            const back = beforeConfirm.current;
+            if (back?.isConnected) {
+              event.preventDefault();
+              back.focus();
+            }
+          }}
+        >
+          <DialogTitle>Discard changes?</DialogTitle>
+          <DialogDescription>Your edits to this template are not saved.</DialogDescription>
+          <div className="mt-4 flex justify-end gap-2">
+            <button
+              ref={keepEditingRef}
+              type="button"
+              onClick={() => setConfirmingDiscard(false)}
+              className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill"
+            >
+              Keep editing
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmingDiscard(false);
+                onCancel();
+              }}
+              className="inline-flex h-8 items-center rounded-md bg-red-600 px-3.5 text-[13px] font-semibold text-white hover:brightness-[0.94]"
+            >
+              Discard
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }
