@@ -134,7 +134,7 @@ function LoginForm() {
           <button
             type="button"
             onClick={() => setMfaToken(null)}
-            className="font-medium text-accent hover:underline"
+            className="font-medium text-accent-text hover:underline"
           >
             Back to login
           </button>
@@ -188,7 +188,7 @@ function LoginForm() {
         setupComplete || reviewing ? undefined : (
           <>
             New to Ganek?{" "}
-            <Link href="/setup" className="font-medium text-accent hover:underline">
+            <Link href="/setup" className="font-medium text-accent-text hover:underline">
               Create a workspace
             </Link>
           </>
@@ -245,7 +245,7 @@ function LoginForm() {
           ) : null}
           <div className="flex items-center gap-3 pt-2">
             <span aria-hidden className="h-px flex-1 bg-edge" />
-            <span className="font-mono text-[10.5px] tracking-wide text-g400 uppercase">
+            <span className="font-mono text-[11px] tracking-wide text-g500 uppercase">
               or with email
             </span>
             <span aria-hidden className="h-px flex-1 bg-edge" />
@@ -270,7 +270,7 @@ function LoginForm() {
             <label htmlFor="password" className="text-[13.5px] font-medium">
               Password
             </label>
-            <Link href="/reset" className="text-xs text-accent hover:underline">
+            <Link href="/reset" className="text-xs text-accent-text hover:underline">
               Forgot?
             </Link>
           </div>

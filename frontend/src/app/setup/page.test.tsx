@@ -300,6 +300,17 @@ describe("SetupPage", () => {
     expect(screen.getByRole("link", { name: "Log in" })).toHaveAttribute("href", "/login");
   });
 
+  it("uses the dark-safe accent token and AA grays for small text", async () => {
+    mocked.providers.mockResolvedValue({ google: false, mode: "multi" });
+    render(<SetupPage />);
+    await waitFor(() => expect(mocked.providers).toHaveBeenCalled());
+    const login = screen.getByRole("link", { name: "Log in" });
+    expect(login).toHaveClass("text-accent-text");
+    expect(login).not.toHaveClass("text-accent");
+    expect(screen.getByText(/your careers page URL will show here/)).toHaveClass("text-g500");
+    expect(screen.getByText(/no candidate accounts, ever/)).toHaveClass("text-[11px]", "text-g500");
+  });
+
   describe("first run on a single-company instance", () => {
     it("says it is the one-time instance setup, with no Log in link", async () => {
       render(<SetupPage />);
