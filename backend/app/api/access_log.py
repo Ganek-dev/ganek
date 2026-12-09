@@ -4,7 +4,7 @@ candidate across the tenant, filtered, paged, and as a CSV file."""
 import csv
 import io
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Literal
 
 from fastapi import APIRouter, Query, Response
@@ -31,6 +31,26 @@ def _row(entry: AccessLog) -> AccessLogRowOut:
     )
 
 
+def _filters(
+    actor_user_id: uuid.UUID | None,
+    api_key_id: uuid.UUID | None,
+    application_id: uuid.UUID | None,
+    action: str | None,
+    candidate: str | None,
+    date_from: date | None,
+    date_to: date | None,
+) -> access_log.Filters:
+    return access_log.Filters(
+        actor_user_id=actor_user_id,
+        api_key_id=api_key_id,
+        application_id=application_id,
+        action=action,
+        candidate=(candidate or "").strip() or None,
+        date_from=date_from,
+        date_to=date_to,
+    )
+
+
 @router.get("", response_model=AccessLogPage)
 async def list_access_log(
     db: DbSession,
@@ -40,11 +60,16 @@ async def list_access_log(
     api_key_id: uuid.UUID | None = None,
     application_id: uuid.UUID | None = None,
     action: str | None = Query(default=None, max_length=30),
+    candidate: str | None = Query(default=None, max_length=200),
+    date_from: date | None = None,
+    date_to: date | None = None,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> AccessLogPage:
     """Admins only; reading the log is not itself a read of any candidate."""
-    filters = access_log.Filters(actor_user_id, api_key_id, application_id, action)
+    filters = _filters(
+        actor_user_id, api_key_id, application_id, action, candidate, date_from, date_to
+    )
     rows, total = await access_log.list_for_company(
         db, company, filters, limit=limit, offset=offset
     )
@@ -61,10 +86,15 @@ async def export_access_log(
     api_key_id: uuid.UUID | None = None,
     application_id: uuid.UUID | None = None,
     action: str | None = Query(default=None, max_length=30),
+    candidate: str | None = Query(default=None, max_length=200),
+    date_from: date | None = None,
+    date_to: date | None = None,
 ) -> Response:
     """The current filter as a CSV file, no internal ids. One activity
     entry per export names who pulled how many rows with which filters."""
-    filters = access_log.Filters(actor_user_id, api_key_id, application_id, action)
+    filters = _filters(
+        actor_user_id, api_key_id, application_id, action, candidate, date_from, date_to
+    )
     rows, _ = await access_log.list_for_company(db, company, filters, limit=None)
     activity.record(
         db,

@@ -9,13 +9,13 @@ refresh does not spam the trail.
 
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models import AccessLog, ApiKey, Application, Company, User
+from app.models import AccessLog, ApiKey, Application, Candidate, Company, User
 
 VIEW = "view"
 CV_DOWNLOAD = "cv_download"
@@ -35,14 +35,28 @@ class Filters:
     api_key_id: uuid.UUID | None = None
     application_id: uuid.UUID | None = None
     action: str | None = None
+    # name or email fragment, case-insensitive
+    candidate: str | None = None
+    # whole UTC days, both ends inclusive
+    date_from: date | None = None
+    date_to: date | None = None
 
     def as_payload(self) -> dict[str, object]:
+        """The search text is a name or an email, so the activity entry only
+        says that a candidate search was on, never what it was."""
         return {
             "actor_user_id": str(self.actor_user_id) if self.actor_user_id else None,
             "api_key_id": str(self.api_key_id) if self.api_key_id else None,
             "application_id": str(self.application_id) if self.application_id else None,
             "action": self.action,
+            "candidate_search": True if self.candidate else None,
+            "date_from": self.date_from.isoformat() if self.date_from else None,
+            "date_to": self.date_to.isoformat() if self.date_to else None,
         }
+
+
+def _escape_like(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 async def record(
@@ -92,6 +106,27 @@ def _company_conditions(company: Company, filters: Filters) -> list[ColumnElemen
         conditions.append(AccessLog.application_id == filters.application_id)
     if filters.action is not None:
         conditions.append(AccessLog.action == filters.action)
+    if filters.candidate:
+        pattern = f"%{_escape_like(filters.candidate)}%"
+        matching = (
+            select(Application.id)
+            .join(Candidate, Candidate.id == Application.candidate_id)
+            .where(
+                Application.company_id == company.id,
+                or_(
+                    Candidate.name.ilike(pattern, escape="\\"),
+                    Candidate.email.ilike(pattern, escape="\\"),
+                ),
+            )
+        )
+        conditions.append(AccessLog.application_id.in_(matching))
+    if filters.date_from is not None:
+        conditions.append(
+            AccessLog.created_at >= datetime.combine(filters.date_from, time.min, tzinfo=UTC)
+        )
+    if filters.date_to is not None:
+        end = datetime.combine(filters.date_to + timedelta(days=1), time.min, tzinfo=UTC)
+        conditions.append(AccessLog.created_at < end)
     return conditions
 
 

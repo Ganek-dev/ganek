@@ -1,5 +1,6 @@
 """Company-wide read-access log (Settings > Privacy): filters, CSV, permissions."""
 
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -121,4 +122,68 @@ async def test_csv_export_carries_no_ids_and_lands_in_the_activity_log(
         "api_key_id": None,
         "application_id": None,
         "action": None,
+        "candidate_search": None,
+        "date_from": None,
+        "date_to": None,
     }
+
+
+@pytest.mark.usefixtures("migrated_db", "seeded_bank", "bucket", "multi_mode")
+async def test_candidate_and_date_filters_narrow_the_list_and_the_csv(
+    client: AsyncClient,
+) -> None:
+    """A DPO asks 'who saw candidate X' and 'what happened between these
+    dates': both filters narrow the page and the CSV, and the export entry
+    records that a candidate search was on without its text."""
+    await _admin_member_and_reads(client)
+    today = datetime.now(UTC).date()
+    tomorrow = (today + timedelta(days=1)).isoformat()
+    yesterday = (today - timedelta(days=1)).isoformat()
+
+    async def total(query: str) -> int:
+        resp = await client.get(f"/api/v1/access-log?{query}")
+        assert resp.status_code == 200, resp.text
+        return int(resp.json()["total"])
+
+    assert await total("candidate=hruby") == 3  # name, any case
+    assert await total("candidate=%20Tomas%20") == 3  # trimmed
+    assert await total("candidate=nobody-by-that-name") == 0
+    assert await total("candidate=%25") == 0  # a literal %, not a wildcard
+    assert await total(f"date_from={today.isoformat()}&date_to={today.isoformat()}") == 3
+    assert await total(f"date_from={tomorrow}") == 0
+    assert await total(f"date_to={yesterday}") == 0
+    assert await total("candidate=hruby&action=cv_download") == 1
+    assert (await client.get("/api/v1/access-log?date_from=not-a-date")).status_code == 422
+
+    csv_all = await client.get(
+        f"/api/v1/access-log/export?format=csv&candidate=hruby&date_to={today}"
+    )
+    assert len(csv_all.text.strip().splitlines()) == 4
+    csv_none = await client.get(f"/api/v1/access-log/export?format=csv&date_from={tomorrow}")
+    assert csv_none.text.strip().splitlines() == [
+        "when,actor,action,candidate_name,candidate_email,job"
+    ]
+    feed = (await client.get("/api/v1/activity")).json()
+    exports = [a for a in feed if a["type"] == "access_log.exported"]
+    assert exports[0]["payload"]["date_from"] == tomorrow
+    assert exports[0]["payload"]["candidate_search"] is None
+    assert exports[1]["payload"]["candidate_search"] is True
+    assert exports[1]["payload"]["date_to"] == today.isoformat()
+    assert "hruby" not in str(exports[1]["payload"]).lower()
+
+
+@pytest.mark.usefixtures("migrated_db", "seeded_bank", "bucket", "multi_mode")
+async def test_candidate_search_never_reaches_another_company(client: AsyncClient) -> None:
+    await _admin_member_and_reads(client)  # company A: three reads of its Tomas Hruby
+    await client.post("/api/v1/auth/logout")
+    _, other = await _apply_with_quiz(client)
+    application = await _login_and_get_application(client, other)
+    other_app = str(application["id"])
+    assert (await client.get(f"/api/v1/applications/{other_app}")).status_code == 200
+    today = datetime.now(UTC).date().isoformat()
+    for query in ("candidate=hruby", f"date_from={today}", f"candidate=tomas&date_to={today}"):
+        page = (await client.get(f"/api/v1/access-log?{query}")).json()
+        assert page["total"] == 1, query
+        assert page["items"][0]["application_id"] == other_app
+    csv_text = (await client.get("/api/v1/access-log/export?format=csv&candidate=hruby")).text
+    assert len(csv_text.strip().splitlines()) == 2
