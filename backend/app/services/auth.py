@@ -85,7 +85,12 @@ async def _unique_slug(db: AsyncSession, base: str) -> str:
 
 
 async def register_company_admin(
-    db: AsyncSession, *, company_name: str, email: str, password: str
+    db: AsyncSession,
+    *,
+    company_name: str,
+    email: str,
+    password: str,
+    display_name: str | None = None,
 ) -> User:
     """Create a company with its first (admin) user.
 
@@ -118,6 +123,8 @@ async def register_company_admin(
         password_hash=hash_password(password),
         role=UserRole.ADMIN,
         is_active=not pending,
+        # blank means unset: display_label derives a name from the email
+        display_name=(display_name or "").strip() or None,
     )
     db.add(user)
     await db.commit()

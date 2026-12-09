@@ -24,14 +24,15 @@ import { homePath } from "@/lib/home";
 const inputCls =
   "h-10 w-full rounded-md border-[1.5px] border-edge bg-surface px-3.5 text-sm outline-none focus:border-accent";
 
-type Field = "email" | "password" | "company_name";
+type Field = "display_name" | "email" | "password" | "company_name";
 type FieldErrors = Partial<Record<Field, string>>;
 
-const FIELD_ORDER: Field[] = ["email", "password", "company_name"];
+const FIELD_ORDER: Field[] = ["display_name", "email", "password", "company_name"];
 
 /** Plain copy per field for a 422, instead of the validator's own text
  * ("value is not a valid email address: The part after the @-sign..."). */
 function plainFieldError(field: Field, type: string): string {
+  if (field === "display_name") return "Use 100 characters or fewer";
   if (field === "email") return "Enter a full email address like name@company.com";
   if (field === "password") {
     return type === "string_too_long" ? "Use 128 characters or fewer" : "Use at least 10 characters";
@@ -166,6 +167,7 @@ function SetupForm() {
   const [single, setSingle] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [showPassword, setShowPassword] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const companyRef = useRef<HTMLInputElement>(null);
@@ -242,10 +244,13 @@ function SetupForm() {
         await api.googleSignup({ company_name });
       } else {
         const email = String(data.get("email") ?? "").trim();
+        // optional: left empty, the backend derives a name from the email
+        const display_name = String(data.get("display_name") ?? "").trim();
         const created = await api.register({
           company_name,
           email,
           password: String(data.get("password") ?? ""),
+          ...(display_name ? { display_name } : {}),
           altcha,
         });
         if (created.pending_verification) {
@@ -263,7 +268,12 @@ function SetupForm() {
         setFieldErrors(byField);
         setCaptchaError(null);
         setBusy(false);
-        const refs = { email: emailRef, password: passwordRef, company_name: companyRef };
+        const refs = {
+          display_name: nameRef,
+          email: emailRef,
+          password: passwordRef,
+          company_name: companyRef,
+        };
         refs[first].current?.focus();
         return;
       }
@@ -384,6 +394,32 @@ function SetupForm() {
       <form onSubmit={handleSubmit} aria-busy={busy} className="flex flex-col gap-3.5">
         {googlePending ? null : (
           <>
+            <div className="flex flex-col gap-2">
+              <label htmlFor="display_name" className="text-[13.5px] font-medium">
+                Your name
+              </label>
+              <input
+                ref={nameRef}
+                id="display_name"
+                name="display_name"
+                type="text"
+                autoComplete="name"
+                maxLength={100}
+                placeholder="Ines Berg"
+                aria-invalid={fieldErrors.display_name ? true : undefined}
+                aria-describedby={
+                  fieldErrors.display_name
+                    ? "display_name-hint display_name-error"
+                    : "display_name-hint"
+                }
+                onChange={() => clearFieldError("display_name")}
+                className={inputCls}
+              />
+              <p id="display_name-hint" className="text-[12.5px] leading-[18px] text-g600">
+                Optional. Your team and reviewers see this name
+              </p>
+              <FieldError id="display_name-error" message={fieldErrors.display_name} />
+            </div>
             <div className="flex flex-col gap-2">
               <label htmlFor="email" className="text-[13.5px] font-medium">
                 Work email

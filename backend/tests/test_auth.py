@@ -65,6 +65,45 @@ async def test_register_login_me_logout_flow(client: AsyncClient) -> None:
 
 
 @pytest.mark.usefixtures("migrated_db", "multi_mode")
+async def test_register_stores_display_name(client: AsyncClient, db_session: AsyncSession) -> None:
+    payload = _register_payload(display_name="  Ines Berg  ")
+    resp = await client.post("/api/v1/auth/register", json=payload)
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["display_name"] == "Ines Berg"
+    assert resp.json()["display_label"] == "Ines Berg"
+    user = (
+        await db_session.execute(select(User).where(User.email == payload["email"]))
+    ).scalar_one()
+    assert user.display_name == "Ines Berg"
+
+
+@pytest.mark.usefixtures("migrated_db", "multi_mode")
+@pytest.mark.parametrize("name", [None, "", "   "])
+async def test_register_without_display_name_keeps_email_fallback(
+    client: AsyncClient, db_session: AsyncSession, name: str | None
+) -> None:
+    payload: dict[str, str | None] = dict(_register_payload())
+    if name is not None:
+        payload["display_name"] = name
+    resp = await client.post("/api/v1/auth/register", json=payload)
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["display_name"] is None
+    assert resp.json()["display_label"] != ""
+    user = (
+        await db_session.execute(select(User).where(User.email == payload["email"]))
+    ).scalar_one()
+    assert user.display_name is None
+
+
+@pytest.mark.usefixtures("migrated_db", "multi_mode")
+async def test_register_rejects_overlong_display_name(client: AsyncClient) -> None:
+    resp = await client.post(
+        "/api/v1/auth/register", json=_register_payload(display_name="x" * 101)
+    )
+    assert resp.status_code == 422
+
+
+@pytest.mark.usefixtures("migrated_db", "multi_mode")
 async def test_login_rejects_wrong_password(client: AsyncClient) -> None:
     payload = _register_payload()
     assert (await client.post("/api/v1/auth/register", json=payload)).status_code == 201

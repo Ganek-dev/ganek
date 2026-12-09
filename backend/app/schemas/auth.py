@@ -11,6 +11,9 @@ class RegisterRequest(BaseModel):
     company_name: str = Field(min_length=1, max_length=200)
     email: EmailStr
     password: str = Field(min_length=10, max_length=128)
+    # optional: empty keeps the email-derived display_label fallback; the
+    # same limit as the Account page's profile field
+    display_name: str | None = Field(default=None, max_length=100)
     altcha: str | None = Field(default=None, max_length=2000)  # core/challenge.py
 
 

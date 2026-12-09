@@ -331,6 +331,7 @@ export const api = {
     company_name: string;
     email: string;
     password: string;
+    display_name?: string;
     altcha?: string | null;
   }) =>
     request<UserOut>("/api/v1/auth/register", {
