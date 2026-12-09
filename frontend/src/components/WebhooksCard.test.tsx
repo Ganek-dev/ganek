@@ -13,7 +13,14 @@ vi.mock("@/lib/api", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...original,
-    webhooks: { list: vi.fn(), create: vi.fn(), remove: vi.fn(), test: vi.fn() },
+    webhooks: {
+      list: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      rotateSecret: vi.fn(),
+      remove: vi.fn(),
+      test: vi.fn(),
+    },
   };
 });
 
@@ -184,6 +191,98 @@ describe("WebhooksCard", () => {
       ),
     );
     expect(screen.queryByText(/Value error/)).not.toBeInTheDocument();
+  });
+
+  it("edits an endpoint from a pre-filled form", async () => {
+    mocked.update.mockResolvedValue({ ...hook, name: "Slack alerts" });
+    render(<WebhooksCard />);
+    const row = (await screen.findByText("Slack")).closest("li") as HTMLElement;
+    await userEvent.click(
+      within(row).getByRole("button", { name: "Edit Slack" }),
+    );
+
+    const form = screen.getByRole("form", { name: "Edit Slack" });
+    expect(within(form).getByLabelText("Webhook name")).toHaveValue("Slack");
+    expect(within(form).getByLabelText("Endpoint URL")).toHaveValue(hook.url);
+    expect(within(form).getByLabelText("application.created")).toBeChecked();
+    expect(within(form).getByLabelText("stage.changed")).toBeChecked();
+    expect(within(form).getByLabelText("quiz.completed")).not.toBeChecked();
+
+    const nameInput = within(form).getByLabelText("Webhook name");
+    await userEvent.clear(nameInput);
+    await userEvent.type(nameInput, "Slack alerts");
+    await userEvent.click(within(form).getByLabelText("quiz.completed"));
+    await userEvent.click(
+      within(form).getByRole("button", { name: "Save changes" }),
+    );
+
+    expect(mocked.update).toHaveBeenCalledWith("h1", {
+      name: "Slack alerts",
+      url: hook.url,
+      events: ["application.created", "stage.changed", "quiz.completed"],
+    });
+    expect(mocked.create).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText("Slack alerts is updated."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("form", { name: "Edit Slack" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the https check when editing", async () => {
+    render(<WebhooksCard />);
+    const row = (await screen.findByText("Slack")).closest("li") as HTMLElement;
+    await userEvent.click(
+      within(row).getByRole("button", { name: "Edit Slack" }),
+    );
+    const urlInput = screen.getByLabelText("Endpoint URL");
+    await userEvent.clear(urlInput);
+    await userEvent.type(urlInput, "http://hooks.example.com/x");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(mocked.update).not.toHaveBeenCalled();
+    expect(screen.getByText(/Use an https:\/\/ address/)).toBeInTheDocument();
+  });
+
+  it("rotates the signing secret after a confirm and shows the new one once", async () => {
+    mocked.rotateSecret.mockResolvedValue({
+      ...hook,
+      secret: "whsec_ROTATEDROTATED",
+    });
+    render(<WebhooksCard />);
+    const row = (await screen.findByText("Slack")).closest("li") as HTMLElement;
+    await userEvent.click(
+      within(row).getByRole("button", {
+        name: "Rotate the signing secret of Slack",
+      }),
+    );
+    const group = screen.getByRole("group", {
+      name: /Rotate the secret of Slack\?/,
+    });
+    expect(group).toHaveTextContent("Rotate now");
+    expect(document.activeElement).toBe(
+      within(group).getByRole("button", { name: "Rotate now" }),
+    );
+    expect(mocked.rotateSecret).not.toHaveBeenCalled();
+
+    await userEvent.click(within(group).getByRole("button", { name: "Keep" }));
+    expect(document.activeElement).toBe(
+      within(row).getByRole("button", {
+        name: "Rotate the signing secret of Slack",
+      }),
+    );
+
+    await userEvent.click(
+      within(row).getByRole("button", {
+        name: "Rotate the signing secret of Slack",
+      }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Rotate now" }));
+    expect(mocked.rotateSecret).toHaveBeenCalledWith("h1");
+    expect(await screen.findByText("whsec_ROTATEDROTATED")).toBeInTheDocument();
+    expect(
+      screen.getByText(/New signing secret for Slack/),
+    ).toBeInTheDocument();
   });
 });
 

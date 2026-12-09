@@ -594,3 +594,81 @@ async def test_send_test_samples_the_newest_published_job_of_the_company(
     assert sent.status_code == 202, sent.text
     data = (await _queued_payload(ctx, sent.json()["id"]))["data"]
     assert data["job"]["slug"] == f"newer-{tag}"
+
+
+@pytestmark_db
+@pytest.mark.usefixtures("migrated_db", "multi_mode")
+async def test_admin_edits_an_endpoint_with_the_same_url_guard(client: AsyncClient) -> None:
+    await _register(client)
+    hook = (
+        await client.post(
+            "/api/v1/webhooks",
+            json={
+                "name": "Slack",
+                "url": "https://hooks.example.com/a",
+                "events": ["application.created"],
+            },
+        )
+    ).json()
+    edit = {"name": "Slack", "url": "https://10.0.0.5/x", "events": ["stage.changed"]}
+    assert (await client.put(f"/api/v1/webhooks/{hook['id']}", json=edit)).status_code == 422
+    edit["url"] = "http://hooks.example.com/b"
+    assert (await client.put(f"/api/v1/webhooks/{hook['id']}", json=edit)).status_code == 422
+
+    edit = {
+        "name": "Slack alerts",
+        "url": "https://hooks.example.com/b",
+        "events": ["stage.changed", "quiz.completed"],
+    }
+    resp = await client.put(f"/api/v1/webhooks/{hook['id']}", json=edit)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["name"] == "Slack alerts" and "secret" not in resp.json()
+    listed = (await client.get("/api/v1/webhooks")).json()
+    assert listed[0]["url"] == "https://hooks.example.com/b"
+    assert listed[0]["events"] == ["stage.changed", "quiz.completed"]
+    assert (await client.put(f"/api/v1/webhooks/{uuid4()}", json=edit)).status_code == 404
+
+    activity_rows = (await client.get("/api/v1/activity")).json()
+    assert activity_rows[0]["type"] == "webhook.updated"
+    assert activity_rows[0]["payload"]["previous_url"] == "https://hooks.example.com/a"
+
+
+@pytestmark_db
+@pytest.mark.usefixtures("migrated_db", "multi_mode")
+async def test_rotated_secret_signs_at_once_and_the_old_one_no_longer_does(
+    client: AsyncClient, ctx: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.worker import deliver_webhook
+
+    await _register(client)
+    hook = (
+        await client.post(
+            "/api/v1/webhooks",
+            json={"name": "Zap", "url": "https://hooks.example.com/z", "events": ["stage.changed"]},
+        )
+    ).json()
+    queued = (await client.post(f"/api/v1/webhooks/{hook['id']}/test")).json()
+
+    rotated = await client.post(f"/api/v1/webhooks/{hook['id']}/rotate-secret")
+    assert rotated.status_code == 200, rotated.text
+    new_secret = rotated.json()["secret"]
+    assert new_secret.startswith("whsec_") and new_secret != hook["secret"]
+    assert "secret" not in (await client.get("/api/v1/webhooks")).json()[0]
+    assert (await client.post(f"/api/v1/webhooks/{uuid4()}/rotate-secret")).status_code == 404
+    types = [a["type"] for a in (await client.get("/api/v1/activity")).json()]
+    assert types[0] == "webhook.secret_rotated"
+
+    seen: list[tuple[bytes, dict[str, str]]] = []
+
+    def fake_post(url: str, body: bytes, headers: dict[str, str]) -> int:
+        seen.append((body, headers))
+        return 200
+
+    monkeypatch.setattr(webhooks, "_http_post", fake_post)
+    # a delivery queued before the rotation is signed with the new secret
+    await deliver_webhook(ctx, queued["id"])
+    assert len(seen) == 1
+    body, headers = seen[0]
+    timestamp = int(headers["X-Ganek-Timestamp"])
+    assert headers["X-Ganek-Signature"] == webhooks.sign(new_secret, timestamp, body)
+    assert headers["X-Ganek-Signature"] != webhooks.sign(hook["secret"], timestamp, body)

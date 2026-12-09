@@ -22,7 +22,9 @@ import { INTL_LOCALES, type MessageKey } from "@/lib/i18n/messages";
  * event, remove. The signing secret is readable once, right after
  * creation. The add form opens on demand and checks for https:// before
  * the server does; the inline remove confirm takes focus (Keep hands it
- * back to Remove). */
+ * back to Remove). Edit reopens the same form pre-filled (the secret and
+ * the delivery log stay); Rotate secret asks first, because the old secret
+ * stops signing at once, then shows the new one once. */
 
 const EVENTS: WebhookEvent[] = ["application.created", "stage.changed", "quiz.completed"];
 
@@ -95,7 +97,13 @@ export function WebhooksCard() {
   const [events, setEvents] = useState<WebhookEvent[]>([...EVENTS]);
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<WebhookEndpointCreated | null>(null);
-  const [confirmId, setConfirmId] = useState<string | null>(null);
+  // which row's inline confirm is open, and for what
+  const [confirm, setConfirm] = useState<{
+    id: string;
+    action: "remove" | "rotate";
+  } | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [rotated, setRotated] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -106,10 +114,13 @@ export function WebhooksCard() {
   const urlRef = useRef<HTMLInputElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const removeRefs = useRef(new Map<string, HTMLButtonElement>());
+  const rotateRefs = useRef(new Map<string, HTMLButtonElement>());
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // where focus goes after the next render: the open confirm, a Remove
   // button handed back by Keep, or the Add webhook button after Cancel
-  const focusNext = useRef<"confirm" | "add" | { remove: string } | null>(null);
+  const focusNext = useRef<
+    "confirm" | "add" | { remove: string } | { rotate: string } | null
+  >(null);
 
   useEffect(() => {
     const target = focusNext.current;
@@ -117,7 +128,8 @@ export function WebhooksCard() {
     focusNext.current = null;
     if (target === "confirm") confirmRef.current?.focus();
     else if (target === "add") addRef.current?.focus();
-    else removeRefs.current.get(target.remove)?.focus();
+    else if ("remove" in target) removeRefs.current.get(target.remove)?.focus();
+    else rotateRefs.current.get(target.rotate)?.focus();
   });
 
   function reload(clearNotice = false) {
@@ -144,8 +156,21 @@ export function WebhooksCard() {
     );
   }
 
+  function openEdit(hook: WebhookEndpoint) {
+    setEditingId(hook.id);
+    setName(hook.name);
+    setUrl(hook.url);
+    setEvents(EVENTS.filter((e) => hook.events.includes(e)));
+    setNameError(null);
+    setUrlError(null);
+    setCreateError(null);
+    setConfirm(null);
+    setFormOpen(true);
+  }
+
   function closeForm() {
     setFormOpen(false);
+    setEditingId(null);
     setName("");
     setUrl("");
     setEvents([...EVENTS]);
@@ -166,13 +191,21 @@ export function WebhooksCard() {
     }
     setUrlError(null);
     setBusy(true);
+    const payload = {
+      name: name.trim(),
+      url: url.trim(),
+      events: EVENTS.filter((e) => events.includes(e)),
+    };
     try {
-      const hook = await webhooks.create({
-        name: name.trim(),
-        url: url.trim(),
-        events: EVENTS.filter((e) => events.includes(e)),
-      });
-      setCreated(hook);
+      if (editingId !== null) {
+        const hook = await webhooks.update(editingId, payload);
+        setNotice(t("webhooks.updated", { name: hook.name }));
+        setEditingId(null);
+      } else {
+        const hook = await webhooks.create(payload);
+        setCreated(hook);
+        setRotated(false);
+      }
       setName("");
       setUrl("");
       setEvents([...EVENTS]);
@@ -187,7 +220,9 @@ export function WebhooksCard() {
         else setCreateError(err.detail);
         if (/https|public/i.test(err.detail)) urlRef.current?.focus();
       } else {
-        setCreateError(err instanceof Error ? err.message : t("webhooks.addFailed"));
+        const fallback =
+          editingId !== null ? "webhooks.updateFailed" : "webhooks.addFailed";
+        setCreateError(err instanceof Error ? err.message : t(fallback));
       }
     } finally {
       setBusy(false);
@@ -214,21 +249,34 @@ export function WebhooksCard() {
     }
   }
 
-  function openConfirm(id: string) {
-    setConfirmId(id);
+  function openConfirm(id: string, action: "remove" | "rotate") {
+    setConfirm({ id, action });
     focusNext.current = "confirm";
   }
 
-  function keep(id: string) {
-    setConfirmId(null);
-    focusNext.current = { remove: id };
+  function keep(id: string, action: "remove" | "rotate") {
+    setConfirm(null);
+    focusNext.current = action === "remove" ? { remove: id } : { rotate: id };
+  }
+
+  async function handleRotate(id: string) {
+    setError(null);
+    try {
+      const hook = await webhooks.rotateSecret(id);
+      setConfirm(null);
+      setCreated(hook);
+      setRotated(true);
+      reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("webhooks.rotateFailed"));
+    }
   }
 
   async function handleRemove(id: string) {
     setError(null);
     try {
       await webhooks.remove(id);
-      setConfirmId(null);
+      setConfirm(null);
       if (created?.id === id) setCreated(null);
       reload();
     } catch (err) {
@@ -262,7 +310,9 @@ export function WebhooksCard() {
       {created ? (
         <SecretRevealBanner
           key={created.id}
-          title={t("webhooks.created", { name: created.name })}
+          title={t(rotated ? "webhooks.rotated" : "webhooks.created", {
+            name: created.name,
+          })}
           secret={created.secret}
           copyLabel={t("webhooks.copySecret")}
           onAcknowledge={() => setCreated(null)}
@@ -270,7 +320,18 @@ export function WebhooksCard() {
       ) : null}
 
       {formOpen ? (
-        <form onSubmit={handleCreate} noValidate className="mt-3 flex flex-col gap-2">
+        <form
+          onSubmit={handleCreate}
+          noValidate
+          aria-label={
+            editingId !== null
+              ? t("webhooks.editName", {
+                  name: items?.find((h) => h.id === editingId)?.name ?? "",
+                })
+              : undefined
+          }
+          className="mt-3 flex flex-col gap-2"
+        >
           <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
             <div className="flex flex-col gap-1">
               <label htmlFor="webhook-name-input" className="text-[12px] text-g500">
@@ -344,7 +405,7 @@ export function WebhooksCard() {
                 disabled={busy || name.trim() === "" || url.trim() === "" || events.length === 0}
                 className="inline-flex h-9 items-center rounded-md bg-inverse px-3 text-[13px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
               >
-                {t("webhooks.add")}
+                {editingId !== null ? t("webhooks.save") : t("webhooks.add")}
               </button>
               <button
                 type="button"
@@ -396,7 +457,59 @@ export function WebhooksCard() {
                   >
                     {t("webhooks.sendTest")}
                   </button>
-                  {confirmId === hook.id ? (
+                  {confirm?.id === hook.id && confirm.action === "rotate" ? (
+                    <span
+                      role="group"
+                      aria-label={t("webhooks.rotateGroup", {
+                        name: hook.name,
+                      })}
+                      className="flex items-center gap-1.5"
+                    >
+                      <button
+                        ref={confirmRef}
+                        type="button"
+                        onClick={() => void handleRotate(hook.id)}
+                        className={`${rowBtn} bg-inverse px-2.5 font-semibold text-inverse-foreground hover:brightness-[0.94]`}
+                      >
+                        {t("webhooks.rotateConfirm")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => keep(hook.id, "rotate")}
+                        className={`${rowBtn} border border-edge px-2.5 text-g700`}
+                      >
+                        {t("webhooks.keep")}
+                      </button>
+                    </span>
+                  ) : confirm?.id === hook.id ? null : (
+                    <>
+                      <button
+                        type="button"
+                        aria-label={t("webhooks.editName", { name: hook.name })}
+                        onClick={() => openEdit(hook)}
+                        className={`${rowBtn} border border-edge px-2.5 text-g700 hover:bg-muted-fill`}
+                      >
+                        {t("webhooks.edit")}
+                      </button>
+                      <button
+                        ref={(node) => {
+                          if (node) rotateRefs.current.set(hook.id, node);
+                          else rotateRefs.current.delete(hook.id);
+                        }}
+                        type="button"
+                        aria-label={t("webhooks.rotateName", {
+                          name: hook.name,
+                        })}
+                        onClick={() => openConfirm(hook.id, "rotate")}
+                        className={`${rowBtn} border border-edge px-2.5 text-g700 hover:bg-muted-fill`}
+                      >
+                        {t("webhooks.rotate")}
+                      </button>
+                    </>
+                  )}
+                  {confirm?.id === hook.id &&
+                  confirm.action === "rotate" ? null : confirm?.id ===
+                    hook.id ? (
                     <span
                       role="group"
                       aria-label={t("webhooks.confirmGroup", { name: hook.name })}
@@ -412,7 +525,7 @@ export function WebhooksCard() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => keep(hook.id)}
+                        onClick={() => keep(hook.id, "remove")}
                         className={`${rowBtn} border border-edge px-2.5 text-g700`}
                       >
                         {t("webhooks.keep")}
@@ -426,7 +539,7 @@ export function WebhooksCard() {
                       }}
                       type="button"
                       aria-label={t("webhooks.removeName", { name: hook.name })}
-                      onClick={() => openConfirm(hook.id)}
+                      onClick={() => openConfirm(hook.id, "remove")}
                       className={`${rowBtn} border border-edge px-2.5 text-g700 hover:border-red-400 hover:text-red-600`}
                     >
                       {t("webhooks.remove")}

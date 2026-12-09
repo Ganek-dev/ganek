@@ -2167,6 +2167,10 @@ export const apiKeys = {
       body: JSON.stringify(payload),
     }),
   revoke: (id: string) => request<void>(`/api/v1/api-keys/${id}`, { method: "DELETE" }),
+  /** A successor key (secret shown once); the old key's `revoked_at` moves
+   * 24 hours ahead and it keeps working until then. */
+  rotate: (id: string) =>
+    request<ApiKeyCreated>(`/api/v1/api-keys/${id}/rotate`, { method: "POST" }),
 };
 
 /** Outbound webhooks (card D4 part B): endpoints with their last delivery;
@@ -2206,6 +2210,14 @@ export const webhooks = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  update: (id: string, payload: { name: string; url: string; events: WebhookEvent[] }) =>
+    request<WebhookEndpoint>(`/api/v1/webhooks/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  /** A new signing secret, shown once; it signs every attempt from now on. */
+  rotateSecret: (id: string) =>
+    request<WebhookEndpointCreated>(`/api/v1/webhooks/${id}/rotate-secret`, { method: "POST" }),
   remove: (id: string) => request<void>(`/api/v1/webhooks/${id}`, { method: "DELETE" }),
   test: (id: string) => request<WebhookDelivery>(`/api/v1/webhooks/${id}/test`, { method: "POST" }),
   deliveries: (id: string) => request<WebhookDelivery[]>(`/api/v1/webhooks/${id}/deliveries`),

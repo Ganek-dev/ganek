@@ -44,6 +44,42 @@ async def create_webhook(
     )
 
 
+@router.put("/{endpoint_id}", response_model=WebhookEndpointOut)
+async def update_webhook(
+    endpoint_id: uuid.UUID,
+    payload: WebhookEndpointCreate,
+    db: DbSession,
+    company: StaffCompany,
+    admin: AdminUser,
+) -> WebhookEndpointOut:
+    endpoint = await webhooks_service.update_endpoint(
+        db,
+        company,
+        endpoint_id,
+        name=payload.name,
+        url=payload.url,
+        events=list(payload.events),
+        actor=admin,
+    )
+    if endpoint is None:
+        raise _not_found()
+    return WebhookEndpointOut.model_validate(endpoint)
+
+
+@router.post("/{endpoint_id}/rotate-secret", response_model=WebhookEndpointCreated)
+async def rotate_webhook_secret(
+    endpoint_id: uuid.UUID, db: DbSession, company: StaffCompany, admin: AdminUser
+) -> WebhookEndpointCreated:
+    """A new signing secret, shown once; it signs every attempt from now on."""
+    rotated = await webhooks_service.rotate_secret(db, company, endpoint_id, actor=admin)
+    if rotated is None:
+        raise _not_found()
+    endpoint, secret = rotated
+    return WebhookEndpointCreated(
+        **WebhookEndpointOut.model_validate(endpoint).model_dump(), secret=secret
+    )
+
+
 @router.delete("/{endpoint_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_webhook(
     endpoint_id: uuid.UUID, db: DbSession, company: StaffCompany, admin: AdminUser
