@@ -28,6 +28,15 @@ const mocked = vi.mocked(apiKeys);
 describe("ApiKeysCard", () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it("links the API docs", async () => {
+    mocked.list.mockResolvedValue([]);
+    render(<ApiKeysCard />);
+    expect(await screen.findByRole("link", { name: /api docs/i })).toHaveAttribute(
+      "href",
+      "https://ganek.dev/api-embed/#api-keys",
+    );
+  });
+
   it("tells admins that read keys also fetch CVs", async () => {
     mocked.list.mockResolvedValue([]);
     render(<ApiKeysCard />);

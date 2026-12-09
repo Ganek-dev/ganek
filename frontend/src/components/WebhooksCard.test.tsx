@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, webhooks, type WebhookEndpoint } from "@/lib/api";
 import { LocaleProvider } from "@/lib/i18n/locale";
 
-import { TEST_REFRESH_MS, WebhooksCard } from "./WebhooksCard";
+import { TEST_REFRESH_MS, WEBHOOKS_DOCS_URL, WebhooksCard } from "./WebhooksCard";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
@@ -20,6 +20,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
       rotateSecret: vi.fn(),
       remove: vi.fn(),
       test: vi.fn(),
+      deliveries: vi.fn(),
+      redeliver: vi.fn(),
     },
   };
 });
@@ -283,6 +285,98 @@ describe("WebhooksCard", () => {
     expect(
       screen.getByText(/New signing secret for Slack/),
     ).toBeInTheDocument();
+  });
+});
+
+describe("WebhooksCard delivery history", () => {
+  const delivered = {
+    ...hook.last_delivery!,
+    id: "d0",
+    event: "stage.changed",
+    status: "delivered" as const,
+    attempts: 1,
+    last_error: null,
+    response_status: 200,
+    created_at: "2026-10-22T09:00:00Z",
+    delivered_at: "2026-10-22T09:00:02Z",
+  };
+  const queued = {
+    ...hook.last_delivery!,
+    id: "d9",
+    status: "queued" as const,
+    attempts: 0,
+    last_error: null,
+    response_status: null,
+    created_at: "2026-10-24T09:00:00Z",
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocked.list.mockResolvedValue([hook]);
+    mocked.deliveries.mockResolvedValue([queued, hook.last_delivery!, delivered]);
+  });
+
+  it("links the payload and signature docs and shows a verify example", async () => {
+    render(<WebhooksCard />);
+    const link = await screen.findByRole("link", { name: /payload and signature docs/i });
+    expect(link).toHaveAttribute("href", WEBHOOKS_DOCS_URL);
+    expect(WEBHOOKS_DOCS_URL).toBe("https://ganek.dev/api-embed/#webhooks");
+    expect(screen.getByText("Check the signature")).toBeInTheDocument();
+    expect(screen.getByText(/hmac\.compare_digest/)).toBeInTheDocument();
+  });
+
+  it("opens the history newest first with icon and word per status, not colour alone", async () => {
+    render(<WebhooksCard />);
+    const toggle = await screen.findByRole("button", { name: "Delivery history of Slack" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await waitFor(() => expect(mocked.deliveries).toHaveBeenCalledWith("h1"));
+    const region = screen.getByRole("region", { name: "Delivery history of Slack" });
+    const rows = await within(region).findAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent(/queued.*no response.*application\.created/);
+    expect(rows[1]).toHaveTextContent(/failed.*HTTP 500.*application\.created.*HTTP 500/);
+    expect(rows[2]).toHaveTextContent(/delivered.*HTTP 200.*stage\.changed/);
+    expect(rows[1].querySelector('[data-status-icon="failed"]')).not.toBeNull();
+    expect(within(rows[1]).getByText("failed")).toBeInTheDocument();
+    expect(rows[2].querySelector('[data-status-icon="delivered"]')).not.toBeNull();
+    // a delivery still in flight cannot be redelivered yet
+    expect(within(rows[0]).queryByRole("button")).toBeNull();
+    expect(within(rows[1]).getByRole("button", { name: /^Redeliver application\.created from / })).toBeInTheDocument();
+  });
+
+  it("redelivers one delivery and says it is queued again", async () => {
+    mocked.redeliver.mockResolvedValue({ ...queued, id: "d10", event: "stage.changed" });
+    render(<WebhooksCard />);
+    await userEvent.click(await screen.findByRole("button", { name: "Delivery history of Slack" }));
+    const region = screen.getByRole("region", { name: "Delivery history of Slack" });
+    const rows = await within(region).findAllByRole("listitem");
+    await userEvent.click(within(rows[2]).getByRole("button", { name: /^Redeliver stage\.changed/ }));
+    await waitFor(() => expect(mocked.redeliver).toHaveBeenCalledWith("h1", "d0"));
+    expect(
+      await screen.findByText("stage.changed is queued again; the worker posts it within seconds."),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(mocked.deliveries.mock.calls.length).toBeGreaterThan(1));
+  });
+
+  it("says plainly when redeliveries are rate-limited", async () => {
+    mocked.redeliver.mockRejectedValue(new ApiError(429, "Too many requests - please slow down"));
+    render(<WebhooksCard />);
+    await userEvent.click(await screen.findByRole("button", { name: "Delivery history of Slack" }));
+    const region = screen.getByRole("region", { name: "Delivery history of Slack" });
+    const rows = await within(region).findAllByRole("listitem");
+    await userEvent.click(within(rows[1]).getByRole("button", { name: /^Redeliver/ }));
+    expect(await within(region).findByRole("alert")).toHaveTextContent(
+      "Too many redeliveries. Wait a minute and try again.",
+    );
+  });
+
+  it("shows an empty history", async () => {
+    mocked.deliveries.mockResolvedValue([]);
+    render(<WebhooksCard />);
+    await userEvent.click(await screen.findByRole("button", { name: "Delivery history of Slack" }));
+    expect(await screen.findByText("No deliveries yet.")).toBeInTheDocument();
   });
 });
 

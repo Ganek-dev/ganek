@@ -103,6 +103,7 @@ class Settings(BaseSettings):
     rate_limit_upload_per_minute: int = 10
     rate_limit_quiz_per_minute: int = 60
     rate_limit_public_per_minute: int = 120
+    rate_limit_redeliver_per_minute: int = 10  # webhook Redeliver, per admin IP
     lockout_enabled: bool = True
     lockout_max_attempts: int = 10
     lockout_window_seconds: int = 900  # 15 min

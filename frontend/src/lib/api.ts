@@ -2220,7 +2220,14 @@ export const webhooks = {
     request<WebhookEndpointCreated>(`/api/v1/webhooks/${id}/rotate-secret`, { method: "POST" }),
   remove: (id: string) => request<void>(`/api/v1/webhooks/${id}`, { method: "DELETE" }),
   test: (id: string) => request<WebhookDelivery>(`/api/v1/webhooks/${id}/test`, { method: "POST" }),
+  /** The last 20 deliveries of one endpoint, newest first. */
   deliveries: (id: string) => request<WebhookDelivery[]>(`/api/v1/webhooks/${id}/deliveries`),
+  /** Queue one past delivery again as a new delivery with the same data
+   * (rate-limited per admin; 429 when over). */
+  redeliver: (id: string, deliveryId: string) =>
+    request<WebhookDelivery>(`/api/v1/webhooks/${id}/deliveries/${deliveryId}/redeliver`, {
+      method: "POST",
+    }),
 };
 
 /** Slug, name and instance mode for any role (GET /company/summary): what

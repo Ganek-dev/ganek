@@ -2,7 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { Plus, Webhook } from "lucide-react";
+import {
+  ChevronDown,
+  CircleCheck,
+  CircleX,
+  Clock,
+  ExternalLink,
+  Plus,
+  Webhook,
+} from "lucide-react";
 
 import { SecretRevealBanner } from "@/components/SecretRevealBanner";
 import {
@@ -11,10 +19,12 @@ import {
   type WebhookEndpoint,
   type WebhookEndpointCreated,
   type DeliveryStatus,
+  type WebhookDelivery,
   type WebhookEvent,
 } from "@/lib/api";
 import { richText, useLocale } from "@/lib/i18n/locale";
 import { INTL_LOCALES, type MessageKey } from "@/lib/i18n/messages";
+import { EMBED_DOCS_URL } from "@/lib/share-links";
 
 /** Developers page card (card D4 part B): register HTTPS endpoints for
  * application.created / stage.changed / quiz.completed, see the last
@@ -24,7 +34,19 @@ import { INTL_LOCALES, type MessageKey } from "@/lib/i18n/messages";
  * the server does; the inline remove confirm takes focus (Keep hands it
  * back to Remove). Edit reopens the same form pre-filled (the secret and
  * the delivery log stay); Rotate secret asks first, because the old secret
- * stops signing at once, then shows the new one once. */
+ * stops signing at once, then shows the new one once. History opens the
+ * last 20 deliveries of one endpoint (status icon and word, HTTP code,
+ * event, time, error) with Redeliver on every finished one. The header
+ * links the payload and signature docs; a short verify example sits under
+ * the description. */
+
+export const WEBHOOKS_DOCS_URL = `${EMBED_DOCS_URL}#webhooks`;
+
+/** Shown under "Check the signature": the docs page has the full version. */
+const VERIFY_SNIPPET = `expected = "sha256=" + hmac.new(
+    secret.encode(), f"{ts}.".encode() + raw_body, hashlib.sha256
+).hexdigest()
+ok = hmac.compare_digest(expected, headers["X-Ganek-Signature"])`;
 
 const EVENTS: WebhookEvent[] = ["application.created", "stage.changed", "quiz.completed"];
 
@@ -64,21 +86,141 @@ function formatWhen(value: string, intlLocale: string): string {
   });
 }
 
+const STATUS_TONE: Record<DeliveryStatus, string> = {
+  queued: "text-g500",
+  delivered: "text-emerald-700 dark:text-emerald-300",
+  failed: "text-red-600 dark:text-red-400",
+};
+
+/** Status is told by an icon and a word, never by colour alone. */
+function StatusIcon({ status }: { status: DeliveryStatus }) {
+  const Icon = status === "delivered" ? CircleCheck : status === "failed" ? CircleX : Clock;
+  return <Icon aria-hidden data-status-icon={status} className="h-3 w-3 shrink-0" />;
+}
+
 function LastDelivery({ delivery }: { delivery: WebhookEndpoint["last_delivery"] }) {
   const { locale, t } = useLocale();
   if (delivery === null) return <span className="text-g500">{t("webhooks.noDeliveries")}</span>;
-  const tone =
-    delivery.status === "delivered"
-      ? "text-emerald-700 dark:text-emerald-300"
-      : delivery.status === "failed"
-        ? "text-red-600 dark:text-red-400"
-        : "text-g500";
   return (
-    <span className={tone}>
+    <span className={`inline-flex items-center gap-1 ${STATUS_TONE[delivery.status]}`}>
+      <StatusIcon status={delivery.status} />
       {delivery.event} {t(STATUS_LABEL[delivery.status])}
       {delivery.last_error ? ` (${delivery.last_error})` : ""} ·{" "}
       {formatWhen(delivery.created_at, INTL_LOCALES[locale])}
     </span>
+  );
+}
+
+/** The last deliveries of one endpoint, loaded when opened, each finished
+ * one with Redeliver. `onRedelivered` lets the card refresh its rows. */
+function DeliveryHistory({
+  hook,
+  id,
+  onRedelivered,
+}: {
+  hook: WebhookEndpoint;
+  id: string;
+  onRedelivered: (delivery: WebhookDelivery) => void;
+}) {
+  const { locale, t } = useLocale();
+  const [rows, setRows] = useState<WebhookDelivery[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  function load() {
+    webhooks
+      .deliveries(hook.id)
+      .then((list) => {
+        setRows(list);
+        setError(null);
+      })
+      .catch((err: unknown) =>
+        setError(err instanceof Error ? err.message : t("webhooks.historyFailed")),
+      );
+  }
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hook.id]);
+
+  async function handleRedeliver(delivery: WebhookDelivery) {
+    setBusyId(delivery.id);
+    setError(null);
+    try {
+      const queued = await webhooks.redeliver(hook.id, delivery.id);
+      onRedelivered(queued);
+      load();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 429) setError(t("webhooks.redeliverLimited"));
+      else setError(err instanceof Error ? err.message : t("webhooks.redeliverFailed"));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <section
+      id={id}
+      aria-label={t("webhooks.historyName", { name: hook.name })}
+      className="mt-1 rounded-md border border-edge px-3 py-2"
+    >
+      <p className="text-[11.5px] text-g500">{t("webhooks.historyHint")}</p>
+      {error ? (
+        <p role="alert" className="mt-1 text-[12px] text-red-600 dark:text-red-400">
+          {error}
+        </p>
+      ) : null}
+      {rows === null ? (
+        error ? null : (
+          <div aria-busy="true" className="mt-2 h-6 animate-pulse rounded bg-muted-fill" />
+        )
+      ) : rows.length === 0 ? (
+        <p className="mt-1 text-[12px] text-g500">{t("webhooks.historyEmpty")}</p>
+      ) : (
+        <ul className="mt-1 divide-y divide-divider">
+          {rows.map((delivery) => {
+            const when = formatWhen(delivery.created_at, INTL_LOCALES[locale]);
+            return (
+              <li
+                key={delivery.id}
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-[11.5px]"
+              >
+                <span
+                  className={`inline-flex w-28 items-center gap-1 font-medium ${STATUS_TONE[delivery.status]}`}
+                >
+                  <StatusIcon status={delivery.status} />
+                  {t(STATUS_LABEL[delivery.status])}
+                </span>
+                <span className="w-24 font-mono text-g600">
+                  {delivery.response_status !== null
+                    ? `HTTP ${delivery.response_status}`
+                    : t("webhooks.noResponse")}
+                </span>
+                <span className="font-mono text-g700">{delivery.event}</span>
+                <span className="text-g500">{when}</span>
+                {delivery.last_error ? (
+                  <span className="min-w-0 truncate font-mono text-red-600 dark:text-red-400">
+                    {delivery.last_error}
+                  </span>
+                ) : null}
+                {delivery.status === "queued" ? null : (
+                  <button
+                    type="button"
+                    disabled={busyId !== null}
+                    aria-label={t("webhooks.redeliverName", { event: delivery.event, when })}
+                    onClick={() => void handleRedeliver(delivery)}
+                    className={`${rowBtn} ml-auto border border-edge px-2.5 text-g700 hover:bg-muted-fill disabled:opacity-50`}
+                  >
+                    {t("webhooks.redeliver")}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -107,6 +249,7 @@ export function WebhooksCard() {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState<Set<string>>(() => new Set());
   const [nameError, setNameError] = useState<string | null>(null);
   const [urlError, setUrlError] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -249,6 +392,20 @@ export function WebhooksCard() {
     }
   }
 
+  function toggleHistory(id: string) {
+    setHistoryOpen((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function handleRedelivered(delivery: WebhookDelivery) {
+    setNotice(t("webhooks.redelivered", { event: delivery.event }));
+    reload();
+  }
+
   function openConfirm(id: string, action: "remove" | "rotate") {
     setConfirm({ id, action });
     focusNext.current = "confirm";
@@ -289,12 +446,21 @@ export function WebhooksCard() {
       <div className="flex items-center gap-2">
         <Webhook aria-hidden className="h-4 w-4 text-g500" />
         <h2 className="card-title">{t("webhooks.title")}</h2>
+        <a
+          href={WEBHOOKS_DOCS_URL}
+          target="_blank"
+          rel="noreferrer"
+          className="ml-auto inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium text-accent-text hover:underline"
+        >
+          {t("webhooks.docs")}
+          <ExternalLink aria-hidden className="h-3 w-3" />
+        </a>
         {formOpen ? null : (
           <button
             ref={addRef}
             type="button"
             onClick={() => setFormOpen(true)}
-            className={`${rowBtn} ml-auto gap-1.5 border border-edge px-3 text-g700 hover:bg-muted-fill`}
+            className={`${rowBtn} gap-1.5 border border-edge px-3 text-g700 hover:bg-muted-fill`}
           >
             <Plus aria-hidden className="h-3.5 w-3.5" />
             {t("webhooks.add")}
@@ -306,6 +472,15 @@ export function WebhooksCard() {
           header: <span className="font-mono">X-Ganek-Signature</span>,
         })}
       </p>
+      <details className="mt-1.5 text-[12px] text-g600">
+        <summary className="cursor-pointer select-none text-g700">
+          {t("webhooks.signatureExample")}
+        </summary>
+        <p className="mt-1 text-g500">{t("webhooks.signatureHint")}</p>
+        <pre className="mt-1 overflow-x-auto rounded-md bg-muted-fill p-2 font-mono text-[11px] leading-4 text-g700">
+          {VERIFY_SNIPPET}
+        </pre>
+      </details>
 
       {created ? (
         <SecretRevealBanner
@@ -448,7 +623,21 @@ export function WebhooksCard() {
                 <span className="min-w-0 truncate font-mono text-[11.5px] text-g500">
                   {hook.url}
                 </span>
-                <span className="flex items-center gap-1.5 sm:ml-auto">
+                <span className="flex flex-wrap items-center gap-1.5 sm:ml-auto">
+                  <button
+                    type="button"
+                    aria-expanded={historyOpen.has(hook.id)}
+                    aria-controls={`webhook-history-${hook.id}`}
+                    aria-label={t("webhooks.historyName", { name: hook.name })}
+                    onClick={() => toggleHistory(hook.id)}
+                    className={`${rowBtn} gap-1 border border-edge px-2.5 text-g700 hover:bg-muted-fill`}
+                  >
+                    {t("webhooks.history")}
+                    <ChevronDown
+                      aria-hidden
+                      className={`h-3 w-3 transition-transform ${historyOpen.has(hook.id) ? "rotate-180" : ""}`}
+                    />
+                  </button>
                   <button
                     type="button"
                     aria-label={t("webhooks.sendTestTo", { name: hook.name })}
@@ -555,6 +744,14 @@ export function WebhooksCard() {
                 ))}
                 <LastDelivery delivery={hook.last_delivery} />
               </div>
+              {historyOpen.has(hook.id) ? (
+                <DeliveryHistory
+                  key={hook.last_delivery?.id ?? "none"}
+                  hook={hook}
+                  id={`webhook-history-${hook.id}`}
+                  onRedelivered={handleRedelivered}
+                />
+              ) : null}
             </li>
           ))}
         </ul>
