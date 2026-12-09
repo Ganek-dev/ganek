@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { Bold, ChevronRight, ExternalLink, Heading2, Italic, Link2, List, X } from "lucide-react";
 
@@ -11,6 +12,7 @@ import { ScorecardTemplateEditor, hasBlankLabel } from "@/components/ScorecardTe
 import {
   ScreeningQuestionsEditor,
   firstScreeningProblem,
+  focusFirstScreeningProblem,
 } from "@/components/ScreeningQuestionsEditor";
 import { UnsavedChangesGuard } from "@/components/UnsavedChangesGuard";
 import {
@@ -562,10 +564,11 @@ export function JobForm({
       return;
     }
     // the server would 422 the whole job; say which question before the round trip
-    const screeningProblem = firstScreeningProblem(screening);
-    if (screeningProblem) {
-      setShowScreeningProblems(true);
-      setError(screeningProblem);
+    if (firstScreeningProblem(screening)) {
+      // the message sits at the marked field; focus goes there, nothing repeats it
+      const form = event.currentTarget;
+      flushSync(() => setShowScreeningProblems(true));
+      focusFirstScreeningProblem(form);
       return;
     }
     const data = new FormData(event.currentTarget);
@@ -1036,7 +1039,7 @@ export function JobForm({
           <div className="card px-5 py-[18px]">
             <h2 className="font-heading text-[15px] font-semibold">Scorecard</h2>
             <p className="mt-1 mb-3.5 text-[12.5px] text-g500">
-              The criteria a teammate rates after an interview. Saved with the job.
+              Reviewers rate each criterion from 1 to 4 in their portal. Saved with the job.
             </p>
             <ScorecardTemplateEditor
               value={scorecard}

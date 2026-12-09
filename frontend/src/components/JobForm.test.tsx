@@ -166,10 +166,9 @@ describe("JobForm", () => {
     await user.click(screen.getByRole("button", { name: "Add question" }));
     await user.click(screen.getByRole("button", { name: "Create job" }));
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(screen.getAllByRole("alert").map((el) => el.textContent)).toEqual([
-      "Add a prompt",
-      "Question 1: Add a prompt",
-    ]);
+    // said once, at the field, and focus goes there
+    expect(screen.getAllByRole("alert").map((el) => el.textContent)).toEqual(["Add a prompt"]);
+    expect(screen.getByLabelText("Prompt")).toHaveFocus();
     await user.type(screen.getByLabelText("Prompt"), "Can you work in Germany?");
     await user.click(screen.getByRole("button", { name: "Create job" }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
