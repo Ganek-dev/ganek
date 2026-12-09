@@ -111,7 +111,7 @@ export function AccessLogSection({ now }: { now: Date }) {
   return (
     <div className="card space-y-3 p-4">
       <div>
-        <p className="text-[13.5px] font-semibold">{t("accessLog.title")}</p>
+        <h2 className="card-title">{t("accessLog.title")}</h2>
         <p className="mt-0.5 text-[12.5px] leading-[18px] text-g500">{t("accessLog.description")}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">

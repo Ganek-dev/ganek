@@ -8,7 +8,7 @@ export function LanguageCard() {
   const { locale, setLocale, t } = useLocale();
   return (
     <div className="card p-5">
-      <p className="text-sm font-semibold">{t("language.title")}</p>
+      <h2 className="card-title">{t("language.title")}</h2>
       <p className="mt-0.5 text-[12.5px] text-g500">{t("language.description")}</p>
       <label className="mt-4 flex max-w-[260px] flex-col gap-1.5">
         <span className="text-[13px] font-medium">{t("language.label")}</span>

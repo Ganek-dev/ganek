@@ -190,10 +190,10 @@ export function AvailabilityCard() {
       />
       <div className="flex items-center justify-between gap-4">
         <div>
-          <p className="flex items-center gap-1.5 text-sm font-semibold">
+          <h2 className="card-title flex items-center gap-1.5">
             <Clock aria-hidden className="h-4 w-4 text-g500" />
             {t("availability.title")}
-          </p>
+          </h2>
           <p className="mt-0.5 text-[12.5px] text-g500">{t("availability.description")}</p>
         </div>
         <span className="inline-flex h-6 shrink-0 items-center rounded-full border border-edge px-2.5 text-[11px] font-medium text-g500">

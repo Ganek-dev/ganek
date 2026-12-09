@@ -240,7 +240,7 @@ export function WebhooksCard() {
     <div className="card p-4" data-testid="webhooks-card">
       <div className="flex items-center gap-2">
         <Webhook aria-hidden className="h-4 w-4 text-g500" />
-        <p className="text-[13.5px] font-semibold">{t("webhooks.title")}</p>
+        <h2 className="card-title">{t("webhooks.title")}</h2>
         {formOpen ? null : (
           <button
             ref={addRef}

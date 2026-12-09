@@ -120,7 +120,7 @@ function AccountContent() {
             {user ? initials(user.email, user.display_name) : "· ·"}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold">{t("account.profileTitle")}</p>
+            <h2 className="card-title">{t("account.profileTitle")}</h2>
             <p className="mt-0.5 text-[12.5px] text-g500">{t("account.profileDescription")}</p>
           </div>
           {user ? (
@@ -173,7 +173,7 @@ function AccountContent() {
       <div className="card p-5">
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm font-semibold">{t("account.passwordTitle")}</p>
+            <h2 className="card-title">{t("account.passwordTitle")}</h2>
             <p className="mt-0.5 text-[12.5px] text-g500">
               {user && !user.has_password
                 ? t("account.passwordAccess")

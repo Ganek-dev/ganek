@@ -96,7 +96,7 @@ export default function EmailsSettingsPage() {
           return (
             <section key={kind.kind} aria-labelledby={headingId} className="card p-4">
               <div className="flex items-center justify-between">
-                <h2 id={headingId} className="text-[13.5px] font-semibold">
+                <h2 id={headingId} className="card-title">
                   {kind.label}
                 </h2>
                 <button

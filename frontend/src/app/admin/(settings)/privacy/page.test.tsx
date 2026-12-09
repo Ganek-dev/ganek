@@ -81,6 +81,14 @@ describe("PrivacySettingsPage", () => {
     expect(screen.getByText(/Empty = your display name/)).toBeInTheDocument();
   });
 
+  it("heads every card with an h2 card title", async () => {
+    render(<PrivacySettingsPage />);
+    await screen.findByLabelText("Legal entity name");
+    const titles = screen.getAllByRole("heading", { level: 2 });
+    expect(titles.length).toBeGreaterThanOrEqual(6);
+    for (const heading of titles) expect(heading).toHaveClass("card-title");
+  });
+
   it("hydrates stored settings", async () => {
     mocked.get.mockResolvedValue(
       makeCompany({

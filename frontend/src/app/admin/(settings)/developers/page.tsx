@@ -128,7 +128,7 @@ export default function DevelopersPage() {
       <WebhooksCard />
       <div className="card p-4">
         <div className="flex items-center justify-between">
-          <p className="text-[13.5px] font-semibold">{t("developers.apiTitle")}</p>
+          <h2 className="card-title">{t("developers.apiTitle")}</h2>
           <a
             href={feedUrl}
             target="_blank"
@@ -163,7 +163,7 @@ export default function DevelopersPage() {
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1fr_360px]">
         <div className="card p-4">
-          <p className="text-[13.5px] font-semibold">{t("developers.widgetTitle")}</p>
+          <h2 className="card-title">{t("developers.widgetTitle")}</h2>
           <p className="mt-1 text-[12.5px] leading-[18px] text-g500">
             {t("developers.widgetDescription")}
           </p>
@@ -174,26 +174,32 @@ export default function DevelopersPage() {
             <CopyButton text={snippet} label={t("developers.copySnippet")} />
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-4">
+            {/* native radios styled as a segmented control: one tab stop,
+                arrow keys move the selection (the browser's radio group) */}
             <div
               role="radiogroup"
               aria-label={t("developers.themeLabel")}
               className="inline-flex rounded-md border border-edge p-0.5"
             >
               {(["auto", "light", "dark"] as const).map((option) => (
-                <button
+                <label
                   key={option}
-                  type="button"
-                  role="radio"
-                  aria-checked={theme === option}
-                  onClick={() => setTheme(option)}
-                  className={`inline-flex h-7 items-center rounded-[6px] px-3 text-[12.5px] font-medium ${
+                  className={`inline-flex h-7 cursor-pointer items-center rounded-[6px] px-3 text-[12.5px] font-medium ${
                     theme === option
                       ? "bg-inverse text-inverse-foreground"
                       : "text-g500 hover:text-g700"
                   }`}
                 >
+                  <input
+                    type="radio"
+                    name="widget-theme"
+                    value={option}
+                    checked={theme === option}
+                    onChange={() => setTheme(option)}
+                    className="sr-only"
+                  />
                   {t(THEME_LABEL[option])}
-                </button>
+                </label>
               ))}
             </div>
             <label className="flex items-center gap-2 text-[13px] text-g700">
