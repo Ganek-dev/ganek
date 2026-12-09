@@ -14,7 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.security import create_invite_token
-from app.models import User, UserInvite
+from app.models import CompanyMembership, User, UserInvite
+from app.models.user import UserRole
 from tests.db import database_reachable
 
 pytestmark = pytest.mark.skipif(
@@ -67,6 +68,7 @@ async def test_existing_account_signs_in_and_joins_a_second_company(
     info = await client.get(f"/api/v1/public/invites/{token}")
     assert info.status_code == 200, info.text
     assert info.json()["existing_account"] is True
+    assert info.json()["already_member"] is False
 
     # setting a password for a second account is still refused
     client.cookies.clear()
@@ -173,3 +175,31 @@ async def test_new_email_invite_reports_no_existing_account(client: AsyncClient)
     info = await client.get(f"/api/v1/public/invites/{token}")
     assert info.status_code == 200
     assert info.json()["existing_account"] is False
+    assert info.json()["already_member"] is False
+
+
+@pytest.mark.usefixtures("migrated_db", "multi_mode")
+async def test_invite_reports_already_member_when_the_account_has_a_seat(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    bob = await _register(client, "bob")
+    alice = await _register(client, "alice")
+    token = await _invite(client, bob["email"])
+
+    # bob gets a seat in alice's company some other way before using the link
+    db_session.add(
+        CompanyMembership(
+            user_id=UUID(bob["id"]), company_id=UUID(alice["company_id"]), role=UserRole.MEMBER
+        )
+    )
+    await db_session.commit()
+
+    info = await client.get(f"/api/v1/public/invites/{token}")
+    assert info.status_code == 200, info.text
+    assert info.json()["existing_account"] is True
+    assert info.json()["already_member"] is True
+
+    # Join answers 409, which the page shows as the same state
+    await _login(client, bob["email"])
+    resp = await client.post("/api/v1/auth/join-invite", json={"token": token})
+    assert resp.status_code == 409

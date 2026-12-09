@@ -1144,11 +1144,13 @@ async def _invite_by_token_or_error(db: DbSession, token: str) -> UserInvite:
 async def invite_info(token: str, db: DbSession) -> PublicInviteOut:
     """Accept-page context: who's being invited where, before any account exists."""
     invite = await _invite_by_token_or_error(db, token)
+    account = await invites_service.account_for_email(db, invite.email)
     return PublicInviteOut(
         email=invite.email,
         company_name=invite.company.name,
         role=invite.role,
-        existing_account=await invites_service.account_for_email(db, invite.email) is not None,
+        existing_account=account is not None,
+        already_member=await invites_service.invitee_has_seat(db, invite, account),
         inviter_label=invites_service.inviter_label(invite),
         expires_at=invite.expires_at,
     )

@@ -165,6 +165,14 @@ async def invite_by_token(db: AsyncSession, token: str) -> UserInvite | None:
     ).scalar_one_or_none()
 
 
+async def invitee_has_seat(db: AsyncSession, invite: UserInvite, account: User | None) -> bool:
+    """Whether the invited email's ``account`` already holds a seat in the
+    inviting company (the accept page then skips Join)."""
+    if account is None:
+        return False
+    return await _has_seat(db, user_id=account.id, company_id=invite.company_id)
+
+
 def inviter_label(invite: UserInvite) -> str | None:
     """How the accept page names the inviter: "Name (email)" when they set a
     display name, else the email; None for old rows, a deleted inviter or an

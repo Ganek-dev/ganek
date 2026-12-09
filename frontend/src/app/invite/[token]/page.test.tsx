@@ -19,7 +19,14 @@ vi.mock("@/lib/api", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...original,
-    api: { ...original.api, providers: vi.fn(), me: vi.fn(), logout: vi.fn() },
+    api: {
+      ...original.api,
+      providers: vi.fn(),
+      me: vi.fn(),
+      logout: vi.fn(),
+      companies: vi.fn(),
+      switchCompany: vi.fn(),
+    },
     publicInvites: { get: vi.fn(), accept: vi.fn(), join: vi.fn() },
   };
 });
@@ -48,14 +55,21 @@ describe("InviteAcceptPage", () => {
 
   it("shows the invite context and accepts with a password", async () => {
     render(<InviteAcceptPage />);
-    expect(await screen.findByRole("heading", { name: "Join Acme Labs" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Join Acme Labs" }),
+    ).toBeInTheDocument();
     expect(screen.getByText(/invited as a Member/)).toBeInTheDocument();
     expect(screen.getByText("sofia@x.dev")).toBeInTheDocument();
 
     await userEvent.type(screen.getByLabelText("Password"), "a-new-password-1");
-    await userEvent.click(screen.getByRole("button", { name: "Accept invite" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Accept invite" }),
+    );
     await waitFor(() =>
-      expect(mocked.accept).toHaveBeenCalledWith("invite-tok", "a-new-password-1"),
+      expect(mocked.accept).toHaveBeenCalledWith(
+        "invite-tok",
+        "a-new-password-1",
+      ),
     );
     await waitFor(() => expect(push).toHaveBeenCalledWith("/admin"));
   });
@@ -79,25 +93,43 @@ describe("InviteAcceptPage", () => {
       expires_at: "2026-12-16T12:00:00Z",
     });
     render(<InviteAcceptPage />);
-    expect(await screen.findByText("Erika Weber (erika@acme.example)")).toBeInTheDocument();
-    expect(screen.getByText(/invited you to join Acme Labs as a Reviewer\./)).toBeInTheDocument();
+    expect(
+      await screen.findByText("Erika Weber (erika@acme.example)"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/invited you to join Acme Labs as a Reviewer\./),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/You've been invited/)).not.toBeInTheDocument();
     expect(
-      screen.getByText("As a Reviewer you see only the candidates you are asked to score."),
+      screen.getByText(
+        "As a Reviewer you see only the candidates you are asked to score.",
+      ),
     ).toBeInTheDocument();
-    expect(screen.getByText("Invite valid until Wed, Dec 16")).toBeInTheDocument();
+    expect(
+      screen.getByText("Invite valid until Wed, Dec 16"),
+    ).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe("Join Acme Labs - Ganek"));
   });
 
   it.each([
-    ["member", "As a Member you run day-to-day recruiting and review applicants."],
+    [
+      "member",
+      "As a Member you run day-to-day recruiting and review applicants.",
+    ],
     [
       "admin",
       "As an Admin you can do everything a Member does, plus jobs, questions, team and branding.",
     ],
-    ["reviewer", "As a Reviewer you see only the candidates you are asked to score."],
+    [
+      "reviewer",
+      "As a Reviewer you see only the candidates you are asked to score.",
+    ],
   ] as const)("says what the %s role can do", async (role, meaning) => {
-    mocked.get.mockResolvedValue({ email: "sofia@x.dev", company_name: "Acme Labs", role });
+    mocked.get.mockResolvedValue({
+      email: "sofia@x.dev",
+      company_name: "Acme Labs",
+      role,
+    });
     render(<InviteAcceptPage />);
     expect(await screen.findByText(meaning)).toBeInTheDocument();
   });
@@ -111,7 +143,9 @@ describe("InviteAcceptPage", () => {
       expires_at: null,
     });
     render(<InviteAcceptPage />);
-    expect(await screen.findByText(/You've been invited as a Member\./)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/You've been invited as a Member\./),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/invited you to join/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Invite valid until/)).not.toBeInTheDocument();
   });
@@ -123,14 +157,93 @@ describe("InviteAcceptPage", () => {
       await screen.findByRole("heading", { name: "This invite has expired" }),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Ask the person who invited you to resend it/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Log in" })).toHaveAttribute(
+      "href",
+      "/login",
+    );
   });
 
-  it("renders the invalid state on a 404", async () => {
+  it("names the inviter to ask when the invite expires after loading", async () => {
+    mocked.get.mockResolvedValue({
+      email: "sofia@x.dev",
+      company_name: "Acme Labs",
+      role: "member",
+      inviter_label: "Erika Weber (erika@acme.example)",
+    });
+    mocked.accept.mockRejectedValue(
+      new ApiError(410, "This invite has expired"),
+    );
+    render(<InviteAcceptPage />);
+    await userEvent.type(
+      await screen.findByLabelText("Password"),
+      "a-new-password-1",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Accept invite" }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "This invite has expired" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Erika Weber (erika@acme.example)"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Log in" })).toBeInTheDocument();
+  });
+
+  it("renders the invalid state on a 404 with a log-in link when signed out", async () => {
     mocked.get.mockRejectedValue(new ApiError(404, "Invite not found"));
+    mockedApi.me.mockRejectedValue(new ApiError(401, "Not authenticated"));
     render(<InviteAcceptPage />);
     expect(
       await screen.findByRole("heading", { name: "Invite not found" }),
     ).toBeInTheDocument();
+    expect(await screen.findByText(/Already joined\?/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Log in" })).toHaveAttribute(
+      "href",
+      "/login",
+    );
+  });
+
+  it("points a signed-in reader of a used link at their workspace", async () => {
+    mocked.get.mockRejectedValue(new ApiError(404, "Invite not found"));
+    mockedApi.me.mockResolvedValue({
+      id: "u3",
+      company_id: "c1",
+      email: "tom@x.dev",
+      has_password: true,
+      role: "reviewer",
+    });
+    render(<InviteAcceptPage />);
+    const link = await screen.findByRole("link", {
+      name: "Go to your workspace",
+    });
+    expect(link).toHaveAttribute("href", "/review");
+    expect(screen.getByText(/you're already in/)).toBeInTheDocument();
+    expect(screen.queryByText(/revoked/)).not.toBeInTheDocument();
+  });
+
+  it("offers Retry when the invite fails to load", async () => {
+    mocked.get
+      .mockRejectedValueOnce(new ApiError(503, "Service unavailable"))
+      .mockResolvedValueOnce({
+        email: "sofia@x.dev",
+        company_name: "Acme Labs",
+        role: "member",
+      });
+    render(<InviteAcceptPage />);
+    expect(
+      await screen.findByRole("heading", { name: "Couldn't load your invite" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Service unavailable");
+    expect(screen.queryByText("Checking your invite…")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(
+      await screen.findByRole("heading", { name: "Join Acme Labs" }),
+    ).toBeInTheDocument();
+    expect(mocked.get).toHaveBeenCalledTimes(2);
   });
 
   it("sends an invited reviewer to /review and words the role", async () => {
@@ -147,9 +260,13 @@ describe("InviteAcceptPage", () => {
       role: "reviewer",
     });
     render(<InviteAcceptPage />);
-    expect(await screen.findByText(/invited as a Reviewer/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/invited as a Reviewer/),
+    ).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("Password"), "a-new-password-1");
-    await userEvent.click(screen.getByRole("button", { name: "Accept invite" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Accept invite" }),
+    );
     await waitFor(() => expect(push).toHaveBeenCalledWith("/review"));
     expect(push).not.toHaveBeenCalledWith("/admin");
   });
@@ -159,8 +276,13 @@ describe("InviteAcceptPage", () => {
       new ApiError(409, "An account with this email already exists"),
     );
     render(<InviteAcceptPage />);
-    await userEvent.type(await screen.findByLabelText("Password"), "a-new-password-1");
-    await userEvent.click(screen.getByRole("button", { name: "Accept invite" }));
+    await userEvent.type(
+      await screen.findByLabelText("Password"),
+      "a-new-password-1",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Accept invite" }),
+    );
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "An account with this email already exists",
     );
@@ -170,8 +292,13 @@ describe("InviteAcceptPage", () => {
   it("offers Google accept carrying the invite token when OAuth is configured", async () => {
     mockedApi.providers.mockResolvedValue({ google: true, mode: "single" });
     render(<InviteAcceptPage />);
-    const link = await screen.findByRole("link", { name: /Continue with Google/ });
-    expect(link).toHaveAttribute("href", "/api/v1/auth/google/start?invite=invite-tok");
+    const link = await screen.findByRole("link", {
+      name: /Continue with Google/,
+    });
+    expect(link).toHaveAttribute(
+      "href",
+      "/api/v1/auth/google/start?invite=invite-tok",
+    );
     expect(screen.getByText(/or set a password/i)).toBeInTheDocument();
   });
 
@@ -179,7 +306,9 @@ describe("InviteAcceptPage", () => {
     render(<InviteAcceptPage />);
     await screen.findByRole("heading", { name: "Join Acme Labs" });
     await waitFor(() => expect(mockedApi.providers).toHaveBeenCalled());
-    expect(screen.queryByRole("link", { name: /Continue with Google/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Continue with Google/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("offers SSO accept with the instance's name carrying the invite token", async () => {
@@ -190,10 +319,17 @@ describe("InviteAcceptPage", () => {
       mode: "single",
     });
     render(<InviteAcceptPage />);
-    const link = await screen.findByRole("link", { name: "Continue with Acme SSO" });
-    expect(link).toHaveAttribute("href", "/api/v1/auth/oidc/start?invite=invite-tok");
+    const link = await screen.findByRole("link", {
+      name: "Continue with Acme SSO",
+    });
+    expect(link).toHaveAttribute(
+      "href",
+      "/api/v1/auth/oidc/start?invite=invite-tok",
+    );
     expect(screen.getByText(/or set a password/i)).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /Continue with Google/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Continue with Google/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("offers SSO above Google when both are configured", async () => {
@@ -215,7 +351,9 @@ describe("InviteAcceptPage", () => {
     render(<InviteAcceptPage />);
     await screen.findByRole("heading", { name: "Join Acme Labs" });
     await waitFor(() => expect(mockedApi.providers).toHaveBeenCalled());
-    expect(screen.queryByRole("link", { name: /Continue with/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Continue with/ }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText(/or set a password/i)).not.toBeInTheDocument();
   });
 
@@ -254,27 +392,131 @@ describe("InviteAcceptPage", () => {
       mockedApi.me.mockRejectedValue(new ApiError(401, "Not authenticated"));
       render(<InviteAcceptPage />);
       const link = await screen.findByRole("link", { name: "Sign in to join" });
-      expect(link).toHaveAttribute("href", "/login?next=%2Finvite%2Finvite-tok");
-      expect(screen.getByText(/already\s+has a Ganek account/)).toBeInTheDocument();
+      expect(link).toHaveAttribute(
+        "href",
+        "/login?next=%2Finvite%2Finvite-tok",
+      );
+      expect(
+        screen.getByText(/already\s+has a Ganek account/),
+      ).toBeInTheDocument();
       expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
     });
 
     it("joins as the signed-in invitee and lands in the new company", async () => {
       mockedApi.me.mockResolvedValue(sofia);
-      mocked.join.mockResolvedValue({ ...sofia, company_id: "c1", role: "member" });
+      mocked.join.mockResolvedValue({
+        ...sofia,
+        company_id: "c1",
+        role: "member",
+      });
       render(<InviteAcceptPage />);
-      await userEvent.click(await screen.findByRole("button", { name: "Join Acme Labs" }));
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Join Acme Labs" }),
+      );
       expect(mocked.join).toHaveBeenCalledWith("invite-tok");
       await waitFor(() => expect(push).toHaveBeenCalledWith("/admin"));
     });
 
     it("shows a refused join without leaving the page", async () => {
       mockedApi.me.mockResolvedValue(sofia);
-      mocked.join.mockRejectedValue(new ApiError(409, "You are already on this team"));
+      mocked.join.mockRejectedValue(
+        new ApiError(403, "This invite was sent to a different email address"),
+      );
       render(<InviteAcceptPage />);
-      await userEvent.click(await screen.findByRole("button", { name: "Join Acme Labs" }));
-      expect(await screen.findByRole("alert")).toHaveTextContent("You are already on this team");
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Join Acme Labs" }),
+      );
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "different email address",
+      );
       expect(push).not.toHaveBeenCalled();
+    });
+
+    it("turns a 409 from Join into the already-on-the-team state", async () => {
+      mockedApi.me.mockResolvedValue(sofia);
+      mocked.join.mockRejectedValue(
+        new ApiError(409, "You are already on this team"),
+      );
+      render(<InviteAcceptPage />);
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Join Acme Labs" }),
+      );
+      expect(
+        await screen.findByRole("heading", {
+          name: "You're already on Acme Labs",
+        }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Join Acme Labs" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Go to Acme Labs" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("offers Go to the company instead of Join for a member, and switches to it", async () => {
+      mocked.get.mockResolvedValue({
+        email: "sofia@x.dev",
+        company_name: "Acme Labs",
+        role: "member",
+        existing_account: true,
+        already_member: true,
+      });
+      mockedApi.me.mockResolvedValue(sofia);
+      mockedApi.companies.mockResolvedValue([
+        {
+          company_id: "c0",
+          name: "Home Co",
+          slug: "home",
+          role: "admin",
+          active: true,
+        },
+        {
+          company_id: "c1",
+          name: "Acme Labs",
+          slug: "acme",
+          role: "member",
+          active: false,
+        },
+      ]);
+      mockedApi.switchCompany.mockResolvedValue({
+        ...sofia,
+        company_id: "c1",
+        role: "member",
+      });
+      render(<InviteAcceptPage />);
+      expect(
+        await screen.findByRole("heading", {
+          name: "You're already on Acme Labs",
+        }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Join Acme Labs" }),
+      ).not.toBeInTheDocument();
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Go to Acme Labs" }),
+      );
+      await waitFor(() =>
+        expect(mockedApi.switchCompany).toHaveBeenCalledWith("c1"),
+      );
+      await waitFor(() => expect(push).toHaveBeenCalledWith("/admin"));
+      expect(mocked.join).not.toHaveBeenCalled();
+    });
+
+    it("asks a signed-out member to sign in to reach the company", async () => {
+      mocked.get.mockResolvedValue({
+        email: "sofia@x.dev",
+        company_name: "Acme Labs",
+        role: "member",
+        existing_account: true,
+        already_member: true,
+      });
+      mockedApi.me.mockRejectedValue(new ApiError(401, "Not authenticated"));
+      render(<InviteAcceptPage />);
+      expect(
+        await screen.findByRole("link", { name: "Sign in to go to Acme Labs" }),
+      ).toHaveAttribute("href", "/login?next=%2Finvite%2Finvite-tok");
     });
 
     it("offers to sign out when someone else is signed in", async () => {
@@ -282,18 +524,36 @@ describe("InviteAcceptPage", () => {
       mockedApi.logout.mockResolvedValue(undefined);
       render(<InviteAcceptPage />);
       expect(await screen.findByText("other@x.dev")).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Join Acme Labs" })).not.toBeInTheDocument();
-      await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
+      expect(
+        screen.queryByRole("button", { name: "Join Acme Labs" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: "Back to my workspace" }),
+      ).toHaveAttribute("href", "/admin");
+      await userEvent.click(
+        screen.getByRole("button", {
+          name: "Sign out to continue as sofia@x.dev",
+        }),
+      );
       expect(mockedApi.logout).toHaveBeenCalled();
-      expect(await screen.findByRole("link", { name: "Sign in to join" })).toBeInTheDocument();
+      expect(
+        await screen.findByRole("link", { name: "Sign in to join" }),
+      ).toBeInTheDocument();
     });
   });
 
   it("flips to the expired state when accept returns 410", async () => {
-    mocked.accept.mockRejectedValue(new ApiError(410, "This invite has expired"));
+    mocked.accept.mockRejectedValue(
+      new ApiError(410, "This invite has expired"),
+    );
     render(<InviteAcceptPage />);
-    await userEvent.type(await screen.findByLabelText("Password"), "a-new-password-1");
-    await userEvent.click(screen.getByRole("button", { name: "Accept invite" }));
+    await userEvent.type(
+      await screen.findByLabelText("Password"),
+      "a-new-password-1",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Accept invite" }),
+    );
     expect(
       await screen.findByRole("heading", { name: "This invite has expired" }),
     ).toBeInTheDocument();

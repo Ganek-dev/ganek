@@ -79,6 +79,9 @@ class PublicInviteOut(BaseModel):
     # the email already has an account (in another company): the invitee
     # signs in and joins instead of setting a password
     existing_account: bool = False
+    # that account already holds a seat in the inviting company: the page
+    # offers "Go to <company>" instead of Join
+    already_member: bool = False
     # "Name (email)" or the email of the admin who sent it; None for old
     # invites or a deleted inviter (the page then falls back)
     inviter_label: str | None = None

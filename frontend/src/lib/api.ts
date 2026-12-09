@@ -2404,6 +2404,8 @@ export interface PublicInvite {
   role: UserRole;
   /** The email already has an account (in another company): sign in and join. */
   existing_account?: boolean;
+  /** That account already holds a seat in the inviting company: no Join. */
+  already_member?: boolean;
   /** "Name (email)" or the email of the admin who sent it; null for old
    * invites or a deleted inviter. */
   inviter_label?: string | null;
