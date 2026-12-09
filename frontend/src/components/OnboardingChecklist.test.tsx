@@ -139,10 +139,6 @@ describe("OnboardingChecklist", () => {
       "href",
       "/admin/jobs/new",
     );
-    expect(screen.getByRole("link", { name: "Browse questions" })).toHaveAttribute(
-      "href",
-      "/admin/questions",
-    );
     expect(screen.getByRole("link", { name: "Invite" })).toHaveAttribute("href", "/admin/team");
     // single mode: the canonical careers URL is the instance itself, not a
     // ganek.dev subdomain that self-hosted deployments don't have
@@ -152,7 +148,12 @@ describe("OnboardingChecklist", () => {
   it("derives progress from branding, jobs, assessments, and invites", async () => {
     mockState({
       theme: { primary_color: "#7E14FF" },
-      jobs: [makeJob({ quiz_config: { ...makeJob().quiz_config, enabled: true } })],
+      jobs: [
+        makeJob({
+          status: "published",
+          quiz_config: { ...makeJob().quiz_config, enabled: true },
+        }),
+      ],
       invites: [{ id: "i1" }],
     });
     render(<OnboardingChecklist />);
@@ -164,12 +165,70 @@ describe("OnboardingChecklist", () => {
   });
 
   it("counts partial progress", async () => {
-    mockState({ jobs: [makeJob()] });
+    mockState({ jobs: [makeJob({ status: "published" })] });
     render(<OnboardingChecklist />);
     expect(await screen.findByText("2 of 5 done")).toBeInTheDocument();
     // job exists without an assessment: step 4 still offers its CTA
-    expect(screen.getByRole("link", { name: "Browse questions" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Set up assessment" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Create job" })).not.toBeInTheDocument();
+  });
+
+  it("leaves the publish step open for a draft-only job and says nothing is live", async () => {
+    mockState({ jobs: [makeJob({ id: "d1", status: "draft" })] });
+    render(<OnboardingChecklist />);
+    expect(await screen.findByText("1 of 5 done")).toBeInTheDocument();
+    const publish = screen.getByText("Publish your first job").closest("li");
+    expect(publish).not.toHaveTextContent("done");
+    // the draft is the way to publishing, not a second new job
+    expect(screen.getByRole("link", { name: "Open draft" })).toHaveAttribute(
+      "href",
+      "/admin/jobs/d1",
+    );
+    expect(screen.queryByText("Live - candidates can apply")).not.toBeInTheDocument();
+  });
+
+  it("ticks the publish step for a published job and says candidates can apply", async () => {
+    mockState({ jobs: [makeJob({ status: "published" })] });
+    render(<OnboardingChecklist />);
+    expect(await screen.findByText("Live - candidates can apply")).toBeInTheDocument();
+    const done = screen.getByText("2 done").closest("details");
+    expect(done).toHaveTextContent("Publish your first job");
+  });
+
+  it("explains the publish step: drafts save, publishing goes live", async () => {
+    mockState({ theme: { primary_color: "#7E14FF" } });
+    render(<OnboardingChecklist />);
+    expect(
+      await screen.findByText("Drafts save your work; publishing puts it on your careers page."),
+    ).toBeInTheDocument();
+  });
+
+  it("disables the assessment button with the reason until a job exists", async () => {
+    mockState();
+    render(<OnboardingChecklist />);
+    const button = await screen.findByRole("button", { name: "Set up assessment" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription("Post a job first");
+    expect(screen.queryByRole("link", { name: "Set up assessment" })).not.toBeInTheDocument();
+  });
+
+  it("links the assessment step to the job's assessment settings, published job first", async () => {
+    mockState({
+      jobs: [makeJob({ id: "d1", status: "draft" }), makeJob({ id: "p1", status: "published" })],
+    });
+    render(<OnboardingChecklist />);
+    expect(await screen.findByRole("link", { name: "Set up assessment" })).toHaveAttribute(
+      "href",
+      "/admin/jobs/p1/edit#assessment",
+    );
+    expect(screen.queryByRole("button", { name: "Set up assessment" })).not.toBeInTheDocument();
+  });
+
+  it("folds done steps only from two of them", async () => {
+    mockState();
+    render(<OnboardingChecklist />);
+    expect(await screen.findByText("1 of 5 done")).toBeInTheDocument();
+    expect(screen.queryByText("1 done")).not.toBeInTheDocument();
   });
 
   it("adds a done verify-email step in multi mode", async () => {
@@ -217,7 +276,7 @@ describe("OnboardingChecklist", () => {
   });
 
   it("marks the first undone step as next: hint and filled button there only", async () => {
-    mockState({ jobs: [makeJob()] });
+    mockState({ jobs: [makeJob({ status: "published" })] });
     render(<OnboardingChecklist />);
     // branding is the first step still open, although a job already exists
     const next = (await screen.findByText("Brand your careers page")).closest("li");
@@ -234,7 +293,12 @@ describe("OnboardingChecklist", () => {
   it("names the roles that exist when inviting is the next step", async () => {
     mockState({
       theme: { primary_color: "#7E14FF" },
-      jobs: [makeJob({ quiz_config: { ...makeJob().quiz_config, enabled: true } })],
+      jobs: [
+        makeJob({
+          status: "published",
+          quiz_config: { ...makeJob().quiz_config, enabled: true },
+        }),
+      ],
     });
     render(<OnboardingChecklist />);
     expect(await screen.findByText("admins, members and reviewers")).toBeInTheDocument();
@@ -273,6 +337,7 @@ describe("OnboardingChecklist", () => {
     expect(onSettled).not.toHaveBeenCalled();
     expect(await screen.findByTestId("onboarding-checklist")).toBeInTheDocument();
     expect(onSettled).toHaveBeenCalledTimes(1);
+    expect(onSettled).toHaveBeenCalledWith(true);
     window.localStorage.clear();
   });
 

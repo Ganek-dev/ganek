@@ -13,26 +13,31 @@ import { useReservedHeight } from "@/lib/reservedHeight";
 /** First-run checklist, handoff screen 14: lives on the dashboard until all
  * steps are done (five, six in multi mode), then disappears for good. The first
  * undone step is the next one: it alone shows its hint and a filled button.
- * Done steps fold into one "N done" row. Completion is derived from
- * live data (no stored flags): branding theme, first job, first assessment,
- * team size/invites. Admin-only - the data it needs is admin-scoped, and
+ * Done steps fold into one "N done" row once two or more are done. Completion
+ * is derived from live data (no stored flags): branding theme, first
+ * published job, first assessment, team size/invites. A draft does not count:
+ * only a published job puts the careers page live. Admin-only - the data it needs is admin-scoped, and
  * onboarding is the workspace owner's job. Any load error renders nothing:
  * onboarding must never break the dashboard. While the data is in flight the
  * card holds the height it had on this browser's last visit (nothing if it was
  * not shown), so it does not push the dashboard down when it lands.
- * `onSettled` fires once the card knows whether it shows. */
+ * `onSettled` fires once the card knows whether it shows, with that answer. */
 
 interface Step {
   title: string;
   hint: string;
   done: boolean;
   cta?: { label: string; href: string };
+  /** Why the step cannot be done yet: its button renders disabled with this. */
+  blocked?: { label: string; reason: string };
 }
 
 /** Also read by the dashboard to tell a browser's first visit. */
 export const CHECKLIST_RESERVE_KEY = "onboarding-checklist";
 
-export function OnboardingChecklist({ onSettled }: { onSettled?: () => void } = {}) {
+export function OnboardingChecklist({
+  onSettled,
+}: { onSettled?: (shown: boolean) => void } = {}) {
   const [company, setCompany] = useState<CompanyAdmin | null>(null);
   const [steps, setSteps] = useState<Step[] | null>(null);
   const [settled, setSettled] = useState(false);
@@ -45,6 +50,7 @@ export function OnboardingChecklist({ onSettled }: { onSettled?: () => void } = 
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      let shown = false;
       try {
         const me = await api.me();
         if (me.role !== "admin") return;
@@ -57,6 +63,11 @@ export function OnboardingChecklist({ onSettled }: { onSettled?: () => void } = 
         if (cancelled) return;
         const theme = companyData.theme;
         setCompany(companyData);
+        const published = jobs.some((job) => job.status === "published");
+        const draft = jobs.find((job) => job.status === "draft");
+        // the assessment is the Skills assessment card of a job's form, so the
+        // step needs a job first; a published job is the one candidates see
+        const target = jobs.find((job) => job.status === "published") ?? jobs[0];
         // multi mode gates the dashboard behind the inbox click, so the
         // step lands ticked: it is the acknowledgement that signup is
         // complete, and it retires with the checklist (card B3)
@@ -70,7 +81,7 @@ export function OnboardingChecklist({ onSettled }: { onSettled?: () => void } = 
                 },
               ]
             : [];
-        setSteps([
+        const next: Step[] = [
           {
             title: "Create your workspace",
             hint: "done",
@@ -87,16 +98,25 @@ export function OnboardingChecklist({ onSettled }: { onSettled?: () => void } = 
             cta: { label: "Open branding", href: "/admin/branding" },
           },
           {
-            title: "Post your first job",
-            hint: "title, tags, description - draft is fine",
-            done: jobs.length > 0,
-            cta: { label: "Create job", href: "/admin/jobs/new" },
+            title: "Publish your first job",
+            hint: "Drafts save your work; publishing puts it on your careers page.",
+            done: published,
+            cta: draft
+              ? { label: "Open draft", href: `/admin/jobs/${draft.id}` }
+              : { label: "Create job", href: "/admin/jobs/new" },
           },
           {
             title: "Attach a skills assessment",
-            hint: "start from the curated question bank",
+            hint: "turn on Skills assessment in the job's form",
             done: jobs.some((job) => job.quiz_config.enabled),
-            cta: { label: "Browse questions", href: "/admin/questions" },
+            ...(target
+              ? {
+                  cta: {
+                    label: "Set up assessment",
+                    href: `/admin/jobs/${target.id}/edit#assessment`,
+                  },
+                }
+              : { blocked: { label: "Set up assessment", reason: "Post a job first" } }),
           },
           {
             title: "Invite your team",
@@ -104,13 +124,15 @@ export function OnboardingChecklist({ onSettled }: { onSettled?: () => void } = 
             done: users.length > 1 || invites.length > 0,
             cta: { label: "Invite", href: "/admin/team" },
           },
-        ]);
+        ];
+        setSteps(next);
+        shown = next.some((step) => !step.done);
       } catch {
         // leave steps null - the dashboard renders fine without the checklist
       } finally {
         if (!cancelled) {
           setSettled(true);
-          onSettled?.();
+          onSettled?.(shown);
         }
       }
     })();
@@ -135,6 +157,7 @@ export function OnboardingChecklist({ onSettled }: { onSettled?: () => void } = 
   if (doneCount === steps.length) return null;
   const nextIndex = steps.findIndex((step) => !step.done);
   const careers = careersUrl(company.mode, company.slug, company.careers_domain);
+  const live = steps.some((step) => step.title === "Publish your first job" && step.done);
 
   return (
     <div ref={card} className="card p-4" data-testid="onboarding-checklist">
@@ -150,7 +173,8 @@ export function OnboardingChecklist({ onSettled }: { onSettled?: () => void } = 
       </div>
 
       <ul className="mt-3 space-y-1">
-        {doneSteps.length > 0 ? (
+        {/* one done step (the workspace itself) is not worth a fold */}
+        {doneSteps.length >= 2 ? (
           <li className="rounded-md px-2 py-2">
             <details>
               <summary className="flex cursor-pointer list-none items-center gap-3 rounded-md text-[13.5px] font-medium text-g600 [&::-webkit-details-marker]:hidden">
@@ -204,6 +228,20 @@ export function OnboardingChecklist({ onSettled }: { onSettled?: () => void } = 
                 >
                   {step.cta.label}
                 </Link>
+              ) : step.blocked ? (
+                <span className="inline-flex items-center gap-2">
+                  <span id={`blocked-${index}`} className="text-[12px] text-g600">
+                    {step.blocked.reason}
+                  </span>
+                  <button
+                    type="button"
+                    disabled
+                    aria-describedby={`blocked-${index}`}
+                    className="inline-flex h-7 cursor-not-allowed items-center rounded-md border border-edge bg-surface px-2.5 text-[12.5px] font-medium text-g600 opacity-70"
+                  >
+                    {step.blocked.label}
+                  </button>
+                </span>
               ) : null}
             </li>
           );
@@ -214,6 +252,11 @@ export function OnboardingChecklist({ onSettled }: { onSettled?: () => void } = 
         <p className="font-mono text-[12px] text-g600">
           {careersDisplay(company.mode, company.slug, company.careers_domain)}
         </p>
+        {live ? (
+          <p className="text-[12px] font-medium text-emerald-700 dark:text-emerald-300">
+            Live - candidates can apply
+          </p>
+        ) : null}
         <CopyButton text={careers} label="Copy careers URL" />
         <a
           href={careers}
