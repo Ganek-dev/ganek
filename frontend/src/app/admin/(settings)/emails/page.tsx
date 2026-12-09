@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { EmailDeliveryCard } from "@/components/EmailDeliveryCard";
 import { EmailTemplateEditor } from "@/components/EmailTemplateEditor";
+import { EmailTemplatePreviewDialog } from "@/components/EmailTemplatePreviewDialog";
 import {
   emailTemplates,
   type EmailKindInfo,
@@ -21,7 +22,10 @@ import type { MessageKey } from "@/lib/i18n/messages";
  * Duplicate and Edit. Admin-only like Privacy. The page copy and the
  * kind names follow the admin language; template names and text stay as
  * written. Email delivery status and the test send sit on top (moved
- * from Privacy, decision 2026-12-08). */
+ * from Privacy, decision 2026-12-08). Each kind says when it goes out,
+ * each row shows its subject, and Preview opens the rendered email
+ * read-only (impeccable critique 2026-12-08, D4 F6 F27 F28); the "added by
+ * Ganek" explainer lives in the editor only. */
 
 /** Each kind's name in the admin language; an unknown kind keeps the
  * server's label. */
@@ -32,6 +36,18 @@ const KIND_LABELS: Record<TemplateKind, MessageKey> = {
   stage_advance: "emails.kindStageAdvance",
   rejection: "emails.kindRejection",
 };
+
+/** When each kind goes out, from where the backend queues it (public apply,
+ * the stage change, reject, the expiry nudge and the manual sends). */
+const SENT_WHEN: Record<TemplateKind, MessageKey> = {
+  application_received: "emails.sentApplicationReceived",
+  quiz_invite: "emails.sentQuizInvite",
+  quiz_reminder: "emails.sentQuizReminder",
+  stage_advance: "emails.sentStageAdvance",
+  rejection: "emails.sentRejection",
+};
+
+type PreviewTarget = { kind: TemplateKind; name: string; subject: string; body: string };
 
 export type EditorTarget =
   | { kind: EmailKindInfo; template: EmailTemplate | null; duplicateOf: EmailTemplate | null }
@@ -55,6 +71,27 @@ export default function EmailsSettingsPage() {
   const [editorKey, setEditorKey] = useState(0);
   // the button that opened the editor gets focus back when it closes
   const [editorTrigger, setEditorTrigger] = useState<HTMLElement | null>(null);
+  // the read-only preview; it never opens the editor or creates a template
+  const [previewing, setPreviewing] = useState<PreviewTarget | null>(null);
+  const [previewTrigger, setPreviewTrigger] = useState<HTMLElement | null>(null);
+  const sentWhen = (kind: TemplateKind) =>
+    kind in SENT_WHEN ? t(SENT_WHEN[kind]) : "";
+
+  function previewButton(target: PreviewTarget) {
+    return (
+      <button
+        type="button"
+        aria-label={t("emails.previewOf", { name: target.name })}
+        onClick={(event) => {
+          setPreviewTrigger(event.currentTarget);
+          setPreviewing(target);
+        }}
+        className={btn}
+      >
+        {t("emails.preview")}
+      </button>
+    );
+  }
 
   function openEditor(target: EditorTarget, trigger: HTMLElement) {
     setEditorTrigger(trigger);
@@ -93,7 +130,6 @@ export default function EmailsSettingsPage() {
   return (
     <section className="max-w-[880px] space-y-4">
       <EmailDeliveryCard />
-      <p className="text-[12.5px] leading-[18px] text-g500">{t("emails.explainer")}</p>
       {error ? (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
           {error}
@@ -118,10 +154,15 @@ export default function EmailsSettingsPage() {
           const headingId = `emails-${kind.kind}`;
           return (
             <section key={kind.kind} aria-labelledby={headingId} className="card p-4">
-              <div className="flex items-center justify-between">
-                <h2 id={headingId} className="card-title">
-                  {kindLabel(kind)}
-                </h2>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 id={headingId} className="card-title">
+                    {kindLabel(kind)}
+                  </h2>
+                  <p data-testid="sent-when" className="mt-0.5 text-[12.5px] leading-[18px] text-g500">
+                    {sentWhen(kind.kind)}
+                  </p>
+                </div>
                 <button
                   type="button"
                   disabled={busy}
@@ -133,11 +174,22 @@ export default function EmailsSettingsPage() {
               </div>
               <ul className="mt-2 divide-y divide-divider">
                 <li className="flex flex-wrap items-center gap-2 py-2">
-                  <span data-testid="template-name" className="text-[13px] font-medium">
-                    {t("emails.ganekDefault")}
-                  </span>
-                  {!hasCustomDefault ? <DefaultBadge /> : null}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span data-testid="template-name" className="text-[13px] font-medium">
+                        {t("emails.ganekDefault")}
+                      </span>
+                      {!hasCustomDefault ? <DefaultBadge /> : null}
+                    </div>
+                    <TemplateSubject subject={kind.builtin.subject} />
+                  </div>
                   <span className="ml-auto flex gap-1.5">
+                    {previewButton({
+                      kind: kind.kind,
+                      name: t("emails.ganekDefault"),
+                      subject: kind.builtin.subject,
+                      body: kind.builtin.body,
+                    })}
                     {hasCustomDefault ? (
                       <button
                         type="button"
@@ -183,10 +235,15 @@ export default function EmailsSettingsPage() {
                 </li>
                 {kind.templates.map((template) => (
                   <li key={template.id} className="flex flex-wrap items-center gap-2 py-2">
-                    <span data-testid="template-name" className="text-[13px] font-medium">
-                      {template.name}
-                    </span>
-                    {template.is_default ? <DefaultBadge /> : null}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span data-testid="template-name" className="text-[13px] font-medium">
+                          {template.name}
+                        </span>
+                        {template.is_default ? <DefaultBadge /> : null}
+                      </div>
+                      <TemplateSubject subject={template.subject} />
+                    </div>
                     <span className="ml-auto flex flex-wrap gap-1.5">
                       {confirming === template.id ? (
                         <>
@@ -214,6 +271,12 @@ export default function EmailsSettingsPage() {
                         </>
                       ) : (
                         <>
+                          {previewButton({
+                            kind: kind.kind,
+                            name: template.name,
+                            subject: template.subject,
+                            body: template.body,
+                          })}
                           {!template.is_default ? (
                             <button
                               type="button"
@@ -267,6 +330,17 @@ export default function EmailsSettingsPage() {
           );
         })
       )}
+      {previewing ? (
+        <EmailTemplatePreviewDialog
+          kind={previewing.kind}
+          name={previewing.name}
+          subject={previewing.subject}
+          body={previewing.body}
+          sentWhen={sentWhen(previewing.kind)}
+          onClose={() => setPreviewing(null)}
+          returnFocusTo={previewTrigger}
+        />
+      ) : null}
       {editing ? (
         <EmailTemplateEditor
           key={editorKey}
@@ -299,6 +373,17 @@ export default function EmailsSettingsPage() {
         />
       ) : null}
     </section>
+  );
+}
+
+/** The subject as written, placeholders included; long ones truncate. */
+function TemplateSubject({ subject }: { subject: string }) {
+  const { t } = useLocale();
+  return (
+    <p data-testid="template-subject" className="mt-0.5 truncate text-[12.5px] text-g600">
+      <span className="sr-only">{t("emails.subject")}: </span>
+      {subject}
+    </p>
   );
 }
 
