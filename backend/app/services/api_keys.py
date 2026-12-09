@@ -4,6 +4,11 @@ The secret ``gk_<43 url-safe chars>`` is returned exactly once; the row
 keeps sha256(secret) and a 12-char prefix for display. Authentication is a
 hash lookup; ``last_used_at`` is touched at most once a minute so a busy
 integration does not turn every read into a write.
+
+Rotation mints a successor with the same name and scope and gives the old
+key a ``revoked_at`` ROTATION_OVERLAP in the future: until then both keys
+authenticate, so an integration can switch without downtime. A
+``revoked_at`` in the past (or now) means revoked.
 """
 
 import hashlib
@@ -21,6 +26,7 @@ from app.services import activity
 KEY_PREFIX = "gk_"
 PREFIX_LENGTH = 12
 _TOUCH_INTERVAL = timedelta(minutes=1)
+ROTATION_OVERLAP = timedelta(hours=24)
 
 
 class KeyRejected(Exception):
@@ -31,6 +37,10 @@ class ScopeTooLow(Exception):
     """A read key on a write route (403 at the edge)."""
 
 
+class AlreadyRotating(Exception):
+    """The key was rotated already and is in its overlap (409 at the edge)."""
+
+
 def _hash(secret: str) -> str:
     return hashlib.sha256(secret.encode()).hexdigest()
 
@@ -39,9 +49,12 @@ def looks_like_key(token: str) -> bool:
     return token.startswith(KEY_PREFIX)
 
 
-async def create(
-    db: AsyncSession, company: Company, *, name: str, scope: ApiKeyScope, actor: User
-) -> tuple[ApiKey, str]:
+def is_live(key: ApiKey, now: datetime | None = None) -> bool:
+    """Not revoked, or rotated and still inside its overlap."""
+    return key.revoked_at is None or key.revoked_at > (now or datetime.now(UTC))
+
+
+def _mint(company: Company, *, name: str, scope: ApiKeyScope, actor: User) -> tuple[ApiKey, str]:
     secret = KEY_PREFIX + secrets.token_urlsafe(32)
     key = ApiKey(
         company_id=company.id,
@@ -51,6 +64,13 @@ async def create(
         scope=scope,
         created_by_user_id=actor.id,
     )
+    return key, secret
+
+
+async def create(
+    db: AsyncSession, company: Company, *, name: str, scope: ApiKeyScope, actor: User
+) -> tuple[ApiKey, str]:
+    key, secret = _mint(company, name=name, scope=scope, actor=actor)
     db.add(key)
     await db.flush()
     activity.record(
@@ -72,14 +92,20 @@ async def list_keys(db: AsyncSession, company: Company) -> list[ApiKey]:
     return list(result.scalars().all())
 
 
-async def revoke(db: AsyncSession, company: Company, key_id: uuid.UUID, *, actor: User) -> bool:
-    """False when the key is unknown to this tenant or already revoked."""
-    key = (
+async def _get(db: AsyncSession, company: Company, key_id: uuid.UUID) -> ApiKey | None:
+    return (
         await db.execute(select(ApiKey).where(ApiKey.id == key_id, ApiKey.company_id == company.id))
     ).scalar_one_or_none()
-    if key is None or key.revoked_at is not None:
+
+
+async def revoke(db: AsyncSession, company: Company, key_id: uuid.UUID, *, actor: User) -> bool:
+    """False when the key is unknown to this tenant or already revoked. A
+    rotated key inside its overlap can be revoked early."""
+    key = await _get(db, company, key_id)
+    now = datetime.now(UTC)
+    if key is None or not is_live(key, now):
         return False
-    key.revoked_at = datetime.now(UTC)
+    key.revoked_at = now
     activity.record(
         db,
         company_id=company.id,
@@ -89,6 +115,40 @@ async def revoke(db: AsyncSession, company: Company, key_id: uuid.UUID, *, actor
     )
     await db.commit()
     return True
+
+
+async def rotate(
+    db: AsyncSession, company: Company, key_id: uuid.UUID, *, actor: User
+) -> tuple[ApiKey, str] | None:
+    """A successor with the same name and scope, its secret returned once.
+    The old key stops working ROTATION_OVERLAP from now. None when the key
+    is unknown to this tenant or revoked; AlreadyRotating when it is in an
+    overlap already (rotate the successor instead)."""
+    old = await _get(db, company, key_id)
+    now = datetime.now(UTC)
+    if old is None or not is_live(old, now):
+        return None
+    if old.revoked_at is not None:
+        raise AlreadyRotating
+    key, secret = _mint(company, name=old.name, scope=old.scope, actor=actor)
+    old.revoked_at = now + ROTATION_OVERLAP
+    db.add(key)
+    await db.flush()
+    activity.record(
+        db,
+        company_id=company.id,
+        type=activity.API_KEY_ROTATED,
+        actor_user_id=actor.id,
+        payload={
+            "name": old.name,
+            "prefix": old.prefix,
+            "new_prefix": key.prefix,
+            "old_expires_at": old.revoked_at.isoformat(),
+        },
+    )
+    await db.commit()
+    await db.refresh(key)
+    return key, secret
 
 
 async def authenticate(db: AsyncSession, token: str, *, write: bool = False) -> Company:
@@ -108,14 +168,14 @@ async def authenticate_key(
     key = (
         await db.execute(select(ApiKey).where(ApiKey.key_hash == _hash(token)))
     ).scalar_one_or_none()
-    if key is None or key.revoked_at is not None:
+    now = datetime.now(UTC)
+    if key is None or not is_live(key, now):
         raise KeyRejected
     if write and key.scope is not ApiKeyScope.WRITE:
         raise ScopeTooLow
     company = await db.get(Company, key.company_id)
     if company is None:
         raise KeyRejected
-    now = datetime.now(UTC)
     if key.last_used_at is None or now - key.last_used_at > _TOUCH_INTERVAL:
         key.last_used_at = now
         await db.commit()

@@ -13,7 +13,13 @@ vi.mock("@/lib/api", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...original,
-    apiKeys: { ...original.apiKeys, list: vi.fn(), create: vi.fn(), revoke: vi.fn() },
+    apiKeys: {
+      ...original.apiKeys,
+      list: vi.fn(),
+      create: vi.fn(),
+      revoke: vi.fn(),
+      rotate: vi.fn(),
+    },
   };
 });
 
@@ -87,6 +93,65 @@ describe("ApiKeysCard", () => {
     await vi.waitFor(() => expect(input).toHaveAttribute("aria-invalid", "true"));
     expect(input).toHaveAccessibleDescription("Give the key a name of up to 100 characters.");
     expect(screen.queryByText("String should have at most 100 characters")).not.toBeInTheDocument();
+  });
+
+  it("rotates a key, shows the new secret once and states the 24 hour overlap", async () => {
+    const stops = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+    mocked.list.mockResolvedValueOnce([live]).mockResolvedValue([
+      { ...live, id: "k10", prefix: "gk_new_12345" },
+      { ...live, revoked_at: stops },
+    ]);
+    mocked.rotate.mockResolvedValue({
+      ...live,
+      id: "k10",
+      prefix: "gk_new_12345",
+      secret: "gk_new_SECRETSECRET",
+    });
+    render(<ApiKeysCard />);
+    expect(
+      await screen.findByText(/old one keeps working for 24 hours/),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Rotate HRIS sync" }),
+    );
+
+    expect(mocked.rotate).toHaveBeenCalledWith("k9");
+    expect(await screen.findByText("gk_new_SECRETSECRET")).toBeInTheDocument();
+    expect(
+      screen.getByText(/old key keeps working for 24 hours, then stops/),
+    ).toBeInTheDocument();
+    // both keys listed during the overlap: the old one is not struck through
+    const oldRow = (await screen.findByText(/old key, stops/)).closest(
+      "li",
+    ) as HTMLElement;
+    expect(within(oldRow).getByText("gk_live_ef56")).toBeInTheDocument();
+    expect(within(oldRow).getByText("HRIS sync")).not.toHaveClass(
+      "line-through",
+    );
+    expect(
+      within(oldRow).queryByRole("button", { name: "Rotate HRIS sync" }),
+    ).toBeNull();
+    expect(
+      within(oldRow).getByRole("button", { name: "Revoke HRIS sync" }),
+    ).toBeInTheDocument();
+    const newRow = screen
+      .getByText("gk_new_12345")
+      .closest("li") as HTMLElement;
+    expect(
+      within(newRow).getByRole("button", { name: "Rotate HRIS sync" }),
+    ).toBeInTheDocument();
+  });
+
+  it("strikes a key through once its overlap has ended", async () => {
+    mocked.list.mockResolvedValue([
+      { ...live, revoked_at: "2026-10-02T10:00:00Z" },
+    ]);
+    render(<ApiKeysCard />);
+    expect(await screen.findByText("HRIS sync")).toHaveClass("line-through");
+    expect(screen.getByText(/revoked/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Rotate HRIS sync" }),
+    ).toBeNull();
   });
 });
 

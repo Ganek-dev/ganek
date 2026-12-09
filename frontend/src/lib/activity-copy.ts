@@ -149,10 +149,16 @@ export function activityCopy(item: ActivityItem): string {
     }
     case "api_key.revoked":
       return `${who} revoked API key${named(p.name)}`;
+    case "api_key.rotated":
+      return `${who} rotated API key${named(p.name)}; the old key stops after 24 hours`;
     case "webhook.created":
       return `${who} added webhook${named(p.name)}`;
     case "webhook.deleted":
       return `${who} removed webhook${named(p.name)}`;
+    case "webhook.updated":
+      return `${who} edited webhook${named(p.name)}`;
+    case "webhook.secret_rotated":
+      return `${who} rotated the signing secret of webhook${named(p.name)}`;
     case "job.auto_closed":
       return `${text(p.job) ?? "A job"} closed automatically after its closes-on day`;
     case "tenant.suspended": {

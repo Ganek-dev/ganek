@@ -165,6 +165,73 @@ async def list_endpoints(
     return out
 
 
+async def update_endpoint(
+    db: AsyncSession,
+    company: Company,
+    endpoint_id: uuid.UUID,
+    *,
+    name: str,
+    url: str,
+    events: list[str],
+    actor: User,
+) -> WebhookEndpoint | None:
+    """Edit name, URL and events in place; the secret and the delivery log
+    stay. The URL passes the same guard as on create."""
+    endpoint = await get_endpoint(db, company, endpoint_id)
+    if endpoint is None:
+        return None
+    url = validate_url(url)
+    changed = [
+        field
+        for field, value in (("name", name), ("url", url), ("events", list(events)))
+        if getattr(endpoint, field) != value
+    ]
+    if changed:
+        previous_url = endpoint.url
+        endpoint.name = name
+        endpoint.url = url
+        endpoint.events = list(events)
+        activity.record(
+            db,
+            company_id=company.id,
+            type=activity.WEBHOOK_UPDATED,
+            actor_user_id=actor.id,
+            payload={
+                "name": name,
+                "url": url,
+                "previous_url": previous_url,
+                "events": list(events),
+                "changed": changed,
+            },
+        )
+        await db.commit()
+        await db.refresh(endpoint)
+    return endpoint
+
+
+async def rotate_secret(
+    db: AsyncSession, company: Company, endpoint_id: uuid.UUID, *, actor: User
+) -> tuple[WebhookEndpoint, str] | None:
+    """A fresh signing secret, returned once. It takes effect at once:
+    the worker reads the secret at send time, so every attempt from now
+    on (queued retries included) is signed with the new one."""
+    endpoint = await get_endpoint(db, company, endpoint_id)
+    if endpoint is None:
+        return None
+    secret = HOOK_PREFIX + secrets.token_urlsafe(32)
+    endpoint.secret_enc = encrypt_secret(secret)
+    activity.record(
+        db,
+        company_id=company.id,
+        type=activity.WEBHOOK_SECRET_ROTATED,
+        actor_user_id=actor.id,
+        payload={"name": endpoint.name, "url": endpoint.url},
+    )
+    await db.commit()
+    await db.refresh(endpoint)
+    return endpoint, secret
+
+
 async def delete_endpoint(
     db: AsyncSession, company: Company, endpoint_id: uuid.UUID, *, actor: User
 ) -> bool:

@@ -14,7 +14,10 @@ import { INTL_LOCALES } from "@/lib/i18n/messages";
  * the list only ever shows the prefix. Revoked keys stay listed, struck
  * through, so the trail matches the activity log. The create form opens on
  * demand, and the inline revoke confirm takes focus (Keep hands it back to
- * Revoke) so screen readers hear the question. */
+ * Revoke) so screen readers hear the question. Rotate mints a successor
+ * with the same name and scope; the old key's `revoked_at` sits 24 hours
+ * ahead, so it is listed as "old key, stops ..." and can still be revoked
+ * early until then. */
 
 const inputCls =
   "h-9 rounded-md border-[1.5px] border-edge bg-surface px-3 text-[13px] outline-none focus:border-accent aria-[invalid=true]:border-red-500";
@@ -25,10 +28,14 @@ const rowBtn = "inline-flex h-9 items-center rounded-md text-[12px] sm:h-7";
 export function ApiKeysCard() {
   const { locale, t } = useLocale();
   const [keys, setKeys] = useState<ApiKey[] | null>(null);
+  // the clock reading of the last load, so render stays pure
+  const [loadedAt, setLoadedAt] = useState(0);
   const [name, setName] = useState("");
   const [scope, setScope] = useState<ApiKeyScope>("read");
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<ApiKeyCreated | null>(null);
+  // the banner names a rotation differently: the old key is still live
+  const [rotated, setRotated] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -53,11 +60,28 @@ export function ApiKeysCard() {
   function reload() {
     apiKeys
       .list()
-      .then(setKeys)
+      .then((list) => {
+        setLoadedAt(Date.now());
+        setKeys(list);
+      })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : t("apiKeys.loadFailed")));
   }
 
   useEffect(reload, []);
+
+  /** Rotated and still inside its 24 hour overlap. */
+  function inOverlap(key: ApiKey): boolean {
+    return key.revoked_at !== null && new Date(key.revoked_at).getTime() > loadedAt;
+  }
+
+  function formatWhen(value: string): string {
+    return new Date(value).toLocaleString(INTL_LOCALES[locale], {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  }
 
   function formatDate(value: string | null): string {
     if (value === null) return t("apiKeys.never");
@@ -75,6 +99,7 @@ export function ApiKeysCard() {
     try {
       const key = await apiKeys.create({ name: name.trim(), scope });
       setCreated(key);
+      setRotated(false);
       setName("");
       setFormOpen(false);
       reload();
@@ -103,6 +128,18 @@ export function ApiKeysCard() {
   function keep(id: string) {
     setConfirmId(null);
     focusNext.current = { revoke: id };
+  }
+
+  async function handleRotate(id: string) {
+    setError(null);
+    try {
+      const key = await apiKeys.rotate(id);
+      setCreated(key);
+      setRotated(true);
+      reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("apiKeys.rotateFailed"));
+    }
   }
 
   async function handleRevoke(id: string) {
@@ -138,13 +175,16 @@ export function ApiKeysCard() {
         {richText(t("apiKeys.description"), {
           read: <span className="font-mono">read</span>,
           write: <span className="font-mono">write</span>,
-        })}
+        })}{" "}
+        {t("apiKeys.overlapHint")}
       </p>
 
       {created ? (
         <SecretRevealBanner
           key={created.id}
-          title={t("apiKeys.created", { name: created.name })}
+          title={t(rotated ? "apiKeys.rotated" : "apiKeys.created", {
+            name: created.name,
+          })}
           secret={created.secret}
           copyLabel={t("apiKeys.copyKey")}
           onAcknowledge={() => setCreated(null)}
@@ -229,60 +269,87 @@ export function ApiKeysCard() {
         <p className="mt-3 text-[12.5px] text-g500">{t("apiKeys.empty")}</p>
       ) : (
         <ul className="mt-3 divide-y divide-divider">
-          {keys.map((key) => (
-            <li key={key.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-              <span
-                className={`text-[13px] font-medium ${key.revoked_at ? "text-g500 line-through" : ""}`}
+          {keys.map((key) => {
+            const overlap = inOverlap(key);
+            const revoked = key.revoked_at !== null && !overlap;
+            return (
+              <li
+                key={key.id}
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2"
               >
-                {key.name}
-              </span>
-              <span className="font-mono text-[11.5px] text-g500">{key.prefix}</span>
-              <span className="rounded-full bg-muted-fill px-2 py-0.5 font-mono text-[11px] text-g600">
-                {key.scope}
-              </span>
-              <span className="ml-auto font-mono text-[11px] text-g500">
-                {key.revoked_at
-                  ? t("apiKeys.revokedOn", { date: formatDate(key.revoked_at) })
-                  : t("apiKeys.lastUsed", { date: formatDate(key.last_used_at) })}
-              </span>
-              {key.revoked_at ? null : confirmId === key.id ? (
                 <span
-                  role="group"
-                  aria-label={t("apiKeys.confirmGroup", { name: key.name })}
-                  className="flex items-center gap-1.5"
+                  className={`text-[13px] font-medium ${revoked ? "text-g500 line-through" : ""}`}
                 >
-                  <button
-                    ref={confirmRef}
-                    type="button"
-                    onClick={() => void handleRevoke(key.id)}
-                    className={`${rowBtn} bg-red-600 px-2.5 font-semibold text-white hover:bg-red-700`}
-                  >
-                    {t("apiKeys.revokeConfirm")}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => keep(key.id)}
-                    className={`${rowBtn} border border-edge px-2.5 text-g700`}
-                  >
-                    {t("apiKeys.keep")}
-                  </button>
+                  {key.name}
                 </span>
-              ) : (
-                <button
-                  ref={(node) => {
-                    if (node) revokeRefs.current.set(key.id, node);
-                    else revokeRefs.current.delete(key.id);
-                  }}
-                  type="button"
-                  aria-label={t("apiKeys.revokeName", { name: key.name })}
-                  onClick={() => openConfirm(key.id)}
-                  className={`${rowBtn} border border-edge px-2.5 text-g700 hover:border-red-400 hover:text-red-600`}
+                <span className="font-mono text-[11.5px] text-g500">
+                  {key.prefix}
+                </span>
+                <span className="rounded-full bg-muted-fill px-2 py-0.5 font-mono text-[11px] text-g600">
+                  {key.scope}
+                </span>
+                <span
+                  className={`ml-auto font-mono text-[11px] ${overlap ? "text-amber-700 dark:text-amber-300" : "text-g500"}`}
                 >
-                  {t("apiKeys.revoke")}
-                </button>
-              )}
-            </li>
-          ))}
+                  {overlap && key.revoked_at
+                    ? t("apiKeys.stopsOn", { date: formatWhen(key.revoked_at) })
+                    : revoked
+                      ? t("apiKeys.revokedOn", {
+                          date: formatDate(key.revoked_at),
+                        })
+                      : t("apiKeys.lastUsed", {
+                          date: formatDate(key.last_used_at),
+                        })}
+                </span>
+                {key.revoked_at === null && confirmId !== key.id ? (
+                  <button
+                    type="button"
+                    aria-label={t("apiKeys.rotateName", { name: key.name })}
+                    onClick={() => void handleRotate(key.id)}
+                    className={`${rowBtn} border border-edge px-2.5 text-g700 hover:bg-muted-fill`}
+                  >
+                    {t("apiKeys.rotate")}
+                  </button>
+                ) : null}
+                {revoked ? null : confirmId === key.id ? (
+                  <span
+                    role="group"
+                    aria-label={t("apiKeys.confirmGroup", { name: key.name })}
+                    className="flex items-center gap-1.5"
+                  >
+                    <button
+                      ref={confirmRef}
+                      type="button"
+                      onClick={() => void handleRevoke(key.id)}
+                      className={`${rowBtn} bg-red-600 px-2.5 font-semibold text-white hover:bg-red-700`}
+                    >
+                      {t("apiKeys.revokeConfirm")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => keep(key.id)}
+                      className={`${rowBtn} border border-edge px-2.5 text-g700`}
+                    >
+                      {t("apiKeys.keep")}
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    ref={(node) => {
+                      if (node) revokeRefs.current.set(key.id, node);
+                      else revokeRefs.current.delete(key.id);
+                    }}
+                    type="button"
+                    aria-label={t("apiKeys.revokeName", { name: key.name })}
+                    onClick={() => openConfirm(key.id)}
+                    className={`${rowBtn} border border-edge px-2.5 text-g700 hover:border-red-400 hover:text-red-600`}
+                  >
+                    {t("apiKeys.revoke")}
+                  </button>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

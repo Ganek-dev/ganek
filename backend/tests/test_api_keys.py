@@ -2,12 +2,16 @@
 bearer credential for the read endpoints (and the stage PATCH with scope
 write), tenant-scoped like a session."""
 
-from uuid import uuid4
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.models.api_key import ApiKey
+from app.services import api_keys as api_keys_service
 from tests.db import database_reachable, s3_reachable
 from tests.test_admin_applications_api import _company_with_applicant
 
@@ -120,3 +124,57 @@ async def test_write_key_changes_stage_and_revocation_bites(client: AsyncClient)
 
     assert (await client.delete(f"/api/v1/api-keys/{created['id']}")).status_code == 204
     assert (await client.get("/api/v1/applications", headers=bearer)).status_code == 401
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_rotation_overlaps_then_the_old_key_stops(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    await _company_with_applicant(client, with_quiz=True)
+    old = (await client.post("/api/v1/api-keys", json={"name": "Sync", "scope": "write"})).json()
+
+    rotated = await client.post(f"/api/v1/api-keys/{old['id']}/rotate")
+    assert rotated.status_code == 201, rotated.text
+    new = rotated.json()
+    assert new["secret"].startswith("gk_") and new["secret"] != old["secret"]
+    assert new["name"] == "Sync" and new["scope"] == "write" and new["id"] != old["id"]
+
+    listed = {k["id"]: k for k in (await client.get("/api/v1/api-keys")).json()}
+    assert listed[new["id"]]["revoked_at"] is None
+    stops = datetime.fromisoformat(listed[old["id"]]["revoked_at"])
+    overlap = stops - datetime.now(UTC)
+    assert timedelta(hours=23) < overlap <= api_keys_service.ROTATION_OVERLAP
+    # rotating the old key twice is refused; its replacement is the one to rotate
+    assert (await client.post(f"/api/v1/api-keys/{old['id']}/rotate")).status_code == 409
+    assert (await client.post(f"/api/v1/api-keys/{uuid4()}/rotate")).status_code == 404
+    types = [a["type"] for a in (await client.get("/api/v1/activity")).json()]
+    assert types[0] == "api_key.rotated"
+
+    await client.post("/api/v1/auth/logout")
+    for secret in (old["secret"], new["secret"]):  # both work during the overlap
+        resp = await client.get(
+            "/api/v1/applications", headers={"Authorization": f"Bearer {secret}"}
+        )
+        assert resp.status_code == 200, resp.text
+
+    # the overlap ends: the old key fails, the new one carries on
+    key = await db_session.get(ApiKey, UUID(old["id"]))
+    assert key is not None
+    key.revoked_at = datetime.now(UTC) - timedelta(seconds=1)
+    await db_session.commit()
+    old_bearer = {"Authorization": f"Bearer {old['secret']}"}
+    assert (await client.get("/api/v1/applications", headers=old_bearer)).status_code == 401
+    new_bearer = {"Authorization": f"Bearer {new['secret']}"}
+    assert (await client.get("/api/v1/applications", headers=new_bearer)).status_code == 200
+
+
+@pytest.mark.usefixtures("migrated_db", "multi_mode")
+async def test_a_rotated_key_can_be_revoked_early(client: AsyncClient) -> None:
+    await _register(client)
+    old = (await client.post("/api/v1/api-keys", json={"name": "Zap", "scope": "read"})).json()
+    assert (await client.post(f"/api/v1/api-keys/{old['id']}/rotate")).status_code == 201
+    assert (await client.delete(f"/api/v1/api-keys/{old['id']}")).status_code == 204
+    listed = {k["id"]: k for k in (await client.get("/api/v1/api-keys")).json()}
+    assert datetime.fromisoformat(listed[old["id"]]["revoked_at"]) <= datetime.now(UTC)
+    # revoked keys cannot be rotated
+    assert (await client.post(f"/api/v1/api-keys/{old['id']}/rotate")).status_code == 404

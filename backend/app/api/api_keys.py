@@ -25,6 +25,25 @@ async def create_api_key(
     return ApiKeyCreated(**ApiKeyOut.model_validate(key).model_dump(), secret=secret)
 
 
+@router.post("/{key_id}/rotate", response_model=ApiKeyCreated, status_code=status.HTTP_201_CREATED)
+async def rotate_api_key(
+    key_id: uuid.UUID, db: DbSession, company: StaffCompany, admin: AdminUser
+) -> ApiKeyCreated:
+    """A successor key, secret shown once; the old key keeps working for
+    ROTATION_OVERLAP and then stops (its revoked_at is that moment)."""
+    try:
+        rotated = await api_keys_service.rotate(db, company, key_id, actor=admin)
+    except api_keys_service.AlreadyRotating:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This key was rotated already; rotate its replacement instead",
+        ) from None
+    if rotated is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="API key not found")
+    key, secret = rotated
+    return ApiKeyCreated(**ApiKeyOut.model_validate(key).model_dump(), secret=secret)
+
+
 @router.delete("/{key_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def revoke_api_key(
     key_id: uuid.UUID, db: DbSession, company: StaffCompany, admin: AdminUser
