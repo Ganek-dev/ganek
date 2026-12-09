@@ -8,6 +8,7 @@ import ReviewAccountPage from "./page";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/review/account",
+  useRouter: () => ({ push: vi.fn() }),
 }));
 
 vi.mock("@/lib/api", async (importOriginal) => {

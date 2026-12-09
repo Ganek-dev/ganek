@@ -10,6 +10,7 @@ import AccountPage from "./page";
 let search = new URLSearchParams();
 vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/account",
+  useRouter: () => ({ push: vi.fn() }),
   useSearchParams: () => search,
 }));
 

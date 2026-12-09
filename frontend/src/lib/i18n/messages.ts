@@ -203,6 +203,11 @@ const en = {
   "availability.save": "Save availability",
   "availability.loadFailed": "Failed to load availability",
   "availability.saveFailed": "Failed to save availability",
+  "availability.zoneMismatch": "Your hours are in {saved}. You are in {browser} now.",
+  "availability.useZone": "Use {zone}",
+  "availability.zoneSwitched": "Saving moves your hours to {zone}.",
+  "availability.keepZone": "Keep {zone}",
+  "availability.applyToChecked": "Apply {day} hours to all checked days",
   "companies.title": "Your companies",
   "companies.description":
     "One account, a seat in each company. Leaving a company keeps your account and your other companies.",
@@ -633,6 +638,11 @@ const de: Messages = {
   "availability.save": "Verfügbarkeit speichern",
   "availability.loadFailed": "Verfügbarkeit konnte nicht geladen werden",
   "availability.saveFailed": "Verfügbarkeit konnte nicht gespeichert werden",
+  "availability.zoneMismatch": "Ihre Zeiten gelten in {saved}. Sie sind gerade in {browser}.",
+  "availability.useZone": "{zone} verwenden",
+  "availability.zoneSwitched": "Beim Speichern gelten Ihre Zeiten in {zone}.",
+  "availability.keepZone": "{zone} behalten",
+  "availability.applyToChecked": "Zeiten von {day} auf alle markierten Tage übertragen",
   "companies.title": "Ihre Unternehmen",
   "companies.description":
     "Ein Konto, ein Platz in jedem Unternehmen. Wenn Sie ein Unternehmen verlassen, bleiben Ihr Konto und Ihre anderen Unternehmen erhalten.",

@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Clock } from "lucide-react";
 
+import { UnsavedChangesGuard } from "@/components/UnsavedChangesGuard";
 import { api, type Availability, type DayKey, type DayWindow } from "@/lib/api";
 import { useLocale } from "@/lib/i18n/locale";
 
@@ -11,7 +12,10 @@ import { useLocale } from "@/lib/i18n/locale";
  * window, used by the slot engine to offer times to candidates, plus the
  * default meeting location copied onto each interview request. Loads the
  * saved (or default Mon-Fri 9-17) schedule, edits happen client-side, Save
- * PUTs the whole week + the browser's IANA zone + the location. */
+ * PUTs the whole week + the location + the zone the hours are in. That zone
+ * is the saved one: a recruiter who opens this page while travelling keeps
+ * their home hours unless they press "Use <browser zone>". Only a schedule
+ * that never had a zone takes the browser's. */
 
 const DAYS: DayKey[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
@@ -29,6 +33,18 @@ function buildTimeOptions(): string[] {
 
 const TIME_OPTIONS = buildTimeOptions();
 
+type Snapshot = { days: Partial<Record<DayKey, DayWindow>>; location: string; zone: string };
+
+function sameSnapshot(a: Snapshot, b: Snapshot): boolean {
+  if (a.location !== b.location || a.zone !== b.zone) return false;
+  return DAYS.every((d) => {
+    const x = a.days[d];
+    const y = b.days[d];
+    if (!x || !y) return !x && !y;
+    return x.start === y.start && x.end === y.end;
+  });
+}
+
 const selectCls =
   "h-8 rounded-md border border-edge bg-transparent px-2 text-[13px] outline-none focus:border-g400 disabled:opacity-40";
 
@@ -43,6 +59,10 @@ export function AvailabilityCard() {
   const [error, setError] = useState<string | null>(null);
 
   const browserZone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, []);
+  // the zone stored with the schedule ("" = never set) and the zone Save sends
+  const [savedZone, setSavedZone] = useState("");
+  const [zone, setZone] = useState(browserZone);
+  const baseline = useRef<Snapshot | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -50,9 +70,13 @@ export function AvailabilityCard() {
       .availability.get()
       .then((res: Availability) => {
         if (cancelled) return;
+        const stored = res.timezone ?? "";
         setDays(res.days);
         setLocation(res.location ?? "");
         setIsDefault(res.is_default);
+        setSavedZone(stored);
+        setZone(stored || browserZone);
+        baseline.current = { days: res.days, location: res.location ?? "", zone: stored || browserZone };
         setLoaded(true);
       })
       .catch((err: unknown) => {
@@ -71,6 +95,31 @@ export function AvailabilityCard() {
     const window = days[d];
     return window ? window.start >= window.end : false;
   });
+
+  const checkedDays = DAYS.filter((d) => Boolean(days[d]));
+  const firstChecked = checkedDays[0];
+
+  function isDirty(): boolean {
+    if (!baseline.current) return false;
+    return !sameSnapshot(baseline.current, { days, location: location.trim(), zone });
+  }
+
+  function applyToChecked() {
+    if (!firstChecked) return;
+    const source = days[firstChecked];
+    if (!source) return;
+    setSaved(false);
+    setDays((prev) => {
+      const next = { ...prev };
+      for (const d of DAYS) if (next[d]) next[d] = { ...source };
+      return next;
+    });
+  }
+
+  function chooseZone(next: string) {
+    setSaved(false);
+    setZone(next);
+  }
 
   function toggleDay(key: DayKey) {
     setSaved(false);
@@ -99,13 +148,17 @@ export function AvailabilityCard() {
     setSaving(true);
     try {
       const result = await api.availability.set({
-        timezone: browserZone,
+        timezone: zone,
         days,
         location: location.trim(),
       });
+      const stored = result.timezone || zone;
       setDays(result.days);
       setLocation(result.location ?? "");
       setIsDefault(result.is_default);
+      setSavedZone(stored);
+      setZone(stored);
+      baseline.current = { days: result.days, location: result.location ?? "", zone: stored };
       setSaved(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("availability.saveFailed"));
@@ -113,6 +166,8 @@ export function AvailabilityCard() {
       setSaving(false);
     }
   }
+
+  const invalidId = "availability-invalid";
 
   if (!loaded) {
     return (
@@ -124,6 +179,15 @@ export function AvailabilityCard() {
 
   return (
     <div className="card p-5">
+      <UnsavedChangesGuard
+        isDirty={isDirty}
+        labels={{
+          title: t("unsaved.title"),
+          body: t("unsaved.body"),
+          stay: t("unsaved.stay"),
+          leave: t("unsaved.leave"),
+        }}
+      />
       <div className="flex items-center justify-between gap-4">
         <div>
           <p className="flex items-center gap-1.5 text-sm font-semibold">
@@ -133,10 +197,29 @@ export function AvailabilityCard() {
           <p className="mt-0.5 text-[12.5px] text-g500">{t("availability.description")}</p>
         </div>
         <span className="inline-flex h-6 shrink-0 items-center rounded-full border border-edge px-2.5 text-[11px] font-medium text-g500">
-          <span className="font-mono text-g600">{browserZone}</span>
+          <span className="font-mono text-g600">{zone}</span>
           &nbsp;{t("availability.yourZone")}
         </span>
       </div>
+
+      {savedZone && savedZone !== browserZone ? (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-edge bg-muted-fill/40 px-3 py-2 text-[12.5px] text-g500">
+          <p>
+            {zone === savedZone
+              ? t("availability.zoneMismatch", { saved: savedZone, browser: browserZone })
+              : t("availability.zoneSwitched", { zone })}
+          </p>
+          <button
+            type="button"
+            onClick={() => chooseZone(zone === savedZone ? browserZone : savedZone)}
+            className="inline-flex h-7 shrink-0 items-center rounded-md border border-edge px-2.5 text-[12.5px] font-medium text-foreground hover:bg-muted-fill"
+          >
+            {zone === savedZone
+              ? t("availability.useZone", { zone: browserZone })
+              : t("availability.keepZone", { zone: savedZone })}
+          </button>
+        </div>
+      ) : null}
 
       {isDefault ? (
         <p className="mt-3 rounded-md border border-edge bg-muted-fill/40 px-3 py-2 text-[12.5px] text-g500">
@@ -160,7 +243,7 @@ export function AvailabilityCard() {
                   aria-label={label}
                   checked={enabled}
                   onChange={() => toggleDay(key)}
-                  className="h-4 w-4 rounded border-edge"
+                  className="h-4 w-4 rounded border-edge accent-[var(--accent)]"
                 />
                 <span className="text-[13px] font-medium">{t(`dayShort.${key}`)}</span>
               </label>
@@ -198,6 +281,16 @@ export function AvailabilityCard() {
         })}
       </div>
 
+      {firstChecked && checkedDays.length > 1 ? (
+        <button
+          type="button"
+          onClick={applyToChecked}
+          className="mt-2 self-start text-[12.5px] font-medium text-g600 underline-offset-2 hover:underline"
+        >
+          {t("availability.applyToChecked", { day: t(`day.${firstChecked}`) })}
+        </button>
+      ) : null}
+
       <label className="mt-4 flex flex-col gap-1.5">
         <span className="text-[13px] font-medium">{t("availability.location")}</span>
         <input
@@ -218,7 +311,7 @@ export function AvailabilityCard() {
 
       <div className="mt-4">
         {invalidDay ? (
-          <p className="mb-2 text-sm text-red-600 dark:text-red-400">
+          <p id={invalidId} role="alert" className="mb-2 text-sm text-red-600 dark:text-red-400">
             {t("availability.invalid", { day: t(`day.${invalidDay}`) })}
           </p>
         ) : null}
@@ -234,6 +327,7 @@ export function AvailabilityCard() {
           type="button"
           onClick={handleSave}
           disabled={saving || Boolean(invalidDay)}
+          aria-describedby={invalidDay ? invalidId : undefined}
           className="inline-flex h-8 items-center rounded-md bg-inverse px-3.5 text-[13.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
         >
           {saving ? "…" : t("availability.save")}
