@@ -13,7 +13,10 @@ import { homePath, safeNext } from "@/lib/home";
 
 /** Login, handoff screen 13a. Google and single sign-on (OpenID Connect)
  * appear when the instance has them configured (providers flags); the
- * backend redirects back here with ?error=<code> when a flow can't complete. */
+ * backend redirects back here with ?error=<code> when a flow can't complete.
+ * A set-up single-mode instance names its company and drops the "create a
+ * workspace" link (registration is closed there); a signed-in visitor goes
+ * home. */
 
 const inputCls =
   "h-10 w-full rounded-md border-[1.5px] border-edge bg-surface px-3.5 text-sm outline-none focus:border-accent";
@@ -36,6 +39,8 @@ function LoginForm() {
   const [google, setGoogle] = useState(false);
   const [ssoName, setSsoName] = useState<string | null>(null);
   const [demoLogin, setDemoLogin] = useState<{ email: string; password: string } | null>(null);
+  const [setupComplete, setSetupComplete] = useState(false);
+  const [companyName, setCompanyName] = useState<string | null>(null);
   // card A6: the password (or Google) passed; a code is needed. Google
   // sign-ins with 2FA land here as /login?mfa=<token>.
   const [mfaToken, setMfaToken] = useState<string | null>(searchParams.get("mfa"));
@@ -52,6 +57,10 @@ function LoginForm() {
         setGoogle(p.google);
         setSsoName(p.oidc ? p.oidc_name || "SSO" : null);
         setDemoLogin(p.demo && p.demo_login ? p.demo_login : null);
+        if (p.mode === "single" && p.setup_complete) {
+          setSetupComplete(true);
+          setCompanyName(p.company_name || null);
+        }
       })
       .catch(() => {
         /* flag stays false - password login is unaffected */
@@ -60,6 +69,21 @@ function LoginForm() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .me()
+      .then((user) => {
+        if (!cancelled) router.replace(next ?? homePath(user));
+      })
+      .catch(() => {
+        /* signed out: show the form */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [router, next]);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -152,14 +176,16 @@ function LoginForm() {
 
   return (
     <AuthShell
-      title="Log in to your workspace"
+      title={companyName ? `Log in to ${companyName}` : "Log in to your workspace"}
       footer={
-        <>
-          New to Ganek?{" "}
-          <Link href="/setup" className="font-medium text-accent hover:underline">
-            Create a workspace
-          </Link>
-        </>
+        setupComplete ? undefined : (
+          <>
+            New to Ganek?{" "}
+            <Link href="/setup" className="font-medium text-accent hover:underline">
+              Create a workspace
+            </Link>
+          </>
+        )
       }
     >
       {oauthError ? (

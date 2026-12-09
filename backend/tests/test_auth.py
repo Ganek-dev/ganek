@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -94,6 +95,46 @@ async def test_single_mode_registration_closes_after_first_company(
     monkeypatch.setattr(settings, "mode", "single")
     resp = await client.post("/api/v1/auth/register", json=_register_payload())
     assert resp.status_code == 409
+
+
+@pytest.mark.usefixtures("migrated_db")
+async def test_providers_setup_complete_false_before_setup(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An empty single-mode instance: /setup shows the form. The shared test
+    database always holds companies, so the empty lookup is stubbed."""
+    from app.services import auth as auth_service
+
+    async def no_company(_db: AsyncSession) -> None:
+        return None
+
+    monkeypatch.setattr(settings, "mode", "single")
+    monkeypatch.setattr(auth_service, "setup_company", no_company)
+    body = (await client.get("/api/v1/auth/providers")).json()
+    assert body["setup_complete"] is False
+    assert "company_name" not in body
+
+
+@pytest.mark.usefixtures("migrated_db")
+async def test_providers_setup_complete_after_register(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "mode", "multi")
+    assert (await client.post("/api/v1/auth/register", json=_register_payload())).status_code == 201
+    monkeypatch.setattr(settings, "mode", "single")
+    body = (await client.get("/api/v1/auth/providers")).json()
+    assert body["setup_complete"] is True
+    # the instance's company is the oldest one; it names /login
+    first = (
+        await db_session.execute(select(Company).order_by(Company.created_at).limit(1))
+    ).scalar_one()
+    assert body["company_name"] == first.name
+
+
+@pytest.mark.usefixtures("migrated_db", "multi_mode")
+async def test_providers_multi_mode_has_no_setup_flag(client: AsyncClient) -> None:
+    body = (await client.get("/api/v1/auth/providers")).json()
+    assert "setup_complete" not in body and "company_name" not in body
 
 
 async def test_me_requires_auth(client: AsyncClient) -> None:

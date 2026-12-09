@@ -64,6 +64,10 @@ export interface Providers {
   demo?: boolean;
   /** the shared demo admin login, present only while demo is true */
   demo_login?: { email: string; password: string };
+  /** single mode only: the one-time setup already ran, so /setup is closed */
+  setup_complete?: boolean;
+  /** single mode, once set up: the instance's company, named on /login */
+  company_name?: string;
 }
 
 export type RemotePolicy = "onsite" | "hybrid" | "remote";

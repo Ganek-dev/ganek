@@ -104,13 +104,14 @@ async def _fresh(db: AsyncSession, user: User) -> User:
     return row
 
 
+@pytest.mark.usefixtures("migrated_db")
 async def test_providers_oidc_off_by_default(client: AsyncClient) -> None:
     body = (await client.get("/api/v1/auth/providers")).json()
     assert body["oidc"] is False
     assert "oidc_name" not in body
 
 
-@pytest.mark.usefixtures("oidc_configured")
+@pytest.mark.usefixtures("migrated_db", "oidc_configured")
 async def test_providers_oidc_on_with_its_name(client: AsyncClient) -> None:
     body = (await client.get("/api/v1/auth/providers")).json()
     assert (body["oidc"], body["oidc_name"]) == (True, "Acme SSO")

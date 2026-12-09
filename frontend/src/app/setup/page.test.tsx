@@ -7,9 +7,10 @@ import { ApiError, api } from "@/lib/api";
 import SetupPage from "./page";
 
 const push = vi.fn();
+const replace = vi.fn();
 let search = new URLSearchParams();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push }),
+  useRouter: () => ({ push, replace }),
   useSearchParams: () => search,
 }));
 
@@ -24,6 +25,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       googleSignup: vi.fn(),
       googleSignupPending: vi.fn(),
       providers: vi.fn(),
+      me: vi.fn(),
     },
   };
 });
@@ -43,6 +45,7 @@ describe("SetupPage", () => {
     vi.clearAllMocks();
     search = new URLSearchParams();
     mocked.providers.mockResolvedValue({ google: false, mode: "single" });
+    mocked.me.mockRejectedValue(new ApiError(401, "Not authenticated"));
     mocked.googleSignup.mockResolvedValue(googleUser);
     mocked.googleSignupPending.mockResolvedValue({ email: "grumpy@gmail.com" });
     mocked.register.mockResolvedValue({
@@ -235,5 +238,48 @@ describe("SetupPage", () => {
       await userEvent.click(screen.getByRole("button", { name: "Create workspace" }));
       expect(await screen.findByRole("alert")).toHaveTextContent(/Registration is closed/);
     });
+  });
+
+  describe("once a single-mode instance is set up", () => {
+    beforeEach(() => {
+      mocked.providers.mockResolvedValue({
+        google: true,
+        mode: "single",
+        setup_complete: true,
+        company_name: "Acme Labs",
+      });
+    });
+
+    it("says so and offers only a way to log in", async () => {
+      render(<SetupPage />);
+      expect(
+        await screen.findByRole("heading", { name: "This instance is already set up" }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/Ask your admin for an invite/)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Log in" })).toHaveAttribute("href", "/login");
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /Google/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Create workspace" })).not.toBeInTheDocument();
+    });
+  });
+
+  it("keeps the form on a multi-mode instance even with companies", async () => {
+    mocked.providers.mockResolvedValue({ google: false, mode: "multi", setup_complete: true });
+    render(<SetupPage />);
+    await waitFor(() => expect(mocked.providers).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "Create workspace" })).toBeInTheDocument();
+  });
+
+  it("sends a signed-in visitor to /admin", async () => {
+    mocked.me.mockResolvedValue({
+      id: "u1",
+      company_id: "c1",
+      email: "grumpy@acmelabs.io",
+      has_password: true,
+      role: "admin",
+    });
+    render(<SetupPage />);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/admin"));
   });
 });

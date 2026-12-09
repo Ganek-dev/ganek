@@ -62,6 +62,17 @@ def verification_required() -> bool:
     return settings.mode == "multi" and email_service.configured()
 
 
+async def setup_company(db: AsyncSession) -> Company | None:
+    """Single mode: the instance's company once the one-time setup ran, or
+    None before it (registration is still open). Always None in multi mode,
+    where signup never closes."""
+    if settings.mode != "single":
+        return None
+    return (
+        await db.execute(select(Company).order_by(Company.created_at).limit(1))
+    ).scalar_one_or_none()
+
+
 async def _unique_slug(db: AsyncSession, base: str) -> str:
     slug = base
     while True:
