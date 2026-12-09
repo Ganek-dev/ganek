@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -75,20 +75,100 @@ describe("AccountPage", () => {
     expect(screen.getAllByText(/admin/i).length).toBeGreaterThan(0);
   });
 
-  it("heads every card with an h2 card title", async () => {
+  it("groups the cards under Profile, Sign-in and security and Interviews", async () => {
     render(<AccountPage />);
     await screen.findByRole("textbox", { name: "Email" });
-    const titles = screen.getAllByRole("heading", { level: 2 });
-    expect(titles.map((heading) => heading.textContent)).toEqual(
-      expect.arrayContaining(["Profile", "Password"]),
+    expect(
+      screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual(["Profile", "Sign-in and security", "Interviews"]);
+    const security = screen.getByRole("region", { name: "Sign-in and security" });
+    expect(within(security).getByRole("heading", { level: 3, name: "Password" })).toBeInTheDocument();
+    expect(
+      within(security).getByRole("heading", { level: 3, name: "Two-factor authentication" }),
+    ).toBeInTheDocument();
+    const profile = screen.getByRole("region", { name: "Profile" });
+    expect(within(profile).getByRole("heading", { level: 3, name: "Language" })).toBeInTheDocument();
+    const interviews = screen.getByRole("region", { name: "Interviews" });
+    expect(
+      await within(interviews).findByRole("heading", { level: 3, name: "Interview availability" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a skeleton until the account loads, then the page at once", async () => {
+    let resolve: (value: Awaited<ReturnType<typeof api.me>>) => void = () => {};
+    mocked.me.mockReturnValue(new Promise((r) => (resolve = r)));
+    const { container } = render(<AccountPage />);
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+    resolve({
+      id: "u1",
+      company_id: "c1",
+      email: "grumpy.miner@acmelabs.io",
+      has_password: true,
+      role: "admin",
+    });
+    expect(await screen.findByRole("heading", { level: 2, name: "Profile" })).toBeInTheDocument();
+    // password and two-factor arrive together with the profile, not after it
+    expect(screen.getByRole("heading", { level: 3, name: "Password" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 3, name: "Two-factor authentication" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the role once, without a chip, and links admins to Team", async () => {
+    render(<AccountPage />);
+    await screen.findByRole("textbox", { name: "Email" });
+    expect(screen.getAllByText("Admin")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Manage roles in Team" })).toHaveAttribute(
+      "href",
+      "/admin/team",
     );
-    for (const heading of titles) expect(heading).toHaveClass("card-title");
+    expect(document.querySelector(".capitalize")).toBeNull();
+  });
+
+  it("tells members who sets their role, with no Team link", async () => {
+    mocked.me.mockResolvedValue({
+      id: "u1",
+      company_id: "c1",
+      email: "grumpy.miner@acmelabs.io",
+      has_password: true,
+      role: "member",
+    });
+    render(<AccountPage />);
+    expect(await screen.findByText("Set by a workspace admin.")).toBeInTheDocument();
+    expect(screen.getByText("Member")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Manage roles in Team" })).toBeNull();
+  });
+
+  it("has no roadmap footer", async () => {
+    render(<AccountPage />);
+    await screen.findByRole("textbox", { name: "Email" });
+    expect(screen.queryByText(/later milestone/)).toBeNull();
+  });
+
+  it("puts the password length hint under the new password field", async () => {
+    render(<AccountPage />);
+    const field = await screen.findByLabelText("New password");
+    expect(field).toHaveAccessibleDescription("At least 10 characters.");
+  });
+
+  it("shows an alert when saving the display name fails", async () => {
+    mocked.updateProfile.mockRejectedValue(new Error("boom"));
+    render(<AccountPage />);
+    const field = await screen.findByLabelText("Display name");
+    await userEvent.type(field, "The Miner");
+    await userEvent.click(screen.getByRole("button", { name: "Save name" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not save your name. Try again.",
+    );
+    expect(field).toHaveValue("The Miner");
+    expect(field).toHaveAttribute("aria-invalid", "true");
   });
 
   it("changes the password when confirmation matches", async () => {
     render(<AccountPage />);
-    await userEvent.type(screen.getByLabelText("Current password"), "old-password-1");
-    await userEvent.type(screen.getByLabelText("New password (min 10)"), "new-password-12");
+    await userEvent.type(await screen.findByLabelText("Current password"), "old-password-1");
+    await userEvent.type(screen.getByLabelText("New password"), "new-password-12");
     await userEvent.type(screen.getByLabelText("Confirm new password"), "new-password-12");
     await userEvent.click(screen.getByRole("button", { name: "Update password" }));
     await waitFor(() =>
@@ -99,8 +179,8 @@ describe("AccountPage", () => {
 
   it("rejects mismatched confirmation without calling the API", async () => {
     render(<AccountPage />);
-    await userEvent.type(screen.getByLabelText("Current password"), "old-password-1");
-    await userEvent.type(screen.getByLabelText("New password (min 10)"), "new-password-12");
+    await userEvent.type(await screen.findByLabelText("Current password"), "old-password-1");
+    await userEvent.type(screen.getByLabelText("New password"), "new-password-12");
     await userEvent.type(screen.getByLabelText("Confirm new password"), "different-98765");
     await userEvent.click(screen.getByRole("button", { name: "Update password" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("do not match");
@@ -262,7 +342,9 @@ describe("AccountPage in German", () => {
     // the h1 and the tab strip belong to the shared settings frame
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
     expect(screen.queryByRole("navigation", { name: "Einstellungsbereiche" })).toBeNull();
-    expect(screen.getByText("Mitglied · vom Workspace-Admin vergeben")).toBeInTheDocument();
+    expect(screen.getByText("Mitglied")).toBeInTheDocument();
+    expect(screen.getByText("Von einem Workspace-Admin vergeben.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Anmeldung und Sicherheit" })).toBeInTheDocument();
     expect(screen.getByLabelText("Anzeigename")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Namen speichern" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Passwort ändern" })).toBeInTheDocument();
@@ -275,7 +357,7 @@ describe("AccountPage in German", () => {
       </LocaleProvider>,
     );
     await userEvent.type(await screen.findByLabelText("Aktuelles Passwort"), "old-password-1");
-    await userEvent.type(screen.getByLabelText("Neues Passwort (mind. 10 Zeichen)"), "new-password-12");
+    await userEvent.type(screen.getByLabelText("Neues Passwort"), "new-password-12");
     await userEvent.type(screen.getByLabelText("Neues Passwort bestätigen"), "new-password-13");
     await userEvent.click(screen.getByRole("button", { name: "Passwort ändern" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(

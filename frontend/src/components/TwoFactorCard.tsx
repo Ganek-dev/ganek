@@ -13,15 +13,17 @@ import { useLocale } from "@/lib/i18n/locale";
 const inputCls =
   "h-9 w-full rounded-md border border-edge bg-transparent px-3 text-sm outline-none focus:border-g400";
 const primaryBtn =
-  "inline-flex h-8 items-center rounded-md bg-inverse px-3.5 text-[13.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50";
+  "inline-flex min-h-8 items-center rounded-md bg-inverse px-3.5 py-1 text-[13.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50";
 const secondaryBtn =
-  "inline-flex h-8 items-center rounded-md border border-edge px-3.5 text-[13px] font-medium hover:bg-muted-fill/50 disabled:opacity-50";
+  "inline-flex min-h-8 items-center rounded-md border border-edge px-3.5 py-1 text-[13px] font-medium hover:bg-muted-fill/50 disabled:opacity-50";
 
 type Props = {
   user: UserOut;
   onUserChange: (user: UserOut) => void;
   /** demo instance: the shared login must keep working for the next visitor */
   locked?: boolean;
+  /** 3 nests the title under a page subhead (and Sessions under it) */
+  headingLevel?: 2 | 3;
 };
 
 type Phase =
@@ -30,8 +32,10 @@ type Phase =
   | { kind: "codes"; codes: string[] }
   | { kind: "disabling" };
 
-export function TwoFactorCard({ user, onUserChange, locked = false }: Props) {
+export function TwoFactorCard({ user, onUserChange, locked = false, headingLevel = 2 }: Props) {
   const { t } = useLocale();
+  const Title = headingLevel === 3 ? "h3" : "h2";
+  const SubTitle = headingLevel === 3 ? "h4" : "h3";
   const lockedTitle = locked ? t("mfa.lockedTitle") : undefined;
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [error, setError] = useState<string | null>(null);
@@ -86,9 +90,9 @@ export function TwoFactorCard({ user, onUserChange, locked = false }: Props) {
 
   return (
     <div className="card p-5">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
-          <h2 className="card-title">{t("mfa.title")}</h2>
+          <Title className="card-title">{t("mfa.title")}</Title>
           <p className="mt-0.5 text-[12.5px] text-g500">
             {enabled ? t("mfa.on", { count: user.recovery_codes_left ?? 0 }) : t("mfa.off")}
           </p>
@@ -218,9 +222,9 @@ export function TwoFactorCard({ user, onUserChange, locked = false }: Props) {
         </p>
       ) : null}
 
-      <div className="mt-5 flex items-center justify-between gap-4 border-t border-divider pt-4">
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-divider pt-4">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold">{t("sessions.title")}</h3>
+          <SubTitle className="text-sm font-semibold">{t("sessions.title")}</SubTitle>
           <p className="mt-0.5 text-[12.5px] text-g500">
             {signedOut ? t("sessions.done") : t("sessions.hint")}
           </p>
