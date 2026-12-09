@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.security import create_status_token
+from app.core.security import create_status_token, read_interview_token
 from app.models import Interview, InterviewStatus
 from tests.db import database_reachable, s3_reachable
 from tests.helpers import upload_pdf
@@ -180,6 +180,31 @@ async def test_status_page_lists_rounds_in_order(
         (2, "pending", False),
     ]
     assert "interviewer_email" not in status["interviews"][0]
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_status_page_links_only_open_rounds(
+    client: AsyncClient, db_session: AsyncSession, captured: list[dict[str, object]]
+) -> None:
+    application_id, admin_id = await _company_with_applicant(client)
+    url = f"/api/v1/applications/{application_id}/interview"
+    first = (await client.post(url, json=_payload(admin_id))).json()
+    await _finish(db_session, first["id"])
+    second = (await client.post(url, json=_payload(admin_id))).json()
+
+    token = create_status_token(uuid.UUID(application_id))
+    status_url = f"/api/v1/public/applications/{token}"
+    rounds = (await client.get(status_url)).json()["interviews"]
+    assert rounds[0]["url"] is None  # over: nothing to pick or reschedule
+    link = rounds[1]["url"]
+    assert link is not None and "/interview/" in link
+    # minted for this application's own round
+    assert read_interview_token(link.rsplit("/", 1)[-1]) == uuid.UUID(second["id"])
+
+    await client.post("/api/v1/auth/logout")
+    assert (await client.post(f"{status_url}/withdraw")).status_code == 200
+    rounds = (await client.get(status_url)).json()["interviews"]
+    assert all(r["url"] is None for r in rounds)
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")

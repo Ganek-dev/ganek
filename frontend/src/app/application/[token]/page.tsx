@@ -66,6 +66,33 @@ function StepMarker({ state, last }: { state: StepState; last: boolean }) {
   );
 }
 
+/** A next action on the page: the brand button for the main step, the
+ * outlined one for a change of plan (reschedule). Plain links, so they open
+ * the candidate's own quiz or booking page. */
+function ActionLink({
+  href,
+  children,
+  secondary = false,
+}: {
+  href: string;
+  children: React.ReactNode;
+  secondary?: boolean;
+}) {
+  return (
+    <a
+      href={href}
+      className={
+        "mt-2.5 inline-flex h-9 items-center rounded-md px-4 text-[13.5px] font-semibold " +
+        (secondary
+          ? "border border-edge text-foreground hover:bg-muted-fill/50"
+          : "bg-brand text-brand-foreground hover:brightness-[0.94]")
+      }
+    >
+      {children}
+    </a>
+  );
+}
+
 /** One frame for the skeleton, the load error and the loaded page: same
  * header height, column width, padding and top offset, so only the content
  * fills in when the status arrives (no layout shift on load). React keeps
@@ -316,6 +343,7 @@ export default function StatusPage() {
 
   const decided = status.stage === "hired" || status.stage === "rejected";
   const withdrawn = status.stage === "withdrawn";
+  const closed = decided || withdrawn;
   const quizDone = status.quiz?.status === "completed";
 
   type Step = {
@@ -351,19 +379,45 @@ export default function StatusPage() {
               </span>
             ),
           }
-        : {
-            key: "quiz",
-            state: status.quiz.status === "expired" ? "muted" : "current",
-            title:
-              status.quiz.status === "expired" ? "Assessment link expired" : "Assessment",
-            detail: (
-              <span className="text-[13.5px] leading-5 text-g600">
-                {status.quiz.status === "expired"
-                  ? "The team can still review your application without it."
-                  : "Take the short skills assessment from the link in your email."}
-              </span>
-            ),
-          },
+        : status.quiz.status === "expired"
+          ? {
+              key: "quiz",
+              state: "muted",
+              title: "Assessment link expired",
+              detail: (
+                <>
+                  <span className="block text-[13.5px] leading-5 text-g600">
+                    The team can still review your application without it.
+                  </span>
+                  {status.quiz.reissue_url && !closed ? (
+                    <ActionLink href={status.quiz.reissue_url} secondary>
+                      Ask for a new assessment link
+                    </ActionLink>
+                  ) : null}
+                </>
+              ),
+            }
+          : {
+              key: "quiz",
+              state: closed ? "muted" : "current",
+              title: "Assessment",
+              detail: closed ? null : status.quiz.url ? (
+                <>
+                  <span className="block text-[13.5px] leading-5 text-g600">
+                    A short skills assessment. Take it when you are ready.
+                  </span>
+                  <ActionLink href={status.quiz.url}>
+                    {status.quiz.status === "in_progress"
+                      ? "Continue assessment"
+                      : "Start assessment"}
+                  </ActionLink>
+                </>
+              ) : (
+                <span className="text-[13.5px] leading-5 text-g600">
+                  Take the short skills assessment from the link in your email.
+                </span>
+              ),
+            },
     );
   }
   const rounds = status.interviews ?? [];
@@ -385,21 +439,35 @@ export default function StatusPage() {
           }
         : {
             key: `interview-${round.round_number}`,
-            state: withdrawn ? "muted" : "current",
+            state: closed ? "muted" : "current",
             title: label,
-            detail:
-              round.status === "booked" && round.scheduled_start ? (
-                <span className="font-mono text-[11.5px] text-g500">
-                  {formatDateTime(round.scheduled_start)} · {round.duration_minutes} min
-                </span>
-              ) : (
-                <span className="text-[13.5px] leading-5 text-g600">
-                  Pick a time from the link in your email.
-                </span>
-              ),
+            detail: (
+              <>
+                {round.title ? (
+                  <span className="block text-[13.5px] leading-5 text-g600">{round.title}</span>
+                ) : null}
+                {round.status === "booked" && round.scheduled_start ? (
+                  <span className="block font-mono text-[11.5px] text-g500">
+                    {formatDateTime(round.scheduled_start)} · {round.duration_minutes} min
+                  </span>
+                ) : closed ? null : round.url ? null : (
+                  <span className="block text-[13.5px] leading-5 text-g600">
+                    Pick a time from the link in your email.
+                  </span>
+                )}
+                {round.url && !closed ? (
+                  <ActionLink href={round.url} secondary={round.status === "booked"}>
+                    {round.status === "booked" ? "Reschedule" : "Pick a time"}
+                  </ActionLink>
+                ) : null}
+              </>
+            ),
           },
     );
   }
+  // exactly one current step: the review waits while the assessment or an
+  // interview is still ahead of the candidate
+  const waiting = steps.some((step) => step.state === "current");
   if (withdrawn) {
     steps.push({
       key: "withdrawn",
@@ -407,24 +475,50 @@ export default function StatusPage() {
       title: "Withdrawn at your request",
       detail: (
         <span className="text-[13.5px] leading-5 text-g600">
-          The team can no longer see your application as active.
+          {`${status.company_name} has been told you withdrew.`}
         </span>
       ),
     });
   } else {
-    steps.push({
-      key: "review",
-      state: decided ? "done" : "current",
-      title: "Under review",
-      titleClass: decided ? undefined : "text-brand",
-      detail: (
-        <span className="max-w-[380px] text-[13.5px] leading-5 text-g600">
-          The hiring team is looking at your application
-          {status.quiz !== null ? " and assessment together" : ""}. You&apos;ll hear back
-          by email, either way.
-        </span>
-      ),
-    });
+    const together = status.quiz !== null ? " and assessment together" : "";
+    steps.push(
+      decided
+        ? {
+            key: "review",
+            state: "done",
+            title: "Reviewed",
+            detail: (
+              <span className="max-w-[380px] text-[13.5px] leading-5 text-g600">
+                Your application was reviewed
+                {status.quiz !== null ? " together with your assessment" : ""}.
+              </span>
+            ),
+          }
+        : waiting
+          ? {
+              key: "review",
+              state: "upcoming",
+              title: "Review",
+              detail: (
+                <span className="max-w-[380px] text-[13.5px] leading-5 text-g600">
+                  Next, the hiring team looks at your application{together}. You&apos;ll
+                  hear back by email, either way.
+                </span>
+              ),
+            }
+          : {
+              key: "review",
+              state: "current",
+              title: "Under review",
+              titleClass: "text-brand",
+              detail: (
+                <span className="max-w-[380px] text-[13.5px] leading-5 text-g600">
+                  The hiring team is looking at your application{together}. You&apos;ll hear
+                  back by email, either way.
+                </span>
+              ),
+            },
+    );
     steps.push(
       decided
         ? {
@@ -503,7 +597,12 @@ export default function StatusPage() {
 
         <div className="mt-9 flex flex-col">
           {steps.map((step, index) => (
-            <div key={step.key} className="flex gap-4">
+            <div
+              key={step.key}
+              data-step={step.key}
+              aria-current={step.state === "current" ? "step" : undefined}
+              className="flex gap-4"
+            >
               <StepMarker state={step.state} last={index === steps.length - 1} />
               <div className={index === steps.length - 1 ? "" : "pb-6"}>
                 <div
