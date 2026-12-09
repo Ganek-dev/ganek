@@ -64,6 +64,41 @@ function endTime(iso: string, minutes: number, timezone: string): string {
   return timeLabel(new Date(new Date(iso).getTime() + minutes * 60_000).toISOString(), timezone);
 }
 
+/** One frame for the skeleton, the load error and the loaded page: same
+ * top alignment, padding and 760px column, so only the content fills in when
+ * the interview arrives (no layout shift on load). */
+function InterviewFrame({
+  style,
+  children,
+}: {
+  style?: React.CSSProperties;
+  children: React.ReactNode;
+}) {
+  return (
+    <main
+      style={style}
+      className="flex min-h-screen justify-center bg-surface text-foreground px-4 py-10"
+    >
+      <div data-testid="interview-body" className="w-full max-w-[760px]">
+        {children}
+      </div>
+    </main>
+  );
+}
+
+/** Plain copy for a failed write; never the server's raw detail. */
+function writeErrorCopy(err: unknown, action: "save" | "cancel"): string {
+  if (err instanceof ApiError && err.status === 503) {
+    return "Scheduling is temporarily unavailable - please try again in a bit.";
+  }
+  if (err instanceof ApiError && err.status === 429) {
+    return "Too many tries. Wait a minute, then try again.";
+  }
+  return action === "cancel"
+    ? "We couldn't cancel just now. Try again in a moment."
+    : "We couldn't save that time just now. Try again in a moment.";
+}
+
 function DayPicker({
   interview,
   localZone,
@@ -183,6 +218,8 @@ export default function InterviewBookingPage() {
   const [invalid, setInvalid] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [rescheduling, setRescheduling] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
@@ -213,6 +250,7 @@ export default function InterviewBookingPage() {
       .then((data) => {
         if (seq !== requestSeq.current) return; // superseded by a newer request
         setInterview(data);
+        setLoadError(false);
         // Select re-check: if a silent refetch (triggered by selecting a
         // time) shows the picked slot is gone, someone else just took it -
         // clear the selection and surface the same copy the confirm-time
@@ -225,7 +263,7 @@ export default function InterviewBookingPage() {
       .catch((err: unknown) => {
         if (seq !== requestSeq.current) return; // superseded by a newer request
         if (err instanceof ApiError && err.status === 404) setInvalid(true);
-        else setError(err instanceof Error ? err.message : "Failed to load");
+        else setLoadError(true);
       });
   }, [token]);
 
@@ -238,6 +276,7 @@ export default function InterviewBookingPage() {
     // own response.
     if (busy) return;
     setError(null);
+    setNotice(null);
     setSelected(iso);
     load();
   }
@@ -245,6 +284,7 @@ export default function InterviewBookingPage() {
   async function submit(action: "book" | "reschedule") {
     if (!selected) return;
     setError(null);
+    setNotice(null);
     setBusy(true);
     const seq = ++requestSeq.current;
     try {
@@ -262,10 +302,20 @@ export default function InterviewBookingPage() {
         setError("That time was just taken - please pick another.");
         setSelected(null);
         load();
-      } else if (err instanceof ApiError && err.status === 503) {
-        setError("Scheduling is temporarily unavailable - please try again in a bit.");
+      } else if (err instanceof ApiError && err.detail === "already-booked") {
+        // booked in another tab or from the email: show that booking
+        setSelected(null);
+        setRescheduling(false);
+        setNotice("You already booked this interview.");
+        load();
+      } else if (err instanceof ApiError && err.status === 409) {
+        // not-booked (cancelled meanwhile) or cancelled: show the latest state
+        setSelected(null);
+        setRescheduling(false);
+        setNotice("This interview changed since you opened the page. Here is the latest.");
+        load();
       } else {
-        setError(err instanceof Error ? err.message : "Something went wrong");
+        setError(writeErrorCopy(err, "save"));
       }
     } finally {
       setBusy(false);
@@ -274,6 +324,7 @@ export default function InterviewBookingPage() {
 
   async function cancelInterview() {
     setError(null);
+    setNotice(null);
     setBusy(true);
     const seq = ++requestSeq.current;
     try {
@@ -283,7 +334,7 @@ export default function InterviewBookingPage() {
       setConfirmingCancel(false);
     } catch (err) {
       if (seq !== requestSeq.current) return; // superseded by a newer request
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      setError(writeErrorCopy(err, "cancel"));
     } finally {
       setBusy(false);
     }
@@ -306,26 +357,54 @@ export default function InterviewBookingPage() {
     );
   }
 
+  const retry = () => {
+    setLoadError(false);
+    load();
+  };
+
+  const loadErrorBlock = (
+    <div role="alert" className="card mt-6 p-6 text-center">
+      <p className="font-heading text-lg font-semibold">
+        We couldn&apos;t load your interview right now.
+      </p>
+      <p className="mt-2 text-[13px] text-g500">
+        Nothing has changed with your interview. Try again in a moment.
+      </p>
+      <button
+        type="button"
+        onClick={retry}
+        className="mt-4 inline-flex h-9 items-center rounded-md border border-edge px-4 text-[13.5px] font-medium hover:bg-muted-fill/50"
+      >
+        Retry
+      </button>
+    </div>
+  );
+
   if (interview === null) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-surface text-foreground px-4">
-        <div aria-busy="true" className="w-full max-w-[720px] space-y-3">
-          <div className="h-28 animate-pulse rounded-lg bg-muted-fill" />
-          <div className="h-64 animate-pulse rounded-lg bg-muted-fill" />
-        </div>
-      </main>
+      <InterviewFrame>
+        {loadError ? (
+          loadErrorBlock
+        ) : (
+          <div aria-busy="true" aria-label="Loading your interview">
+            <div className="mx-auto h-5 w-28 animate-pulse rounded-sm bg-muted-fill" />
+            <div className="mx-auto mt-6 h-[39px] w-72 max-w-full animate-pulse rounded-sm bg-muted-fill" />
+            <div className="mx-auto mt-1 h-5 w-56 max-w-full animate-pulse rounded-sm bg-muted-fill" />
+            <div className="mt-6 h-28 animate-pulse rounded-lg bg-muted-fill" />
+            <div className="mt-4 h-64 animate-pulse rounded-lg bg-muted-fill" />
+          </div>
+        )}
+      </InterviewFrame>
     );
   }
 
   const showGrid = interview.status === "pending" || (interview.status === "booked" && rescheduling);
 
   return (
-    <main
-      style={brandStyle(interview.brand_primary)}
-      className="flex min-h-screen justify-center bg-surface text-foreground px-4 py-10"
-    >
-      <div className="w-full max-w-[760px]">
+    <InterviewFrame style={brandStyle(interview.brand_primary)}>
         <p className="text-center text-[13px] font-semibold">{interview.company_name}</p>
+
+        {loadError ? loadErrorBlock : null}
 
         {interview.status === "cancelled" ? (
           <div className="card mt-6 p-6 text-center">
@@ -400,6 +479,11 @@ export default function InterviewBookingPage() {
 
             {interview.status === "booked" && !rescheduling ? (
               <div className="card mt-4 p-5">
+                {notice ? (
+                  <p role="status" className="mb-3 text-[13.5px] font-medium">
+                    {notice}
+                  </p>
+                ) : null}
                 <p className="flex items-center gap-2 text-sm font-semibold">
                   <Check aria-hidden className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                   {interview.scheduled_start
@@ -469,11 +553,21 @@ export default function InterviewBookingPage() {
                     </button>
                   )}
                 </div>
+                {error ? (
+                  <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">
+                    {error}
+                  </p>
+                ) : null}
               </div>
             ) : null}
 
             {showGrid ? (
               <div className="card mt-4 p-5">
+                {notice ? (
+                  <p role="status" className="mb-4 text-[13.5px] font-medium">
+                    {notice}
+                  </p>
+                ) : null}
                 {rescheduling ? (
                   <p className="mb-4 text-[13px] text-g500">
                     Pick a new time - your current slot stays until you confirm.
@@ -486,6 +580,11 @@ export default function InterviewBookingPage() {
                   onSelect={selectSlot}
                   busy={busy}
                 />
+                {error ? (
+                  <p role="alert" className="mt-4 text-sm text-red-600 dark:text-red-400">
+                    {error}
+                  </p>
+                ) : null}
                 {selected ? (
                   <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-edge pt-4">
                     <p className="text-[13.5px]">
@@ -524,18 +623,11 @@ export default function InterviewBookingPage() {
               </div>
             ) : null}
 
-            {error ? (
-              <p role="alert" className="mt-4 text-center text-sm text-red-600 dark:text-red-400">
-                {error}
-              </p>
-            ) : null}
-
             <p className="mt-6 text-center font-mono text-[10.5px] text-g400">
               Reschedule or cancel any time from this page or the invite email.
             </p>
           </>
         )}
-      </div>
-    </main>
+    </InterviewFrame>
   );
 }
