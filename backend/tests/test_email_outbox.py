@@ -916,3 +916,52 @@ async def test_stored_text_masks_the_candidate_links_but_the_mail_keeps_them(
     assert "tok-secret-123" not in fresh.rendered_text
     plain = FakeSMTP.sent[0].get_body(preferencelist=("plain",))
     assert plain is not None and "https://jobs.example/quiz/tok-secret-123" in plain.get_content()
+
+
+def test_dispatch_mints_a_fresh_status_link_and_masks_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Card "Status links: a fresh link in every candidate email": the token
+    is minted at send time, so a held or retried row still gives the full
+    lifetime from delivery; the stored text masks the link that went out."""
+    from app.core.security import create_status_token, read_status_token
+    from app.services import email as email_service
+
+    application_id = uuid4()
+    queued_url = f"https://jobs.example/application/{create_status_token(uuid4())}"
+    row = EmailOutbox(
+        id=uuid4(),
+        company_id=uuid4(),
+        application_id=application_id,
+        kind="application_received",
+        payload=outbox_service._serialize(
+            {
+                "to": "jane@ganek-ci.dev",
+                "candidate_name": "Jane",
+                "job_title": "Role",
+                "company_name": "Acme",
+                "status_url": queued_url,
+            }
+        ),
+    )
+    sent: list[dict[str, Any]] = []
+
+    def capture(**kwargs: Any) -> None:
+        sent.append(kwargs)
+        email_service.last_rendered.set(("Subject", f"Track: {kwargs['status_url']}"))
+
+    monkeypatch.setattr(email_service, "send_application_received", capture)
+    outbox_service.dispatch(row)
+
+    (mail,) = sent
+    url = str(mail["status_url"])
+    assert url != queued_url and url.startswith("https://jobs.example/application/")
+    assert read_status_token(url.rsplit("/", 1)[1]) == application_id
+    assert row.rendered_text == "Track: https://jobs.example/application/personal-link"
+    # the stored payload is untouched
+    assert row.payload["status_url"] == queued_url
+
+
+def test_fresh_status_url_keeps_a_preview_placeholder() -> None:
+    url = "https://jobs.example/application/personal-link"
+    assert outbox_service.fresh_status_url(url, uuid4()) == url

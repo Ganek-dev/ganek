@@ -123,6 +123,52 @@ def test_application_received_has_the_designed_html_part(
     assert "Sent by Ganek on behalf of Acme Sp. z o.o." in html
 
 
+def test_application_received_carries_the_status_link(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Card "Status links: a fresh link in every candidate email": the
+    confirmation links the status page in both parts."""
+    monkeypatch.setattr(settings, "smtp_host", "mail.example.com")
+    monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
+
+    email_service.send_application_received(
+        to="jane@example.com",
+        candidate_name="Jane",
+        job_title="Backend Engineer",
+        company_name="Acme",
+        status_url="https://jobs.example.com/application/tok-123",
+    )
+
+    text, html = _sent_parts(FakeSMTP.sent[0])
+    assert "Track your application: https://jobs.example.com/application/tok-123" in text
+    assert 'href="https://jobs.example.com/application/tok-123"' in html
+    assert "application status</a>" in html
+
+
+def test_private_links_on_request_has_its_own_opening(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "smtp_host", "mail.example.com")
+    monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
+
+    email_service.send_private_links(
+        to="jane@example.com",
+        candidate_name="Jane",
+        job_title="Backend Engineer",
+        company_name="Acme",
+        status_url="https://jobs.example.com/application/tok-123",
+        requested=True,
+    )
+
+    text, html = _sent_parts(FakeSMTP.sent[0])
+    assert "Someone asked for fresh links to your application" in text
+    assert "Your application is not affected." in html
+    assert "second application" not in text and "second application" not in html
+    assert "https://jobs.example.com/application/tok-123" in text
+    for part in (text, html):
+        assert "\u2014" not in part and "\u2013" not in part
+
+
 def test_application_received_renders_the_template_snapshot(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -63,6 +63,8 @@ from app.schemas.public import (
     QuizStateOut,
     ReissueRequest,
     StatusInterviewOut,
+    StatusLinksReceipt,
+    StatusLinksRequest,
     StatusQuizOut,
     StatusScreeningAnswer,
 )
@@ -502,6 +504,7 @@ async def _apply(
             candidate_name=payload.name,
             job_title=job.title,
             company_name=company.name,
+            status_url=urls.status_url(company, create_status_token(application.id)),
             controller_name=company_service.controller_name(company),
             privacy_url=urls.privacy_notice_url(company),
         )
@@ -1098,6 +1101,23 @@ async def _record_privacy_request(db: DbSession, application: Application, *, ki
         payload={},
     )
     await db.commit()
+
+
+@router.post(
+    "/applications/{token}/links",
+    response_model=StatusLinksReceipt,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[rate_limit("public", lambda: settings.rate_limit_public_per_minute)],
+)
+async def request_status_links(
+    token: str, payload: StatusLinksRequest, db: DbSession
+) -> StatusLinksReceipt:
+    """The expired or incomplete status link's way back (card "Status links:
+    a fresh link in every candidate email and a way to get one back"): fresh
+    links go to the address on file for every open application there, and
+    the answer never says whether there was one."""
+    await private_links.recover(db, token, str(payload.email))
+    return StatusLinksReceipt(status="received")
 
 
 @router.post(

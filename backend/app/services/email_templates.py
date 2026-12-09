@@ -273,6 +273,8 @@ def sample_context(company: Company, job_title: str, kind: str) -> dict[str, Any
             brand_primary=brand,
             status_url=urls.status_url(company, PREVIEW_LINK_PLACEHOLDER),
         )
+    elif kind == "application_received":
+        context.update(status_url=urls.status_url(company, PREVIEW_LINK_PLACEHOLDER))
     elif kind == "rejection":
         context.update(careers_url=urls.careers_url(company), completed_assessment=True)
     return context

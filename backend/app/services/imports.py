@@ -27,7 +27,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import urls
-from app.core.security import create_quiz_token
+from app.core.security import create_quiz_token, create_status_token
 from app.core.sources import normalize_source
 from app.models import Application, Candidate, Company, Job
 from app.schemas.public import ApplicationSubmit
@@ -147,6 +147,7 @@ async def _send_invite(
             kind="application_received",
             company_id=company.id,
             application_id=application.id,
+            status_url=urls.status_url(company, create_status_token(application.id)),
             **common,
         )
 

@@ -1435,6 +1435,13 @@ export const publicApplications = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  /** Expired or cut-off link: mails fresh links to the address on file.
+   * Always the same answer, whether or not there was an application. */
+  requestLinks: (token: string, email: string) =>
+    request<{ status: string }>(`/api/v1/public/applications/${token}/links`, {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    }),
   /** Art. 15: asks the company for a copy - notify-only, never a download. */
   requestData: (token: string) =>
     request<{ status: string }>(`/api/v1/public/applications/${token}/request-data`, {

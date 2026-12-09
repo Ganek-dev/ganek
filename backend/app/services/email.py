@@ -91,6 +91,7 @@ def send_application_received(
     candidate_name: str,
     job_title: str,
     company_name: str,
+    status_url: str | None = None,
     controller_name: str | None = None,
     privacy_url: str | None = None,
     template_id: str | None = None,
@@ -99,6 +100,7 @@ def send_application_received(
     data_origin: str | None = None,
 ) -> None:
     """Confirmation for a job without an assessment, in the neutral card.
+    Carries the status link; rows queued before it existed have none.
     Templated like the stage mails: the outbox snapshots the workspace's
     default at queue time; rows queued before that fall back to the
     built-in."""
@@ -112,6 +114,7 @@ def send_application_received(
             "candidate_name": candidate_name,
             "job_title": job_title,
             "company_name": company_name,
+            "status_url": status_url,
             "controller_name": controller_name,
             "privacy_url": privacy_url,
             "data_origin": data_origin,
@@ -1313,12 +1316,16 @@ def send_private_links(
     brand_primary: str | None = None,
     controller_name: str | None = None,
     privacy_url: str | None = None,
+    requested: bool = False,
 ) -> None:
     """Someone applied again with an address that already has an application
     (card "Duplicate application: recover instead of dead end"): send the
     private links back to that address. The status link always; the
     assessment link only while it can still be taken. Says plainly that
-    nothing changed, since the second submit may not have been the candidate."""
+    nothing changed, since the second submit may not have been the candidate.
+    ``requested``: asked for from the expired-link page instead (card
+    "Status links: a fresh link in every candidate email"), same links,
+    its own opening."""
     brand = brand_primary or DEFAULT_BRAND_PRIMARY
     brand_fg = _brand_foreground(brand)
     safe_candidate = escape(candidate_name)
@@ -1331,14 +1338,33 @@ def send_private_links(
         else ""
     )
     quiz_text = f"Your assessment{open_until}: {quiz_url}\n" if quiz_url else ""
+    if requested:
+        opening_text = (
+            f"Someone asked for fresh links to your application for the\n"
+            f"{job_title} position at {company_name}. Your application is not\n"
+            f"affected. Here are your private links.\n"
+        )
+        opening_html = (
+            f"Hi {safe_candidate} - someone asked for fresh links to your application "
+            f'for the <b style="font-weight: 600;">{safe_job}</b> position at '
+            f"{safe_company}. Your application is not affected. Here are your private links."
+        )
+    else:
+        opening_text = (
+            f"We received a second application for the {job_title} position at\n"
+            f"{company_name} from this email address. Your first application is\n"
+            f"already in, so nothing was added or changed. Here are your private\n"
+            f"links again.\n"
+        )
+        opening_html = (
+            f"Hi {safe_candidate} - we received a second application for the "
+            f'<b style="font-weight: 600;">{safe_job}</b> position at {safe_company} '
+            "from this email address. Your first application is already in, so nothing "
+            "was added or changed. Here are your private links again."
+        )
     body = (
         f"Hi {candidate_name},\n"
-        f"\n"
-        f"We received a second application for the {job_title} position at\n"
-        f"{company_name} from this email address. Your first application is\n"
-        f"already in, so nothing was added or changed. Here are your private\n"
-        f"links again.\n"
-        f"\n"
+        f"\n" + opening_text + f"\n"
         f"Your application status: {status_url}\n"
         f"{quiz_text}"
         f"\n"
@@ -1364,12 +1390,7 @@ def send_private_links(
     content = (
         '<h1 style="margin: 22px 0 0; font-size: 22px; line-height: 1.25; font-weight: 600;">'
         "Your application links</h1>"
-        + _paragraph(
-            f"Hi {safe_candidate} - we received a second application for the "
-            f'<b style="font-weight: 600;">{safe_job}</b> position at {safe_company} '
-            "from this email address. Your first application is already in, so nothing "
-            "was added or changed. Here are your private links again."
-        )
+        + _paragraph(opening_html)
         + '<div style="margin-top: 8px;">'
         + (
             button(quiz_url, f"Open your assessment{escape(open_until)}", primary=True)
