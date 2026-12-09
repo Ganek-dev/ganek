@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import {
   billingApi,
@@ -18,7 +18,8 @@ import { trialDaysLeft, trialDaysText } from "@/lib/trial";
  * configured (`billing_enabled`). Stripe holds the truth: choosing a plan
  * opens Stripe Checkout, everything after that (plan change, card,
  * invoices, cancel) opens the Stripe customer portal. No prices are shown
- * here; Checkout shows what the operator set up in Stripe. */
+ * here; Checkout shows what the operator set up in Stripe. Without billing
+ * the page sends the visitor to Branding instead of showing a dead end. */
 
 const PLAN_LABEL: Record<PlanOut["plan"], string> = {
   free: "Free",
@@ -67,6 +68,7 @@ async function loadBilling(): Promise<Loaded> {
 
 function BillingSettings() {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const returnedFromCheckout = searchParams.get("checkout") === "success";
   const [plan, setPlan] = useState<PlanOut | null>(null);
   const [billing, setBilling] = useState<BillingOut | null>(null);
@@ -83,11 +85,14 @@ function BillingSettings() {
 
   useEffect(() => {
     loadBilling()
-      .then(show)
+      .then((next) => {
+        if (!next.plan.billing_enabled) router.replace("/admin/branding");
+        else show(next);
+      })
       .catch((err: unknown) =>
         setError(err instanceof Error ? err.message : "Failed to load billing"),
       );
-  }, [show]);
+  }, [router, show]);
 
   useEffect(() => {
     if (!returnedFromCheckout) return;
@@ -172,138 +177,130 @@ function BillingSettings() {
         </p>
       ) : null}
 
-      {!plan.billing_enabled ? (
-        <p data-testid="billing-off" className={hintCls}>
-          Billing is not enabled on this instance.
+      {waiting === true ? (
+        <p role="status" data-testid="billing-waiting" className="text-sm text-g700">
+          Payment received. Waiting for Stripe to confirm the new plan...
         </p>
+      ) : null}
+      {waiting === false ? (
+        <p role="status" data-testid="billing-slow" className="text-sm text-g700">
+          Stripe has not confirmed the new plan yet. It usually lands within a minute;
+          reload this page to check.
+        </p>
+      ) : null}
+
+      <div className="card space-y-2 p-4">
+        <p className={labelCls}>Current plan</p>
+        <p data-testid="billing-plan" className="text-[15px] font-semibold">
+          {trialEnd ? "Team trial" : PLAN_LABEL[plan.plan]}
+        </p>
+        <p className={hintCls}>{limitText(plan)}</p>
+        {trialEnd ? (
+          <p data-testid="billing-trial" className={hintCls}>
+            {trialDaysText(trialDaysLeft(trialEnd))}, ends{" "}
+            {new Date(trialEnd).toLocaleDateString()}. After it the company is on Free
+            again: no job is closed, new publishes wait until 1 job is live.
+          </p>
+        ) : null}
+        {status ? (
+          <p data-testid="billing-status" className={hintCls}>
+            Subscription: {status}
+            {billing?.current_period_end && billing.status !== "canceled"
+              ? `, renews ${new Date(billing.current_period_end).toLocaleDateString()}`
+              : ""}
+          </p>
+        ) : null}
+      </div>
+
+      {paid ? (
+        <div className="card space-y-3 p-4">
+          <p className={hintCls}>
+            Change the plan, update the card, download invoices or cancel in the Stripe
+            billing portal. Canceling never closes or deletes anything: jobs stay live,
+            new publishes wait until you are within the Free limit.
+          </p>
+          <button
+            type="button"
+            className={secondaryCls}
+            disabled={busy || !billing?.can_manage}
+            onClick={() => go(billingApi.portal)}
+          >
+            Manage billing
+          </button>
+        </div>
       ) : (
         <>
-          {waiting === true ? (
-            <p role="status" data-testid="billing-waiting" className="text-sm text-g700">
-              Payment received. Waiting for Stripe to confirm the new plan...
-            </p>
-          ) : null}
-          {waiting === false ? (
-            <p role="status" data-testid="billing-slow" className="text-sm text-g700">
-              Stripe has not confirmed the new plan yet. It usually lands within a minute;
-              reload this page to check.
-            </p>
-          ) : null}
-
-          <div className="card space-y-2 p-4">
-            <p className={labelCls}>Current plan</p>
-            <p data-testid="billing-plan" className="text-[15px] font-semibold">
-              {trialEnd ? "Team trial" : PLAN_LABEL[plan.plan]}
-            </p>
-            <p className={hintCls}>{limitText(plan)}</p>
-            {trialEnd ? (
-              <p data-testid="billing-trial" className={hintCls}>
-                {trialDaysText(trialDaysLeft(trialEnd))}, ends{" "}
-                {new Date(trialEnd).toLocaleDateString()}. After it the company is on Free
-                again: no job is closed, new publishes wait until 1 job is live.
-              </p>
-            ) : null}
-            {status ? (
-              <p data-testid="billing-status" className={hintCls}>
-                Subscription: {status}
-                {billing?.current_period_end && billing.status !== "canceled"
-                  ? `, renews ${new Date(billing.current_period_end).toLocaleDateString()}`
-                  : ""}
-              </p>
-            ) : null}
-          </div>
-
-          {paid ? (
-            <div className="card space-y-3 p-4">
+        {billing?.can_start_trial ? (
+          <div className="card space-y-3 p-4">
+            <div>
+              <p className={labelCls}>Try Team free</p>
               <p className={hintCls}>
-                Change the plan, update the card, download invoices or cancel in the Stripe
-                billing portal. Canceling never closes or deletes anything: jobs stay live,
-                new publishes wait until you are within the Free limit.
+                14 days of Team (no live job limit), no card needed. Once per company;
+                afterwards you are on Free again and nothing is closed.
               </p>
-              <button
-                type="button"
-                className={secondaryCls}
-                disabled={busy || !billing?.can_manage}
-                onClick={() => go(billingApi.portal)}
-              >
-                Manage billing
-              </button>
             </div>
-          ) : (
-            <>
-            {billing?.can_start_trial ? (
-              <div className="card space-y-3 p-4">
-                <div>
-                  <p className={labelCls}>Try Team free</p>
-                  <p className={hintCls}>
-                    14 days of Team (no live job limit), no card needed. Once per company;
-                    afterwards you are on Free again and nothing is closed.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className={secondaryCls}
-                  disabled={busy}
-                  onClick={startTrial}
-                >
-                  Start 14-day Team trial
-                </button>
-              </div>
-            ) : null}
-            <div className="card space-y-3 p-4">
-              <div>
-                <p className={labelCls}>Upgrade</p>
-                <p className={hintCls}>
-                  Starter allows 5 live jobs, Team has no limit. Payment and VAT are handled
-                  by Stripe; prices are shown at checkout.
-                </p>
-              </div>
-              <fieldset className="flex gap-4 text-[13px]">
-                <legend className="sr-only">Billing interval</legend>
-                {(["month", "year"] as const).map((value) => (
-                  <label key={value} className="inline-flex items-center gap-1.5">
-                    <input
-                      type="radio"
-                      name="interval"
-                      value={value}
-                      checked={interval === value}
-                      onChange={() => setInterval_(value)}
-                    />
-                    {value === "month" ? "Monthly" : "Yearly"}
-                  </label>
-                ))}
-              </fieldset>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className={primaryCls}
-                  disabled={busy}
-                  onClick={() => go(() => billingApi.checkout("starter", interval))}
-                >
-                  Choose Starter
-                </button>
-                <button
-                  type="button"
-                  className={primaryCls}
-                  disabled={busy}
-                  onClick={() => go(() => billingApi.checkout("team", interval))}
-                >
-                  Choose Team
-                </button>
-              </div>
-              {billing?.can_manage ? (
-                <button
-                  type="button"
-                  className={secondaryCls}
-                  disabled={busy}
-                  onClick={() => go(billingApi.portal)}
-                >
-                  Past invoices
-                </button>
-              ) : null}
-            </div>
-            </>
-          )}
+            <button
+              type="button"
+              className={secondaryCls}
+              disabled={busy}
+              onClick={startTrial}
+            >
+              Start 14-day Team trial
+            </button>
+          </div>
+        ) : null}
+        <div className="card space-y-3 p-4">
+          <div>
+            <p className={labelCls}>Upgrade</p>
+            <p className={hintCls}>
+              Starter allows 5 live jobs, Team has no limit. Payment and VAT are handled
+              by Stripe; prices are shown at checkout.
+            </p>
+          </div>
+          <fieldset className="flex gap-4 text-[13px]">
+            <legend className="sr-only">Billing interval</legend>
+            {(["month", "year"] as const).map((value) => (
+              <label key={value} className="inline-flex items-center gap-1.5">
+                <input
+                  type="radio"
+                  name="interval"
+                  value={value}
+                  checked={interval === value}
+                  onChange={() => setInterval_(value)}
+                />
+                {value === "month" ? "Monthly" : "Yearly"}
+              </label>
+            ))}
+          </fieldset>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={primaryCls}
+              disabled={busy}
+              onClick={() => go(() => billingApi.checkout("starter", interval))}
+            >
+              Choose Starter
+            </button>
+            <button
+              type="button"
+              className={primaryCls}
+              disabled={busy}
+              onClick={() => go(() => billingApi.checkout("team", interval))}
+            >
+              Choose Team
+            </button>
+          </div>
+          {billing?.can_manage ? (
+            <button
+              type="button"
+              className={secondaryCls}
+              disabled={busy}
+              onClick={() => go(billingApi.portal)}
+            >
+              Past invoices
+            </button>
+          ) : null}
+        </div>
         </>
       )}
     </section>

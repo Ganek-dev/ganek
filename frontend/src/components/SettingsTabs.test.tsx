@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { companyApi, type PlanOut } from "@/lib/api";
@@ -50,6 +50,27 @@ describe("SettingsTabs", () => {
     render(<SettingsTabs />);
     await screen.findByRole("link", { name: "Branding" });
     await Promise.resolve();
+    expect(screen.queryByRole("link", { name: "Billing" })).toBeNull();
+  });
+
+  it("never shows Billing when billing is off, on any pathname", async () => {
+    mocked.plan.mockResolvedValue(plan(false));
+    for (const path of ["/admin/billing", "/admin/billing/", "/admin/branding", "/admin/account"]) {
+      pathname = path;
+      const view = render(<SettingsTabs />);
+      await screen.findByRole("link", { name: "Branding" });
+      await waitFor(() => expect(mocked.plan).toHaveBeenCalled());
+      await Promise.resolve();
+      expect(screen.queryByRole("link", { name: "Billing" })).toBeNull();
+      view.unmount();
+    }
+  });
+
+  it("keeps Billing out while the plan is unknown, also on /admin/billing", async () => {
+    pathname = "/admin/billing";
+    mocked.plan.mockReturnValue(new Promise(() => {}));
+    render(<SettingsTabs />);
+    expect(await screen.findByRole("link", { name: "Branding" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Billing" })).toBeNull();
   });
 

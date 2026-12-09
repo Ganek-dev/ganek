@@ -1177,6 +1177,17 @@ describe("AdminLayout in German", () => {
     expect(lines[0]).not.toHaveAttribute("role");
   });
 
+  it("leaves the not-translated line of a settings page to the settings frame", async () => {
+    pathname = "/admin/emails";
+    render(
+      <AdminLayout>
+        <p>page content</p>
+      </AdminLayout>,
+    );
+    await screen.findByText("page content");
+    expect(screen.queryByTestId("not-translated")).not.toBeInTheDocument();
+  });
+
   it("marks a translated page German and drops the not-translated line", async () => {
     pathname = "/admin/account";
     render(

@@ -7,9 +7,13 @@ import { billingApi, companyApi, type BillingOut, type PlanOut } from "@/lib/api
 import BillingSettingsPage from "./page";
 
 let search = "";
+const replace = vi.fn();
+// next/navigation hands out one router for the page's lifetime
+const router = { replace };
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/billing",
+  useRouter: () => router,
   useSearchParams: () => new URLSearchParams(search),
 }));
 
@@ -167,11 +171,13 @@ describe("BillingSettingsPage", () => {
     expect(screen.getByRole("button", { name: "Choose Starter" })).toBeEnabled();
   });
 
-  it("says billing is off when the instance has no Stripe", async () => {
+  it("sends the visitor to Branding when the instance has no Stripe", async () => {
     mockedCompany.plan.mockResolvedValue(makePlan({ billing_enabled: false }));
     render(<BillingSettingsPage />);
-    expect(await screen.findByTestId("billing-off")).toBeInTheDocument();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/admin/branding"));
     expect(mockedBilling.get).not.toHaveBeenCalled();
+    expect(screen.queryByText(/not enabled/)).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("polls the plan after Checkout until the webhook upgraded it", async () => {
