@@ -16,6 +16,7 @@ import DevelopersPage from "./page";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/developers",
+  useRouter: () => ({ push: vi.fn() }),
 }));
 
 vi.mock("@/lib/api", async (importOriginal) => {
