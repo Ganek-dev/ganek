@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Check } from "lucide-react";
 
@@ -11,8 +11,9 @@ import { brandStyle } from "@/lib/brand";
 import { answeredSummary } from "@/lib/quiz-progress";
 
 /** Candidate status page, handoff screen 21: private magic-link page with a
- * vertical timeline (received -> assessment -> under review -> decision) and a
- * two-step withdraw. Candidate-facing: never shows a score. */
+ * vertical timeline (received -> assessment -> under review -> decision), a
+ * withdraw and a deletion request that each ask first in an inline panel.
+ * Candidate-facing: never shows a score. */
 
 const RED = "var(--danger)";
 
@@ -82,7 +83,7 @@ function ActionLink({
     <a
       href={href}
       className={
-        "mt-2.5 inline-flex h-9 items-center rounded-md px-4 text-[13.5px] font-semibold " +
+        "mt-2.5 inline-flex h-11 items-center rounded-md px-4 text-[13.5px] font-semibold " +
         (secondary
           ? "border border-edge text-foreground hover:bg-muted-fill/50"
           : "bg-brand text-brand-foreground hover:brightness-[0.94]")
@@ -137,7 +138,7 @@ function LoadError({ onRetry }: { onRetry: () => void }) {
       <button
         type="button"
         onClick={onRetry}
-        className="mt-3 inline-flex h-9 items-center rounded-md border border-edge px-4 text-[13.5px] font-medium hover:bg-muted-fill/50"
+        className="mt-3 inline-flex h-11 items-center rounded-md border border-edge px-4 text-[13.5px] font-medium hover:bg-muted-fill/50"
       >
         Retry
       </button>
@@ -160,6 +161,71 @@ function requestErrorCopy(err: unknown): string {
     return "Too many tries. Wait a minute, then try again.";
   }
   return "We couldn't send your request just now. Try again in a moment.";
+}
+
+/** The inline ask-first panel for withdrawing and for a deletion request:
+ * full width under the divider, a question, the consequence in one line and
+ * stacked buttons on phones. The safe choice takes focus when it opens. */
+function ConfirmPanel({
+  id,
+  title,
+  body,
+  keepLabel,
+  confirmLabel,
+  busyLabel,
+  busy,
+  onKeep,
+  onConfirm,
+}: {
+  id: string;
+  title: string;
+  body: string;
+  keepLabel: string;
+  confirmLabel: string;
+  busyLabel: string;
+  busy: boolean;
+  onKeep: () => void;
+  onConfirm: () => void;
+}) {
+  const keepRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    keepRef.current?.focus();
+  }, []);
+  return (
+    <div
+      role="group"
+      aria-labelledby={`${id}-title`}
+      aria-describedby={`${id}-body`}
+      className="mt-4 rounded-lg border border-edge px-5 py-4"
+    >
+      <h2 id={`${id}-title`} className="text-[15px] leading-6 font-semibold">
+        {title}
+      </h2>
+      <p id={`${id}-body`} className="mt-1 text-[13.5px] leading-5 text-g600">
+        {body}
+      </p>
+      <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">
+        <button
+          ref={keepRef}
+          type="button"
+          onClick={onKeep}
+          disabled={busy}
+          className="inline-flex min-h-11 items-center justify-center rounded-md border border-edge px-4 text-[13.5px] font-medium hover:bg-muted-fill/50"
+        >
+          {keepLabel}
+        </button>
+        <button
+          type="button"
+          onClick={onConfirm}
+          disabled={busy}
+          className="inline-flex min-h-11 items-center justify-center rounded-md border px-4 text-[13.5px] font-semibold disabled:opacity-60"
+          style={{ color: RED, borderColor: RED }}
+        >
+          {busy ? busyLabel : confirmLabel}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 const SENT_NOTICE = "If that address has an open application, we've emailed your links.";
@@ -254,6 +320,22 @@ export default function StatusPage() {
   const [requestBusy, setRequestBusy] = useState(false);
   const [requestNotice, setRequestNotice] = useState<string | null>(null);
   const [cvReplaced, setCvReplaced] = useState(false);
+  const [confirmingDeletion, setConfirmingDeletion] = useState(false);
+  const [justWithdrew, setJustWithdrew] = useState(false);
+  const withdrawTriggerRef = useRef<HTMLButtonElement>(null);
+  const deletionTriggerRef = useRef<HTMLButtonElement>(null);
+  const withdrawnNoticeRef = useRef<HTMLParagraphElement>(null);
+  const requestNoticeRef = useRef<HTMLParagraphElement>(null);
+
+  // after a withdraw or a privacy request the buttons that were pressed are
+  // gone: move focus to the line that says what happened, so it is announced
+  // and keyboard users are not dropped on the body
+  useEffect(() => {
+    if (justWithdrew) withdrawnNoticeRef.current?.focus();
+  }, [justWithdrew]);
+  useEffect(() => {
+    if (requestNotice) requestNoticeRef.current?.focus();
+  }, [requestNotice]);
 
   const load = useCallback(() => {
     publicApplications
@@ -279,11 +361,12 @@ export default function StatusPage() {
           ? publicApplications.requestData(token)
           : publicApplications.requestDeletion(token);
       call
-        .then(() =>
+        .then(() => {
+          setConfirmingDeletion(false);
           setRequestNotice(
             `We've sent your request to ${companyName}. They'll respond within a month.`,
-          ),
-        )
+          );
+        })
         .catch((err: unknown) => setRequestError(requestErrorCopy(err)))
         .finally(() => setRequestBusy(false));
     },
@@ -297,6 +380,7 @@ export default function StatusPage() {
       .withdraw(token)
       .then(() => {
         setConfirming(false);
+        setJustWithdrew(true);
         load();
       })
       .catch((err: unknown) => {
@@ -309,6 +393,15 @@ export default function StatusPage() {
   }, [token, load]);
 
   if (invalid) return <ExpiredLink token={token} />;
+  const keepApplication = () => {
+    setConfirming(false);
+    // the trigger is back on the next render: return focus to it
+    requestAnimationFrame(() => withdrawTriggerRef.current?.focus());
+  };
+  const keepData = () => {
+    setConfirmingDeletion(false);
+    requestAnimationFrame(() => deletionTriggerRef.current?.focus());
+  };
   const retry = () => {
     setLoadError(false);
     load();
@@ -621,42 +714,46 @@ export default function StatusPage() {
           ))}
         </div>
 
-        <div className="mt-9 flex items-center justify-between border-t border-edge pt-5">
+        <div className="mt-9 flex flex-col gap-2 border-t border-edge pt-5 sm:flex-row sm:items-center sm:justify-between">
           <span className="font-mono text-[11px] text-g400">
             This link is private to you - no account needed.
           </span>
-          {withdrawn || decided ? null : confirming ? (
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setConfirming(false)}
-                disabled={busy}
-                className="text-[13px] text-g500 hover:text-foreground"
-              >
-                Keep it
-              </button>
-              <button
-                type="button"
-                onClick={withdraw}
-                disabled={busy}
-                className="text-[13px] font-medium"
-                style={{ color: RED }}
-              >
-                Yes, withdraw
-              </button>
-            </div>
-          ) : (
+          {withdrawn || decided || confirming ? null : (
             <button
+              ref={withdrawTriggerRef}
               type="button"
               onClick={() => setConfirming(true)}
-              className="text-[13px] text-g500 hover:text-foreground"
+              className="-mx-2 inline-flex min-h-11 items-center self-start px-2 text-[13px] text-g500 hover:text-foreground sm:self-auto"
             >
               Withdraw application
             </button>
           )}
         </div>
+        {confirming && !withdrawn && !decided ? (
+          <ConfirmPanel
+            id="withdraw-confirm"
+            title="Withdraw your application?"
+            body={`You can't undo this. ${status.company_name} will see that you withdrew.`}
+            keepLabel="Keep my application"
+            confirmLabel="Yes, withdraw"
+            busyLabel="Withdrawing..."
+            busy={busy}
+            onKeep={keepApplication}
+            onConfirm={withdraw}
+          />
+        ) : null}
+        {justWithdrew ? (
+          <p
+            ref={withdrawnNoticeRef}
+            role="status"
+            tabIndex={-1}
+            className="mt-3 text-[13.5px] font-medium text-g700 outline-none"
+          >
+            {`Your application is withdrawn. ${status.company_name} has been told.`}
+          </p>
+        ) : null}
         {withdrawError ? (
-          <p role="alert" className="mt-2 text-right text-[13px]" style={{ color: RED }}>
+          <p role="alert" className="mt-2 text-[13px]" style={{ color: RED }}>
             {withdrawError}
           </p>
         ) : null}
@@ -664,38 +761,62 @@ export default function StatusPage() {
           <p className="label-overline text-[11px] text-g500">Your data</p>
           {withdrawn ? (
             <p className="mt-2 text-[13px] leading-[20px] text-g600">
-              {`Your application is withdrawn. ${status.company_name} keeps your data for up to ${status.retention_months} months unless you request deletion.`}
-            </p>
-          ) : null}
-          <p className="mt-2 text-[13px] leading-[20px] text-g600">
-            Your data is kept for the period described in the{" "}
-            <a
-              href={status.privacy_url}
-              className="underline hover:text-foreground"
-            >
-              privacy notice
-            </a>
-            , then deleted. You can request deletion sooner.
-          </p>
-          {requestNotice ? (
-            <p role="status" className="mt-2.5 text-[13px] font-medium text-g700">
-              {requestNotice}
+              {`Your application is withdrawn. ${status.company_name} keeps your data for up to ${status.retention_months} months, as described in the `}
+              <a href={status.privacy_url} className="underline hover:text-foreground">
+                privacy notice
+              </a>
+              , then deletes it. You can ask for deletion sooner.
             </p>
           ) : (
-            <div className="mt-2.5 flex flex-wrap items-center gap-4">
+            <p className="mt-2 text-[13px] leading-[20px] text-g600">
+              Your data is kept for the period described in the{" "}
+              <a href={status.privacy_url} className="underline hover:text-foreground">
+                privacy notice
+              </a>
+              , then deleted. You can request deletion sooner.
+            </p>
+          )}
+          {requestNotice ? (
+            <p
+              ref={requestNoticeRef}
+              role="status"
+              tabIndex={-1}
+              className="mt-2.5 text-[13px] font-medium text-g700 outline-none"
+            >
+              {requestNotice}
+            </p>
+          ) : confirmingDeletion ? (
+            <ConfirmPanel
+              id="deletion-confirm"
+              title="Ask for your data to be deleted?"
+              body={
+                closed
+                  ? `We'll send your request to ${status.company_name}. They decide and reply within a month.`
+                  : `We'll send your request to ${status.company_name}. If they delete your data, your application ends with it.`
+              }
+              keepLabel="Keep my data"
+              confirmLabel="Send deletion request"
+              busyLabel="Sending..."
+              busy={requestBusy}
+              onKeep={keepData}
+              onConfirm={() => sendPrivacyRequest("deletion", status.company_name)}
+            />
+          ) : (
+            <div className="mt-1 flex flex-col items-start sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
               <button
                 type="button"
                 disabled={requestBusy}
                 onClick={() => sendPrivacyRequest("data", status.company_name)}
-                className="text-[13px] text-g500 underline hover:text-foreground disabled:opacity-50"
+                className="-mx-2 inline-flex min-h-11 items-center px-2 text-[13px] text-g500 underline hover:text-foreground disabled:opacity-50"
               >
-                Request a copy of my data
+                {requestBusy ? "Sending..." : "Request a copy of my data"}
               </button>
               <button
+                ref={deletionTriggerRef}
                 type="button"
                 disabled={requestBusy}
-                onClick={() => sendPrivacyRequest("deletion", status.company_name)}
-                className="text-[13px] text-g500 underline hover:text-foreground disabled:opacity-50"
+                onClick={() => setConfirmingDeletion(true)}
+                className="-mx-2 inline-flex min-h-11 items-center px-2 text-[13px] text-g500 underline hover:text-foreground disabled:opacity-50"
               >
                 Ask for my data to be deleted
               </button>
