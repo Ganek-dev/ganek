@@ -94,12 +94,15 @@ async def test_status_shows_quiz_progress(client: AsyncClient) -> None:
     assert quiz_token
 
     body = (await client.get(f"/api/v1/public/applications/{status_token}")).json()
+    # the open assessment's own link rides along for the Start assessment button
+    assert body["quiz"].pop("url").startswith("http")
     assert body["quiz"] == {
         "status": "pending",
         "answered": 0,
         "timed_out": 0,
         "total": 2,
         "completed_at": None,
+        "reissue_url": None,
     }
 
     while True:
