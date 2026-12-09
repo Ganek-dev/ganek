@@ -25,6 +25,7 @@ import { ImpersonationBanner } from "@/components/ImpersonationBanner";
 import { NoticeSlot, type ShellNotice } from "@/components/NoticeSlot";
 import { UserMenu } from "@/components/UserMenu";
 import { careersUrl } from "@/lib/careers";
+import { reviewerHome } from "@/lib/home";
 import { isTranslatedAdminPage, LocaleProvider, richText, useLocale } from "@/lib/i18n/locale";
 import { DEFAULT_LOCALE, INTL_LOCALES, type MessageKey } from "@/lib/i18n/messages";
 import { trialDaysLeft } from "@/lib/trial";
@@ -164,7 +165,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
   }, [router, loadFailed]);
   useEffect(() => {
     // a reviewer is 403 on everything under /admin: send them to their shell
-    if (user?.role === "reviewer") router.replace("/review");
+    if (user?.role === "reviewer") router.replace(reviewerHome(window.location.search));
   }, [user, router]);
   useEffect(() => {
     if (user?.role !== "admin") return;

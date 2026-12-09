@@ -300,6 +300,47 @@ describe("LoginPage", () => {
     expect(push).not.toHaveBeenCalledWith("/admin");
   });
 
+  it("signs a reviewer in and returns them to the candidate from the email", async () => {
+    search = new URLSearchParams({ next: "/review/3f2c9a1e-5b7d-4c2a-9e8f-1a2b3c4d5e6f" });
+    mocked.login.mockResolvedValueOnce({
+      id: "u2",
+      company_id: "c1",
+      email: "max@acme.example",
+      has_password: true,
+      role: "reviewer",
+    });
+    render(<LoginPage />);
+    await userEvent.type(screen.getByLabelText("Email"), "max@acme.example");
+    await userEvent.type(screen.getByLabelText("Password"), "correct-horse-battery");
+    await userEvent.click(screen.getByRole("button", { name: "Log in" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/review/3f2c9a1e-5b7d-4c2a-9e8f-1a2b3c4d5e6f"));
+  });
+
+  it("speaks to a reviewer and offers no new workspace when next is a review page", async () => {
+    search = new URLSearchParams({ next: "/review/3f2c9a1e-5b7d-4c2a-9e8f-1a2b3c4d5e6f" });
+    mocked.providers.mockResolvedValue({
+      google: false,
+      mode: "multi",
+      setup_complete: true,
+      company_name: "Acme Labs",
+    });
+    render(<LoginPage />);
+    await waitFor(() => expect(mocked.providers).toHaveBeenCalled());
+    expect(
+      screen.getByRole("heading", { name: "Sign in to review a candidate" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Create a workspace/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps staff copy for an unsafe review-looking next", async () => {
+    search = new URLSearchParams({ next: "/review/../admin" });
+    mocked.providers.mockResolvedValue({ google: false, mode: "multi" });
+    render(<LoginPage />);
+    await waitFor(() => expect(mocked.providers).toHaveBeenCalled());
+    expect(screen.getByRole("heading", { name: /Log in to your workspace/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Create a workspace/ })).toBeInTheDocument();
+  });
+
   it("names the company and drops the signup link once single mode is set up", async () => {
     mocked.providers.mockResolvedValue({
       google: false,

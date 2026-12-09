@@ -318,6 +318,27 @@ describe("AdminLayout", () => {
     expect(mockedCompany.get).not.toHaveBeenCalled();
   });
 
+  it("sends a reviewer opening a staff scorecard link to that candidate", async () => {
+    mockedApi.me.mockResolvedValue({
+      id: "u2",
+      company_id: "c1",
+      email: "max@acme.example",
+      has_password: true,
+      role: "reviewer",
+    });
+    window.history.pushState({}, "", "/admin/applicants?selected=3f2c9a1e-5b7d-4c2a-9e8f-1a2b3c4d5e6f&scorecard=1");
+    try {
+      render(
+        <AdminLayout>
+          <p>page content</p>
+        </AdminLayout>,
+      );
+      await waitFor(() => expect(replace).toHaveBeenCalledWith("/review/3f2c9a1e-5b7d-4c2a-9e8f-1a2b3c4d5e6f"));
+    } finally {
+      window.history.pushState({}, "", "/");
+    }
+  });
+
   it("warns admins when SMTP is unconfigured, and only then", async () => {
     const company = {
       slug: "acme",
