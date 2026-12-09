@@ -6,25 +6,33 @@ import { Suspense, useState } from "react";
 
 import { AuthShell } from "@/components/AuthShell";
 import { api } from "@/lib/api";
-import { homePath } from "@/lib/home";
+import { homePath, safeNext } from "@/lib/home";
 
 /** Reset password, handoff screen 13c (M5.7 H4 - the real flow at last).
  * Without ?token= this asks for an email and always claims success (the
  * backend never reveals whether an account exists); with ?token= it sets
- * the new password and the backend logs the user straight in. */
+ * the new password and the backend logs the user straight in. A `?next=`
+ * from login (a team invite, say) rides along on the way back to log in. */
 
 const inputCls =
   "h-10 w-full rounded-md border-[1.5px] border-edge bg-surface px-3.5 text-sm outline-none focus:border-accent";
 const buttonCls =
   "mt-1 inline-flex h-[42px] w-full items-center justify-center rounded-md bg-inverse text-[14.5px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50";
 
-const backToLogin = (
-  <Link href="/login" className="font-medium text-accent hover:underline">
-    ← Back to log in
-  </Link>
-);
+function BackToLogin({ next = null }: { next?: string | null }) {
+  return (
+    <Link
+      href={next ? `/login?next=${encodeURIComponent(next)}` : "/login"}
+      className="font-medium text-accent hover:underline"
+    >
+      ← Back to log in
+    </Link>
+  );
+}
 
-function RequestForm() {
+const backToLogin = <BackToLogin />;
+
+function RequestForm({ next }: { next: string | null }) {
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -45,7 +53,7 @@ function RequestForm() {
       <AuthShell
         title="Check your inbox"
         subtitle="If that address has a workspace account, a reset link is on its way. It works for 45 minutes."
-        footer={backToLogin}
+        footer={<BackToLogin next={next} />}
       >
         <p className="text-[13px] leading-[20px] text-g600">
           Nothing arriving? Check spam, or ask your workspace admin to set a new password
@@ -59,7 +67,7 @@ function RequestForm() {
     <AuthShell
       title="Reset your password"
       subtitle="Enter your account email and we'll send a reset link."
-      footer={backToLogin}
+      footer={<BackToLogin next={next} />}
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
         <label className="flex flex-col gap-2">
@@ -154,8 +162,10 @@ function NewPasswordForm({ token }: { token: string }) {
 }
 
 function ResetPage() {
-  const token = useSearchParams().get("token");
-  return token ? <NewPasswordForm token={token} /> : <RequestForm />;
+  const searchParams = useSearchParams();
+  const token = searchParams.get("token");
+  const next = safeNext(searchParams.get("next"));
+  return token ? <NewPasswordForm token={token} /> : <RequestForm next={next} />;
 }
 
 export default function ResetPasswordPage() {

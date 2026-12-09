@@ -392,9 +392,10 @@ describe("InviteAcceptPage", () => {
       mockedApi.me.mockRejectedValue(new ApiError(401, "Not authenticated"));
       render(<InviteAcceptPage />);
       const link = await screen.findByRole("link", { name: "Sign in to join" });
+      // login names and prefills the invited account, then comes back
       expect(link).toHaveAttribute(
         "href",
-        "/login?next=%2Finvite%2Finvite-tok",
+        "/login?next=%2Finvite%2Finvite-tok&email=sofia%40x.dev",
       );
       expect(
         screen.getByText(/already\s+has a Ganek account/),
@@ -415,6 +416,17 @@ describe("InviteAcceptPage", () => {
       );
       expect(mocked.join).toHaveBeenCalledWith("invite-tok");
       await waitFor(() => expect(push).toHaveBeenCalledWith("/admin"));
+    });
+
+    it("puts focus on Join when the invitee comes back signed in", async () => {
+      mockedApi.me.mockResolvedValue(sofia);
+      render(<InviteAcceptPage />);
+      const join = await screen.findByRole("button", {
+        name: "Join Acme Labs",
+      });
+      expect(join).toHaveFocus();
+      // joining stays one deliberate press: nothing happens on its own
+      expect(mocked.join).not.toHaveBeenCalled();
     });
 
     it("shows a refused join without leaving the page", async () => {
@@ -516,7 +528,10 @@ describe("InviteAcceptPage", () => {
       render(<InviteAcceptPage />);
       expect(
         await screen.findByRole("link", { name: "Sign in to go to Acme Labs" }),
-      ).toHaveAttribute("href", "/login?next=%2Finvite%2Finvite-tok");
+      ).toHaveAttribute(
+        "href",
+        "/login?next=%2Finvite%2Finvite-tok&email=sofia%40x.dev",
+      );
     });
 
     it("offers to sign out when someone else is signed in", async () => {

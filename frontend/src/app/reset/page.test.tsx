@@ -37,6 +37,23 @@ describe("ResetPasswordPage", () => {
     });
   });
 
+  it("keeps an invite next on the way back to log in, before and after sending", async () => {
+    search = new URLSearchParams({ next: "/invite/abc.def-1" });
+    render(<ResetPasswordPage />);
+    const href = "/login?next=%2Finvite%2Fabc.def-1";
+    expect(screen.getByRole("link", { name: /Back to log in/ })).toHaveAttribute("href", href);
+    await userEvent.type(screen.getByLabelText("Email"), "sam@globex.example");
+    await userEvent.click(screen.getByRole("button", { name: "Send reset link" }));
+    await screen.findByRole("heading", { name: "Check your inbox" });
+    expect(screen.getByRole("link", { name: /Back to log in/ })).toHaveAttribute("href", href);
+  });
+
+  it("drops an unsafe next from the back link", async () => {
+    search = new URLSearchParams({ next: "https://evil.example" });
+    render(<ResetPasswordPage />);
+    expect(screen.getByRole("link", { name: /Back to log in/ })).toHaveAttribute("href", "/login");
+  });
+
   it("requests a link and claims success without revealing accounts", async () => {
     render(<ResetPasswordPage />);
     await userEvent.type(screen.getByLabelText("Email"), "you@company.com");

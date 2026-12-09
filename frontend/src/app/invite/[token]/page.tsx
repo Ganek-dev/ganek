@@ -87,6 +87,12 @@ function InviteDetails({ invite }: { invite: PublicInvite }) {
   );
 }
 
+/** Login that comes back here, naming and prefilling the invited email. */
+function signInHref(token: string, email: string): string {
+  const query = new URLSearchParams({ next: `/invite/${token}`, email });
+  return `/login?${query.toString()}`;
+}
+
 const SIGN_IN_ERRORS: Record<string, string> = {
   "google-email-mismatch":
     "That Google account doesn't match this invite. Use the Google account for the invited email, or set a password instead.",
@@ -406,10 +412,7 @@ function InviteAcceptForm() {
             </Link>
           </>
         ) : (
-          <Link
-            href={`/login?next=${encodeURIComponent(`/invite/${token}`)}`}
-            className={primaryCls}
-          >
+          <Link href={signInHref(token, invite.email)} className={primaryCls}>
             Sign in to go to {invite.company_name}
           </Link>
         )}
@@ -449,10 +452,12 @@ function InviteAcceptForm() {
                 {error}
               </p>
             ) : null}
+            {/* back from sign-in, joining is one deliberate press away */}
             <button
               type="button"
               onClick={handleJoin}
               disabled={busy}
+              autoFocus
               className="inline-flex h-[42px] w-full items-center justify-center rounded-md bg-inverse text-[14.5px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
             >
               {busy ? "…" : `Join ${invite.company_name}`}
@@ -484,7 +489,7 @@ function InviteAcceptForm() {
           </>
         ) : (
           <Link
-            href={`/login?next=${encodeURIComponent(`/invite/${token}`)}`}
+            href={signInHref(token, invite.email)}
             className="inline-flex h-[42px] w-full items-center justify-center rounded-md bg-inverse text-[14.5px] font-semibold text-inverse-foreground hover:brightness-[0.94]"
           >
             Sign in to join
