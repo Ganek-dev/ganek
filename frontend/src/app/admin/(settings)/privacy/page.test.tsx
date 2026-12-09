@@ -213,18 +213,6 @@ describe("nightly purge note (G3)", () => {
     ).toBeInTheDocument();
   });
 
-  it("sends a test email and reports the outcome", async () => {
-    mocked.testEmail.mockResolvedValue({ sent: true });
-    render(<PrivacySettingsPage />);
-    const button = await screen.findByRole("button", { name: "Send test email to me" });
-    await userEvent.click(button);
-    expect(await screen.findByRole("status")).toHaveTextContent(/check your inbox/i);
-
-    mocked.testEmail.mockRejectedValueOnce(new Error("SMTP send failed: boom"));
-    await userEvent.click(button);
-    expect(await screen.findByText(/SMTP send failed: boom/)).toBeInTheDocument();
-  });
-
   it("says CV scanning is not configured until the scanner is set up", async () => {
     render(<PrivacySettingsPage />);
     expect(await screen.findByText(/Scanning is not configured/)).toBeInTheDocument();
@@ -236,16 +224,6 @@ describe("nightly purge note (G3)", () => {
     expect(await screen.findByText(/Scanning is on/)).toBeInTheDocument();
   });
 
-  it("disables the test send while SMTP is unconfigured", async () => {
-    const company = makeCompany();
-    company.smtp_configured = false;
-    mocked.get.mockResolvedValue(company);
-    render(<PrivacySettingsPage />);
-    expect(
-      await screen.findByRole("button", { name: "Send test email to me" }),
-    ).toBeDisabled();
-    expect(screen.getByText(/SMTP is NOT configured/)).toBeInTheDocument();
-  });
 });
 
 describe("Save, unsaved edits and the contact warning", () => {
@@ -370,6 +348,58 @@ describe("Save, unsaved edits and the contact warning", () => {
   });
 });
 
+describe("privacy story only (decision 2026-12-08)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocked.get.mockResolvedValue(makeCompany());
+    mockedHealth.deep.mockResolvedValue(makeHealth(null));
+    vi.mocked(accessLogApi).list.mockResolvedValue({ items: [], total: 0 });
+    vi.mocked(team).list.mockResolvedValue([]);
+    vi.mocked(api.jobs.list).mockResolvedValue([]);
+  });
+
+  it("no longer shows email delivery or the test send", async () => {
+    render(<PrivacySettingsPage />);
+    await screen.findByLabelText("Legal entity name");
+    expect(screen.queryByRole("heading", { name: "Email delivery" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send test email to me" })).toBeNull();
+    expect(screen.queryByText(/SMTP/)).toBeNull();
+  });
+
+  it("orders notice and contact, retention, candidate requests, Security, access log", async () => {
+    render(<PrivacySettingsPage />);
+    await screen.findByLabelText("Legal entity name");
+    const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(titles.slice(0, 5)).toEqual([
+      "Data controller",
+      "Your own privacy policy",
+      "Retention",
+      "Candidate requests",
+      "CV virus scanning",
+    ]);
+    expect(titles.at(-1)).toBe("Access log");
+    const security = screen.getByText("Security");
+    const scan = screen.getByRole("heading", { name: "CV virus scanning" });
+    const requests = screen.getByRole("heading", { name: "Candidate requests" });
+    expect(requests.compareDocumentPosition(security) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(security.compareDocumentPosition(scan) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("explains export and erasure per applicant and links the compliance guide", async () => {
+    render(<PrivacySettingsPage />);
+    await screen.findByLabelText("Legal entity name");
+    expect(screen.getByText(/Export data \(JSON\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Erase candidate/)).toBeInTheDocument();
+    const docs = screen.getByRole("link", { name: "Compliance guide on ganek.dev" });
+    expect(docs).toHaveAttribute(
+      "href",
+      "https://ganek.dev/compliance/self-hosting-gdpr-guide/#3-operating-duties",
+    );
+    expect(docs).toHaveAttribute("target", "_blank");
+    expect(document.body.textContent).not.toMatch(/GDPR compliant/i);
+  });
+});
+
 describe("PrivacySettingsPage in German", () => {
   const renderGerman = () =>
     render(
@@ -409,7 +439,11 @@ describe("PrivacySettingsPage in German", () => {
     expect(await screen.findByTestId("last-purge")).toHaveTextContent("Letzte Löschung: vor 2 Std.");
     expect(screen.getByLabelText("URL der Datenschutzerklärung")).toBeInTheDocument();
     expect(screen.getByText("Virenprüfung von Lebensläufen")).toBeInTheDocument();
-    expect(screen.getByText(/^SMTP ist eingerichtet/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Anfragen von Bewerberinnen und Bewerbern" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Sicherheit")).toBeInTheDocument();
+    expect(screen.queryByText(/^SMTP ist/)).toBeNull();
     expect(screen.getByRole("link", { name: "Öffentlichen Hinweis ansehen" })).toHaveAttribute(
       "href",
       "/c/acmelabs/privacy",

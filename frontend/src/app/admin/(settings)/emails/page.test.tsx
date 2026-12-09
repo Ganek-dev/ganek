@@ -3,7 +3,13 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { emailTemplates, type EmailKindInfo, type EmailTemplate } from "@/lib/api";
+import {
+  companyApi,
+  emailTemplates,
+  type CompanyAdmin,
+  type EmailKindInfo,
+  type EmailTemplate,
+} from "@/lib/api";
 import { LocaleProvider } from "@/lib/i18n/locale";
 
 import EmailsSettingsPage from "./page";
@@ -25,8 +31,27 @@ vi.mock("@/lib/api", async (importOriginal) => {
       setBuiltinDefault: vi.fn(),
       preview: vi.fn(),
     },
+    companyApi: { get: vi.fn(), testEmail: vi.fn() },
   };
 });
+
+const mockedCompany = vi.mocked(companyApi);
+
+function company(smtpConfigured: boolean): CompanyAdmin {
+  return {
+    screening_questions: [],
+    slug: "acmelabs",
+    mode: "single" as const,
+    smtp_configured: smtpConfigured,
+    name: "Acme Labs",
+    description: "",
+    logo_url: null,
+    website: null,
+    socials: {},
+    theme: {},
+    settings: {},
+  };
+}
 
 const mocked = vi.mocked(emailTemplates);
 
@@ -100,6 +125,7 @@ describe("EmailsSettingsPage", () => {
     mocked.setDefault.mockResolvedValue(template({ id: "t-a", is_default: true }));
     mocked.remove.mockResolvedValue(undefined);
     mocked.setBuiltinDefault.mockResolvedValue(undefined);
+    mockedCompany.get.mockResolvedValue(company(true));
   });
 
   afterEach(() => {
@@ -168,6 +194,7 @@ describe("EmailsSettingsPage", () => {
     render(<EmailsSettingsPage />);
     await screen.findByRole("heading", { name: "Application received" });
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+      "Email delivery",
       "Application received",
       "Assessment invite",
       "Assessment reminder",
@@ -292,5 +319,63 @@ describe("EmailsSettingsPage", () => {
     expect(
       results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
     ).toEqual([]);
+  });
+});
+
+describe("Email delivery on Emails (moved from Privacy)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocked.list.mockResolvedValue({ kinds: KINDS });
+    mockedCompany.get.mockResolvedValue(company(true));
+  });
+
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("renders the delivery card above the templates and sends a test email", async () => {
+    render(<EmailsSettingsPage />);
+    const button = await screen.findByRole("button", { name: "Send test email to me" });
+    expect(await screen.findByText(/SMTP is configured/)).toBeInTheDocument();
+    const delivery = screen.getByRole("heading", { name: "Email delivery" });
+    const first = await screen.findByRole("heading", { name: "Application received" });
+    expect(delivery.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    mockedCompany.testEmail.mockResolvedValue({ sent: true });
+    await userEvent.click(button);
+    expect(await screen.findByRole("status")).toHaveTextContent(/check your inbox/i);
+
+    mockedCompany.testEmail.mockRejectedValueOnce(new Error("SMTP send failed: boom"));
+    await userEvent.click(button);
+    expect(await screen.findByText(/SMTP send failed: boom/)).toBeInTheDocument();
+  });
+
+  it("disables the test send while SMTP is unconfigured", async () => {
+    mockedCompany.get.mockResolvedValue(company(false));
+    render(<EmailsSettingsPage />);
+    expect(await screen.findByText(/SMTP is NOT configured/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send test email to me" })).toBeDisabled();
+  });
+
+  it("keeps the templates usable when the delivery status cannot load", async () => {
+    mockedCompany.get.mockRejectedValue(new Error("Forbidden"));
+    render(<EmailsSettingsPage />);
+    await screen.findByRole("heading", { name: "Application received" });
+    await waitFor(() => expect(screen.queryByTestId("email-delivery")).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("speaks German on the delivery card", async () => {
+    window.localStorage.setItem("ganek.admin.locale", "de");
+    render(
+      <LocaleProvider>
+        <EmailsSettingsPage />
+      </LocaleProvider>,
+    );
+    expect(await screen.findByRole("heading", { name: "E-Mail-Zustellung" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Test-E-Mail an mich senden" }),
+    ).toBeEnabled();
+    expect(screen.getByText(/^SMTP ist eingerichtet/)).toBeInTheDocument();
   });
 });

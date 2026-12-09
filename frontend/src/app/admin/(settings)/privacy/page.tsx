@@ -14,6 +14,10 @@ import { formatAge, useLocale } from "@/lib/i18n/locale";
  * window, optional own-policy link. The notice itself lives on the public
  * careers site; this tab only feeds it. */
 
+/** The access and erasure how-to in the self-hosting GDPR guide. */
+const COMPLIANCE_GUIDE_URL =
+  "https://ganek.dev/compliance/self-hosting-gdpr-guide/#3-operating-duties";
+
 const RETENTION_DEFAULT = 6;
 /** The explicit choices next to the default; a stored value outside this
  * list (set before the list was shortened) is kept as its own option. */
@@ -63,8 +67,6 @@ export default function PrivacySettingsPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [testBusy, setTestBusy] = useState(false);
-  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
   // undefined = still loading, null = never ran or unknown (deep health failed)
   const [lastPurgeAt, setLastPurgeAt] = useState<string | null | undefined>(undefined);
   const [purgeKnown, setPurgeKnown] = useState(true);
@@ -90,22 +92,6 @@ export default function PrivacySettingsPage() {
     setRetention(form.retention);
     setPolicyUrl(form.policyUrl);
     setSavedForm(form);
-  }
-
-  async function sendTest() {
-    setTestResult(null);
-    setTestBusy(true);
-    try {
-      await companyApi.testEmail();
-      setTestResult({ ok: true, message: t("privacy.testSent") });
-    } catch (err) {
-      setTestResult({
-        ok: false,
-        message: err instanceof Error ? err.message : t("privacy.testFailed"),
-      });
-    } finally {
-      setTestBusy(false);
-    }
   }
 
   useEffect(() => {
@@ -240,6 +226,27 @@ export default function PrivacySettingsPage() {
 
       <div className="card space-y-3 p-4">
         <div>
+          <h2 className="card-title">{t("privacy.policyTitle")}</h2>
+          <p className={hintCls}>{t("privacy.policyHint")}</p>
+        </div>
+        <div>
+          <label htmlFor="policy-url" className="mb-1 block text-[12.5px] font-medium text-g700">
+            {t("privacy.policyUrl")}
+          </label>
+          <input
+            id="policy-url"
+            type="url"
+            value={policyUrl}
+            onChange={(event) => setPolicyUrl(event.target.value)}
+            placeholder="https://yourcompany.com/privacy"
+            spellCheck={false}
+            className={inputCls}
+          />
+        </div>
+      </div>
+
+      <div className="card space-y-3 p-4">
+        <div>
           <h2 className="card-title">{t("privacy.retentionTitle")}</h2>
           <p className={hintCls}>{t("privacy.retentionHint")}</p>
         </div>
@@ -281,27 +288,6 @@ export default function PrivacySettingsPage() {
         </div>
       </div>
 
-      <div className="card space-y-3 p-4">
-        <div>
-          <h2 className="card-title">{t("privacy.policyTitle")}</h2>
-          <p className={hintCls}>{t("privacy.policyHint")}</p>
-        </div>
-        <div>
-          <label htmlFor="policy-url" className="mb-1 block text-[12.5px] font-medium text-g700">
-            {t("privacy.policyUrl")}
-          </label>
-          <input
-            id="policy-url"
-            type="url"
-            value={policyUrl}
-            onChange={(event) => setPolicyUrl(event.target.value)}
-            placeholder="https://yourcompany.com/privacy"
-            spellCheck={false}
-            className={inputCls}
-          />
-        </div>
-      </div>
-
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
@@ -332,43 +318,32 @@ export default function PrivacySettingsPage() {
         ) : null}
       </div>
 
+      <div className="card space-y-3 p-4">
+        <div>
+          <h2 className="card-title">{t("privacy.requestsTitle")}</h2>
+          <p className={hintCls}>{t("privacy.requestsHint")}</p>
+        </div>
+        <ul className="list-disc space-y-1.5 pl-5 text-[13px] leading-[19px] text-g700">
+          <li>{t("privacy.requestsExport")}</li>
+          <li>{t("privacy.requestsErase")}</li>
+        </ul>
+        <a
+          href={COMPLIANCE_GUIDE_URL}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1.5 text-[13px] font-medium text-g600 underline underline-offset-2 hover:text-g700"
+        >
+          <ExternalLink aria-hidden className="h-3.5 w-3.5 shrink-0" />
+          {t("privacy.requestsDocs")}
+        </a>
+      </div>
+
+      <p className="label-overline pt-2 text-g500">{t("privacy.securityHeading")}</p>
       <div className="card space-y-1 p-4">
         <h2 className="card-title">{t("privacy.scanTitle")}</h2>
         <p className={hintCls}>
           {company.cv_scanning_configured ? t("privacy.scanOn") : t("privacy.scanOff")}
         </p>
-      </div>
-
-      <div className="card space-y-3 p-4">
-        <div>
-          <h2 className="card-title">{t("privacy.deliveryTitle")}</h2>
-          <p className={hintCls}>
-            {company.smtp_configured ? t("privacy.smtpOn") : t("privacy.smtpOff")}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={sendTest}
-            disabled={testBusy || !company.smtp_configured}
-            aria-busy={testBusy || undefined}
-            className="inline-flex min-h-9 items-center rounded-md border border-edge bg-surface px-3 py-1.5 text-left text-[13px] font-medium text-g700 hover:bg-muted-fill disabled:opacity-50"
-          >
-            {testBusy ? t("privacy.sending") : t("privacy.sendTest")}
-          </button>
-          {testResult ? (
-            <p
-              role="status"
-              className={`text-[12.5px] ${
-                testResult.ok
-                  ? "text-emerald-700 dark:text-emerald-400"
-                  : "text-red-600 dark:text-red-400"
-              }`}
-            >
-              {testResult.message}
-            </p>
-          ) : null}
-        </div>
       </div>
 
       <AccessLogSection now={new Date()} />
