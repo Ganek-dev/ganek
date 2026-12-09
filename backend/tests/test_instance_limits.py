@@ -1,11 +1,17 @@
 """GET /auth/providers also tells the signup page which per-tenant limits
 this instance enforces (card B3: strangers see "what you get" before they
-sign up). DB-free: the client engine connects lazily."""
+sign up). DB-free: the client engine connects lazily, and multi mode skips
+the single-mode setup lookup (the limits panel is a multi-mode surface)."""
 
 import pytest
 from httpx import AsyncClient
 
 from app.core.config import settings
+
+
+@pytest.fixture(autouse=True)
+def _multi_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "mode", "multi")
 
 
 async def test_providers_lists_instance_limits(

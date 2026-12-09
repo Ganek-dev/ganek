@@ -11,12 +11,15 @@ import { Captcha, isCaptchaError } from "@/components/Captcha";
 import { GoogleButton } from "@/components/GoogleButton";
 import { ApiError, api, type InstanceLimits } from "@/lib/api";
 import { careersSlugPreview } from "@/lib/careers";
+import { homePath } from "@/lib/home";
 
 /** Signup / first-run setup, handoff screen 13b. Company name gets a live
  * slug preview underneath. With ?google=pending (arriving from the Google
  * callback, which parked the signed account token in an httponly cookie)
  * this becomes the name-your-company onboarding step: Google already
- * vouched for the email, so no password is collected. */
+ * vouched for the email, so no password is collected. In single mode the
+ * backend refuses a second company, so once the instance is set up the page
+ * says so instead of offering a form; a signed-in visitor goes home. */
 
 const inputCls =
   "h-10 w-full rounded-md border-[1.5px] border-edge bg-surface px-3.5 text-sm outline-none focus:border-accent";
@@ -108,6 +111,7 @@ function SetupForm() {
   const [google, setGoogle] = useState(false);
   const [googleEmail, setGoogleEmail] = useState<string | null>(null);
   const [limits, setLimits] = useState<InstanceLimits | null>(null);
+  const [setupComplete, setSetupComplete] = useState(false);
 
   const googlePending = searchParams.get("google") === "pending";
   const slug = toSlug(companyName);
@@ -119,6 +123,7 @@ function SetupForm() {
       .then((p) => {
         if (cancelled) return;
         setGoogle(p.google);
+        if (p.mode === "single" && p.setup_complete) setSetupComplete(true);
         // the panel is for strangers on a multi-company instance only
         if (p.mode === "multi" && p.limits) setLimits(p.limits);
       })
@@ -142,6 +147,21 @@ function SetupForm() {
       cancelled = true;
     };
   }, [googlePending]);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .me()
+      .then((user) => {
+        if (!cancelled) router.replace(homePath(user));
+      })
+      .catch(() => {
+        /* signed out: this page is for them */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -180,6 +200,22 @@ function SetupForm() {
       }
       setBusy(false);
     }
+  }
+
+  if (setupComplete) {
+    return (
+      <AuthShell
+        title="This instance is already set up"
+        subtitle="Ask your admin for an invite to join the team."
+      >
+        <Link
+          href="/login"
+          className="inline-flex h-[42px] w-full items-center justify-center rounded-md bg-inverse text-[14.5px] font-semibold text-inverse-foreground hover:brightness-[0.94]"
+        >
+          Log in
+        </Link>
+      </AuthShell>
+    );
   }
 
   if (pendingEmail) {

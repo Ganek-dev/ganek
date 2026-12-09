@@ -106,6 +106,7 @@ async def test_lock_and_upload_guard_only_bite_in_demo_mode(
     assert upload.value.status_code == 403 and upload.value.detail == demo_mode.UPLOAD_DETAIL
 
 
+@pytest.mark.usefixtures("migrated_db")
 async def test_providers_reports_the_flag_and_the_demo_login(
     client: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

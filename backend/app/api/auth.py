@@ -261,14 +261,22 @@ async def sign_out_everywhere(response: Response, db: DbSession, user: CurrentUs
 
 
 @router.get("/providers")
-async def providers() -> dict[str, bool | int | str | dict[str, int] | dict[str, str]]:
+async def providers(
+    db: DbSession,
+) -> dict[str, bool | int | str | dict[str, int] | dict[str, str]]:
     """Which optional sign-in methods this instance has configured, its
     deployment mode (single = careers at the instance root) and the
     per-tenant limits the signup page lists under "what you get" (card B3;
     0 = that guard is off). Public on purpose: the same numbers already
     leak through the 429/409 responses on apply and publish. The CV size
     limit rides along so the apply form can state it before a file is picked
-    (the upload ticket repeats it and the bucket enforces it)."""
+    (the upload ticket repeats it and the bucket enforces it).
+
+    Single mode also says whether the one-time setup already ran
+    (`setup_complete`) and, once it has, the company's name, so /setup can
+    show "already set up" instead of a form the backend would refuse and
+    /login can name the workspace. The name is public anyway: it heads the
+    careers page at the instance root."""
     out: dict[str, bool | int | str | dict[str, int] | dict[str, str]] = {
         "google": bool(settings.google_client_id and settings.google_client_secret),
         "oidc": oauth_oidc.configured(),
@@ -281,6 +289,11 @@ async def providers() -> dict[str, bool | int | str | dict[str, int] | dict[str,
             "emails_per_day": settings.quota_emails_per_day,
         },
     }
+    if settings.mode == "single":
+        company = await auth_service.setup_company(db)
+        out["setup_complete"] = company is not None
+        if company is not None:
+            out["company_name"] = company.name
     if oauth_oidc.configured():
         out["oidc_name"] = settings.oidc_display_name
     if settings.demo_mode:

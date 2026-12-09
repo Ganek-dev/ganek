@@ -2,14 +2,15 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 
 import LoginPage from "./page";
 
 const push = vi.fn();
+const replace = vi.fn();
 let search = new URLSearchParams();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push }),
+  useRouter: () => ({ push, replace }),
   useSearchParams: () => search,
 }));
 
@@ -17,7 +18,13 @@ vi.mock("@/lib/api", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...original,
-    api: { ...original.api, login: vi.fn(), mfaVerify: vi.fn(), providers: vi.fn() },
+    api: {
+      ...original.api,
+      login: vi.fn(),
+      mfaVerify: vi.fn(),
+      providers: vi.fn(),
+      me: vi.fn(),
+    },
   };
 });
 
@@ -28,6 +35,7 @@ describe("LoginPage", () => {
     vi.clearAllMocks();
     search = new URLSearchParams();
     mocked.providers.mockResolvedValue({ google: false, mode: "single" });
+    mocked.me.mockRejectedValue(new ApiError(401, "Not authenticated"));
     mocked.login.mockResolvedValue({
       id: "u1",
       company_id: "c1",
@@ -290,5 +298,39 @@ describe("LoginPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/review"));
     expect(push).not.toHaveBeenCalledWith("/admin");
+  });
+
+  it("names the company and drops the signup link once single mode is set up", async () => {
+    mocked.providers.mockResolvedValue({
+      google: false,
+      mode: "single",
+      setup_complete: true,
+      company_name: "Acme Labs",
+    });
+    render(<LoginPage />);
+    expect(
+      await screen.findByRole("heading", { name: "Log in to Acme Labs" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Create a workspace/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps the signup link on a multi-mode instance", async () => {
+    mocked.providers.mockResolvedValue({ google: false, mode: "multi" });
+    render(<LoginPage />);
+    await waitFor(() => expect(mocked.providers).toHaveBeenCalled());
+    expect(screen.getByRole("heading", { name: /Log in to your workspace/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Create a workspace/ })).toBeInTheDocument();
+  });
+
+  it("sends a signed-in visitor home instead of showing the form", async () => {
+    mocked.me.mockResolvedValue({
+      id: "u1",
+      company_id: "c1",
+      email: "you@company.com",
+      has_password: true,
+      role: "admin",
+    });
+    render(<LoginPage />);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/admin"));
   });
 });
