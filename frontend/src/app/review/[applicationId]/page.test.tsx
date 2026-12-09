@@ -2,7 +2,14 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, review, scorecards, type ReviewApplicationOut, type Scorecard } from "@/lib/api";
+import {
+  ApiError,
+  review,
+  scorecards,
+  type ReviewApplicationListItem,
+  type ReviewApplicationOut,
+  type Scorecard,
+} from "@/lib/api";
 
 import ReviewDetailPage from "./page";
 
@@ -47,6 +54,22 @@ function card(over: Partial<Scorecard>): Scorecard {
     comment: null,
     edited: false,
     can_edit: false,
+    ...over,
+  };
+}
+
+function listItem(over: Partial<ReviewApplicationListItem>): ReviewApplicationListItem {
+  return {
+    application_id: "a9",
+    candidate_name: "Someone",
+    job_title: "Backend Engineer",
+    stage_label: "Interview",
+    scorecard_state: "open",
+    scorecard_due_from: "2026-10-30T10:00:00Z",
+    scorecard_submitted_at: null,
+    scorecard_requested_by: null,
+    scorecard_reminded_at: null,
+    interview_start: null,
     ...over,
   };
 }
@@ -230,6 +253,51 @@ describe("ReviewDetailPage", () => {
     expect(screen.queryByRole("button", { name: "Submit scorecard" })).not.toBeInTheDocument();
   });
 
+  it("after submit focuses the heading, names the edit deadline and offers the next candidate", async () => {
+    const user = userEvent.setup();
+    const submitted = card({
+      state: "submitted",
+      submitted_at: "2026-11-01T10:00:00Z",
+      recommendation: "yes",
+      can_edit: true,
+    });
+    mockedReview.get
+      .mockResolvedValueOnce(detail())
+      .mockResolvedValueOnce(detail({ mine: submitted, hidden_until_submitted: false }));
+    mockedReview.list.mockResolvedValue([
+      listItem({ application_id: "a1", scorecard_state: "submitted" }),
+      listItem({ application_id: "a2", candidate_name: "Grace Hopper", scorecard_state: "open" }),
+    ]);
+    mockedCards.submit.mockResolvedValue(submitted);
+    render(<ReviewDetailPage />);
+    await screen.findByRole("heading", { name: "Ada Lovelace" });
+    await user.click(screen.getByRole("button", { name: "Yes" }));
+    await user.click(screen.getByRole("button", { name: "Submit scorecard" }));
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Your scorecard" })).toHaveFocus(),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /^Scorecard submitted\. You can edit it until 2 Nov 2026, \d\d:\d\d\.$/,
+    );
+    expect(screen.getByText(/^Editable until 2 Nov 2026/)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("link", { name: "Next waiting candidate: Grace Hopper" }),
+    ).toHaveAttribute("href", "/review/a2");
+  });
+
+  it("says when a submitted scorecard is locked", async () => {
+    const mine = card({
+      state: "submitted",
+      submitted_at: "2026-10-01T10:00:00Z",
+      recommendation: "yes",
+      can_edit: false,
+    });
+    mockedReview.get.mockResolvedValue(detail({ mine, hidden_until_submitted: false }));
+    render(<ReviewDetailPage />);
+    expect(await screen.findByText("Locked 24 hours after submitting")).toBeInTheDocument();
+    expect(screen.queryByText(/Editable until/)).not.toBeInTheDocument();
+  });
+
   it("edits a submitted scorecard while can_edit", async () => {
     const user = userEvent.setup();
     const mine = card({
@@ -263,7 +331,7 @@ describe("ReviewDetailPage", () => {
   it("declines and shows the declined state, keeping the view", async () => {
     const user = userEvent.setup();
     mockedReview.get
-      .mockResolvedValueOnce(detail())
+      .mockResolvedValueOnce(detail({ scorecard_requested_by: "Erika" }))
       .mockResolvedValueOnce(
         detail({ mine: card({ state: "declined", declined_at: "2026-11-01T10:00:00Z" }) }),
       );
@@ -272,7 +340,10 @@ describe("ReviewDetailPage", () => {
     await user.click(
       await screen.findByRole("button", { name: "I did not assess this candidate" }),
     );
+    const ask = screen.getByRole("group", { name: "Tell Erika you can't assess Ada Lovelace?" });
+    await user.click(within(ask).getByRole("button", { name: "Confirm" }));
     expect(mockedCards.decline).toHaveBeenCalledWith("a1");
+    expect(screen.getByRole("heading", { name: "Your scorecard" })).toHaveFocus();
     expect(await screen.findByText("You declined to assess this candidate.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Submit scorecard" })).not.toBeInTheDocument();
     expect(screen.getByText("Work permit?")).toBeInTheDocument();
@@ -303,7 +374,7 @@ describe("ReviewDetailPage", () => {
     mockedReview.get.mockResolvedValue(detail());
     render(<ReviewDetailPage />);
     await screen.findByRole("heading", { name: "Ada Lovelace" });
-    await user.type(screen.getByLabelText("Comment"), "first thoughts");
+    await user.type(screen.getByLabelText(/Notes for the hiring team/), "first thoughts");
     const reached = vi.fn((event: MouseEvent) => event.preventDefault());
     document.addEventListener("click", reached);
     try {
@@ -323,13 +394,13 @@ describe("ReviewDetailPage", () => {
     const first = render(<ReviewDetailPage />);
     await screen.findByRole("heading", { name: "Ada Lovelace" });
     await user.click(screen.getByLabelText("3 of 4"));
-    await user.type(screen.getByLabelText("Comment"), "keep this");
+    await user.type(screen.getByLabelText(/Notes for the hiring team/), "keep this");
     first.unmount();
 
     render(<ReviewDetailPage />);
     await screen.findByRole("heading", { name: "Ada Lovelace" });
     expect(screen.getByLabelText("3 of 4")).toBeChecked();
-    expect(screen.getByLabelText("Comment")).toHaveValue("keep this");
+    expect(screen.getByLabelText(/Notes for the hiring team/)).toHaveValue("keep this");
   });
 
   it("Cancel in edit mode restores the card and sends nothing", async () => {
@@ -344,10 +415,10 @@ describe("ReviewDetailPage", () => {
     mockedReview.get.mockResolvedValue(detail({ mine, hidden_until_submitted: false }));
     render(<ReviewDetailPage />);
     await user.click(await screen.findByRole("button", { name: "Edit" }));
-    await user.type(screen.getByLabelText("Comment"), "second thoughts");
+    await user.type(screen.getByLabelText(/Notes for the hiring team/), "second thoughts");
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
-    expect(screen.queryByLabelText("Comment")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Notes for the hiring team/)).not.toBeInTheDocument();
     expect(mockedCards.submit).not.toHaveBeenCalled();
     expect(window.sessionStorage.length).toBe(0);
   });
@@ -364,11 +435,11 @@ describe("ReviewDetailPage", () => {
     mockedReview.get.mockResolvedValue(detail({ mine, hidden_until_submitted: false }));
     const first = render(<ReviewDetailPage />);
     await user.click(await screen.findByRole("button", { name: "Edit" }));
-    await user.type(screen.getByLabelText("Comment"), "changed my mind");
+    await user.type(screen.getByLabelText(/Notes for the hiring team/), "changed my mind");
     first.unmount();
 
     render(<ReviewDetailPage />);
-    expect(await screen.findByLabelText("Comment")).toHaveValue("changed my mind");
+    expect(await screen.findByLabelText(/Notes for the hiring team/)).toHaveValue("changed my mind");
     expect(screen.getByRole("button", { name: "Save changes" })).toBeInTheDocument();
   });
 });
