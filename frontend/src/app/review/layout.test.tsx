@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,9 +7,10 @@ import { ApiError, api, companyApi, stats } from "@/lib/api";
 import ReviewLayout from "./layout";
 
 const replace = vi.fn();
+const nav = vi.hoisted(() => ({ pathname: "/review" }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace, push: vi.fn() }),
-  usePathname: () => "/review",
+  usePathname: () => nav.pathname,
 }));
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -43,6 +44,8 @@ const reviewer = {
 describe("ReviewLayout", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    nav.pathname = "/review";
+    document.title = "Ganek";
     mockedApi.me.mockResolvedValue(reviewer);
     mockedApi.logout.mockResolvedValue(undefined);
     mockedCompany.summary.mockResolvedValue({
@@ -83,13 +86,96 @@ describe("ReviewLayout", () => {
       </ReviewLayout>,
     );
     await userEvent.click(await screen.findByRole("button", { name: /Max Berger/ }));
-    expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute(
+    expect(await screen.findByRole("menuitem", { name: "Account" })).toHaveAttribute(
       "href",
       "/review/account",
     );
-    await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
     await waitFor(() => expect(mockedApi.logout).toHaveBeenCalled());
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/login"));
+  });
+
+  it("closes the account menu on Escape and gives focus back to the trigger", async () => {
+    const user = userEvent.setup();
+    render(
+      <ReviewLayout>
+        <p>page content</p>
+      </ReviewLayout>,
+    );
+    const trigger = await screen.findByRole("button", { name: /Max Berger/ });
+    expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+    await user.click(trigger);
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getAllByRole("menuitem")).toHaveLength(2);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
+  });
+
+  it("makes the Wordmark the home link and marks the list link as the current page", async () => {
+    render(
+      <ReviewLayout>
+        <p>page content</p>
+      </ReviewLayout>,
+    );
+    expect(await screen.findByRole("link", { name: "Ganek home" })).toHaveAttribute(
+      "href",
+      "/review",
+    );
+    expect(screen.getByRole("link", { name: "Your candidates" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("does not mark the list link current on the account page", async () => {
+    nav.pathname = "/review/account";
+    render(
+      <ReviewLayout>
+        <p>page content</p>
+      </ReviewLayout>,
+    );
+    expect(await screen.findByRole("link", { name: "Your candidates" })).not.toHaveAttribute(
+      "aria-current",
+    );
+  });
+
+  it.each([
+    ["/review", "Your candidates - Ganek"],
+    ["/review/account", "Account - Ganek"],
+  ])("titles the tab on %s", async (pathname, title) => {
+    nav.pathname = pathname;
+    const { unmount } = render(
+      <ReviewLayout>
+        <p>page content</p>
+      </ReviewLayout>,
+    );
+    await waitFor(() => expect(document.title).toBe(title));
+    unmount();
+    expect(document.title).toBe("Ganek");
+  });
+
+  it("leaves a scorecard's tab title to the scorecard page", async () => {
+    nav.pathname = "/review/3f2c9a1e-5b7d-4c2a-9e8f-1a2b3c4d5e6f";
+    render(
+      <ReviewLayout>
+        <p>page content</p>
+      </ReviewLayout>,
+    );
+    await screen.findByText("page content");
+    expect(document.title).toBe("Ganek");
+  });
+
+  it("shows the header frame while the session loads", async () => {
+    mockedApi.me.mockReturnValue(new Promise(() => {}));
+    render(
+      <ReviewLayout>
+        <p>page content</p>
+      </ReviewLayout>,
+    );
+    expect(screen.getByRole("banner")).toBeInTheDocument();
+    expect(screen.getByTestId("review-header-skeleton")).toBeInTheDocument();
+    expect(screen.queryByText("page content")).not.toBeInTheDocument();
   });
 
   it("redirects a staff session to /admin without rendering the page", async () => {

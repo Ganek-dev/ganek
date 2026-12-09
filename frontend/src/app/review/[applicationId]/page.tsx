@@ -18,6 +18,7 @@ import {
   type Scorecard,
 } from "@/lib/api";
 import { ageInWords, formatDateTime, relativeTime } from "@/lib/time";
+import { useHeldTitle } from "@/lib/use-held-title";
 
 /** The judging view (scorecards spec 5.2): name, job, CV, screening answers,
  * quiz summary, own interview, then the scorecard form. Everything is read
@@ -265,6 +266,10 @@ export default function ReviewDetailPage() {
       cancelled = true;
     };
   }, [applicationId, attempt, fail]);
+
+  // the candidate is named once the read lands; before that, and for a
+  // candidate who is not available, the tab still says where it is
+  useHeldTitle(data ? `${data.candidate_name} - Scorecard - Ganek` : "Scorecard - Ganek");
 
   if (missing) return <NotAvailable />;
   if (error && !data) {
