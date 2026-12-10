@@ -20,6 +20,7 @@ import { finishedSummary, formatPromisedDay } from "@/lib/quiz-progress";
 import { clockOffsetMs, useCountdownMs } from "@/lib/use-countdown";
 
 import { Captcha, isCaptchaError } from "@/components/Captcha";
+import { CandidatePrivacyLine } from "@/components/CandidatePrivacyLine";
 
 /** Quiz exam surface (screens 05 / 26b): countdown ring above the stem,
  * A-D option cards, explicit lock step, keyboard controls. Layout is fixed
@@ -668,6 +669,13 @@ export default function QuizPage() {
               </button>
             </>
           )}
+          {state ? (
+            <CandidatePrivacyLine
+              companyName={state.company_name}
+              href={state.privacy_url}
+              className="mt-8"
+            />
+          ) : null}
         </div>
       </main>
     );
@@ -754,6 +762,13 @@ export default function QuizPage() {
               </p>
             ) : null}
             <p className="mt-4 font-mono text-xs text-g500">You can close this tab now.</p>
+            {state ? (
+              <CandidatePrivacyLine
+                companyName={state.company_name}
+                href={state.privacy_url}
+                className="mt-6"
+              />
+            ) : null}
           </div>
         </div>
       </main>
@@ -827,6 +842,11 @@ export default function QuizPage() {
                   Back to the assessment
                 </button>
               </p>
+              <CandidatePrivacyLine
+                companyName={state.company_name}
+                href={state.privacy_url}
+                className="mt-8"
+              />
             </div>
           </div>
         </main>
@@ -1013,6 +1033,11 @@ export default function QuizPage() {
                 {error}
               </p>
             ) : null}
+            <CandidatePrivacyLine
+              companyName={state.company_name}
+              href={state.privacy_url}
+              className="mt-6 text-center"
+            />
           </div>
         </div>
         <footer className="flex h-11 shrink-0 flex-wrap items-center justify-center gap-x-6 font-mono text-xs text-g500">

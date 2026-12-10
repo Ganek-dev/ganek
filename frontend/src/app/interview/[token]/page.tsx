@@ -12,6 +12,7 @@ import {
   type InterviewPublic,
 } from "@/lib/api";
 import { CandidateCompanyMark } from "@/components/CandidateCompanyMark";
+import { CandidatePrivacyLine } from "@/components/CandidatePrivacyLine";
 import { brandStyle } from "@/lib/brand";
 import { useHeldTitle } from "@/lib/use-held-title";
 
@@ -913,6 +914,13 @@ export default function InterviewBookingPage() {
             ) : null}
           </>
         )}
+        {interview.privacy_url ? (
+          <CandidatePrivacyLine
+            companyName={interview.company_name}
+            href={interview.privacy_url}
+            className="mt-10 text-center"
+          />
+        ) : null}
     </InterviewFrame>
   );
 }

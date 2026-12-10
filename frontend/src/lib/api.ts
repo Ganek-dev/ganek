@@ -1373,6 +1373,8 @@ export interface InterviewPublic {
   started?: boolean;
   /** Set when completed or cancelled: the candidate's status page token. */
   status_token: string | null;
+  /** The company's candidate privacy notice, for the footer line. */
+  privacy_url?: string;
 }
 
 export const publicInterviews = {
