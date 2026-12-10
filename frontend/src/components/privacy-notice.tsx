@@ -174,19 +174,21 @@ export function PrivacyNotice({
             object to how it&apos;s used, and receive it in a portable format.
           </p>
           <p className={pCls}>
-            {contact ? (
-              <>
-                To exercise any of these, email{" "}
-                <a href={`mailto:${contact}`} className="font-medium underline">
-                  {contact}
-                </a>
-                .
-              </>
-            ) : (
-              <>To exercise any of these, contact {notice.company_name} directly.</>
-            )}{" "}
-            You can also complain to your local data-protection authority.
+            From your application status page (the link in your emails), use{" "}
+            <span className={termCls}>Request a copy of my data</span> or{" "}
+            <span className={termCls}>Ask for my data to be deleted</span>. The request goes
+            straight to the {notice.company_name} hiring team.
           </p>
+          {contact ? (
+            <p className={pCls}>
+              For anything else, or if you no longer have the link, email{" "}
+              <a href={`mailto:${contact}`} className="font-medium underline">
+                {contact}
+              </a>
+              .
+            </p>
+          ) : null}
+          <p className={pCls}>You can also complain to your local data-protection authority.</p>
         </section>
 
         <section className="mt-7">
@@ -204,7 +206,7 @@ export function PrivacyNotice({
                 : null}
             </li>
             <li className={liCls}>
-              <span className={termCls}>No silent deletion of your say</span> - withdrawing
+              <span className={termCls}>Withdrawing is not deleting</span> - withdrawing
               your application (from your status page) stops it being considered; the data
               still follows the retention period above unless you request deletion sooner.
             </li>

@@ -78,9 +78,31 @@ describe("PrivacyNotice", () => {
       "href",
       "mailto:privacy@acme.dev",
     );
+    expect(screen.getByText(/no longer have the link, email/)).toBeInTheDocument();
     unmount();
     render(<PrivacyNotice notice={makeNotice()} backHref="/" />);
-    expect(screen.getByText(/contact Acme Labs directly/)).toBeInTheDocument();
+    expect(screen.queryByText(/contact Acme Labs directly/)).toBeNull();
+    expect(screen.queryByRole("link", { name: /@/ })).toBeNull();
+  });
+
+  it("always leads the rights section with the self-service path", () => {
+    for (const contact of [null, "privacy@acme.dev"]) {
+      const { unmount } = render(
+        <PrivacyNotice notice={makeNotice({ privacy_contact_email: contact })} backHref="/" />,
+      );
+      const rights = screen.getByRole("heading", { name: "Your rights" }).parentElement!;
+      const paragraphs = rights.querySelectorAll("p");
+      expect(paragraphs[1].textContent).toContain("From your application status page");
+      expect(paragraphs[1].textContent).toContain("Request a copy of my data");
+      expect(paragraphs[1].textContent).toContain("Ask for my data to be deleted");
+      unmount();
+    }
+  });
+
+  it("says plainly that withdrawing is not deleting", () => {
+    render(<PrivacyNotice notice={makeNotice()} backHref="/" />);
+    expect(screen.getByText("Withdrawing is not deleting")).toBeInTheDocument();
+    expect(screen.queryByText(/silent deletion/)).toBeNull();
   });
 
   it("shows the own-policy card only when a URL is set", () => {
