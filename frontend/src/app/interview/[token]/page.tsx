@@ -6,7 +6,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarX2, Check, Clock, Download, Link2, MapPin } from "lucide-react";
 
 import { ApiError, publicInterviews, type InterviewPublic } from "@/lib/api";
+import { CandidateCompanyMark } from "@/components/CandidateCompanyMark";
 import { brandStyle } from "@/lib/brand";
+import { useHeldTitle } from "@/lib/use-held-title";
 
 function isUrl(value: string): boolean {
   return /^https?:\/\//i.test(value.trim());
@@ -22,9 +24,12 @@ function isUrl(value: string): boolean {
  * both sides get an email with an invite.ics; the booked card also offers
  * the file for download. */
 
+/** Avatar letters: first and last initial, one initial for a one-word name
+ * ("Erika" is E, not ER). */
 function initials(display: string): string {
   const parts = display.split(/\s+/).filter(Boolean);
-  const source = parts.length >= 2 ? parts[0][0] + parts[1][0] : display.slice(0, 2);
+  if (parts.length === 0) return "";
+  const source = parts.length >= 2 ? parts[0][0] + parts[parts.length - 1][0] : parts[0][0];
   return source.toUpperCase();
 }
 
@@ -269,6 +274,8 @@ export default function InterviewBookingPage() {
   }, [token]);
 
   useEffect(load, [load]);
+  // the tab names the company, not "Ganek"
+  useHeldTitle(interview ? `Interview with ${interview.company_name}` : null);
 
   function selectSlot(iso: string) {
     // Belt-and-braces alongside DayPicker's `disabled={busy}`: a write in
@@ -394,7 +401,7 @@ export default function InterviewBookingPage() {
           loadErrorBlock
         ) : (
           <div aria-busy="true" aria-label="Loading your interview">
-            <div className="mx-auto h-5 w-28 animate-pulse rounded-sm bg-muted-fill" />
+            <div className="mx-auto h-[22px] w-28 animate-pulse rounded-sm bg-muted-fill" />
             <div className="mx-auto mt-6 h-[39px] w-72 max-w-full animate-pulse rounded-sm bg-muted-fill" />
             <div className="mx-auto mt-1 h-5 w-56 max-w-full animate-pulse rounded-sm bg-muted-fill" />
             <div className="mt-6 h-28 animate-pulse rounded-lg bg-muted-fill" />
@@ -408,8 +415,15 @@ export default function InterviewBookingPage() {
   const showGrid = interview.status === "pending" || (interview.status === "booked" && rescheduling);
 
   return (
-    <InterviewFrame style={brandStyle(interview.brand_primary)}>
-        <p className="text-center text-[13px] font-semibold">{interview.company_name}</p>
+    <InterviewFrame style={brandStyle(interview.brand_primary, interview.brand_radius)}>
+        <p className="flex items-center justify-center gap-2 text-center text-[13px] font-semibold">
+          <CandidateCompanyMark
+            name={interview.company_name}
+            logoUrl={interview.logo_url}
+            size={22}
+          />
+          {interview.company_name}
+        </p>
 
         {loadError ? loadErrorBlock : null}
 

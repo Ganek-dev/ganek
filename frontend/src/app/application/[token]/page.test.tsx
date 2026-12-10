@@ -720,3 +720,51 @@ describe("StatusPage loading and load errors", () => {
     expect(await screen.findByText(/Decision made - check your email/)).toBeInTheDocument();
   });
 });
+
+describe("StatusPage company identity", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    document.title = "Ganek";
+  });
+
+  it("shows the company logo when the branding page has one", async () => {
+    mocked.status.mockResolvedValue(makeStatus({ logo_url: "https://cdn.example/acme.png" }));
+    render(<StatusPage />);
+    const logo = await screen.findByTestId("company-logo");
+    expect(logo).toHaveAttribute("src", "https://cdn.example/acme.png");
+    expect(screen.queryByTestId("company-letter")).not.toBeInTheDocument();
+  });
+
+  it("falls back to the letter tile without a logo", async () => {
+    mocked.status.mockResolvedValue(makeStatus());
+    render(<StatusPage />);
+    expect(await screen.findByTestId("company-letter")).toHaveTextContent("A");
+    expect(screen.queryByTestId("company-logo")).not.toBeInTheDocument();
+  });
+
+  it("names the job and the company in the tab title", async () => {
+    mocked.status.mockResolvedValue(makeStatus());
+    render(<StatusPage />);
+    await waitFor(() =>
+      expect(document.title).toBe(
+        "Your application - Senior Frontend Engineer at ACME Ganek",
+      ),
+    );
+  });
+
+  it("says Your application once, not again in the header", async () => {
+    mocked.status.mockResolvedValue(makeStatus());
+    render(<StatusPage />);
+    await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
+    expect(within(screen.getByTestId("status-header")).queryByText("Application")).toBeNull();
+    expect(screen.getByText("Your application")).toBeInTheDocument();
+  });
+
+  it("passes the branding page's corner radius to the page", async () => {
+    mocked.status.mockResolvedValue(makeStatus({ brand_radius: "sharp" }));
+    render(<StatusPage />);
+    await screen.findByTestId("company-letter");
+    const main = screen.getByRole("main");
+    expect(main.style.getPropertyValue("--radius-lg")).toBe("6px");
+  });
+});

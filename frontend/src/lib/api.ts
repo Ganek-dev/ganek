@@ -1302,6 +1302,10 @@ export interface StatusQuiz {
 export interface ApplicationStatus {
   company_name: string;
   brand_primary: string | null;
+  /** The branding page's logo: the header shows it instead of the letter tile. */
+  logo_url?: string | null;
+  /** The branding page's corner radius (brandStyle radius scale). */
+  brand_radius?: "sharp" | "default" | "round" | null;
   job_title: string;
   candidate_name: string;
   cv_filename: string | null;
@@ -1340,6 +1344,8 @@ export interface InterviewPublic {
   company_name: string;
   brand_primary: string | null;
   logo_url: string | null;
+  /** The branding page's corner radius (brandStyle radius scale). */
+  brand_radius?: "sharp" | "default" | "round" | null;
   job_title: string;
   candidate_first_name: string;
   title: string;

@@ -358,6 +358,9 @@ async def test_booking_context(
     assert len(body["available_slots"]) > 0
     assert body["location"] == ""
     assert "Book Co" in body["company_name"]
+    # the page frame follows the branding page: logo (null = letter tile), radius
+    assert body["logo_url"] is None
+    assert body["brand_radius"] is None
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")

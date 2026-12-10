@@ -7,7 +7,9 @@ import { Check } from "lucide-react";
 
 import { CvReuploadCard } from "@/components/CvReuploadCard";
 import { ApiError, publicApplications, type ApplicationStatus } from "@/lib/api";
+import { CandidateCompanyMark } from "@/components/CandidateCompanyMark";
 import { brandStyle } from "@/lib/brand";
+import { useHeldTitle } from "@/lib/use-held-title";
 import { answeredSummary } from "@/lib/quiz-progress";
 
 /** Candidate status page, handoff screen 21: private magic-link page with a
@@ -351,6 +353,8 @@ export default function StatusPage() {
   }, [token]);
 
   useEffect(load, [load]);
+  // the tab names the job and the company, not "Ganek"
+  useHeldTitle(status ? `Your application - ${status.job_title} at ${status.company_name}` : null);
 
   const sendPrivacyRequest = useCallback(
     (kind: "data" | "deletion", companyName: string) => {
@@ -416,7 +420,6 @@ export default function StatusPage() {
               <span className="h-[26px] w-[26px] rounded-[7px] bg-muted-fill" />
               <span className="h-4 w-28 rounded-sm bg-muted-fill" />
             </div>
-            <span className="label-overline text-[11px] text-g500">Application</span>
           </>
         }
       >
@@ -637,19 +640,14 @@ export default function StatusPage() {
 
   return (
     <StatusFrame
-      style={brandStyle(status.brand_primary)}
+      style={brandStyle(status.brand_primary, status.brand_radius)}
       header={
-        <>
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-[26px] w-[26px] items-center justify-center rounded-[7px] bg-brand font-heading text-sm font-bold text-brand-foreground">
-              {status.company_name[0]?.toUpperCase()}
-            </span>
-            <span className="font-heading text-[17px] font-semibold">
-              {status.company_name}
-            </span>
-          </div>
-          <span className="label-overline text-[11px] text-g500">Application</span>
-        </>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <CandidateCompanyMark name={status.company_name} logoUrl={status.logo_url} />
+          <span className="truncate font-heading text-[17px] font-semibold">
+            {status.company_name}
+          </span>
+        </div>
       }
     >
         {loadError ? (
