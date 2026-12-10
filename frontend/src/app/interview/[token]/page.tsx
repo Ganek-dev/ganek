@@ -1,9 +1,19 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
-import { CalendarPlus, CalendarX2, Check, Clock, Link2, MapPin, Video } from "lucide-react";
+import {
+  CalendarPlus,
+  CalendarX2,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Link2,
+  MapPin,
+  Video,
+} from "lucide-react";
 
 import {
   ApiError,
@@ -71,6 +81,9 @@ function timeLabel(iso: string, timezone: string): string {
     timeZone: timezone,
   });
 }
+
+/** Open days shown at once in the day strip; prev/next page through the rest. */
+const WEEK_SIZE = 7;
 
 function dayKey(iso: string, timezone: string): string {
   return new Date(iso).toLocaleDateString("en-CA", { timeZone: timezone });
@@ -146,8 +159,8 @@ function DayPicker({
     }
     // No cap here: HORIZON_DAYS interviewer-tz days can group into one MORE
     // candidate-local day at the DST/date-line edges - slicing would
-    // silently drop a day that still holds bookable slots. The strip is
-    // horizontally scrollable already.
+    // silently drop a day that still holds bookable slots. The strip pages
+    // through them a week (WEEK_SIZE days) at a time instead.
     return [...grouped.entries()].sort(([a], [b]) => a.localeCompare(b));
   }, [interview, localZone]);
 
@@ -155,6 +168,16 @@ function DayPicker({
   // already falls back to `days[0]` whenever `activeDay` is unset or no
   // longer present (e.g. its slots emptied out after a re-check refetch).
   const [activeDay, setActiveDay] = useState<string | null>(null);
+  // Keyboard paging across a week boundary re-renders the strip; the tab to
+  // focus is only in the DOM after that render, so focus it from an effect.
+  const [focusDay, setFocusDay] = useState<string | null>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const idBase = useId();
+  const panelId = `${idBase}-slots`;
+  useEffect(() => {
+    if (!focusDay) return;
+    stripRef.current?.querySelector<HTMLButtonElement>(`[data-day="${focusDay}"]`)?.focus();
+  }, [focusDay]);
 
   if (days.length === 0) {
     // No notify-me queue exists, so the copy never promises an email when
@@ -182,40 +205,83 @@ function DayPicker({
 
   const currentDay = activeDay && days.some(([key]) => key === activeDay) ? activeDay : days[0][0];
   const activeSlots = days.find(([key]) => key === currentDay)?.[1] ?? [];
+  const keys = days.map(([key]) => key);
+  const activeIdx = keys.indexOf(currentDay);
+  // The strip shows one week of open days; the page follows the active day,
+  // so paging is just "select the first day of the next/previous week".
+  const weekStart = Math.floor(activeIdx / WEEK_SIZE) * WEEK_SIZE;
+  const week = days.slice(weekStart, weekStart + WEEK_SIZE);
+  const hasPrev = weekStart > 0;
+  const hasNext = weekStart + WEEK_SIZE < days.length;
+  const firstLabel = dayLabel(week[0][1][0], localZone).date;
+  const lastLabel = dayLabel(week[week.length - 1][1][0], localZone).date;
+  const tabId = (key: string) => `${idBase}-day-${key}`;
+  const navClass =
+    "inline-flex h-11 w-11 items-center justify-center rounded-md border border-edge bg-surface hover:border-strong disabled:opacity-40 sm:h-9 sm:w-9 pointer-coarse:h-11 pointer-coarse:w-11";
+
+  function goTo(idx: number, focus: boolean) {
+    const key = keys[idx];
+    setActiveDay(key);
+    if (focus) setFocusDay(key);
+  }
 
   return (
     <div>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          aria-label="Previous week"
+          disabled={busy || !hasPrev}
+          onClick={() => goTo(weekStart - WEEK_SIZE, false)}
+          className={navClass}
+        >
+          <ChevronLeft aria-hidden className="h-4 w-4" />
+        </button>
+        <p className="font-mono text-[12px] text-g500">
+          {firstLabel === lastLabel ? firstLabel : `${firstLabel} to ${lastLabel}`}
+        </p>
+        <button
+          type="button"
+          aria-label="Next week"
+          disabled={busy || !hasNext}
+          onClick={() => goTo(weekStart + WEEK_SIZE, false)}
+          className={navClass}
+        >
+          <ChevronRight aria-hidden className="h-4 w-4" />
+        </button>
+      </div>
       <div
+        ref={stripRef}
         role="tablist"
         aria-label="Choose a day"
         onKeyDown={(event) => {
-          const keys = days.map(([key]) => key);
-          const idx = keys.indexOf(currentDay);
           let next: number | null = null;
-          if (event.key === "ArrowRight") next = Math.min(idx + 1, keys.length - 1);
-          else if (event.key === "ArrowLeft") next = Math.max(idx - 1, 0);
+          if (event.key === "ArrowRight") next = Math.min(activeIdx + 1, keys.length - 1);
+          else if (event.key === "ArrowLeft") next = Math.max(activeIdx - 1, 0);
           else if (event.key === "Home") next = 0;
           else if (event.key === "End") next = keys.length - 1;
-          if (next === null || next === idx) return;
+          if (next === null || next === activeIdx) return;
           event.preventDefault();
-          setActiveDay(keys[next]);
-          event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+          goTo(next, true);
         }}
-        className="flex gap-2 overflow-x-auto pb-1"
+        className="grid grid-cols-4 gap-2 sm:grid-cols-7"
       >
-        {days.map(([key, slots]) => {
+        {week.map(([key, slots]) => {
           const label = dayLabel(slots[0], localZone);
           const isActive = key === currentDay;
           return (
             <button
               key={key}
+              id={tabId(key)}
+              data-day={key}
               type="button"
               role="tab"
               aria-selected={isActive}
+              aria-controls={panelId}
               tabIndex={isActive ? 0 : -1}
               disabled={busy}
               onClick={() => setActiveDay(key)}
-              className={`flex shrink-0 flex-col items-center gap-0.5 rounded-md border px-3 py-2 text-[12.5px] transition-colors disabled:opacity-50 ${
+              className={`flex min-w-0 flex-col items-center gap-0.5 rounded-md border px-1 py-2 text-[12.5px] transition-colors disabled:opacity-50 ${
                 isActive
                   ? "border-brand bg-brand text-brand-foreground"
                   : "border-edge bg-surface hover:border-strong"
@@ -224,13 +290,11 @@ function DayPicker({
               {/* On the brand fill every line is the full-strength brand
                   foreground (an 0.7 opacity count was 4.2:1 on #6d28d9 and
                   less on lighter brands); weight alone separates the lines. */}
-              <span className={isActive ? "font-semibold" : "font-medium"}>
-                {label.weekday}{" "}
-                <span
-                  className={`font-mono text-[11.5px] ${isActive ? "font-normal" : "opacity-80"}`}
-                >
-                  {label.date}
-                </span>
+              <span className={isActive ? "font-semibold" : "font-medium"}>{label.weekday}</span>
+              <span
+                className={`font-mono text-[11.5px] ${isActive ? "font-normal" : "opacity-80"}`}
+              >
+                {label.date}
               </span>
               <span
                 data-testid="interview-day-count"
@@ -242,26 +306,49 @@ function DayPicker({
           );
         })}
       </div>
-      <div className="mt-4 flex flex-wrap gap-2">
-        {activeSlots.map((iso) => (
-          <button
-            key={iso}
-            type="button"
-            onClick={() => onSelect(iso)}
-            aria-pressed={selected === iso}
-            disabled={busy}
-            className={`h-9 rounded-md border font-mono text-[12.5px] transition-colors disabled:opacity-50 pointer-coarse:h-11 ${
-              selected === iso
-                ? "border-brand bg-brand text-brand-foreground"
-                : "border-edge bg-surface hover:border-strong"
-            }`}
-          >
-            {timeLabel(iso, localZone)}
-          </button>
-        ))}
+      <div
+        id={panelId}
+        role="tabpanel"
+        aria-labelledby={tabId(currentDay)}
+        className="mt-4 flex flex-wrap gap-2"
+      >
+        {activeSlots.map((iso) => {
+          const day = dayLabel(iso, localZone);
+          return (
+            <button
+              key={iso}
+              type="button"
+              onClick={() => onSelect(iso)}
+              aria-pressed={selected === iso}
+              aria-label={`${day.weekday}, ${day.date}, ${timeLabel(iso, localZone)} to ${endTime(
+                iso,
+                interview.duration_minutes,
+                localZone,
+              )}`}
+              disabled={busy}
+              className={`h-11 min-w-11 rounded-md border px-3 font-mono text-[12.5px] transition-colors disabled:opacity-50 sm:h-9 pointer-coarse:h-11 ${
+                selected === iso
+                  ? "border-brand bg-brand text-brand-foreground"
+                  : "border-edge bg-surface hover:border-strong"
+              }`}
+            >
+              {timeLabel(iso, localZone)}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
+}
+
+/** "Tue, Jan 5 · 10:00-10:45" in the candidate's zone. */
+function slotSummary(iso: string, minutes: number, timezone: string): string {
+  const day = dayLabel(iso, timezone);
+  return `${day.weekday}, ${day.date} · ${timeLabel(iso, timezone)}-${endTime(
+    iso,
+    minutes,
+    timezone,
+  )}`;
 }
 
 /** Booked: the time card leads (date, time, zone), the interviewer sits on
@@ -279,6 +366,8 @@ function BookedView({
   busy,
   confirmingCancel,
   keepItRef,
+  justDone,
+  resultRef,
   onReschedule,
   onAskCancel,
   onKeep,
@@ -293,6 +382,8 @@ function BookedView({
   busy: boolean;
   confirmingCancel: boolean;
   keepItRef: React.RefObject<HTMLButtonElement | null>;
+  justDone: "booked" | "rescheduled" | null;
+  resultRef: React.RefObject<HTMLHeadingElement | null>;
   onReschedule: () => void;
   onAskCancel: () => void;
   onKeep: () => void;
@@ -333,29 +424,44 @@ function BookedView({
       </p>
 
       <section data-testid="interview-time" aria-label="Your interview time" className="card mt-6 p-5">
-        {notice ? (
-          <p role="status" className="mb-3 text-[13.5px] font-medium">
-            {notice}
-          </p>
-        ) : null}
-        {start ? (
-          <>
-            <p className="font-heading text-[20px] font-semibold">
-              {dayLabel(start, localZone).weekday}, {dayLabel(start, localZone).date}
+        {/* A book/reschedule from this page lands focus on the time heading
+            and announces what just happened. */}
+        <div role="status">
+          {notice ? <p className="mb-3 text-[13.5px] font-medium">{notice}</p> : null}
+          {justDone === "rescheduled" ? (
+            <p className="mb-2 text-[13.5px] font-medium">
+              Rescheduled - a new invite is on its way to your email
             </p>
-            <p className="mt-1 text-[15px]">
-              <span className="font-mono font-semibold">
-                {timeLabel(start, localZone)}-
-                {endTime(start, interview.duration_minutes, localZone)}
-              </span>{" "}
-              <span className="text-[12.5px] text-g500">
-                {tzShortName(localZone, start)} · {localZone}
-              </span>
-            </p>
-          </>
-        ) : (
-          <p className="font-heading text-[20px] font-semibold">Booked</p>
-        )}
+          ) : null}
+          {start ? (
+            <>
+              <h2
+                ref={resultRef}
+                tabIndex={-1}
+                className="font-heading text-[20px] font-semibold outline-none"
+              >
+                {dayLabel(start, localZone).weekday}, {dayLabel(start, localZone).date}
+              </h2>
+              <p className="mt-1 text-[15px]">
+                <span className="font-mono font-semibold">
+                  {timeLabel(start, localZone)}-
+                  {endTime(start, interview.duration_minutes, localZone)}
+                </span>{" "}
+                <span className="text-[12.5px] text-g500">
+                  {tzShortName(localZone, start)} · {localZone}
+                </span>
+              </p>
+            </>
+          ) : (
+            <h2
+              ref={resultRef}
+              tabIndex={-1}
+              className="font-heading text-[20px] font-semibold outline-none"
+            >
+              Booked
+            </h2>
+          )}
+        </div>
         {place ? (
           <p className="mt-2 inline-flex items-center gap-1 text-[13px]">
             <MapPin aria-hidden className="h-3.5 w-3.5" />
@@ -365,6 +471,11 @@ function BookedView({
         <p className="mt-2 text-[13px] text-g500">
           With {interview.interviewer_display} · {interview.duration_minutes} minutes
         </p>
+        {started ? null : (
+          <p className="mt-1 text-[12.5px] text-g500">
+            The invite was emailed to you and {interview.interviewer_display}.
+          </p>
+        )}
 
         <div className="mt-4 flex flex-wrap items-center gap-3">
           {joinFirst ? [join, calendar] : [calendar, join]}
@@ -518,6 +629,13 @@ export default function InterviewBookingPage() {
   const [busy, setBusy] = useState(false);
   const [rescheduling, setRescheduling] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
+  // Set by a successful book/reschedule from this page: the booked card then
+  // says what just happened and takes focus (its heading sits in role=status).
+  const [justDone, setJustDone] = useState<"booked" | "rescheduled" | null>(null);
+  const resultRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (justDone) resultRef.current?.focus();
+  }, [justDone]);
   const [justCancelled, setJustCancelled] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const keepItRef = useRef<HTMLButtonElement | null>(null);
@@ -606,6 +724,7 @@ export default function InterviewBookingPage() {
     if (!selected) return;
     setError(null);
     setNotice(null);
+    setJustDone(null);
     setBusy(true);
     const seq = ++requestSeq.current;
     try {
@@ -617,6 +736,7 @@ export default function InterviewBookingPage() {
       setInterview(updated);
       setSelected(null);
       setRescheduling(false);
+      setJustDone(action === "book" ? "booked" : "rescheduled");
     } catch (err) {
       if (seq !== requestSeq.current) return; // superseded by a newer request
       if (err instanceof ApiError && err.detail === "slot-taken") {
@@ -786,7 +906,12 @@ export default function InterviewBookingPage() {
             busy={busy}
             confirmingCancel={confirmingCancel}
             keepItRef={keepItRef}
-            onReschedule={() => setRescheduling(true)}
+            justDone={justDone}
+            resultRef={resultRef}
+            onReschedule={() => {
+              setJustDone(null);
+              setRescheduling(true);
+            }}
             onAskCancel={() => setConfirmingCancel(true)}
             onKeep={() => setConfirmingCancel(false)}
             onCancel={cancelInterview}
@@ -794,7 +919,9 @@ export default function InterviewBookingPage() {
         ) : (
           <>
             <h1 className="mt-6 text-center font-heading text-[26px] font-semibold tracking-[-0.01em]">
-              Pick a time, {interview.candidate_first_name}
+              {rescheduling
+                ? "Choose a new time"
+                : `Pick a time, ${interview.candidate_first_name}`}
             </h1>
             <p className="mt-1 text-center text-[13.5px] text-g500">
               {interview.title} · {interview.job_title}
@@ -844,23 +971,30 @@ export default function InterviewBookingPage() {
                   {interview.description}
                 </p>
               ) : null}
-              {/* Art. 13 recipients disclosure at the touchpoint (M5.6 G1) */}
-              <p className="w-full border-t border-edge pt-3 text-[12px] leading-[17px] text-g500">
-                Confirming sends a calendar invite with your name and email to you and your
-                interviewer by email.
-              </p>
+              {/* Art. 13 recipients disclosure at the touchpoint (M5.6 G1), only
+                  while a confirm is still ahead; once booked the card says it was sent. */}
+              {showGrid ? (
+                <p className="w-full border-t border-edge pt-3 text-[12px] leading-[17px] text-g500">
+                  Confirming sends a calendar invite with your name and email to you and your
+                  interviewer by email.
+                </p>
+              ) : null}
             </div>
 
             {showGrid ? (
-              <div className="card mt-4 p-5">
+              <div className="card mt-4 p-5" aria-busy={busy}>
                 {notice ? (
                   <p role="status" className="mb-4 text-[13.5px] font-medium">
                     {notice}
                   </p>
                 ) : null}
-                {rescheduling ? (
+                {rescheduling && interview.scheduled_start ? (
                   <p className="mb-4 text-[13px] text-g500">
-                    Pick a new time - your current slot stays until you confirm.
+                    <span className="font-semibold text-foreground">
+                      Current:{" "}
+                      {slotSummary(interview.scheduled_start, interview.duration_minutes, localZone)}
+                    </span>
+                    . It stays until you confirm a new one.
                   </p>
                 ) : null}
                 <DayPicker
@@ -875,29 +1009,35 @@ export default function InterviewBookingPage() {
                     {error}
                   </p>
                 ) : null}
-                {selected ? (
-                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-edge pt-4">
-                    <p className="text-[13.5px]">
-                      <span className="font-semibold">
-                        {dayLabel(selected, localZone).weekday},{" "}
-                        {dayLabel(selected, localZone).date} ·{" "}
-                        {timeLabel(selected, localZone)}-
-                        {endTime(selected, interview.duration_minutes, localZone)}
-                      </span>{" "}
-                      <span className="font-mono text-[11.5px] text-g500">
-                        {tzShortName(localZone, selected)}
-                      </span>
-                    </p>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => submit(rescheduling ? "reschedule" : "book")}
-                      className="inline-flex h-10 items-center rounded-md bg-brand px-5 text-[14px] font-semibold text-brand-foreground hover:brightness-[0.94] disabled:opacity-50"
-                    >
-                      {busy ? "…" : rescheduling ? "Confirm new time" : "Confirm interview"}
-                    </button>
-                  </div>
-                ) : null}
+                {/* Live region stays mounted so the summary is announced when it appears. */}
+                <div aria-live="polite">
+                  {selected ? (
+                    <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-edge pt-4">
+                      <p className="text-[13.5px]">
+                        <span className="font-semibold">
+                          {slotSummary(selected, interview.duration_minutes, localZone)}
+                        </span>{" "}
+                        <span className="font-mono text-[11.5px] text-g500">
+                          {tzShortName(localZone, selected)}
+                        </span>
+                      </p>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => submit(rescheduling ? "reschedule" : "book")}
+                        className="inline-flex h-10 items-center rounded-md bg-brand px-5 text-[14px] font-semibold text-brand-foreground hover:brightness-[0.94] disabled:opacity-50"
+                      >
+                        {busy
+                          ? rescheduling
+                            ? "Moving…"
+                            : "Booking…"
+                          : rescheduling
+                            ? "Confirm new time"
+                            : "Confirm interview"}
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
                 {rescheduling ? (
                   <button
                     type="button"
