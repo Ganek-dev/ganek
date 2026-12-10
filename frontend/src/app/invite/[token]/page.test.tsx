@@ -71,7 +71,7 @@ describe("InviteAcceptPage", () => {
         "a-new-password-1",
       ),
     );
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/admin"));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/admin?joined=1"));
   });
 
   it("names the admin role in the subtitle", async () => {
@@ -267,8 +267,8 @@ describe("InviteAcceptPage", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Accept invite" }),
     );
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/review"));
-    expect(push).not.toHaveBeenCalledWith("/admin");
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/review?joined=1"));
+    expect(push).not.toHaveBeenCalledWith("/admin?joined=1");
   });
 
   it("surfaces an email conflict from accept without killing the form", async () => {
@@ -415,7 +415,7 @@ describe("InviteAcceptPage", () => {
         await screen.findByRole("button", { name: "Join Acme Labs" }),
       );
       expect(mocked.join).toHaveBeenCalledWith("invite-tok");
-      await waitFor(() => expect(push).toHaveBeenCalledWith("/admin"));
+      await waitFor(() => expect(push).toHaveBeenCalledWith("/admin?joined=1"));
     });
 
     it("puts focus on Join when the invitee comes back signed in", async () => {

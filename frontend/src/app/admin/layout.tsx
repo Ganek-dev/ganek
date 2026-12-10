@@ -22,10 +22,12 @@ import { CompanyChip, CompanySwitcher } from "@/components/CompanySwitcher";
 import { DemoBanner } from "@/components/DemoBanner";
 import { SETTINGS_ROUTES } from "@/components/SettingsTabs";
 import { ImpersonationBanner } from "@/components/ImpersonationBanner";
+import { JoinedWelcome } from "@/components/JoinedWelcome";
 import { NoticeSlot, type ShellNotice } from "@/components/NoticeSlot";
 import { UserMenu } from "@/components/UserMenu";
 import { careersUrl } from "@/lib/careers";
 import { reviewerHome } from "@/lib/home";
+import { useJoinedWelcome } from "@/lib/joined";
 import { isTranslatedAdminPage, LocaleProvider, richText, useLocale } from "@/lib/i18n/locale";
 import { DEFAULT_LOCALE, INTL_LOCALES, type MessageKey } from "@/lib/i18n/messages";
 import { trialDaysLeft } from "@/lib/trial";
@@ -137,6 +139,9 @@ function AdminShell({ children }: { children: React.ReactNode }) {
   const [navPath, setNavPath] = useState(pathname);
   const [company, setCompany] = useState<CompanySummary | null>(null);
   const companyName = company?.name ?? null;
+  // two or more seats: the phone top bar names the active company
+  const [multiSeat, setMultiSeat] = useState(false);
+  const joined = useJoinedWelcome(pathname);
   const menuButton = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const drawer = useRef<HTMLElement>(null);
@@ -211,6 +216,14 @@ function AdminShell({ children }: { children: React.ReactNode }) {
       .then(setCompany)
       .catch(() => setCompany(null)); // names the workspace and the tab; never block the shell
   }, [role]);
+  const impersonating = Boolean(user?.impersonation_expires_at);
+  useEffect(() => {
+    if (!role || role === "reviewer" || impersonating) return;
+    api
+      .companies()
+      .then((seats) => setMultiSeat(seats.length >= 2))
+      .catch(() => setMultiSeat(false)); // the top bar keeps the wordmark
+  }, [role, impersonating]);
   useEffect(() => {
     if (!navOpen) return;
     // move focus into the drawer (where you are, else Close), keep Tab inside
@@ -477,7 +490,16 @@ function AdminShell({ children }: { children: React.ReactNode }) {
         >
           <Menu size={20} aria-hidden />
         </button>
-        <Wordmark className="text-[18px]" accentClassName="text-accent-soft" />
+        {multiSeat && company ? (
+          <span
+            data-testid="top-bar-company"
+            className="min-w-0 shrink text-[13.5px] font-semibold text-zinc-100"
+          >
+            <CompanyChip name={company.name} logoUrl={company.logo_url} />
+          </span>
+        ) : (
+          <Wordmark className="text-[18px]" accentClassName="text-accent-soft" />
+        )}
         {sectionName ? (
           <span
             data-testid="top-bar-section"
@@ -622,6 +644,9 @@ function AdminShell({ children }: { children: React.ReactNode }) {
         className="admin-focus min-w-0 flex-1 p-4 outline-none md:ml-56 md:p-7"
       >
         <div lang={locale} data-testid="shell-notices">
+          {joined.show ? (
+            <JoinedWelcome role={user.role} company={companyName} onDismiss={joined.dismiss} />
+          ) : null}
           <NoticeSlot notices={notices} />
           {locale !== DEFAULT_LOCALE && !pageTranslated && !onSettings ? (
             <p data-testid="not-translated" className="mb-4 text-[12.5px] leading-[18px] text-g500">

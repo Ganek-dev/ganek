@@ -17,6 +17,7 @@ import {
   type UserOut,
 } from "@/lib/api";
 import { homePath } from "@/lib/home";
+import { joinedHome } from "@/lib/joined";
 import { useHeldTitle } from "@/lib/use-held-title";
 
 /** Team-invite accept page (magic link from the D6 invite email): shows
@@ -201,7 +202,7 @@ function InviteAcceptForm() {
         token,
         String(data.get("password") ?? ""),
       );
-      router.push(homePath(user));
+      router.push(joinedHome(homePath(user)));
     } catch (err) {
       if (err instanceof ApiError && err.status === 410) {
         setDead("expired");
@@ -222,7 +223,7 @@ function InviteAcceptForm() {
     try {
       const user = await publicInvites.join(token);
       clearSharedGets(); // the cached /me still names the previous company
-      router.push(homePath(user));
+      router.push(joinedHome(homePath(user)));
     } catch (err) {
       if (err instanceof ApiError && err.status === 410) {
         setDead("expired");
