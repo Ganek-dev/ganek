@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { PublicPrivacyNotice } from "@/lib/public-api";
@@ -37,7 +37,58 @@ describe("PrivacyNotice", () => {
   it("scopes the page with the candidate focus ring and a readable header tag", () => {
     render(<PrivacyNotice notice={makeNotice()} backHref="/" />);
     expect(screen.getByRole("main")).toHaveClass("candidate-focus");
-    expect(screen.getByText("Careers · Privacy")).toHaveClass("text-g500");
+    const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(crumbs.querySelector("ol")).toHaveClass("text-g500");
+    expect(within(crumbs).getByText("Privacy")).toHaveAttribute("aria-current", "page");
+  });
+
+  it("links the logo, company name and breadcrumb back to the careers page", () => {
+    render(<PrivacyNotice notice={makeNotice()} backHref="/c/acme" />);
+    expect(screen.getByRole("link", { name: "Acme Labs" })).toHaveAttribute("href", "/c/acme");
+    const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(within(crumbs).getByRole("link", { name: "Careers" })).toHaveAttribute(
+      "href",
+      "/c/acme",
+    );
+  });
+
+  it("opens with an in-short box whose links land on real sections", () => {
+    const { container } = render(
+      <PrivacyNotice
+        notice={makeNotice({ legal_name: "Acme Labs GmbH", retention_months: 9 })}
+        backHref="/"
+      />,
+    );
+    const box = screen.getByRole("region", { name: "In short" });
+    expect(box.textContent).toContain("Acme Labs GmbH");
+    expect(box.textContent).toContain("9 months after a decision");
+    const targets: Record<string, string> = {
+      "Who sees it": "Who sees your data",
+      "How long it's kept": "How long it's kept",
+      "Your rights": "Your rights",
+    };
+    for (const [label, heading] of Object.entries(targets)) {
+      const href = within(box).getByRole("link", { name: label }).getAttribute("href")!;
+      expect(href).toMatch(/^#/);
+      const section = container.querySelector(href);
+      expect(section, href).not.toBeNull();
+      expect(within(section as HTMLElement).getByRole("heading", { level: 2 })).toHaveTextContent(
+        heading,
+      );
+    }
+  });
+
+  it("keeps legal citations on one line and body text at a readable measure", () => {
+    const { container } = render(<PrivacyNotice notice={makeNotice()} backHref="/" />);
+    const cites = [...container.querySelectorAll("span.whitespace-nowrap")].map(
+      (el) => el.textContent,
+    );
+    expect(cites).toContain("GDPR art. 6(1)(b)");
+    expect(cites.filter((c) => c === "art. 6(1)(f)")).toHaveLength(3);
+    for (const el of container.querySelectorAll("main li, main p")) {
+      if (el.closest("nav")) continue;
+      expect(el).toHaveClass("max-w-prose");
+    }
   });
 
   it("names no calendar processor", () => {

@@ -108,3 +108,24 @@ test("candidate applies, takes the quiz, and lands on the status page", async ({
     expect(foreignRequests, "candidate pages must not talk to third parties").toEqual([]);
   });
 });
+
+test("privacy notice keeps body lines near 75 characters on a wide screen", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/privacy");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const widest = await page.evaluate(() => {
+    let max = 0;
+    for (const el of document.querySelectorAll<HTMLElement>("main li, main p")) {
+      if (el.closest("nav")) continue;
+      const probe = document.createElement("span");
+      probe.textContent = "0";
+      probe.style.position = "absolute";
+      el.appendChild(probe);
+      const ch = probe.getBoundingClientRect().width;
+      probe.remove();
+      max = Math.max(max, el.getBoundingClientRect().width / ch);
+    }
+    return max;
+  });
+  expect(widest, "widest body line in ch").toBeLessThanOrEqual(75);
+});
