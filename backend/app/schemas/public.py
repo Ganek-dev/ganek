@@ -262,6 +262,12 @@ class StatusInterviewOut(BaseModel):
     # the booking page (pick a time, or reschedule a booked round) while the
     # round is not over and the application is open; None otherwise
     url: str | None = None
+    # where to meet, as the team set it (a room or a video-call link); booked
+    # rounds only
+    location: str | None = None
+    # the booked round as a calendar file (the booking page's invite.ics),
+    # same lifetime as url; a path on this site
+    calendar_url: str | None = None
 
 
 class ApplicationStatusOut(BaseModel):

@@ -895,6 +895,30 @@ async def _application_by_status_token_or_404(db: DbSession, token: str) -> Appl
     return application
 
 
+def _status_interview(
+    interview: Interview, company: Company, *, open_round: bool
+) -> StatusInterviewOut:
+    """One round for the status page. The booking link and the calendar file
+    stay while the round is not over and the application is open; where to
+    meet shows once a time is booked."""
+    booked = interview.status is InterviewStatus.BOOKED
+    live = open_round and not interview.is_completed()
+    token = create_interview_token(interview.id) if live else None
+    return StatusInterviewOut(
+        round_number=interview.round_number,
+        status="booked" if booked else "pending",
+        completed=interview.is_completed(),
+        title=interview.title,
+        scheduled_start=interview.scheduled_start,
+        duration_minutes=interview.duration_minutes,
+        url=urls.interview_url(company, token) if token else None,
+        location=(interview.location or None) if booked else None,
+        calendar_url=(
+            f"/api/v1/public/interviews/{token}/invite.ics" if token and booked else None
+        ),
+    )
+
+
 @router.get(
     "/applications/{token}",
     response_model=ApplicationStatusOut,
@@ -966,19 +990,7 @@ async def application_status(token: str, db: DbSession) -> ApplicationStatusOut:
             for answer in application.screening_answers
         ],
         interviews=[
-            StatusInterviewOut(
-                round_number=interview.round_number,
-                status="booked" if interview.status is InterviewStatus.BOOKED else "pending",
-                completed=interview.is_completed(),
-                title=interview.title,
-                scheduled_start=interview.scheduled_start,
-                duration_minutes=interview.duration_minutes,
-                url=(
-                    urls.interview_url(company, create_interview_token(interview.id))
-                    if actionable and not interview.is_completed(now)
-                    else None
-                ),
-            )
+            _status_interview(interview, company, open_round=actionable)
             for interview in await interviews_service.list_for_application(
                 db, company, application.id
             )

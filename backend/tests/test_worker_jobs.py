@@ -119,6 +119,9 @@ async def test_reminder_sends_for_valid_booking(db_session: AsyncSession, ctx: A
     assert plain is not None
     assert "Where: Room 2, 3rd floor" in str(plain.get_content())
     assert "Meet" not in str(plain.get_content())
+    # the reminder is where a change starts: it carries the booking page
+    assert "Change or cancel the time: " in str(plain.get_content())
+    assert "/interview/" in str(plain.get_content())
     interviewer_mail = by_subject["Reminder: interview with Marta tomorrow"]
     assert interviewer_mail["To"].startswith("dana-")
     interviewer_plain = interviewer_mail.get_body(preferencelist=("plain",))

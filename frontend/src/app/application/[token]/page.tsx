@@ -6,7 +6,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 
 import { CvReuploadCard } from "@/components/CvReuploadCard";
-import { ApiError, publicApplications, type ApplicationStatus } from "@/lib/api";
+import {
+  ApiError,
+  publicApplications,
+  type ApplicationStatus,
+  type StatusInterview,
+} from "@/lib/api";
 import { CandidateCompanyMark } from "@/components/CandidateCompanyMark";
 import { brandStyle } from "@/lib/brand";
 import { useHeldTitle } from "@/lib/use-held-title";
@@ -41,6 +46,29 @@ function formatDateTime(iso: string): string {
     hour12: false,
   });
   return `${formatDate(iso)}, ${time}`;
+}
+
+/** A booked interview reads with its weekday: "Thu, Dec 12, 10:00". */
+function formatInterviewTime(iso: string): string {
+  const date = new Date(iso);
+  const day = date.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+  const time = date.toLocaleTimeString("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+  return `${day}, ${time}`;
+}
+
+/** The location when it is a single web link (a video call), else null: a
+ * room or an address stays plain text. Mirrors the reminder mail. */
+function joinUrl(location: string | null | undefined): string | null {
+  const value = (location ?? "").trim();
+  return /^https?:\/\/\S+$/.test(value) ? value : null;
 }
 
 /** "final": a filled neutral marker that ends the timeline (withdrawn), so
@@ -548,6 +576,51 @@ export default function StatusPage() {
             },
     );
   }
+  // a booked round reads where candidates look for it: weekday, length and
+  // where to meet, with Join (a video link), Add to calendar and Reschedule
+  const interviewStep = (round: StatusInterview, label: string, isClosed: boolean): Step => {
+    const booked = round.status === "booked" && round.scheduled_start !== null;
+    const join = booked && !isClosed ? joinUrl(round.location) : null;
+    const where = round.location ? (joinUrl(round.location) ? "Video call" : round.location) : null;
+    return {
+      key: `interview-${round.round_number}`,
+      state: isClosed ? "muted" : "current",
+      title: label,
+      detail: (
+        <>
+          {round.title ? (
+            <span className="block text-[13.5px] leading-5 text-g600">{round.title}</span>
+          ) : null}
+          {booked && round.scheduled_start ? (
+            <span className="block font-mono text-[11.5px] text-g500">
+              {[formatInterviewTime(round.scheduled_start), `${round.duration_minutes} min`, where]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          ) : isClosed ? null : round.url ? null : (
+            <span className="block text-[13.5px] leading-5 text-g600">
+              Pick a time from the link in your email.
+            </span>
+          )}
+          {isClosed ? null : (
+            <span className="flex flex-wrap gap-x-2">
+              {join ? <ActionLink href={join}>Join the call</ActionLink> : null}
+              {booked && round.calendar_url ? (
+                <ActionLink href={round.calendar_url} secondary>
+                  Add to calendar
+                </ActionLink>
+              ) : null}
+              {round.url ? (
+                <ActionLink href={round.url} secondary={round.status === "booked"}>
+                  {round.status === "booked" ? "Reschedule" : "Pick a time"}
+                </ActionLink>
+              ) : null}
+            </span>
+          )}
+        </>
+      ),
+    };
+  };
   const rounds = status.interviews ?? [];
   for (const round of rounds) {
     const label = rounds.length > 1 || round.round_number > 1
@@ -565,32 +638,7 @@ export default function StatusPage() {
               </span>
             ) : null,
           }
-        : {
-            key: `interview-${round.round_number}`,
-            state: closed ? "muted" : "current",
-            title: label,
-            detail: (
-              <>
-                {round.title ? (
-                  <span className="block text-[13.5px] leading-5 text-g600">{round.title}</span>
-                ) : null}
-                {round.status === "booked" && round.scheduled_start ? (
-                  <span className="block font-mono text-[11.5px] text-g500">
-                    {formatDateTime(round.scheduled_start)} · {round.duration_minutes} min
-                  </span>
-                ) : closed ? null : round.url ? null : (
-                  <span className="block text-[13.5px] leading-5 text-g600">
-                    Pick a time from the link in your email.
-                  </span>
-                )}
-                {round.url && !closed ? (
-                  <ActionLink href={round.url} secondary={round.status === "booked"}>
-                    {round.status === "booked" ? "Reschedule" : "Pick a time"}
-                  </ActionLink>
-                ) : null}
-              </>
-            ),
-          },
+        : interviewStep(round, label, closed),
     );
   }
   // moved to interview before any round is set up in Ganek: say so, rather
