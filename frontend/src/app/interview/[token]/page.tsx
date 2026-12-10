@@ -5,7 +5,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CalendarX2, Check, Clock, Download, Link2, MapPin } from "lucide-react";
 
-import { ApiError, publicInterviews, type InterviewPublic } from "@/lib/api";
+import {
+  ApiError,
+  publicApplications,
+  publicInterviews,
+  type InterviewPublic,
+} from "@/lib/api";
 import { CandidateCompanyMark } from "@/components/CandidateCompanyMark";
 import { brandStyle } from "@/lib/brand";
 import { useHeldTitle } from "@/lib/use-held-title";
@@ -137,11 +142,26 @@ function DayPicker({
   const [activeDay, setActiveDay] = useState<string | null>(null);
 
   if (days.length === 0) {
+    // No notify-me queue exists, so the copy never promises an email when
+    // times open: it names who to reply to instead.
     return (
-      <p className="rounded-md border border-edge bg-muted-fill/40 px-3 py-2.5 text-[13px] text-g500">
-        No open times right now - please check back soon, or reply to the hiring team&apos;s
-        email.
-      </p>
+      <div
+        data-testid="interview-no-slots"
+        className="rounded-md border border-edge bg-muted-fill/40 px-3 py-2.5 text-[13px] text-g500"
+      >
+        <p>
+          {interview.interviewer_display} has no open times right now. Reply to the email
+          from {interview.company_name} and they&apos;ll suggest a time.
+        </p>
+        {interview.status_token ? (
+          <a
+            href={`/application/${interview.status_token}`}
+            className="mt-2 inline-flex font-medium text-brand-text hover:underline"
+          >
+            See your application status
+          </a>
+        ) : null}
+      </div>
     );
   }
 
@@ -214,6 +234,86 @@ function DayPicker({
         ))}
       </div>
     </div>
+  );
+}
+
+const SENT_NOTICE = "If that address has an open application, we've emailed your links.";
+
+/** Dead end for an unknown or replaced scheduling link. The 404 names no
+ * company, so the copy stays company-neutral; the way out is the status-link
+ * recovery endpoint, which mails fresh status links (the status page carries
+ * the interview link) to the address on file and answers the same whether
+ * or not there was an application. */
+function InvalidLink({ token }: { token: string }) {
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const email = String(new FormData(event.currentTarget).get("email") ?? "").trim();
+    setBusy(true);
+    setError(null);
+    publicApplications
+      .requestLinks(token, email)
+      .then(() => setSent(true))
+      .catch((err: unknown) =>
+        setError(
+          err instanceof ApiError && err.status === 429
+            ? "Too many tries. Wait a minute, then try again."
+            : "We couldn't send that just now. Try again in a moment.",
+        ),
+      )
+      .finally(() => setBusy(false));
+  }
+
+  return (
+    <main className="candidate-focus flex min-h-screen items-center justify-center bg-surface text-foreground px-4">
+      <div className="card w-full max-w-[420px] p-6 text-center">
+        <CalendarX2 aria-hidden className="mx-auto h-8 w-8 text-g400" />
+        <h1 className="mt-3 font-heading text-lg font-semibold">
+          This scheduling link isn&apos;t valid anymore
+        </h1>
+        <p className="mt-2 text-[13px] text-g500">
+          It may have been replaced by a newer invitation. Your application is not affected.
+          Enter the email you applied with and we&apos;ll send you fresh links, including
+          your status page with any interview to book.
+        </p>
+        {sent ? (
+          <p
+            role="status"
+            className="mt-5 rounded-md border border-edge px-4 py-3 text-[13.5px] text-foreground"
+          >
+            {SENT_NOTICE}
+          </p>
+        ) : (
+          <form onSubmit={submit} className="mt-5 flex flex-col gap-3 text-left">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[13px] font-medium">Email you applied with</span>
+              <input
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                className="h-10 w-full rounded-md border-[1.5px] border-edge bg-transparent px-3 text-[14px] text-foreground"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={busy}
+              className="flex h-10 w-full items-center justify-center rounded-md bg-brand text-[14px] font-semibold text-brand-foreground hover:brightness-[0.94] disabled:bg-muted-fill disabled:text-g500 disabled:hover:brightness-100"
+            >
+              {busy ? "Sending..." : "Email me fresh links"}
+            </button>
+            {error ? (
+              <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+                {error}
+              </p>
+            ) : null}
+          </form>
+        )}
+      </div>
+    </main>
   );
 }
 
@@ -355,20 +455,7 @@ export default function InterviewBookingPage() {
   }
 
   if (invalid) {
-    return (
-      <main className="candidate-focus flex min-h-screen items-center justify-center bg-surface text-foreground px-4">
-        <div className="card max-w-[420px] p-6 text-center">
-          <CalendarX2 aria-hidden className="mx-auto h-8 w-8 text-g400" />
-          <h1 className="mt-3 font-heading text-lg font-semibold">
-            This scheduling link isn&apos;t valid anymore
-          </h1>
-          <p className="mt-2 text-[13px] text-g500">
-            It may have been replaced. Check your inbox for a newer invitation, or reply to
-            the hiring team&apos;s email.
-          </p>
-        </div>
-      </main>
-    );
+    return <InvalidLink token={token} />;
   }
 
   const retry = () => {

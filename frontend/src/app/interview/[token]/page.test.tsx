@@ -10,7 +10,12 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, publicInterviews, type InterviewPublic } from "@/lib/api";
+import {
+  ApiError,
+  publicApplications,
+  publicInterviews,
+  type InterviewPublic,
+} from "@/lib/api";
 
 import InterviewBookingPage from "./page";
 
@@ -27,6 +32,10 @@ vi.mock("@/lib/api", async (importOriginal) => {
       book: vi.fn(),
       reschedule: vi.fn(),
       cancel: vi.fn(),
+    },
+    publicApplications: {
+      ...original.publicApplications,
+      requestLinks: vi.fn(),
     },
   };
 });
@@ -294,6 +303,57 @@ describe("InterviewBookingPage", () => {
       await screen.findByRole("heading", { name: /isn't valid anymore/ }),
     ).toBeInTheDocument();
     expect(screen.getByRole("main")).toHaveClass("candidate-focus");
+  });
+
+  it("offers fresh links from the invalid state, company-neutral", async () => {
+    mocked.get.mockRejectedValue(new ApiError(404, "Interview not found"));
+    const requestLinks = vi.mocked(publicApplications.requestLinks);
+    requestLinks.mockResolvedValue({ status: "received" });
+    const user = userEvent.setup();
+    render(<InterviewBookingPage />);
+    await screen.findByRole("heading", { name: /isn't valid anymore/ });
+    expect(screen.queryByText(/hiring team/)).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("Email you applied with"), "marta@example.com");
+    await user.click(screen.getByRole("button", { name: "Email me fresh links" }));
+    expect(requestLinks).toHaveBeenCalledWith("iv-tok", "marta@example.com");
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "If that address has an open application, we've emailed your links.",
+    );
+  });
+
+  it("says so plainly when the fresh-links request is rate limited", async () => {
+    mocked.get.mockRejectedValue(new ApiError(404, "Interview not found"));
+    vi.mocked(publicApplications.requestLinks).mockRejectedValue(
+      new ApiError(429, "Too Many Requests"),
+    );
+    const user = userEvent.setup();
+    render(<InterviewBookingPage />);
+    await user.type(await screen.findByLabelText("Email you applied with"), "m@example.com");
+    await user.click(screen.getByRole("button", { name: "Email me fresh links" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Too many tries");
+  });
+
+  it("no open times names the company and the interviewer, links status, promises no email", async () => {
+    mocked.get.mockResolvedValue(interview({ available_slots: [], status_token: "st-tok" }));
+    render(<InterviewBookingPage />);
+    const box = await screen.findByTestId("interview-no-slots");
+    expect(box).toHaveTextContent(
+      "Dana Kowalska has no open times right now. Reply to the email from ACME Ganek and they'll suggest a time.",
+    );
+    expect(box).not.toHaveTextContent(/we'll email you|check back/i);
+    expect(screen.getByRole("link", { name: "See your application status" })).toHaveAttribute(
+      "href",
+      "/application/st-tok",
+    );
+  });
+
+  it("no open times without a known application shows no status link", async () => {
+    mocked.get.mockResolvedValue(interview({ available_slots: [] }));
+    render(<InterviewBookingPage />);
+    await screen.findByTestId("interview-no-slots");
+    expect(
+      screen.queryByRole("link", { name: "See your application status" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows the reschedule footer only once booked, at readable size", async () => {
