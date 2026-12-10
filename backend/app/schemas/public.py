@@ -295,7 +295,12 @@ class ApplicationStatusOut(BaseModel):
     # G2: honest retention copy + the notice link, server-resolved defaults
     retention_months: int
     privacy_url: str
-    screening_answers: list[StatusScreeningAnswer] = []
+    # the company name links back to the careers page, and one quiet line
+    # says where questions go: the privacy contact when the company set
+    # one, else a reply to any of its emails. No screening answers here:
+    # the candidate gave them, the page has no use for them (minimisation)
+    careers_url: str
+    contact_email: str | None = None
     # non-cancelled interview rounds, oldest first
     interviews: list[StatusInterviewOut] = []
 

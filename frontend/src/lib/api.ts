@@ -1323,6 +1323,11 @@ export interface ApplicationStatus {
   retention_months: number;
   /** Absolute link to the company's privacy notice. */
   privacy_url: string;
+  /** The company's careers page: the header name links back to it. */
+  careers_url: string;
+  /** The company's privacy contact when set: questions go there, else a
+   * reply to any of its emails. */
+  contact_email?: string | null;
   /** Non-cancelled interview rounds, oldest first. */
   interviews?: StatusInterview[];
 }

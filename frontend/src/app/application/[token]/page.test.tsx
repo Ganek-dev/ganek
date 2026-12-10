@@ -48,6 +48,7 @@ function makeStatus(overrides: Partial<ApplicationStatus> = {}): ApplicationStat
     decision_overdue: false,
     retention_months: 6,
     privacy_url: "https://jobs.example/c/acme/privacy",
+    careers_url: "https://jobs.example/c/acme",
     ...overrides,
   };
 }
@@ -518,6 +519,9 @@ describe("StatusPage", () => {
     const done = screen.getByRole("status");
     expect(done).toHaveTextContent("Your application is withdrawn. ACME Ganek has been told.");
     await waitFor(() => expect(done).toHaveFocus());
+    // said once: no repeat in the timeline or the data paragraph
+    expect(screen.getAllByText(/has been told/)).toHaveLength(1);
+    expect(screen.getAllByText(/Your application is withdrawn/)).toHaveLength(1);
   });
 
   it("Keep my application closes the confirm, sends nothing and returns focus", async () => {
@@ -646,10 +650,17 @@ describe("StatusPage privacy actions", () => {
     expect(link).toHaveAttribute("href", "https://jobs.example/c/acme/privacy");
   });
 
-  it("request-a-copy posts and shows the receipt", async () => {
+  it("request-a-copy asks first, then posts and shows the receipt", async () => {
     render(<StatusPage />);
     await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
     await userEvent.click(screen.getByRole("button", { name: "Request a copy of my data" }));
+    expect(mocked.requestData).not.toHaveBeenCalled(); // asks first, like deletion
+    const panel = screen.getByRole("group", {
+      name: "Ask ACME Ganek for a copy of your data?",
+    });
+    expect(panel).toHaveTextContent("They reply within a month by email.");
+    expect(within(panel).getByRole("button", { name: "Not now" })).toHaveFocus();
+    await userEvent.click(within(panel).getByRole("button", { name: "Ask for a copy" }));
     await waitFor(() => expect(mocked.requestData).toHaveBeenCalledWith("status-tok"));
     expect(await screen.findByRole("status")).toHaveTextContent(
       "We've sent your request to ACME Ganek. They'll respond within a month.",
@@ -673,6 +684,25 @@ describe("StatusPage privacy actions", () => {
     const receipt = await screen.findByRole("status");
     expect(receipt).toHaveTextContent("We've sent your request to ACME Ganek.");
     await waitFor(() => expect(receipt).toHaveFocus());
+  });
+
+  it("Esc in a confirm panel keeps, sends nothing and returns focus", async () => {
+    render(<StatusPage />);
+    await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
+    await userEvent.click(screen.getByRole("button", { name: "Request a copy of my data" }));
+    await userEvent.keyboard("{Escape}");
+    expect(mocked.requestData).not.toHaveBeenCalled();
+    expect(screen.queryByRole("group")).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Request a copy of my data" })).toHaveFocus(),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Withdraw application" }));
+    await userEvent.keyboard("{Escape}");
+    expect(mocked.withdraw).not.toHaveBeenCalled();
+    expect(screen.queryByRole("group", { name: "Withdraw your application?" })).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Withdraw application" })).toHaveFocus(),
+    );
   });
 
   it("Keep my data closes the deletion confirm without a request", async () => {
@@ -724,7 +754,7 @@ describe("StatusPage privacy actions", () => {
     await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
     const link = screen.getByRole("link", { name: "privacy notice" });
     expect(link.closest("p")).toHaveTextContent(
-      "Your application is withdrawn. ACME Ganek keeps your data for up to 6 months, as described in the privacy notice, then deletes it. You can ask for deletion sooner.",
+      "ACME Ganek keeps your data for up to 6 months, as described in the privacy notice, then deletes it. You can ask for deletion sooner.",
     );
     expect(screen.queryByText(/kept for the period described/)).toBeNull();
   });
@@ -734,6 +764,7 @@ describe("StatusPage privacy actions", () => {
     render(<StatusPage />);
     await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
     await userEvent.click(screen.getByRole("button", { name: "Request a copy of my data" }));
+    await userEvent.click(screen.getByRole("button", { name: "Ask for a copy" }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("We couldn't send your request just now.");
     expect(screen.queryByText(/Internal Server Error/)).toBeNull();
@@ -913,6 +944,9 @@ describe("StatusPage loading and load errors", () => {
     expect(screen.queryByText(/Internal Server Error/)).toBeNull();
     expect(screen.queryByLabelText("Loading your application")).toBeNull();
     expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+    // nothing is coming: no placeholder pills in the header either
+    expect(screen.getByTestId("status-header")).toBeEmptyDOMElement();
+    await waitFor(() => expect(document.title).toBe("Your application"));
   });
 
   it("Retry refetches and shows the application", async () => {
@@ -972,6 +1006,41 @@ describe("StatusPage company identity", () => {
         "Your application - Senior Frontend Engineer at ACME Ganek",
       ),
     );
+  });
+
+  it("the company name links back to the careers page", async () => {
+    mocked.status.mockResolvedValue(makeStatus());
+    render(<StatusPage />);
+    const link = await screen.findByRole("link", { name: "ACME Ganek" });
+    expect(link).toHaveAttribute("href", "https://jobs.example/c/acme");
+    expect(within(screen.getByTestId("status-header")).getByRole("link")).toBe(link);
+  });
+
+  it("says where questions go: reply to an email, or the contact address", async () => {
+    mocked.status.mockResolvedValue(makeStatus());
+    const { unmount } = render(<StatusPage />);
+    expect(
+      await screen.findByText("Questions? Reply to any email from ACME Ganek."),
+    ).toBeInTheDocument();
+    unmount();
+    mocked.status.mockResolvedValue(makeStatus({ contact_email: "people@acme.example" }));
+    render(<StatusPage />);
+    const mail = await screen.findByRole("link", { name: "people@acme.example" });
+    expect(mail).toHaveAttribute("href", "mailto:people@acme.example");
+    expect(screen.queryByText(/Reply to any email/)).toBeNull();
+  });
+
+  it("the tab says Your application while loading and on a dead link", async () => {
+    mocked.status.mockImplementationOnce(() => new Promise<ApplicationStatus>(() => {}));
+    const { unmount } = render(<StatusPage />);
+    await waitFor(() => expect(document.title).toBe("Your application"));
+    unmount();
+    document.title = "Ganek";
+    const { ApiError } = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+    mocked.status.mockRejectedValueOnce(new ApiError(404, "Not found"));
+    render(<StatusPage />);
+    await screen.findByRole("heading", { name: /This link has expired/ });
+    await waitFor(() => expect(document.title).toBe("Your application"));
   });
 
   it("says Your application once, not again in the header", async () => {
