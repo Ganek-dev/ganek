@@ -28,7 +28,7 @@ describe("PrivacyNotice", () => {
     );
     expect(screen.getByText("Acme Labs Sp. z o.o.")).toBeInTheDocument();
     expect(screen.getByText("12 months")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "← Back to careers" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Back to careers" })).toHaveAttribute(
       "href",
       "/c/acme",
     );
@@ -147,6 +147,45 @@ describe("PrivacyNotice", () => {
     unmount();
     render(<PrivacyNotice notice={makeNotice()} backHref="/" />);
     expect(screen.queryByRole("link", { name: /maintains its own privacy policy/ })).toBeNull();
+  });
+
+  it("cues that the own-policy link opens a new tab", () => {
+    render(
+      <PrivacyNotice
+        notice={makeNotice({ privacy_policy_url: "https://acme.dev/privacy" })}
+        backHref="/"
+      />,
+    );
+    const link = screen.getByRole("link", { name: /\(opens in a new tab\)/ });
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link.querySelector("svg")).not.toBeNull();
+  });
+
+  it("names reviewers among the people who see the data", () => {
+    render(<PrivacyNotice notice={makeNotice()} backHref="/" />);
+    const whoSees = document.getElementById("who-sees")!;
+    expect(
+      within(whoSees).getByText(
+        "Colleagues the hiring team asks to review you see your application and assessment, nothing else.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("applies the company corner radius from the branding settings", () => {
+    render(<PrivacyNotice notice={makeNotice({ brand_radius: "round" })} backHref="/" />);
+    expect(screen.getByRole("main").style.getPropertyValue("--radius-lg")).toBe("18px");
+  });
+
+  it("keeps the default radius scale when none is set", () => {
+    render(<PrivacyNotice notice={makeNotice()} backHref="/" />);
+    expect(screen.getByRole("main").style.getPropertyValue("--radius-lg")).toBe("");
+  });
+
+  it("draws the back link arrow as an icon, not a text glyph", () => {
+    render(<PrivacyNotice notice={makeNotice()} backHref="/" />);
+    const back = screen.getByRole("link", { name: "Back to careers" });
+    expect(back.textContent).not.toMatch(/\u2190/);
+    expect(back.querySelector("svg")).not.toBeNull();
   });
 
   it("states the no-auto-reject and no-tracker guarantees", () => {
