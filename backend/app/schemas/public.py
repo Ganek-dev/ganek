@@ -443,3 +443,5 @@ class InterviewPublicOut(BaseModel):
     started: bool = False
     # set when completed or cancelled, for the status-page link
     status_token: str | None = None
+    # the quiet footer line: the company's candidate privacy notice
+    privacy_url: str

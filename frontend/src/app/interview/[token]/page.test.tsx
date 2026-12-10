@@ -635,6 +635,35 @@ describe("InterviewBookingPage company identity", () => {
     expect(screen.queryByTestId("company-logo")).not.toBeInTheDocument();
   });
 
+  // the notice URL is server-resolved and mode-aware: /c/<slug>/privacy on a
+  // multi-company instance, /privacy on a single-company one
+  it.each([
+    ["multi", "https://ganek.test/c/acme/privacy"],
+    ["single", "https://careers.acme.test/privacy"],
+  ])("links the privacy notice in every state (%s mode)", async (_mode, href) => {
+    const states: Partial<InterviewPublic>[] = [
+      { status: "pending" },
+      { status: "booked", scheduled_start: SLOT_A },
+      { status: "booked", scheduled_start: SLOT_A, completed: true, available_slots: [] },
+      { status: "cancelled", available_slots: [] },
+    ];
+    for (const state of states) {
+      mocked.get.mockResolvedValue(interview({ ...state, privacy_url: href }));
+      const view = render(<InterviewBookingPage />);
+      expect(
+        await screen.findByRole("link", { name: "How ACME Ganek handles your data" }),
+      ).toHaveAttribute("href", href);
+      view.unmount();
+    }
+  });
+
+  it("shows no privacy line on an invalid link, where the company is unknown", async () => {
+    mocked.get.mockRejectedValue(new ApiError(404, "Interview not found"));
+    render(<InterviewBookingPage />);
+    await screen.findByTestId("interview-invalid");
+    expect(screen.queryByRole("link", { name: /handles your data/ })).toBeNull();
+  });
+
   it("names the tab Interview link when the company is unknown", async () => {
     mocked.get.mockRejectedValue(new ApiError(404, "Interview not found"));
     render(<InterviewBookingPage />);

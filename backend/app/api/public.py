@@ -1285,6 +1285,7 @@ async def _interview_public(
         status_token=(
             create_status_token(interview.application_id) if completed or cancelled else None
         ),
+        privacy_url=urls.privacy_notice_url(company),
     )
 
 

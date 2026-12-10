@@ -650,6 +650,16 @@ describe("StatusPage privacy actions", () => {
     expect(link).toHaveAttribute("href", "https://jobs.example/c/acme/privacy");
   });
 
+  it("links the single-mode notice the server resolves, unchanged", async () => {
+    mocked.status.mockResolvedValue(makeStatus({ privacy_url: "https://careers.acme.test/privacy" }));
+    render(<StatusPage />);
+    await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
+    expect(screen.getByRole("link", { name: "privacy notice" })).toHaveAttribute(
+      "href",
+      "https://careers.acme.test/privacy",
+    );
+  });
+
   it("request-a-copy asks first, then posts and shows the receipt", async () => {
     render(<StatusPage />);
     await screen.findByRole("heading", { name: "Senior Frontend Engineer" });

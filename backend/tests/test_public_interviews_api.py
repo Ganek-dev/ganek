@@ -361,6 +361,9 @@ async def test_booking_context(
     # the page frame follows the branding page: logo (null = letter tile), radius
     assert body["logo_url"] is None
     assert body["brand_radius"] is None
+    # the footer line links the company's own notice (multi mode: /c/<slug>/privacy)
+    assert "/c/" in body["privacy_url"]
+    assert body["privacy_url"].endswith("/privacy")
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
