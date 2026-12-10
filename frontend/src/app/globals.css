@@ -332,6 +332,17 @@ h4 {
   outline-color: var(--brand-primary-foreground);
 }
 
+/* transition-colors (and the plain transition utility) also animate
+   outline-color, so the ring faded in from currentColor (white on the active
+   day tab, near-black on pills) for 150ms. The ring appears at full strength
+   at once; colour, fill and border still ease. */
+.candidate-focus .transition-colors:focus-visible,
+.candidate-focus .transition:focus-visible,
+.candidate-focus .sr-only:focus-visible + label.transition-colors,
+.candidate-focus .sr-only:focus-visible + label.transition {
+  transition-property: color, background-color, border-color, text-decoration-color, fill, stroke;
+}
+
 /* admin (the page area of every admin page, and every dialog): one keyboard
    focus ring on row buttons, pills, selects, inputs, links and buttons, instead of the browser
    default here and a border-colour swap there. --focus-ring is the accent as
