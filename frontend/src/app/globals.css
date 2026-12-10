@@ -226,6 +226,11 @@
    the per-company override from brandStyle() (lib/brand.ts) on candidate
    surfaces and the Branding preview takes effect. Admin pages see only the
    :root values. */
+/* z-scale (Tailwind z-* utilities, no tokens): 10 in-flow sticky bits and
+   popovers inside a card, 20 the sticky admin top bar, 30 fixed mobile bars
+   (ApplyCta, sidebar scrim), 40 toast and the mobile sidebar, 50 overlays:
+   dialog overlay + content, menus, user/company switchers, skip link. Anything
+   portaled to <body> that must cover the page goes on 50. */
 @theme {
   --radius-sm: 8px;
   --radius-md: 10px;
