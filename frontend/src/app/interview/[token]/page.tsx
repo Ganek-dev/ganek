@@ -15,7 +15,8 @@ function isUrl(value: string): boolean {
 /** Candidate interview scheduling, handoff screen 23: interviewer panel +
  * Calendly-style day strip (role="tablist") + wrapped time-pill list for the
  * active day (selected = brand fill) + confirm bar. Booked state offers
- * reschedule (same picker) and a two-step cancel. All times render in the
+ * reschedule (same picker) and a two-step cancel; once its end has passed
+ * (`completed`) only the past state shows, with no actions. All times render in the
  * CANDIDATE's browser timezone - selecting a time triggers a silent
  * refetch so a just-taken slot is caught before confirm. After booking
  * both sides get an email with an invite.ics; the booked card also offers
@@ -334,6 +335,12 @@ export default function InterviewBookingPage() {
       setConfirmingCancel(false);
     } catch (err) {
       if (seq !== requestSeq.current) return; // superseded by a newer request
+      if (err instanceof ApiError && err.detail === "already-happened") {
+        // the interview ended meanwhile: show the past state
+        setConfirmingCancel(false);
+        load();
+        return;
+      }
       setError(writeErrorCopy(err, "cancel"));
     } finally {
       setBusy(false);
@@ -406,7 +413,32 @@ export default function InterviewBookingPage() {
 
         {loadError ? loadErrorBlock : null}
 
-        {interview.status === "cancelled" ? (
+        {interview.status === "booked" && interview.completed ? (
+          <div data-testid="interview-past" className="card mt-6 p-6 text-center">
+            <Check aria-hidden className="mx-auto h-8 w-8 text-g400" />
+            <h1 className="mt-3 font-heading text-lg font-semibold">
+              {interview.scheduled_start
+                ? `Your interview took place on ${
+                    dayLabel(interview.scheduled_start, localZone).weekday
+                  }, ${dayLabel(interview.scheduled_start, localZone).date}`
+                : "Your interview took place"}
+            </h1>
+            <p className="mt-1 text-[13.5px] text-g500">
+              {interview.title} · {interview.job_title}
+            </p>
+            <p className="mt-3 text-[13px] text-g500">
+              {interview.company_name} will be in touch about next steps.
+            </p>
+            {interview.status_token ? (
+              <a
+                href={`/application/${interview.status_token}`}
+                className="mt-4 inline-flex h-9 items-center rounded-md border border-edge px-4 text-[13.5px] font-medium hover:bg-muted-fill/50"
+              >
+                See your application status
+              </a>
+            ) : null}
+          </div>
+        ) : interview.status === "cancelled" ? (
           <div className="card mt-6 p-6 text-center">
             <CalendarX2 aria-hidden className="mx-auto h-8 w-8 text-g400" />
             <h1 className="mt-3 font-heading text-lg font-semibold">

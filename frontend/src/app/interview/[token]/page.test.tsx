@@ -60,6 +60,8 @@ function interview(overrides: Partial<InterviewPublic> = {}): InterviewPublic {
     available_slots: [SLOT_A, SLOT_B, SLOT_C],
     scheduled_start: null,
     location: "",
+    completed: false,
+    status_token: null,
     ...overrides,
   };
 }
@@ -390,5 +392,63 @@ describe("InterviewBookingPage loading and errors", () => {
       "We couldn't cancel just now. Try again in a moment.",
     );
     expect(screen.queryByText(/Internal Server Error/)).toBeNull();
+  });
+});
+
+describe("past interview", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const PAST = "2026-12-07T09:00:00+00:00"; // Mon 10:00 Berlin
+
+  it("renders the past state without reschedule, cancel or meeting link", async () => {
+    mocked.get.mockResolvedValue(
+      interview({
+        status: "booked",
+        completed: true,
+        scheduled_start: PAST,
+        available_slots: [],
+        location: "https://meet.example.com/abc",
+        status_token: "st-tok",
+      }),
+    );
+    render(<InterviewBookingPage />);
+    expect(
+      await screen.findByRole("heading", { name: "Your interview took place on Mon, Dec 7" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "See your application status" })).toHaveAttribute(
+      "href",
+      "/application/st-tok",
+    );
+    expect(screen.queryByRole("button", { name: "Reschedule" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel interview" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Open link" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/meet\.example\.com/)).not.toBeInTheDocument();
+    expect(screen.queryByText("You're booked in")).not.toBeInTheDocument();
+  });
+
+  it("a cancel that hits an already-happened interview reloads into the past state", async () => {
+    const user = userEvent.setup();
+    mocked.get.mockResolvedValueOnce(
+      interview({ status: "booked", scheduled_start: SLOT_A, available_slots: [] }),
+    );
+    render(<InterviewBookingPage />);
+    await user.click(await screen.findByRole("button", { name: "Cancel interview" }));
+    mocked.cancel.mockRejectedValueOnce(new ApiError(409, "already-happened"));
+    mocked.get.mockResolvedValueOnce(
+      interview({
+        status: "booked",
+        completed: true,
+        scheduled_start: SLOT_A,
+        available_slots: [],
+        status_token: "st-tok",
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Yes, cancel" }));
+    expect(
+      await screen.findByRole("heading", { name: "Your interview took place on Tue, Jan 5" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

@@ -8,13 +8,21 @@ from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 from app.core.security import create_interview_token, read_interview_token
-from app.models import Application, Company, EmailOutbox, Interview, InterviewStatus, User
+from app.models import (
+    Application,
+    Company,
+    EmailOutbox,
+    Interview,
+    InterviewStatus,
+    Scorecard,
+    User,
+)
 from app.services import interviews as interviews_service
 from tests.db import database_reachable, s3_reachable
 from tests.helpers import upload_pdf
@@ -462,6 +470,102 @@ async def test_reschedule_and_cancel(
     context = await client.get(f"/api/v1/public/interviews/{token}")
     assert context.json()["status"] == "cancelled"
     assert context.json()["available_slots"] == []
+
+
+async def _book_then_age(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> tuple[str, uuid.UUID | None]:
+    """Book a slot, then move it two days into the past: the interview is over."""
+    token, slots = await _booking_token(client, db_session, monkeypatch)
+    assert (
+        await client.post(f"/api/v1/public/interviews/{token}/book", json={"start": slots[0]})
+    ).status_code == 200
+    interview_id = read_interview_token(token)
+    await db_session.execute(
+        update(Interview)
+        .where(Interview.id == interview_id)
+        .values(scheduled_start=datetime.now(UTC) - timedelta(days=2))
+    )
+    await db_session.commit()
+    return token, interview_id
+
+
+async def _interview_state(
+    db_session: AsyncSession, interview_id: uuid.UUID | None
+) -> tuple[InterviewStatus, int, list[datetime | None]]:
+    db_session.expire_all()
+    row = (
+        await db_session.execute(
+            select(Interview.status, Interview.ics_sequence).where(Interview.id == interview_id)
+        )
+    ).one()
+    dismissed = (
+        (
+            await db_session.execute(
+                select(Scorecard.dismissed_at).where(Scorecard.interview_id == interview_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return row.status, row.ics_sequence, list(dismissed)
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_completed_interview_context_says_so(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token, _ = await _book_then_age(client, db_session, monkeypatch)
+    body = (await client.get(f"/api/v1/public/interviews/{token}")).json()
+    assert body["status"] == "booked"
+    assert body["completed"] is True
+    assert body["status_token"]
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_booked_future_interview_is_not_completed(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token, slots = await _booking_token(client, db_session, monkeypatch)
+    resp = await client.post(f"/api/v1/public/interviews/{token}/book", json={"start": slots[0]})
+    assert resp.json()["completed"] is False
+    assert resp.json()["status_token"] is None
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_reschedule_completed_interview_409_leaves_it_alone(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token, interview_id = await _book_then_age(client, db_session, monkeypatch)
+    before = await _interview_state(db_session, interview_id)
+    slots = (await client.get(f"/api/v1/public/interviews/{token}")).json()["available_slots"]
+    start = slots[0] if slots else (datetime.now(UTC) + timedelta(days=3)).isoformat()
+    resp = await client.post(f"/api/v1/public/interviews/{token}/reschedule", json={"start": start})
+    assert resp.status_code == 409
+    assert resp.json()["detail"] == "already-happened"
+    assert await _interview_state(db_session, interview_id) == before
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_cancel_completed_interview_409_keeps_the_scorecard(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token, interview_id = await _book_then_age(client, db_session, monkeypatch)
+    before_mails = len(await _outbox_rows(db_session, interview_id))
+    status_before, sequence_before, dismissed_before = await _interview_state(
+        db_session, interview_id
+    )
+    assert status_before is InterviewStatus.BOOKED
+    assert dismissed_before and all(d is None for d in dismissed_before)  # an open request
+    resp = await client.post(f"/api/v1/public/interviews/{token}/cancel")
+    assert resp.status_code == 409
+    assert resp.json()["detail"] == "already-happened"
+    assert await _interview_state(db_session, interview_id) == (
+        status_before,
+        sequence_before,
+        dismissed_before,
+    )
+    assert len(await _outbox_rows(db_session, interview_id)) == before_mails
 
 
 async def test_bad_token_404s(client: AsyncClient) -> None:
