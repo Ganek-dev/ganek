@@ -1347,6 +1347,8 @@ export interface InterviewPublic {
   completed: boolean;
   /** Set only when completed: the candidate's status page token. */
   status_token: string | null;
+  /** Set only when cancelled: who cancelled it. */
+  cancelled_by?: "candidate" | "team" | null;
 }
 
 export const publicInterviews = {

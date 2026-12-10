@@ -655,35 +655,60 @@ def send_interview_cancelled(
     sequence: int | None = None,
     interviewer_name: str | None = None,
     interviewer_email: str | None = None,
+    # the candidate cancelled it themselves: a confirmation, not news
+    cancelled_by_candidate: bool = False,
 ) -> None:
     """Interview request withdrawn/cancelled notice (neutral, no brand accent)."""
     safe_candidate = escape(candidate_name)
     safe_job = escape(job_title)
     safe_company = escape(company_name)
-    subject = f"Interview cancelled - {job_title} at {company_name}"
     when_text = ""
     if start is not None and timezone is not None:
         when_text = f" ({_local_when(start, timezone)}, {timezone})"
 
-    body = (
-        f"Hi {candidate_name},\n"
-        f"\n"
-        f"The scheduled interview for the {job_title} position at\n"
-        f"{company_name}{when_text} has been cancelled. If a new time is needed,\n"
-        f"you'll receive a fresh scheduling link.\n"
-        f"\n"
-        f"- {company_name} (via Ganek)\n" + _privacy_text(privacy_url)
-    )
-    content = (
-        '<h1 style="margin: 22px 0 0; font-size: 22px; line-height: 1.25; font-weight: 600;">'
-        "Interview cancelled</h1>"
-        + _paragraph(
-            f"Hi {safe_candidate} - the scheduled interview for the "
-            f'<b style="font-weight: 600;">{safe_job}</b> position at {safe_company}'
-            f"{escape(when_text)} has been cancelled."
+    if cancelled_by_candidate:
+        told = interviewer_name or company_name
+        subject = f"You cancelled your interview - {job_title} at {company_name}"
+        body = (
+            f"Hi {candidate_name},\n"
+            f"\n"
+            f"You cancelled the interview for the {job_title} position at\n"
+            f"{company_name}{when_text}. {told} has been told.\n"
+            f"Remove it from your calendar if it's still there.\n"
+            f"\n"
+            f"- {company_name} (via Ganek)\n" + _privacy_text(privacy_url)
         )
-        + _paragraph("If a new time is needed, you'll receive a fresh scheduling link.")
-    )
+        content = (
+            '<h1 style="margin: 22px 0 0; font-size: 22px; line-height: 1.25; font-weight: 600;">'
+            "You cancelled your interview</h1>"
+            + _paragraph(
+                f"Hi {safe_candidate} - you cancelled the interview for the "
+                f'<b style="font-weight: 600;">{safe_job}</b> position at {safe_company}'
+                f"{escape(when_text)}. {escape(told)} has been told."
+            )
+            + _paragraph("Remove it from your calendar if it's still there.")
+        )
+    else:
+        subject = f"Interview cancelled - {job_title} at {company_name}"
+        body = (
+            f"Hi {candidate_name},\n"
+            f"\n"
+            f"The scheduled interview for the {job_title} position at\n"
+            f"{company_name}{when_text} has been cancelled. If a new time is needed,\n"
+            f"you'll receive a fresh scheduling link.\n"
+            f"\n"
+            f"- {company_name} (via Ganek)\n" + _privacy_text(privacy_url)
+        )
+        content = (
+            '<h1 style="margin: 22px 0 0; font-size: 22px; line-height: 1.25; font-weight: 600;">'
+            "Interview cancelled</h1>"
+            + _paragraph(
+                f"Hi {safe_candidate} - the scheduled interview for the "
+                f'<b style="font-weight: 600;">{safe_job}</b> position at {safe_company}'
+                f"{escape(when_text)} has been cancelled."
+            )
+            + _paragraph("If a new time is needed, you'll receive a fresh scheduling link.")
+        )
     html = _card_html(
         bar_color=NEUTRAL_BAR,
         brand=DEFAULT_BRAND_PRIMARY,

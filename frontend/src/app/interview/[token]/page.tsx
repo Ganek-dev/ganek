@@ -224,6 +224,12 @@ export default function InterviewBookingPage() {
   const [busy, setBusy] = useState(false);
   const [rescheduling, setRescheduling] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
+  // the "Cancel interview" button leaves the DOM when the confirm opens:
+  // focus moves to the safe choice
+  const keepItRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (confirmingCancel) keepItRef.current?.focus();
+  }, [confirmingCancel]);
 
   // Mirrors `selected` into a ref so `load()` (memoized on `token` only) can
   // read the latest selection inside its promise handler without going
@@ -441,12 +447,26 @@ export default function InterviewBookingPage() {
         ) : interview.status === "cancelled" ? (
           <div className="card mt-6 p-6 text-center">
             <CalendarX2 aria-hidden className="mx-auto h-8 w-8 text-g400" />
-            <h1 className="mt-3 font-heading text-lg font-semibold">
-              This interview was cancelled
-            </h1>
-            <p className="mt-2 text-[13px] text-g500">
-              If a new time is needed, {interview.company_name} will send you a fresh link.
-            </p>
+            {interview.cancelled_by === "candidate" ? (
+              <>
+                <h1 className="mt-3 font-heading text-lg font-semibold">
+                  You cancelled this interview
+                </h1>
+                <p className="mt-2 text-[13.5px] text-g500">
+                  {interview.interviewer_display} has been told. Remove it from your calendar if
+                  it&apos;s still there.
+                </p>
+              </>
+            ) : (
+              <>
+                <h1 className="mt-3 font-heading text-lg font-semibold">
+                  This interview was cancelled
+                </h1>
+                <p className="mt-2 text-[13.5px] text-g500">
+                  If a new time is needed, {interview.company_name} will send you a fresh link.
+                </p>
+              </>
+            )}
           </div>
         ) : (
           <>
@@ -556,35 +576,49 @@ export default function InterviewBookingPage() {
                   >
                     Reschedule
                   </button>
-                  {confirmingCancel ? (
-                    <span className="inline-flex items-center gap-2 text-[13px]">
-                      Cancel this interview?
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={cancelInterview}
-                        className="font-semibold text-red-600 hover:underline disabled:opacity-50 dark:text-red-400"
-                      >
-                        Yes, cancel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmingCancel(false)}
-                        className="text-g500 hover:underline"
-                      >
-                        Keep it
-                      </button>
-                    </span>
-                  ) : (
+                  {confirmingCancel ? null : (
                     <button
                       type="button"
                       onClick={() => setConfirmingCancel(true)}
-                      className="text-[13px] text-g500 hover:text-red-600 hover:underline dark:hover:text-red-400"
+                      className="inline-flex h-10 items-center rounded-md px-3 text-[13.5px] font-medium text-g500 hover:bg-muted-fill/50 hover:text-red-600 dark:hover:text-red-400"
                     >
                       Cancel interview
                     </button>
                   )}
                 </div>
+                {confirmingCancel ? (
+                  <div
+                    role="group"
+                    aria-labelledby="cancel-confirm-title"
+                    className="mt-4 rounded-md border border-edge p-4"
+                  >
+                    <p id="cancel-confirm-title" className="text-[13.5px] font-semibold">
+                      Cancel this interview?
+                    </p>
+                    <p className="mt-1 text-[13px] text-g500">
+                      {interview.interviewer_display} will be told and the time is freed. To meet
+                      later, {interview.company_name} has to send you a new link.
+                    </p>
+                    <div className="mt-3 flex flex-wrap items-center gap-3">
+                      <button
+                        ref={keepItRef}
+                        type="button"
+                        onClick={() => setConfirmingCancel(false)}
+                        className="inline-flex h-10 items-center rounded-md bg-brand px-4 text-[13.5px] font-semibold text-brand-foreground hover:brightness-[0.94]"
+                      >
+                        Keep it
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={cancelInterview}
+                        className="inline-flex h-10 items-center rounded-md border border-red-300 px-4 text-[13.5px] font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40"
+                      >
+                        Yes, cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
                 {error ? (
                   <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">
                     {error}

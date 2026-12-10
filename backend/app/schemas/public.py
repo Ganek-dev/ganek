@@ -424,3 +424,5 @@ class InterviewPublicOut(BaseModel):
     completed: bool = False
     # set only when completed, for the past state's status-page link
     status_token: str | None = None
+    # set only when cancelled: the candidate's own cancel reads differently
+    cancelled_by: Literal["candidate", "team"] | None = None

@@ -1255,6 +1255,7 @@ async def _interview_public(
         completed=completed,
         # the past state links to the candidate's own status page
         status_token=create_status_token(interview.application_id) if completed else None,
+        cancelled_by=await interviews_service.cancelled_by(db, interview),
     )
 
 
@@ -1444,6 +1445,25 @@ async def interview_cancel(token: str, db: DbSession) -> InterviewPublicOut:
             cancelled_by="The candidate",
             controller_name=company_service.controller_name(company),
             privacy_url=urls.privacy_notice_url(company),
+            **notice,
+        )
+        # the candidate's own confirmation, with METHOD:CANCEL so the event
+        # leaves their calendar too
+        await outbox_service.queue_email(
+            db,
+            kind="interview_cancelled",
+            company_id=company.id,
+            application_id=interview.application_id,
+            to=candidate.email,
+            ref=str(interview.application_id),
+            candidate_name=candidate.name,
+            job_title=interview.application.job.title,
+            company_name=company.name,
+            controller_name=company_service.controller_name(company),
+            privacy_url=urls.privacy_notice_url(company),
+            interviewer_name=interviewer.display_label,
+            interviewer_email=interviewer.email,
+            cancelled_by_candidate=True,
             **notice,
         )
     return await _interview_public(db, interview, company)

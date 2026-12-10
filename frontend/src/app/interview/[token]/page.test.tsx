@@ -6,7 +6,7 @@
 // to set unconditionally before any imports run.
 process.env.TZ = "Europe/Berlin";
 
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -268,15 +268,32 @@ describe("InterviewBookingPage", () => {
 
   it("cancels only after the two-step confirm", async () => {
     mocked.get.mockResolvedValue(interview({ status: "booked", scheduled_start: SLOT_A }));
-    mocked.cancel.mockResolvedValue(interview({ status: "cancelled" }));
+    mocked.cancel.mockResolvedValue(interview({ status: "cancelled", cancelled_by: "candidate" }));
     render(<InterviewBookingPage />);
     await userEvent.click(await screen.findByRole("button", { name: "Cancel interview" }));
     expect(mocked.cancel).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Yes, cancel" }));
     await waitFor(() => expect(mocked.cancel).toHaveBeenCalledWith("iv-tok"));
     expect(
-      await screen.findByRole("heading", { name: "This interview was cancelled" }),
+      await screen.findByRole("heading", { name: "You cancelled this interview" }),
     ).toBeInTheDocument();
+  });
+
+  it("the confirm is its own row with Keep it first and focused", async () => {
+    mocked.get.mockResolvedValue(interview({ status: "booked", scheduled_start: SLOT_A }));
+    render(<InterviewBookingPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Cancel interview" }));
+    const group = screen.getByRole("group", { name: "Cancel this interview?" });
+    expect(group).toHaveTextContent("Dana Kowalska will be told");
+    const buttons = within(group).getAllByRole("button");
+    expect(buttons.map((b) => b.textContent)).toEqual(["Keep it", "Yes, cancel"]);
+    expect(buttons[0]).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Cancel interview" })).toBeNull();
+    for (const button of buttons) expect(button).toHaveClass("h-10");
+    await userEvent.click(buttons[0]);
+    expect(screen.queryByRole("group", { name: "Cancel this interview?" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Cancel interview" })).toHaveClass("h-10");
+    expect(mocked.cancel).not.toHaveBeenCalled();
   });
 
   it("renders the cancelled state", async () => {
@@ -285,6 +302,34 @@ describe("InterviewBookingPage", () => {
     expect(
       await screen.findByRole("heading", { name: "This interview was cancelled" }),
     ).toBeInTheDocument();
+    expect(screen.getByText(/ACME Ganek will send you a fresh link/)).toBeInTheDocument();
+  });
+
+  it("a team cancel keeps the fresh-link copy", async () => {
+    mocked.get.mockResolvedValue(
+      interview({ status: "cancelled", cancelled_by: "team", available_slots: [] }),
+    );
+    render(<InterviewBookingPage />);
+    expect(
+      await screen.findByRole("heading", { name: "This interview was cancelled" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/You cancelled/)).toBeNull();
+  });
+
+  it("the candidate's own cancel says so and names who was told", async () => {
+    mocked.get.mockResolvedValue(
+      interview({ status: "cancelled", cancelled_by: "candidate", available_slots: [] }),
+    );
+    render(<InterviewBookingPage />);
+    expect(
+      await screen.findByRole("heading", { name: "You cancelled this interview" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Dana Kowalska has been told. Remove it from your calendar if it's still there.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/fresh link/)).toBeNull();
   });
 
   it("renders the invalid state on 404", async () => {

@@ -178,6 +178,32 @@ def test_cancelled_without_time_has_no_calendar_part(sent: list[providers.Outbou
     assert sent[0].subject == "Interview cancelled - Backend Engineer at Acme"
 
 
+def test_cancelled_by_candidate_is_a_confirmation(
+    sent: list[providers.OutboundMessage],
+) -> None:
+    _cancelled(
+        title="Hiring manager interview",
+        start=START,
+        duration_minutes=45,
+        timezone="Europe/Berlin",
+        location="Room 2",
+        uid="interview-abc@ganek",
+        sequence=3,
+        interviewer_name="Erika",
+        interviewer_email="erika@acme.example",
+        cancelled_by_candidate=True,
+    )
+    message = sent[0]
+    assert message.subject == "You cancelled your interview - Backend Engineer at Acme"
+    assert "You cancelled the interview" in message.text
+    assert "Erika has been told." in message.text
+    assert "Remove it from your calendar if it's still there." in message.text
+    assert "fresh scheduling link" not in message.text
+    assert message.calendar is not None
+    assert message.calendar.method == "CANCEL"
+    assert "\u2014" not in message.text and "\u2013" not in message.text
+
+
 def test_cancelled_with_time_has_cancel_part(sent: list[providers.OutboundMessage]) -> None:
     _cancelled(
         title="Hiring manager interview",
