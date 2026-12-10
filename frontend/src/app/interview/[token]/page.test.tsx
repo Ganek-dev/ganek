@@ -452,3 +452,46 @@ describe("past interview", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
+
+describe("InterviewBookingPage company identity", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    document.title = "Ganek";
+  });
+
+  it("shows the company logo when the branding page has one", async () => {
+    mocked.get.mockResolvedValue(interview({ logo_url: "https://cdn.example/acme.png" }));
+    render(<InterviewBookingPage />);
+    const logo = await screen.findByTestId("company-logo");
+    expect(logo).toHaveAttribute("src", "https://cdn.example/acme.png");
+    expect(screen.queryByTestId("company-letter")).not.toBeInTheDocument();
+  });
+
+  it("falls back to the letter tile without a logo", async () => {
+    mocked.get.mockResolvedValue(interview());
+    render(<InterviewBookingPage />);
+    expect(await screen.findByTestId("company-letter")).toHaveTextContent("A");
+    expect(screen.queryByTestId("company-logo")).not.toBeInTheDocument();
+  });
+
+  it("names the company in the tab title", async () => {
+    mocked.get.mockResolvedValue(interview());
+    render(<InterviewBookingPage />);
+    await waitFor(() => expect(document.title).toBe("Interview with ACME Ganek"));
+  });
+
+  it("passes the branding page's corner radius to the frame", async () => {
+    mocked.get.mockResolvedValue(interview({ brand_radius: "round" }));
+    render(<InterviewBookingPage />);
+    await screen.findByTestId("company-letter");
+    const frame = screen.getByTestId("interview-body").parentElement as HTMLElement;
+    expect(frame.style.getPropertyValue("--radius-lg")).toBe("18px");
+  });
+
+  it("gives a one-word interviewer name one initial", async () => {
+    mocked.get.mockResolvedValue(interview({ interviewer_display: "Erika" }));
+    render(<InterviewBookingPage />);
+    expect(await screen.findByText("E")).toHaveClass("text-brand-text");
+    expect(screen.queryByText("ER")).not.toBeInTheDocument();
+  });
+});

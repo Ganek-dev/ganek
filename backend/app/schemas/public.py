@@ -267,6 +267,10 @@ class StatusInterviewOut(BaseModel):
 class ApplicationStatusOut(BaseModel):
     company_name: str
     brand_primary: str | None
+    # the header shows the company's own logo (letter tile when unset) and
+    # the branding page's corner radius, like the quiz and careers pages
+    logo_url: str | None = None
+    brand_radius: Literal["sharp", "default", "round"] | None = None
     job_title: str
     candidate_name: str
     cv_filename: str | None
@@ -409,6 +413,7 @@ class InterviewPublicOut(BaseModel):
     company_name: str
     brand_primary: str | None
     logo_url: str | None
+    brand_radius: Literal["sharp", "default", "round"] | None = None
     job_title: str
     candidate_first_name: str
     title: str

@@ -932,6 +932,8 @@ async def application_status(token: str, db: DbSession) -> ApplicationStatusOut:
     return ApplicationStatusOut(
         company_name=company.name,
         brand_primary=(company.theme or {}).get("primary_color"),
+        logo_url=company.logo_url,
+        brand_radius=_brand_radius(company),
         job_title=application.job.title,
         candidate_name=application.candidate.name,
         cv_filename=application.cv_filename,
@@ -1241,6 +1243,7 @@ async def _interview_public(
         company_name=company.name,
         brand_primary=(company.theme or {}).get("primary_color"),
         logo_url=company.logo_url,
+        brand_radius=_brand_radius(company),
         job_title=interview.application.job.title,
         candidate_first_name=(candidate.name or "there").split()[0],
         title=interview.title,
