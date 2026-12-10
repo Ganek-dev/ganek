@@ -420,3 +420,7 @@ class InterviewPublicOut(BaseModel):
     available_slots: list[datetime]
     scheduled_start: datetime | None
     location: str
+    # booked and its end has passed: no reschedule, cancel or meeting link
+    completed: bool = False
+    # set only when completed, for the past state's status-page link
+    status_token: str | None = None
