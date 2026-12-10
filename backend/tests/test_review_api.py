@@ -24,6 +24,8 @@ from app.models import (
     Company,
     Interview,
     InterviewStatus,
+    Job,
+    JobStatus,
     Question,
     QuestionSource,
     QuizAttempt,
@@ -171,15 +173,15 @@ async def _seed_quiz(
             id=f"rv-{uuid4().hex[:16]}",
             company_id=application.company_id,
             domain="company",
-            tags=["TAG-SENTINEL"],
-            difficulty=2,
+            tags=["docker", "networking"],
+            difficulty=difficulty,
             prompt_md=f"Prompt {kind}?",
             options={"a": f"OPTION-{kind}-A", "b": f"OPTION-{kind}-B"},
             correct_key="a",
             explanation_md="EXPLANATION-SENTINEL",
             source=QuestionSource.COMPANY,
         )
-        for kind in ("correct", "wrong", "timeout", "never")
+        for kind, difficulty in (("correct", 1), ("wrong", 4), ("timeout", 2), ("never", 5))
     ]
     db.add_all(questions)
     await db.flush()
@@ -190,7 +192,7 @@ async def _seed_quiz(
         question_ids=[q.id for q in questions],
         expires_at=now + timedelta(days=1),
         score=1 / 3,  # _finalize: correct / resolved, a 0-1 fraction
-        per_tag_scores={"TAG-SENTINEL": 25},
+        per_tag_scores={"PER-TAG-SENTINEL": 25},
         integrity={"events": [{"type": "paste", "note": "INTEGRITY-SENTINEL"}], "paste_count": 3},
     )
     db.add(attempt)
@@ -672,11 +674,15 @@ async def test_detail_never_leaks_keys(client: AsyncClient, db_session: AsyncSes
     quiz = body["quiz"]
     assert quiz["score"] == pytest.approx(1 / 3)
     assert (quiz["correct"], quiz["total"], quiz["timed_out"]) == (1, 3, 1)
+    # topic (the first tag) and difficulty let a reviewer weigh a miss;
+    # never the options or the correct key
     assert quiz["questions"] == [
-        {"prompt": "Prompt correct?", "outcome": "correct"},
-        {"prompt": "Prompt wrong?", "outcome": "wrong"},
-        {"prompt": "Prompt timeout?", "outcome": "timed_out"},
+        {"prompt": "Prompt correct?", "tag": "docker", "difficulty": 1, "outcome": "correct"},
+        {"prompt": "Prompt wrong?", "tag": "docker", "difficulty": 4, "outcome": "wrong"},
+        {"prompt": "Prompt timeout?", "tag": "docker", "difficulty": 2, "outcome": "timed_out"},
     ]
+    for question in quiz["questions"]:
+        assert set(question) == {"prompt", "tag", "difficulty", "outcome"}
 
     for text in (resp.text, (await client.get(LIST_URL)).text):
         assert candidate.email not in text
@@ -685,7 +691,8 @@ async def test_detail_never_leaks_keys(client: AsyncClient, db_session: AsyncSes
             "Prompt never?",
             "OPTION-",
             "EXPLANATION-SENTINEL",
-            "TAG-SENTINEL",
+            "PER-TAG-SENTINEL",
+            "networking",
             "INTEGRITY-SENTINEL",
             "paste_count",
             "NOTE-SENTINEL",
@@ -819,6 +826,32 @@ async def test_no_quiz_is_null(client: AsyncClient, db_session: AsyncSession) ->
     await _request_from_admin(client, env, env.reviewer_id)
     await _login(client, env.reviewer)
     assert (await client.get(_detail(env.co.application_id))).json()["quiz"] is None
+
+
+@pytest.mark.usefixtures("migrated_db")
+async def test_job_link_only_while_the_job_is_published(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """The reviewer rates role knowledge against the public job page; a draft
+    or closed job has no public page to link to."""
+    env = await _env(client, db_session)
+    await _request_from_admin(client, env, env.reviewer_id)
+    await _login(client, env.reviewer)
+    application = await db_session.get(Application, UUID(env.co.application_id))
+    assert application is not None
+    job = await db_session.get(Job, application.job_id)
+    assert job is not None
+
+    assert (await client.get(_detail(env.co.application_id))).json()["job_url"] is None
+
+    job.status = JobStatus.PUBLISHED
+    await db_session.commit()
+    url = (await client.get(_detail(env.co.application_id))).json()["job_url"]
+    assert url.endswith(f"/jobs/{job.slug}")
+
+    job.status = JobStatus.CLOSED
+    await db_session.commit()
+    assert (await client.get(_detail(env.co.application_id))).json()["job_url"] is None
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket")
