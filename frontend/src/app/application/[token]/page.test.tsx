@@ -70,7 +70,8 @@ describe("StatusPage", () => {
     expect(screen.getByText("marta-vidal-cv.pdf")).toBeInTheDocument();
     expect(screen.getByText("Application received")).toBeInTheDocument();
     expect(screen.getByText("Assessment completed")).toBeInTheDocument();
-    expect(screen.getByText(/12 of 12 answered/)).toBeInTheDocument();
+    expect(screen.getByText(/^Submitted Jul 24, /)).toBeInTheDocument();
+    expect(screen.queryByText(/\d+ of \d+/)).toBeNull();
     expect(screen.getByText("Under review")).toBeInTheDocument();
     expect(screen.getByText(/hear back by email, either way/)).toBeInTheDocument();
     expect(screen.queryByText(/two weeks/)).toBeNull();
@@ -112,8 +113,73 @@ describe("StatusPage", () => {
       }),
     );
     render(<StatusPage />);
-    expect(await screen.findByText(/6 answered, 2 timed out/)).toBeInTheDocument();
-    expect(screen.queryByText(/8 of 8 answered/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/^Submitted Jul 24, /)).toBeInTheDocument();
+    // a completed quiz never shows an answered/total pair: it reads as a score
+    expect(screen.queryByText(/\d+ of \d+/)).toBeNull();
+    expect(screen.queryByText(/answered/)).toBeNull();
+  });
+
+  it("without a submit time the completed step says how many questions are done", async () => {
+    mocked.status.mockResolvedValue(
+      makeStatus({
+        quiz: { status: "completed", answered: 8, timed_out: 0, total: 8, completed_at: null },
+      }),
+    );
+    render(<StatusPage />);
+    expect(await screen.findByText("8 questions done - all answered in time")).toBeInTheDocument();
+    expect(screen.queryByText(/\d+ of \d+/)).toBeNull();
+  });
+
+  it("an offer gets its own current step and no decision date", async () => {
+    mocked.status.mockResolvedValue(makeStatus({ stage: "offer", decision_overdue: true }));
+    render(<StatusPage />);
+    const title = await screen.findByText("Offer stage");
+    expect(title).toHaveClass("text-brand-text");
+    expect(title.closest("[data-step]")).toHaveAttribute("aria-current", "step");
+    expect(screen.getByText("The team will be in touch by email about next steps.")).toBeInTheDocument();
+    expect(screen.getByText("Reviewed")).toBeInTheDocument();
+    expect(screen.queryByText("Under review")).toBeNull();
+    expect(screen.queryByText(/expected by|running late|planned for/)).toBeNull();
+    expect(screen.queryByText("Decision")).toBeNull();
+    expect(screen.queryByText(/accepted|salary|€|\$/i)).toBeNull();
+    expect(document.querySelectorAll('[aria-current="step"]')).toHaveLength(1);
+  });
+
+  it("interview stage without a round says a time will come by email", async () => {
+    mocked.status.mockResolvedValue(makeStatus({ stage: "interview", interviews: [] }));
+    render(<StatusPage />);
+    const title = await screen.findByText("Interview");
+    expect(title).toHaveClass("text-brand-text");
+    expect(title.closest("[data-step]")).toHaveAttribute("aria-current", "step");
+    expect(screen.getByText("The team will send you a time by email.")).toBeInTheDocument();
+    // the review waits behind the interview: one current step
+    expect(screen.getByText("Review")).toHaveClass("text-g500");
+    expect(screen.queryByText("Under review")).toBeNull();
+    expect(document.querySelectorAll('[aria-current="step"]')).toHaveLength(1);
+  });
+
+  it("a current assessment and a current interview round use the brand text", async () => {
+    mocked.status.mockResolvedValue(
+      makeStatus({
+        stage: "interview",
+        quiz: { status: "pending", answered: 0, timed_out: 0, total: 8, completed_at: null, url: "/q/x" },
+        interviews: [
+          {
+            round_number: 1,
+            status: "pending",
+            completed: false,
+            title: "Hiring manager interview",
+            scheduled_start: null,
+            duration_minutes: 30,
+          },
+        ],
+      }),
+    );
+    render(<StatusPage />);
+    expect(await screen.findByText("Assessment")).toHaveClass("text-brand-text");
+    expect(screen.getByText("Interview")).toHaveClass("text-brand-text");
+    // a booked or pending round already exists: no extra "send you a time" step
+    expect(screen.queryByText("The team will send you a time by email.")).toBeNull();
   });
 
   it("lists interview rounds in order with their state", async () => {
@@ -383,7 +449,11 @@ describe("StatusPage", () => {
     mocked.status.mockResolvedValue(makeStatus({ stage: "withdrawn" }));
     await userEvent.click(screen.getByRole("button", { name: /Yes, withdraw/ }));
     await waitFor(() => expect(mocked.withdraw).toHaveBeenCalledWith("status-tok"));
-    expect(await screen.findByText(/Withdrawn at your request/)).toBeInTheDocument();
+    const withdrawnTitle = await screen.findByText(/Withdrawn at your request/);
+    // the timeline ends on a filled neutral marker, not an empty circle
+    expect(
+      withdrawnTitle.closest("[data-step]")?.querySelector('[data-marker="final"]'),
+    ).not.toBeNull();
     expect(screen.queryByRole("button", { name: "Withdraw application" })).toBeNull();
     const done = screen.getByRole("status");
     expect(done).toHaveTextContent("Your application is withdrawn. ACME Ganek has been told.");

@@ -10,7 +10,7 @@ import { ApiError, publicApplications, type ApplicationStatus } from "@/lib/api"
 import { CandidateCompanyMark } from "@/components/CandidateCompanyMark";
 import { brandStyle } from "@/lib/brand";
 import { useHeldTitle } from "@/lib/use-held-title";
-import { answeredSummary } from "@/lib/quiz-progress";
+import { finishedSummary } from "@/lib/quiz-progress";
 
 /** Candidate status page, handoff screen 21: private magic-link page with a
  * vertical timeline (received -> assessment -> under review -> decision), a
@@ -43,7 +43,9 @@ function formatDateTime(iso: string): string {
   return `${formatDate(iso)}, ${time}`;
 }
 
-type StepState = "done" | "current" | "upcoming" | "muted";
+/** "final": a filled neutral marker that ends the timeline (withdrawn), so
+ * it never looks unfinished. */
+type StepState = "done" | "current" | "upcoming" | "muted" | "final";
 
 function StepMarker({ state, last }: { state: StepState; last: boolean }) {
   return (
@@ -59,6 +61,8 @@ function StepMarker({ state, last }: { state: StepState; last: boolean }) {
         >
           <span className="h-2 w-2 rounded-full bg-brand" />
         </span>
+      ) : state === "final" ? (
+        <span data-marker="final" className="box-border h-6 w-6 rounded-full bg-g400" />
       ) : (
         <span className="box-border h-6 w-6 rounded-full border-2 border-edge" />
       )}
@@ -441,12 +445,12 @@ export default function StatusPage() {
   const withdrawn = status.stage === "withdrawn";
   const closed = decided || withdrawn;
   const quizDone = status.quiz?.status === "completed";
+  const offer = status.stage === "offer";
 
   type Step = {
     key: string;
     state: StepState;
     title: string;
-    titleClass?: string;
     detail: React.ReactNode;
   };
   const steps: Step[] = [
@@ -470,8 +474,10 @@ export default function StatusPage() {
             title: "Assessment completed",
             detail: (
               <span className="font-mono text-[11.5px] text-g500">
-                {status.quiz.completed_at ? `${formatDateTime(status.quiz.completed_at)} · ` : ""}
-                {answeredSummary(status.quiz)}
+                {/* never an answered/total pair: next to "completed" it reads as a score */}
+                {status.quiz.completed_at
+                  ? `Submitted ${formatDateTime(status.quiz.completed_at)}`
+                  : finishedSummary(status.quiz)}
               </span>
             ),
           }
@@ -561,13 +567,27 @@ export default function StatusPage() {
           },
     );
   }
+  // moved to interview before any round is set up in Ganek: say so, rather
+  // than reading like screening
+  if (status.stage === "interview" && rounds.length === 0) {
+    steps.push({
+      key: "interview",
+      state: "current",
+      title: "Interview",
+      detail: (
+        <span className="max-w-[380px] text-[13.5px] leading-5 text-g600">
+          The team will send you a time by email.
+        </span>
+      ),
+    });
+  }
   // exactly one current step: the review waits while the assessment or an
   // interview is still ahead of the candidate
   const waiting = steps.some((step) => step.state === "current");
   if (withdrawn) {
     steps.push({
       key: "withdrawn",
-      state: "muted",
+      state: "final",
       title: "Withdrawn at your request",
       detail: (
         <span className="text-[13.5px] leading-5 text-g600">
@@ -578,7 +598,7 @@ export default function StatusPage() {
   } else {
     const together = status.quiz !== null ? " and assessment together" : "";
     steps.push(
-      decided
+      decided || offer
         ? {
             key: "review",
             state: "done",
@@ -606,7 +626,6 @@ export default function StatusPage() {
               key: "review",
               state: "current",
               title: "Under review",
-              titleClass: "text-brand-text",
               detail: (
                 <span className="max-w-[380px] text-[13.5px] leading-5 text-g600">
                   The hiring team is looking at your application{together}. You&apos;ll hear
@@ -615,8 +634,21 @@ export default function StatusPage() {
               ),
             },
     );
+    // offer: its own step, factual only (never amounts or "accepted"), and
+    // no decision date or running-late line next to it
     steps.push(
-      decided
+      offer
+        ? {
+            key: "offer",
+            state: "current",
+            title: "Offer stage",
+            detail: (
+              <span className="max-w-[380px] text-[13.5px] leading-5 text-g600">
+                The team will be in touch by email about next steps.
+              </span>
+            ),
+          }
+        : decided
         ? {
             key: "decision",
             state: "done",
@@ -701,7 +733,9 @@ export default function StatusPage() {
                     "text-[15px] leading-6 font-semibold " +
                     (step.state === "upcoming" || step.state === "muted"
                       ? "text-g500"
-                      : (step.titleClass ?? ""))
+                      : step.state === "current"
+                        ? "text-brand-text"
+                        : "")
                   }
                 >
                   {step.title}
