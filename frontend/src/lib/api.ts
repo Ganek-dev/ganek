@@ -1369,7 +1369,9 @@ export interface InterviewPublic {
   location: string;
   /** Booked and its end has passed: the page shows the past state only. */
   completed: boolean;
-  /** Set only when completed: the candidate's status page token. */
+  /** Booked, started and not yet over: "Happening now", join link only. */
+  started?: boolean;
+  /** Set when completed or cancelled: the candidate's status page token. */
   status_token: string | null;
 }
 

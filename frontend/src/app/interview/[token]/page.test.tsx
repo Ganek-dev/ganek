@@ -173,11 +173,11 @@ describe("InterviewBookingPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Confirm interview" }));
     await waitFor(() => expect(mocked.book).toHaveBeenCalledWith("iv-tok", SLOT_B));
     expect(await screen.findByRole("heading", { name: "You're booked in" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open link" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Join" })).toHaveAttribute(
       "href",
       "https://meet.example/x",
     );
-    const download = screen.getByRole("link", { name: "Download .ics" });
+    const download = screen.getByRole("link", { name: "Add to calendar" });
     expect(download).toHaveAttribute("href", "/api/v1/public/interviews/iv-tok/invite.ics");
     expect(download).toHaveAttribute("download");
     expect(screen.queryByText(/Google/)).not.toBeInTheDocument();
@@ -369,6 +369,91 @@ describe("InterviewBookingPage", () => {
     expect(footer).toHaveClass("text-[12px]", "text-g500");
   });
 
+  it("booked leads with the time card and shows the meeting link once", async () => {
+    mocked.get.mockResolvedValue(
+      interview({ status: "booked", scheduled_start: SLOT_A, location: "https://meet.example/x" }),
+    );
+    render(<InterviewBookingPage />);
+    const card = await screen.findByTestId("interview-time");
+    // the first card on the page is the time, not the interviewer panel
+    expect(document.querySelector(".card")).toBe(card);
+    expect(card).toHaveTextContent("Tue, Jan 5");
+    expect(card).toHaveTextContent("10:00-10:45");
+    expect(card).toHaveTextContent("Europe/Berlin");
+    expect(card).toHaveTextContent("With Dana Kowalska · 45 minutes");
+    expect(screen.getAllByRole("link", { name: /meet\.example|Join/ })).toHaveLength(1);
+    expect(screen.queryByText(/your local time/)).not.toBeInTheDocument();
+    // days ahead: the calendar file is the primary action, Join secondary
+    expect(screen.getByRole("link", { name: "Add to calendar" })).toHaveClass("bg-brand");
+    expect(screen.getByRole("link", { name: "Join" })).not.toHaveClass("bg-brand");
+  });
+
+  it("from 15 minutes before the start Join is the primary action", async () => {
+    const soon = new Date(Date.now() + 10 * 60_000).toISOString();
+    mocked.get.mockResolvedValue(
+      interview({ status: "booked", scheduled_start: soon, location: "https://meet.example/x" }),
+    );
+    render(<InterviewBookingPage />);
+    expect(await screen.findByRole("link", { name: "Join" })).toHaveClass("bg-brand");
+    expect(screen.getByRole("link", { name: "Add to calendar" })).not.toHaveClass("bg-brand");
+    expect(screen.getByRole("button", { name: "Reschedule" })).toBeInTheDocument();
+  });
+
+  it("a started interview says Happening now and offers only the join link", async () => {
+    mocked.get.mockResolvedValue(
+      interview({
+        status: "booked",
+        scheduled_start: new Date(Date.now() - 5 * 60_000).toISOString(),
+        location: "https://meet.example/x",
+        started: true,
+      }),
+    );
+    render(<InterviewBookingPage />);
+    expect(await screen.findByRole("heading", { name: "Happening now" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Join" })).toHaveAttribute(
+      "href",
+      "https://meet.example/x",
+    );
+    expect(screen.queryByRole("button", { name: "Reschedule" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel interview" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Add to calendar" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Reschedule or cancel any time/)).not.toBeInTheDocument();
+  });
+
+  it("Cancel interview focuses Keep it, and a done cancel focuses the cancelled heading", async () => {
+    mocked.get.mockResolvedValue(interview({ status: "booked", scheduled_start: SLOT_A }));
+    mocked.cancel.mockResolvedValue(
+      interview({ status: "cancelled", available_slots: [], status_token: "st-tok" }),
+    );
+    const user = userEvent.setup();
+    render(<InterviewBookingPage />);
+    await user.click(await screen.findByRole("button", { name: "Cancel interview" }));
+    expect(screen.getByRole("button", { name: "Keep it" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Yes, cancel" }));
+    const heading = await screen.findByRole("heading", { name: "This interview was cancelled" });
+    await waitFor(() => expect(heading).toHaveFocus());
+  });
+
+  it("the cancelled state links to the application status", async () => {
+    mocked.get.mockResolvedValue(
+      interview({ status: "cancelled", available_slots: [], status_token: "st-tok" }),
+    );
+    render(<InterviewBookingPage />);
+    expect(
+      await screen.findByRole("link", { name: "See your application status" }),
+    ).toHaveAttribute("href", "/application/st-tok");
+  });
+
+  it("the invalid card sits in the shared top-aligned frame", async () => {
+    mocked.get.mockRejectedValue(new ApiError(404, "Interview not found"));
+    render(<InterviewBookingPage />);
+    const card = await screen.findByTestId("interview-invalid");
+    const body = screen.getByTestId("interview-body");
+    expect(body).toContainElement(card);
+    expect(body.className).toContain("max-w-[760px]");
+    expect(body.parentElement?.className).not.toContain("items-center");
+  });
+
   it("colours the interviewer initials and meeting link with the readable brand text", async () => {
     mocked.get.mockResolvedValue(interview({ location: "https://meet.example/x" }));
     render(<InterviewBookingPage />);
@@ -532,6 +617,13 @@ describe("InterviewBookingPage company identity", () => {
     render(<InterviewBookingPage />);
     expect(await screen.findByTestId("company-letter")).toHaveTextContent("A");
     expect(screen.queryByTestId("company-logo")).not.toBeInTheDocument();
+  });
+
+  it("names the tab Interview link when the company is unknown", async () => {
+    mocked.get.mockRejectedValue(new ApiError(404, "Interview not found"));
+    render(<InterviewBookingPage />);
+    await screen.findByTestId("interview-invalid");
+    await waitFor(() => expect(document.title).toBe("Interview link"));
   });
 
   it("names the company in the tab title", async () => {

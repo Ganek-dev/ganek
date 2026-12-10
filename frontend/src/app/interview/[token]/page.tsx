@@ -3,7 +3,7 @@
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { CalendarX2, Check, Clock, Download, Link2, MapPin } from "lucide-react";
+import { CalendarPlus, CalendarX2, Check, Clock, Link2, MapPin, Video } from "lucide-react";
 
 import {
   ApiError,
@@ -21,9 +21,13 @@ function isUrl(value: string): boolean {
 
 /** Candidate interview scheduling, handoff screen 23: interviewer panel +
  * Calendly-style day strip (role="tablist") + wrapped time-pill list for the
- * active day (selected = brand fill) + confirm bar. Booked state offers
- * reschedule (same picker) and a two-step cancel; once its end has passed
- * (`completed`) only the past state shows, with no actions. All times render in the
+ * active day (selected = brand fill) + confirm bar. The booked state leads
+ * with the time card (date, time, zone) and offers reschedule (same picker)
+ * and a two-step cancel; from 15 minutes before the start "Join" takes the
+ * primary spot from "Add to calendar". Once the start has passed (`started`)
+ * the page says "Happening now" with only the join link (the server answers
+ * 409 to a reschedule or cancel); once its end has passed (`completed`) only
+ * the past state shows, with no actions. All times render in the
  * CANDIDATE's browser timezone - selecting a time triggers a silent
  * refetch so a just-taken slot is caught before confirm. After booking
  * both sides get an email with an invite.ics; the booked card also offers
@@ -74,6 +78,16 @@ function dayKey(iso: string, timezone: string): string {
 function endTime(iso: string, minutes: number, timezone: string): string {
   return timeLabel(new Date(new Date(iso).getTime() + minutes * 60_000).toISOString(), timezone);
 }
+
+/** From this long before the start, "Join" is the primary action. */
+const JOIN_LEAD_MS = 15 * 60_000;
+/** setTimeout's ceiling; a flip further out waits for the next visit. */
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+const PRIMARY_ACTION =
+  "inline-flex h-9 items-center gap-1.5 rounded-md bg-brand px-4 text-[13.5px] font-semibold text-brand-foreground hover:brightness-[0.94]";
+const SECONDARY_ACTION =
+  "inline-flex h-9 items-center gap-1.5 rounded-md border border-edge px-4 text-[13.5px] font-medium hover:bg-muted-fill/50";
 
 /** One frame for the skeleton, the load error and the loaded page: same
  * top alignment, padding and 760px column, so only the content fills in when
@@ -237,7 +251,169 @@ function DayPicker({
   );
 }
 
-const SENT_NOTICE = "If we have an application from that address, we've emailed your links.";
+/** Booked: the time card leads (date, time, zone), the interviewer sits on
+ * one line under it and the meeting link shows once, as "Join". "Add to
+ * calendar" is the primary action until 15 minutes before the start, then
+ * "Join" is. Once started only "Join" stays: no reschedule or cancel
+ * mid-interview. */
+function BookedView({
+  interview,
+  token,
+  localZone,
+  now,
+  notice,
+  error,
+  busy,
+  confirmingCancel,
+  keepItRef,
+  onReschedule,
+  onAskCancel,
+  onKeep,
+  onCancel,
+}: {
+  interview: InterviewPublic;
+  token: string;
+  localZone: string;
+  now: number;
+  notice: string | null;
+  error: string | null;
+  busy: boolean;
+  confirmingCancel: boolean;
+  keepItRef: React.RefObject<HTMLButtonElement | null>;
+  onReschedule: () => void;
+  onAskCancel: () => void;
+  onKeep: () => void;
+  onCancel: () => void;
+}) {
+  const start = interview.scheduled_start;
+  const started = interview.started === true;
+  const joinUrl = interview.location && isUrl(interview.location) ? interview.location : null;
+  const place = interview.location && !joinUrl ? interview.location : null;
+  const joinSoon = started || (start !== null && new Date(start).getTime() - now <= JOIN_LEAD_MS);
+  const joinFirst = joinUrl !== null && joinSoon;
+
+  const join = joinUrl ? (
+    <a key="join" href={joinUrl} className={joinFirst ? PRIMARY_ACTION : SECONDARY_ACTION}>
+      <Video aria-hidden className="h-3.5 w-3.5" />
+      Join
+    </a>
+  ) : null;
+  const calendar = started ? null : (
+    <a
+      key="calendar"
+      href={`/api/v1/public/interviews/${token}/invite.ics`}
+      download
+      className={joinFirst ? SECONDARY_ACTION : PRIMARY_ACTION}
+    >
+      <CalendarPlus aria-hidden className="h-3.5 w-3.5" />
+      Add to calendar
+    </a>
+  );
+
+  return (
+    <>
+      <h1 className="mt-6 text-center font-heading text-[26px] font-semibold tracking-[-0.01em]">
+        {started ? "Happening now" : "You're booked in"}
+      </h1>
+      <p className="mt-1 text-center text-[13.5px] text-g500">
+        {interview.title} · {interview.job_title}
+      </p>
+
+      <section data-testid="interview-time" aria-label="Your interview time" className="card mt-6 p-5">
+        {notice ? (
+          <p role="status" className="mb-3 text-[13.5px] font-medium">
+            {notice}
+          </p>
+        ) : null}
+        {start ? (
+          <>
+            <p className="font-heading text-[20px] font-semibold">
+              {dayLabel(start, localZone).weekday}, {dayLabel(start, localZone).date}
+            </p>
+            <p className="mt-1 text-[15px]">
+              <span className="font-mono font-semibold">
+                {timeLabel(start, localZone)}-
+                {endTime(start, interview.duration_minutes, localZone)}
+              </span>{" "}
+              <span className="text-[12.5px] text-g500">
+                {tzShortName(localZone, start)} · {localZone}
+              </span>
+            </p>
+          </>
+        ) : (
+          <p className="font-heading text-[20px] font-semibold">Booked</p>
+        )}
+        {place ? (
+          <p className="mt-2 inline-flex items-center gap-1 text-[13px]">
+            <MapPin aria-hidden className="h-3.5 w-3.5" />
+            {place}
+          </p>
+        ) : null}
+        <p className="mt-2 text-[13px] text-g500">
+          With {interview.interviewer_display} · {interview.duration_minutes} minutes
+        </p>
+
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          {joinFirst ? [join, calendar] : [calendar, join]}
+          {started ? null : (
+            <>
+              <button type="button" onClick={onReschedule} className={SECONDARY_ACTION}>
+                Reschedule
+              </button>
+              {confirmingCancel ? (
+                <span className="inline-flex items-center gap-2 text-[13px]">
+                  Cancel this interview?
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={onCancel}
+                    className="font-semibold text-red-600 hover:underline disabled:opacity-50 dark:text-red-400"
+                  >
+                    Yes, cancel
+                  </button>
+                  <button
+                    ref={keepItRef}
+                    type="button"
+                    onClick={onKeep}
+                    className="text-g500 hover:underline"
+                  >
+                    Keep it
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onAskCancel}
+                  className="text-[13px] text-g500 hover:text-red-600 hover:underline dark:hover:text-red-400"
+                >
+                  Cancel interview
+                </button>
+              )}
+            </>
+          )}
+        </div>
+        {error ? (
+          <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">
+            {error}
+          </p>
+        ) : null}
+        {interview.description ? (
+          <p className="mt-4 border-t border-edge pt-3 text-[13px] text-g600 italic">
+            {interview.description}
+          </p>
+        ) : null}
+      </section>
+
+      {started ? null : (
+        <p className="mt-6 text-center font-mono text-[12px] text-g500">
+          Reschedule or cancel any time from this page or the invite email.
+        </p>
+      )}
+    </>
+  );
+}
+
+const SENT_NOTICE ="If we have an application from that address, we've emailed your links.";
 
 /** Dead end for an unknown or replaced scheduling link. The 404 names no
  * company, so the copy stays company-neutral; the way out is the status-link
@@ -268,8 +444,8 @@ function InvalidLink({ token }: { token: string }) {
   }
 
   return (
-    <main className="candidate-focus flex min-h-screen items-center justify-center bg-surface text-foreground px-4">
-      <div className="card w-full max-w-[420px] p-6 text-center">
+    <InterviewFrame>
+      <div data-testid="interview-invalid" className="card mx-auto mt-6 w-full max-w-[420px] p-6 text-center">
         <CalendarX2 aria-hidden className="mx-auto h-8 w-8 text-g400" />
         <h1 className="mt-3 font-heading text-lg font-semibold">
           This scheduling link isn&apos;t valid anymore
@@ -313,7 +489,7 @@ function InvalidLink({ token }: { token: string }) {
           </form>
         )}
       </div>
-    </main>
+    </InterviewFrame>
   );
 }
 
@@ -329,6 +505,10 @@ export default function InterviewBookingPage() {
   const [busy, setBusy] = useState(false);
   const [rescheduling, setRescheduling] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const [justCancelled, setJustCancelled] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const keepItRef = useRef<HTMLButtonElement | null>(null);
+  const cancelledHeadingRef = useRef<HTMLHeadingElement | null>(null);
 
   // Mirrors `selected` into a ref so `load()` (memoized on `token` only) can
   // read the latest selection inside its promise handler without going
@@ -374,8 +554,28 @@ export default function InterviewBookingPage() {
   }, [token]);
 
   useEffect(load, [load]);
-  // the tab names the company, not "Ganek"
-  useHeldTitle(interview ? `Interview with ${interview.company_name}` : null);
+  // the tab names the company, not "Ganek"; a neutral name while unknown
+  useHeldTitle(interview ? `Interview with ${interview.company_name}` : "Interview link");
+
+  // Re-render once when the join window opens, so "Join" becomes primary
+  // without a reload.
+  const bookedStart = interview?.status === "booked" ? interview.scheduled_start : null;
+  useEffect(() => {
+    if (!bookedStart) return;
+    const wait = new Date(bookedStart).getTime() - JOIN_LEAD_MS - Date.now();
+    if (wait <= 0 || wait > MAX_TIMEOUT_MS) return;
+    const id = window.setTimeout(() => setNow(Date.now()), wait + 1000);
+    return () => window.clearTimeout(id);
+  }, [bookedStart]);
+
+  // The two-step cancel lands on the safe answer; a done cancel on its heading.
+  useEffect(() => {
+    if (confirmingCancel) keepItRef.current?.focus();
+  }, [confirmingCancel]);
+  const cancelledNow = justCancelled && interview?.status === "cancelled";
+  useEffect(() => {
+    if (cancelledNow) cancelledHeadingRef.current?.focus();
+  }, [cancelledNow]);
 
   function selectSlot(iso: string) {
     // Belt-and-braces alongside DayPicker's `disabled={busy}`: a write in
@@ -440,6 +640,7 @@ export default function InterviewBookingPage() {
       if (seq !== requestSeq.current) return; // superseded by a newer request
       setInterview(updated);
       setConfirmingCancel(false);
+      setJustCancelled(true);
     } catch (err) {
       if (seq !== requestSeq.current) return; // superseded by a newer request
       if (err instanceof ApiError && err.detail === "already-happened") {
@@ -542,19 +743,45 @@ export default function InterviewBookingPage() {
         ) : interview.status === "cancelled" ? (
           <div className="card mt-6 p-6 text-center">
             <CalendarX2 aria-hidden className="mx-auto h-8 w-8 text-g400" />
-            <h1 className="mt-3 font-heading text-lg font-semibold">
+            <h1
+              ref={cancelledHeadingRef}
+              tabIndex={-1}
+              className="mt-3 font-heading text-lg font-semibold"
+            >
               This interview was cancelled
             </h1>
             <p className="mt-2 text-[13px] text-g500">
               If a new time is needed, {interview.company_name} will send you a fresh link.
             </p>
+            {interview.status_token ? (
+              <a
+                href={`/application/${interview.status_token}`}
+                className={`mt-4 ${SECONDARY_ACTION}`}
+              >
+                See your application status
+              </a>
+            ) : null}
           </div>
+        ) : interview.status === "booked" && !rescheduling ? (
+          <BookedView
+            interview={interview}
+            token={token}
+            localZone={localZone}
+            now={now}
+            notice={notice}
+            error={error}
+            busy={busy}
+            confirmingCancel={confirmingCancel}
+            keepItRef={keepItRef}
+            onReschedule={() => setRescheduling(true)}
+            onAskCancel={() => setConfirmingCancel(true)}
+            onKeep={() => setConfirmingCancel(false)}
+            onCancel={cancelInterview}
+          />
         ) : (
           <>
             <h1 className="mt-6 text-center font-heading text-[26px] font-semibold tracking-[-0.01em]">
-              {interview.status === "booked" && !rescheduling
-                ? "You're booked in"
-                : `Pick a time, ${interview.candidate_first_name}`}
+              Pick a time, {interview.candidate_first_name}
             </h1>
             <p className="mt-1 text-center text-[13.5px] text-g500">
               {interview.title} · {interview.job_title}
@@ -609,90 +836,6 @@ export default function InterviewBookingPage() {
                 interviewer by email.
               </p>
             </div>
-
-            {interview.status === "booked" && !rescheduling ? (
-              <div className="card mt-4 p-5">
-                {notice ? (
-                  <p role="status" className="mb-3 text-[13.5px] font-medium">
-                    {notice}
-                  </p>
-                ) : null}
-                <p className="flex items-center gap-2 text-sm font-semibold">
-                  <Check aria-hidden className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                  {interview.scheduled_start
-                    ? `${dayLabel(interview.scheduled_start, localZone).weekday}, ${
-                        dayLabel(interview.scheduled_start, localZone).date
-                      } · ${timeLabel(interview.scheduled_start, localZone)}-${endTime(
-                        interview.scheduled_start,
-                        interview.duration_minutes,
-                        localZone,
-                      )}`
-                    : "Booked"}
-                </p>
-                <p className="mt-1 text-[12.5px] text-g500">
-                  {tzShortName(localZone, interview.scheduled_start ?? undefined)}
-                  {interview.location && !isUrl(interview.location) ? ` · ${interview.location}` : ""}
-                </p>
-                <div className="mt-4 flex flex-wrap items-center gap-3">
-                  {interview.location && isUrl(interview.location) ? (
-                    <a
-                      href={interview.location}
-                      className="inline-flex h-9 items-center rounded-md bg-brand px-4 text-[13.5px] font-semibold text-brand-foreground hover:brightness-[0.94]"
-                    >
-                      Open link
-                    </a>
-                  ) : null}
-                  <a
-                    href={`/api/v1/public/interviews/${token}/invite.ics`}
-                    download
-                    className="inline-flex h-9 items-center gap-1.5 rounded-md border border-edge px-4 text-[13.5px] font-medium hover:bg-muted-fill/50"
-                  >
-                    <Download aria-hidden className="h-3.5 w-3.5" />
-                    Download .ics
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => setRescheduling(true)}
-                    className="inline-flex h-9 items-center rounded-md border border-edge px-4 text-[13.5px] font-medium hover:bg-muted-fill/50"
-                  >
-                    Reschedule
-                  </button>
-                  {confirmingCancel ? (
-                    <span className="inline-flex items-center gap-2 text-[13px]">
-                      Cancel this interview?
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={cancelInterview}
-                        className="font-semibold text-red-600 hover:underline disabled:opacity-50 dark:text-red-400"
-                      >
-                        Yes, cancel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmingCancel(false)}
-                        className="text-g500 hover:underline"
-                      >
-                        Keep it
-                      </button>
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmingCancel(true)}
-                      className="text-[13px] text-g500 hover:text-red-600 hover:underline dark:hover:text-red-400"
-                    >
-                      Cancel interview
-                    </button>
-                  )}
-                </div>
-                {error ? (
-                  <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">
-                    {error}
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
 
             {showGrid ? (
               <div className="card mt-4 p-5">
@@ -754,12 +897,6 @@ export default function InterviewBookingPage() {
                   </button>
                 ) : null}
               </div>
-            ) : null}
-
-            {interview.status === "booked" && !rescheduling ? (
-              <p className="mt-6 text-center font-mono text-[12px] text-g500">
-                Reschedule or cancel any time from this page or the invite email.
-              </p>
             ) : null}
           </>
         )}
