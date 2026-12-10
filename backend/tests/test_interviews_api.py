@@ -9,8 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.security import read_interview_token
-from app.models import EmailOutbox, User
+from app.core.security import create_interview_token, read_interview_token
+from app.models import EmailOutbox, Interview, User
 from tests.db import database_reachable, s3_reachable
 from tests.helpers import upload_pdf
 
@@ -336,6 +336,15 @@ async def test_recruiter_cancel_pending_mails_candidate_only(
         )
     ).scalar_one()
     assert "uid" not in row.payload  # pending: nothing to remove from a calendar
+    # the candidate's page says the team cancelled, not the candidate
+    interview_id = (
+        await db_session.execute(
+            select(Interview.id).where(Interview.application_id == uuid.UUID(application_id))
+        )
+    ).scalar_one()
+    token = create_interview_token(interview_id)
+    context = await client.get(f"/api/v1/public/interviews/{token}")
+    assert context.json()["cancelled_by"] == "team"
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")

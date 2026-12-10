@@ -750,7 +750,7 @@ async def test_reschedule_queues_both_with_sequence_one(
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
-async def test_candidate_cancel_booked_mails_interviewer_only(
+async def test_candidate_cancel_booked_mails_both_sides(
     client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     token, slots = await _booking_token(client, db_session, monkeypatch)
@@ -759,13 +759,37 @@ async def test_candidate_cancel_booked_mails_interviewer_only(
         await client.post(f"/api/v1/public/interviews/{token}/book", json={"start": slots[0]})
     ).status_code == 200
     before = len(await _outbox_rows(db_session, interview_id))
-    assert (await client.post(f"/api/v1/public/interviews/{token}/cancel")).status_code == 200
+    cancelled = await client.post(f"/api/v1/public/interviews/{token}/cancel")
+    assert cancelled.status_code == 200
+    assert cancelled.json()["cancelled_by"] == "candidate"
     rows = await _outbox_rows(db_session, interview_id)
-    assert len(rows) == before + 1
-    assert rows[-1].kind == "interview_cancelled_interviewer"
-    assert rows[-1].payload["cancelled_by"] == "The candidate"
-    assert rows[-1].payload["to"].startswith("admin-")
-    assert rows[-1].payload["sequence"] == 1
+    assert len(rows) == before + 2
+    by_kind = {row.kind: row.payload for row in rows[before:]}
+    interviewer = by_kind["interview_cancelled_interviewer"]
+    assert interviewer["cancelled_by"] == "The candidate"
+    assert interviewer["to"].startswith("admin-")
+    assert interviewer["sequence"] == 1
+    # the candidate's own confirmation carries the CANCEL calendar fields
+    mine = by_kind["interview_cancelled"]
+    assert mine["cancelled_by_candidate"] is True
+    assert mine["to"] != interviewer["to"]
+    assert mine["uid"] == interviewer["uid"]
+    assert mine["sequence"] == 1
+    # the page reads the same answer back
+    context = await client.get(f"/api/v1/public/interviews/{token}")
+    assert context.json()["cancelled_by"] == "candidate"
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_cancelled_by_is_absent_until_cancelled(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token, slots = await _booking_token(client, db_session, monkeypatch)
+    assert (
+        await client.post(f"/api/v1/public/interviews/{token}/book", json={"start": slots[0]})
+    ).status_code == 200
+    context = await client.get(f"/api/v1/public/interviews/{token}")
+    assert context.json()["cancelled_by"] is None
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
@@ -799,6 +823,7 @@ async def test_sequences_stay_monotonic(
     assert by_kind["interview_confirmed"] == [0, 1, 2]
     assert by_kind["interview_scheduled"] == [0, 1, 2]
     assert by_kind["interview_cancelled_interviewer"] == [3]
+    assert by_kind["interview_cancelled"] == [3]
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")

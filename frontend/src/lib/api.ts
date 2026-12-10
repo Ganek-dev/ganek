@@ -1373,6 +1373,8 @@ export interface InterviewPublic {
   started?: boolean;
   /** Set when completed or cancelled: the candidate's status page token. */
   status_token: string | null;
+  /** Set only when cancelled: who cancelled it. */
+  cancelled_by?: "candidate" | "team" | null;
   /** The company's candidate privacy notice, for the footer line. */
   privacy_url?: string;
 }
