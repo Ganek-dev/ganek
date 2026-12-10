@@ -213,18 +213,24 @@ export function JobGone({
             This role is gone
           </h1>
           <p className="mt-2.5 text-[14.5px] leading-[22px] text-g600 [text-wrap:pretty]">
-            The posting was filled or taken down.
+            This posting is no longer open, or the link is mistyped.
             {jobCount > 0
               ? ` ${company.name} has ${jobCount} other open position${
                   jobCount === 1 ? "" : "s"
                 } right now.`
               : ""}
           </p>
+          {/* a candidate following an old job link hears about their own application */}
+          <p className="mt-2.5 text-[14.5px] leading-[22px] text-g600 [text-wrap:pretty]">
+            Already applied? Your application is still with {company.name} - your status link
+            is in your email.
+          </p>
           <Link
             href={jobsHref}
             className="mt-[22px] inline-flex h-[42px] items-center rounded-md bg-brand px-5 text-sm font-semibold text-brand-foreground hover:brightness-[0.94]"
           >
-            See open positions
+            {/* no open roles: the link leads to the careers page, not to a list */}
+            {jobCount > 0 ? "See open positions" : "Visit the careers page"}
           </Link>
         </div>
       </div>

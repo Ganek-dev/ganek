@@ -10,7 +10,12 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, publicInterviews, type InterviewPublic } from "@/lib/api";
+import {
+  ApiError,
+  publicApplications,
+  publicInterviews,
+  type InterviewPublic,
+} from "@/lib/api";
 
 import InterviewBookingPage from "./page";
 
@@ -27,6 +32,10 @@ vi.mock("@/lib/api", async (importOriginal) => {
       book: vi.fn(),
       reschedule: vi.fn(),
       cancel: vi.fn(),
+    },
+    publicApplications: {
+      ...original.publicApplications,
+      requestLinks: vi.fn(),
     },
   };
 });
@@ -164,11 +173,11 @@ describe("InterviewBookingPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Confirm interview" }));
     await waitFor(() => expect(mocked.book).toHaveBeenCalledWith("iv-tok", SLOT_B));
     expect(await screen.findByRole("heading", { name: "You're booked in" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open link" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Join" })).toHaveAttribute(
       "href",
       "https://meet.example/x",
     );
-    const download = screen.getByRole("link", { name: "Download .ics" });
+    const download = screen.getByRole("link", { name: "Add to calendar" });
     expect(download).toHaveAttribute("href", "/api/v1/public/interviews/iv-tok/invite.ics");
     expect(download).toHaveAttribute("download");
     expect(screen.queryByText(/Google/)).not.toBeInTheDocument();
@@ -296,6 +305,57 @@ describe("InterviewBookingPage", () => {
     expect(screen.getByRole("main")).toHaveClass("candidate-focus");
   });
 
+  it("offers fresh links from the invalid state, company-neutral", async () => {
+    mocked.get.mockRejectedValue(new ApiError(404, "Interview not found"));
+    const requestLinks = vi.mocked(publicApplications.requestLinks);
+    requestLinks.mockResolvedValue({ status: "received" });
+    const user = userEvent.setup();
+    render(<InterviewBookingPage />);
+    await screen.findByRole("heading", { name: /isn't valid anymore/ });
+    expect(screen.queryByText(/hiring team/)).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("Email you applied with"), "marta@example.com");
+    await user.click(screen.getByRole("button", { name: "Email me fresh links" }));
+    expect(requestLinks).toHaveBeenCalledWith("iv-tok", "marta@example.com");
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "If we have an application from that address, we've emailed your links.",
+    );
+  });
+
+  it("says so plainly when the fresh-links request is rate limited", async () => {
+    mocked.get.mockRejectedValue(new ApiError(404, "Interview not found"));
+    vi.mocked(publicApplications.requestLinks).mockRejectedValue(
+      new ApiError(429, "Too Many Requests"),
+    );
+    const user = userEvent.setup();
+    render(<InterviewBookingPage />);
+    await user.type(await screen.findByLabelText("Email you applied with"), "m@example.com");
+    await user.click(screen.getByRole("button", { name: "Email me fresh links" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Too many tries");
+  });
+
+  it("no open times names the company and the interviewer, links status, promises no email", async () => {
+    mocked.get.mockResolvedValue(interview({ available_slots: [], status_token: "st-tok" }));
+    render(<InterviewBookingPage />);
+    const box = await screen.findByTestId("interview-no-slots");
+    expect(box).toHaveTextContent(
+      "Dana Kowalska has no open times right now. Reply to the email from ACME Ganek and they'll suggest a time.",
+    );
+    expect(box).not.toHaveTextContent(/we'll email you|check back/i);
+    expect(screen.getByRole("link", { name: "See your application status" })).toHaveAttribute(
+      "href",
+      "/application/st-tok",
+    );
+  });
+
+  it("no open times without a known application shows no status link", async () => {
+    mocked.get.mockResolvedValue(interview({ available_slots: [] }));
+    render(<InterviewBookingPage />);
+    await screen.findByTestId("interview-no-slots");
+    expect(
+      screen.queryByRole("link", { name: "See your application status" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("shows the reschedule footer only once booked, at readable size", async () => {
     const { unmount } = render(<InterviewBookingPage />);
     await screen.findByRole("heading", { name: "Pick a time, Marta" });
@@ -309,12 +369,113 @@ describe("InterviewBookingPage", () => {
     expect(footer).toHaveClass("text-[12px]", "text-g500");
   });
 
-  it("colours the interviewer initials and meeting link with the readable brand text", async () => {
+  it("booked leads with the time card and shows the meeting link once", async () => {
+    mocked.get.mockResolvedValue(
+      interview({ status: "booked", scheduled_start: SLOT_A, location: "https://meet.example/x" }),
+    );
+    render(<InterviewBookingPage />);
+    const card = await screen.findByTestId("interview-time");
+    // the first card on the page is the time, not the interviewer panel
+    expect(document.querySelector(".card")).toBe(card);
+    expect(card).toHaveTextContent("Tue, Jan 5");
+    expect(card).toHaveTextContent("10:00-10:45");
+    expect(card).toHaveTextContent("Europe/Berlin");
+    expect(card).toHaveTextContent("With Dana Kowalska · 45 minutes");
+    expect(screen.getAllByRole("link", { name: /meet\.example|Join/ })).toHaveLength(1);
+    expect(screen.queryByText(/your local time/)).not.toBeInTheDocument();
+    // days ahead: the calendar file is the primary action, Join secondary
+    expect(screen.getByRole("link", { name: "Add to calendar" })).toHaveClass("bg-brand");
+    expect(screen.getByRole("link", { name: "Join" })).not.toHaveClass("bg-brand");
+  });
+
+  it("from 15 minutes before the start Join is the primary action", async () => {
+    const soon = new Date(Date.now() + 10 * 60_000).toISOString();
+    mocked.get.mockResolvedValue(
+      interview({ status: "booked", scheduled_start: soon, location: "https://meet.example/x" }),
+    );
+    render(<InterviewBookingPage />);
+    expect(await screen.findByRole("link", { name: "Join" })).toHaveClass("bg-brand");
+    expect(screen.getByRole("link", { name: "Add to calendar" })).not.toHaveClass("bg-brand");
+    expect(screen.getByRole("button", { name: "Reschedule" })).toBeInTheDocument();
+  });
+
+  it("a started interview says Happening now and offers only the join link", async () => {
+    mocked.get.mockResolvedValue(
+      interview({
+        status: "booked",
+        scheduled_start: new Date(Date.now() - 5 * 60_000).toISOString(),
+        location: "https://meet.example/x",
+        started: true,
+      }),
+    );
+    render(<InterviewBookingPage />);
+    expect(await screen.findByRole("heading", { name: "Happening now" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Join" })).toHaveAttribute(
+      "href",
+      "https://meet.example/x",
+    );
+    expect(screen.queryByRole("button", { name: "Reschedule" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel interview" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Add to calendar" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Reschedule or cancel any time/)).not.toBeInTheDocument();
+  });
+
+  it("Cancel interview focuses Keep it, and a done cancel focuses the cancelled heading", async () => {
+    mocked.get.mockResolvedValue(interview({ status: "booked", scheduled_start: SLOT_A }));
+    mocked.cancel.mockResolvedValue(
+      interview({ status: "cancelled", available_slots: [], status_token: "st-tok" }),
+    );
+    const user = userEvent.setup();
+    render(<InterviewBookingPage />);
+    await user.click(await screen.findByRole("button", { name: "Cancel interview" }));
+    expect(screen.getByRole("button", { name: "Keep it" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Yes, cancel" }));
+    const heading = await screen.findByRole("heading", { name: "This interview was cancelled" });
+    await waitFor(() => expect(heading).toHaveFocus());
+  });
+
+  it("the cancelled state links to the application status", async () => {
+    mocked.get.mockResolvedValue(
+      interview({ status: "cancelled", available_slots: [], status_token: "st-tok" }),
+    );
+    render(<InterviewBookingPage />);
+    expect(
+      await screen.findByRole("link", { name: "See your application status" }),
+    ).toHaveAttribute("href", "/application/st-tok");
+  });
+
+  it("the invalid card sits in the shared top-aligned frame", async () => {
+    mocked.get.mockRejectedValue(new ApiError(404, "Interview not found"));
+    render(<InterviewBookingPage />);
+    const card = await screen.findByTestId("interview-invalid");
+    const body = screen.getByTestId("interview-body");
+    expect(body).toContainElement(card);
+    expect(body.className).toContain("max-w-[760px]");
+    expect(body.parentElement?.className).not.toContain("items-center");
+  });
+
+  it("colours the meeting link with the readable brand text and the initials with the foreground", async () => {
     mocked.get.mockResolvedValue(interview({ location: "https://meet.example/x" }));
     render(<InterviewBookingPage />);
     const link = await screen.findByRole("link", { name: /meet\.example\/x/ });
     expect(link).toHaveClass("text-brand-text");
-    expect(screen.getByText("DK")).toHaveClass("text-brand-text");
+    // brand text on the brand tint was 4.23:1 in dark; see the contrast suite
+    expect(screen.getByText("DK")).toHaveClass("text-foreground");
+    expect(screen.getByText("DK")).not.toHaveClass("text-brand-text");
+  });
+
+  it("the active day chip shows its count at full strength, separated by weight", async () => {
+    render(<InterviewBookingPage />);
+    const tueTab = await screen.findByRole("tab", { name: /tue.*2/i });
+    const counts = screen.getAllByTestId("interview-day-count");
+    const active = counts.find((el) => tueTab.contains(el))!;
+    const idle = counts.find((el) => !tueTab.contains(el))!;
+    expect(active.className).not.toMatch(/opacity/);
+    expect(active).toHaveClass("font-normal");
+    expect(tueTab.querySelector("span")).toHaveClass("font-semibold");
+    expect(tueTab.innerHTML).not.toMatch(/opacity-/);
+    // inactive chips sit on the surface, where the dimmed count still reads
+    expect(idle).toHaveClass("opacity-70");
   });
 });
 
@@ -450,5 +611,84 @@ describe("past interview", () => {
       await screen.findByRole("heading", { name: "Your interview took place on Tue, Jan 5" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("InterviewBookingPage company identity", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    document.title = "Ganek";
+  });
+
+  it("shows the company logo when the branding page has one", async () => {
+    mocked.get.mockResolvedValue(interview({ logo_url: "https://cdn.example/acme.png" }));
+    render(<InterviewBookingPage />);
+    const logo = await screen.findByTestId("company-logo");
+    expect(logo).toHaveAttribute("src", "https://cdn.example/acme.png");
+    expect(screen.queryByTestId("company-letter")).not.toBeInTheDocument();
+  });
+
+  it("falls back to the letter tile without a logo", async () => {
+    mocked.get.mockResolvedValue(interview());
+    render(<InterviewBookingPage />);
+    expect(await screen.findByTestId("company-letter")).toHaveTextContent("A");
+    expect(screen.queryByTestId("company-logo")).not.toBeInTheDocument();
+  });
+
+  // the notice URL is server-resolved and mode-aware: /c/<slug>/privacy on a
+  // multi-company instance, /privacy on a single-company one
+  it.each([
+    ["multi", "https://ganek.test/c/acme/privacy"],
+    ["single", "https://careers.acme.test/privacy"],
+  ])("links the privacy notice in every state (%s mode)", async (_mode, href) => {
+    const states: Partial<InterviewPublic>[] = [
+      { status: "pending" },
+      { status: "booked", scheduled_start: SLOT_A },
+      { status: "booked", scheduled_start: SLOT_A, completed: true, available_slots: [] },
+      { status: "cancelled", available_slots: [] },
+    ];
+    for (const state of states) {
+      mocked.get.mockResolvedValue(interview({ ...state, privacy_url: href }));
+      const view = render(<InterviewBookingPage />);
+      expect(
+        await screen.findByRole("link", { name: "How ACME Ganek handles your data" }),
+      ).toHaveAttribute("href", href);
+      view.unmount();
+    }
+  });
+
+  it("shows no privacy line on an invalid link, where the company is unknown", async () => {
+    mocked.get.mockRejectedValue(new ApiError(404, "Interview not found"));
+    render(<InterviewBookingPage />);
+    await screen.findByTestId("interview-invalid");
+    expect(screen.queryByRole("link", { name: /handles your data/ })).toBeNull();
+  });
+
+  it("names the tab Interview link when the company is unknown", async () => {
+    mocked.get.mockRejectedValue(new ApiError(404, "Interview not found"));
+    render(<InterviewBookingPage />);
+    await screen.findByTestId("interview-invalid");
+    await waitFor(() => expect(document.title).toBe("Interview link"));
+  });
+
+  it("names the company in the tab title", async () => {
+    mocked.get.mockResolvedValue(interview());
+    render(<InterviewBookingPage />);
+    await waitFor(() => expect(document.title).toBe("Interview with ACME Ganek"));
+  });
+
+  it("passes the branding page's corner radius to the frame", async () => {
+    mocked.get.mockResolvedValue(interview({ brand_radius: "round" }));
+    render(<InterviewBookingPage />);
+    await screen.findByTestId("company-letter");
+    const frame = screen.getByTestId("interview-body").parentElement as HTMLElement;
+    expect(frame.style.getPropertyValue("--radius-lg")).toBe("18px");
+  });
+
+  it("gives a one-word interviewer name one initial", async () => {
+    mocked.get.mockResolvedValue(interview({ interviewer_display: "Erika" }));
+    render(<InterviewBookingPage />);
+    expect(await screen.findByText("E")).toHaveClass("text-foreground");
+    expect(screen.queryByText("ER")).not.toBeInTheDocument();
   });
 });

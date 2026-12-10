@@ -151,6 +151,29 @@ describe("JobGone", () => {
   it("omits the open-positions count when there are none", () => {
     render(<JobGone company={company} jobsHref="/" jobCount={0} />);
     expect(screen.queryByText(/other open position/)).toBeNull();
+    // no open roles: the link does not promise a list
+    expect(screen.queryByRole("link", { name: "See open positions" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Visit the careers page" })).toHaveAttribute(
+      "href",
+      "/",
+    );
+  });
+
+  it("does not claim the role was filled: the link may be mistyped", () => {
+    render(<JobGone company={company} jobsHref="/c/acme" jobCount={1} />);
+    expect(
+      screen.getByText(/This posting is no longer open, or the link is mistyped\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/filled or taken down/)).toBeNull();
+  });
+
+  it("tells a candidate who already applied where their application stands", () => {
+    render(<JobGone company={company} jobsHref="/c/acme" jobCount={1} />);
+    expect(
+      screen.getByText(
+        "Already applied? Your application is still with Acme - your status link is in your email.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("shows the company logo when there is one, like the heroes", () => {

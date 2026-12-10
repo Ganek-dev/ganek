@@ -103,8 +103,14 @@ async def test_preview_equals_the_delivered_mail(
 
     assert len(sent) == 1
     assert sent[0]["subject"] == preview["subject"]
-    assert sent[0]["body"] == preview["text"]
-    assert sent[0]["html"] == preview["html"]
+    # the rejection carries the status link (card "Status links: recovery
+    # for closed applications"): masked in the preview like the stage mail's
+    placeholder = re.search(r"(https?://\S+/)personal-link", preview["text"])
+    assert placeholder is not None, preview["text"]
+    token = re.search(re.escape(placeholder.group(1)) + r"(\S+)", sent[0]["body"])
+    assert token is not None and token.group(1) != "personal-link"
+    assert sent[0]["body"].replace(token.group(1), "personal-link") == preview["text"]
+    assert sent[0]["html"].replace(token.group(1), "personal-link") == preview["html"]
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")

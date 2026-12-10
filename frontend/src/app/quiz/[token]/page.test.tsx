@@ -685,6 +685,42 @@ describe("QuizPage", () => {
     expect(screen.getByText(/application itself was received/)).toBeInTheDocument();
   });
 
+  // the notice URL is server-resolved and mode-aware: /c/<slug>/privacy on a
+  // multi-company instance, /privacy on a single-company one
+  it.each([
+    ["multi", "https://ganek.test/c/quiz-co/privacy"],
+    ["single", "https://careers.quiz.test/privacy"],
+  ])("links the privacy notice on the gate, skip and closing screens (%s mode)", async (_mode, href) => {
+    const link = () => screen.getByRole("link", { name: "How Quiz Co handles your data" });
+    mocked.state.mockResolvedValue(makeState({ privacy_url: href }));
+    const { unmount } = render(<QuizPage />);
+    await screen.findByText("Ready when you are, Jane");
+    expect(link()).toHaveAttribute("href", href);
+    await userEvent.click(screen.getByRole("button", { name: "Skip the assessment" }));
+    await userEvent.click(screen.getByRole("button", { name: "Yes, skip it" }));
+    expect(link()).toHaveAttribute("href", href);
+    unmount();
+
+    for (const status of ["completed", "expired"] as const) {
+      mocked.state.mockResolvedValue(makeState({ status, answered: 2, privacy_url: href }));
+      const view = render(<QuizPage />);
+      expect(await screen.findByRole("link", { name: "How Quiz Co handles your data" })).toHaveAttribute(
+        "href",
+        href,
+      );
+      view.unmount();
+    }
+  });
+
+  it("keeps the privacy line off the question screen", async () => {
+    mocked.next.mockResolvedValue({ done: false, question });
+    render(<QuizPage />);
+    await screen.findByText("Ready when you are, Jane");
+    await startRealAssessment();
+    await screen.findByText(/Question 1/, { selector: "header span" });
+    expect(screen.queryByRole("link", { name: /handles your data/ })).toBeNull();
+  });
+
   it("requests a new link - auto mode confirms the email", async () => {
     mocked.state.mockResolvedValue(makeState({ status: "expired" }));
     mocked.requestReissue.mockResolvedValue({ reissued: true });

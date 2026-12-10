@@ -7,9 +7,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { CompanySwitcher } from "@/components/CompanySwitcher";
+import { JoinedWelcome } from "@/components/JoinedWelcome";
 import { Wordmark } from "@/components/Wordmark";
 import { api, ApiError, companyApi, type UserOut } from "@/lib/api";
 import { safeNext } from "@/lib/home";
+import { useJoinedWelcome } from "@/lib/joined";
 import { LocaleProvider, useLocale } from "@/lib/i18n/locale";
 import type { MessageKey } from "@/lib/i18n/messages";
 import { useHeldTitle } from "@/lib/use-held-title";
@@ -63,6 +65,7 @@ function ReviewShell({ children }: { children: React.ReactNode }) {
   const [company, setCompany] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const pathname = usePathname();
+  const joined = useJoinedWelcome(pathname ?? "/review");
   useHeldTitle(user ? reviewTitle(pathname, t) : null);
 
   useEffect(() => {
@@ -208,7 +211,12 @@ function ReviewShell({ children }: { children: React.ReactNode }) {
           </MenuPrimitive.Portal>
         </MenuPrimitive.Root>
       </HeaderFrame>
-      <main className="mx-auto max-w-[960px] px-4 py-7 sm:px-5">{children}</main>
+      <main className="mx-auto max-w-[960px] px-4 py-7 sm:px-5">
+        {joined.show ? (
+          <JoinedWelcome role={user.role} company={company} onDismiss={joined.dismiss} />
+        ) : null}
+        {children}
+      </main>
     </div>
   );
 }

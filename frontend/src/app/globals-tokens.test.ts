@@ -91,3 +91,17 @@ describe("color-scheme", () => {
     expect(layout).toMatch(/export const viewport[^=]*=\s*\{[^}]*colorScheme:\s*"light dark"/);
   });
 });
+
+// transition-colors also animates outline-color, so the candidate ring faded
+// in from currentColor; under .candidate-focus it must appear at once.
+describe("candidate focus ring", () => {
+  const css = readFileSync(join(SRC, "app", "globals.css"), "utf8");
+
+  it("takes outline-color out of the transition on focused controls", () => {
+    const rule = /\.candidate-focus \.transition-colors:focus-visible[^{]*\{([^}]*)\}/.exec(css);
+    expect(rule).not.toBeNull();
+    const props = /transition-property:\s*([^;]+);/.exec(rule![1])![1];
+    expect(props).toContain("background-color");
+    expect(props).not.toContain("outline");
+  });
+});

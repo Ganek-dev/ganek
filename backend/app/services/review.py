@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core import urls
 from app.core.access import granted_application_ids
 from app.models import (
     Application,
@@ -15,6 +16,7 @@ from app.models import (
     Company,
     Interview,
     InterviewStatus,
+    JobStatus,
     Question,
     Scorecard,
     User,
@@ -125,26 +127,31 @@ async def _quiz_summary(db: AsyncSession, application: Application) -> ReviewQui
     """The latest attempt once completed, from resolved answers only, in serve
     order. A live attempt or an expired one (never started, so no score and no
     answers) has no summary: a prompt the candidate has not been served may
-    still reach them through a re-issue. Only the prompt column is ever read."""
+    still reach them through a re-issue. Only the prompt, tag and difficulty
+    columns are ever read: never the options or the correct key."""
     attempt = await quiz_service.get_attempt_by_application(db, application.id)
     if attempt is None or attempt.status is not AttemptStatus.COMPLETED:
         return None
     answers = [a for a in await quiz_service.resolved_answers(db, attempt) if a.answered_at]
-    prompts = dict(
-        (
+    prompts = {
+        question_id: (prompt, tags, difficulty)
+        for question_id, prompt, tags, difficulty in (
             await db.execute(
-                select(Question.id, Question.prompt_md).where(
+                select(Question.id, Question.prompt_md, Question.tags, Question.difficulty).where(
                     Question.id.in_([a.question_id for a in answers]),
                     (Question.company_id.is_(None))
                     | (Question.company_id == application.company_id),
                 )
             )
-        )
-        .tuples()
-        .all()
-    )
+        ).tuples()
+    }
     questions = [
-        ReviewQuizQuestion(prompt=prompts[answer.question_id], outcome=_outcome(answer))
+        ReviewQuizQuestion(
+            prompt=prompts[answer.question_id][0],
+            tag=next(iter(prompts[answer.question_id][1] or []), None),
+            difficulty=prompts[answer.question_id][2],
+            outcome=_outcome(answer),
+        )
         for answer in answers
         if answer.question_id in prompts
     ]
@@ -221,6 +228,11 @@ async def judging_view(
         application_id=application.id,
         candidate_name=application.candidate.name,
         job_title=application.job.title,
+        job_url=(
+            urls.job_url(company, application.job.slug)
+            if application.job.status is JobStatus.PUBLISHED
+            else None
+        ),
         stage_label=application.stage.value.capitalize(),
         has_cv=cv_object(application) is not None,
         screening_answers=[

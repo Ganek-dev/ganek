@@ -10,7 +10,7 @@ from sqlalchemy import delete, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.models import ActivityLog
+from app.models import ActivityLog, Company
 from app.models.quiz import AttemptAnswer
 from app.services import email as email_service
 from app.services import scheduled_emails
@@ -354,6 +354,46 @@ async def test_status_exposes_retention_and_privacy_url(client: AsyncClient) -> 
     body = (await client.get(f"/api/v1/public/applications/{received['status_token']}")).json()
     assert body["retention_months"] == 6  # server-side default
     assert body["privacy_url"].endswith("/privacy")
+    # the header links back to the careers page; no privacy contact set yet,
+    # so the page says to reply to any email instead
+    assert body["privacy_url"] == f"{body['careers_url']}/privacy"
+    assert body["contact_email"] is None
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_status_carries_company_logo_and_radius(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """The status header shows the company's own logo and corner radius, like
+    the quiz and careers pages; unset values stay null (letter tile)."""
+    received, _ = await _apply(client)
+    url = f"/api/v1/public/applications/{received['status_token']}"
+    body = (await client.get(url)).json()
+    assert body["logo_url"] is None
+    assert body["brand_radius"] is None
+
+    await db_session.execute(
+        update(Company)
+        .where(Company.name == body["company_name"])
+        .values(
+            logo_url="https://cdn.ganek-ci.dev/logo.png",
+            theme={"primary_color": "#7E14FF", "radius": "round"},
+        )
+    )
+    await db_session.commit()
+    body = (await client.get(url)).json()
+    assert body["logo_url"] == "https://cdn.ganek-ci.dev/logo.png"
+    assert body["brand_radius"] == "round"
+    assert body["brand_primary"] == "#7E14FF"
+
+    # a stale radius value never fails the page
+    await db_session.execute(
+        update(Company).where(Company.name == body["company_name"]).values(theme={"radius": "x"})
+    )
+    await db_session.commit()
+    resp = await client.get(url)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["brand_radius"] is None
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
