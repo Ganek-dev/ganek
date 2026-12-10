@@ -129,3 +129,20 @@ test("privacy notice keeps body lines near 75 characters on a wide screen", asyn
   });
   expect(widest, "widest body line in ch").toBeLessThanOrEqual(75);
 });
+
+test("dead links answer a real 404 and the tab names the company", async ({ page }) => {
+  const info = await page.request.get("/api/v1/public/company");
+  expect(info.ok()).toBe(true);
+  const { company } = (await info.json()) as { company: { slug: string } };
+
+  // an unknown company was a soft 404 (200) before
+  const missing = await page.goto("/c/e2e-no-such-company");
+  expect(missing?.status()).toBe(404);
+  await expect(page).toHaveTitle("Careers page not found");
+
+  // a closed or mistyped job: 404, and the tab names the company, not the platform
+  const gone = await page.goto(`/c/${company.slug}/jobs/e2e-no-such-job`);
+  expect(gone?.status()).toBe(404);
+  await expect(page).toHaveTitle(`Role no longer open - ${COMPANY_NAME}`);
+  await expect(page.getByText(/no longer open, or the link is mistyped/)).toBeVisible();
+});
