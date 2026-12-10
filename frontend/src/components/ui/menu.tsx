@@ -43,7 +43,7 @@ function MenuContent({
       <MenuPrimitive.Content
         align="end"
         sideOffset={4}
-        className={`z-10 w-40 rounded-md border border-edge bg-surface py-1 text-left shadow-lg ${className}`}
+        className={`z-50 w-40 rounded-md border border-edge bg-surface py-1 text-left shadow-lg ${className}`}
         {...props}
       />
     </MenuPrimitive.Portal>
