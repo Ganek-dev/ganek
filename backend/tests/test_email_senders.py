@@ -158,6 +158,7 @@ def test_interview_reminder_in_candidate_zone(sent: list[providers.OutboundMessa
         candidate_timezone="America/New_York",
         interviewer_name="Erika",
         location="",
+        booking_url="https://jobs.acme.example/interview/tok",
         brand_primary=None,
     )
     text = sent[0].text
