@@ -108,3 +108,41 @@ test("candidate applies, takes the quiz, and lands on the status page", async ({
     expect(foreignRequests, "candidate pages must not talk to third parties").toEqual([]);
   });
 });
+
+test("privacy notice keeps body lines near 75 characters on a wide screen", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/privacy");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const widest = await page.evaluate(() => {
+    let max = 0;
+    for (const el of document.querySelectorAll<HTMLElement>("main li, main p")) {
+      if (el.closest("nav")) continue;
+      const probe = document.createElement("span");
+      probe.textContent = "0";
+      probe.style.position = "absolute";
+      el.appendChild(probe);
+      const ch = probe.getBoundingClientRect().width;
+      probe.remove();
+      max = Math.max(max, el.getBoundingClientRect().width / ch);
+    }
+    return max;
+  });
+  expect(widest, "widest body line in ch").toBeLessThanOrEqual(75);
+});
+
+test("dead links answer a real 404 and the tab names the company", async ({ page }) => {
+  const info = await page.request.get("/api/v1/public/company");
+  expect(info.ok()).toBe(true);
+  const { company } = (await info.json()) as { company: { slug: string } };
+
+  // an unknown company was a soft 404 (200) before
+  const missing = await page.goto("/c/e2e-no-such-company");
+  expect(missing?.status()).toBe(404);
+  await expect(page).toHaveTitle("Careers page not found");
+
+  // a closed or mistyped job: 404, and the tab names the company, not the platform
+  const gone = await page.goto(`/c/${company.slug}/jobs/e2e-no-such-job`);
+  expect(gone?.status()).toBe(404);
+  await expect(page).toHaveTitle(`Role no longer open - ${COMPANY_NAME}`);
+  await expect(page.getByText(/no longer open, or the link is mistyped/)).toBeVisible();
+});

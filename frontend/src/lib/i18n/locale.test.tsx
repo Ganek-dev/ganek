@@ -7,6 +7,7 @@ import {
   isTranslatedAdminPage,
   LOCALE_STORAGE_KEY,
   LocaleProvider,
+  readPreferredLocale,
   readStoredLocale,
   useLocale,
 } from "./locale";
@@ -76,5 +77,41 @@ describe("dateLocale", () => {
   it("is day-first English by default and the admin language otherwise", () => {
     expect(dateLocale("en")).toBe("en-GB");
     expect(dateLocale("de")).toBe("de-DE");
+  });
+});
+
+describe("readPreferredLocale", () => {
+  afterEach(() => {
+    window.localStorage.clear();
+    delete (navigator as { languages?: unknown }).languages;
+  });
+
+  function browser(languages: string[]) {
+    Object.defineProperty(navigator, "languages", { value: languages, configurable: true });
+  }
+
+  it("prefers the stored choice over the browser language", () => {
+    browser(["de-DE"]);
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, "en");
+    expect(readPreferredLocale()).toBe("en");
+  });
+
+  it("takes the first browser language we have when nothing is stored", () => {
+    browser(["fr-FR", "de-AT", "en"]);
+    expect(readPreferredLocale()).toBe("de");
+  });
+
+  it("falls back to English for a browser language we do not have", () => {
+    browser(["fr-FR"]);
+    expect(readPreferredLocale()).toBe("en");
+  });
+
+  it("still reads the browser language when storage throws", () => {
+    browser(["de"]);
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    expect(readPreferredLocale()).toBe("de");
+    vi.restoreAllMocks();
   });
 });

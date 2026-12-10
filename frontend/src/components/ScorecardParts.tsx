@@ -71,7 +71,9 @@ export function SubmittedBody({ row }: { row: Scorecard }) {
           </li>
         ))}
       </ul>
-      {row.comment ? <p className="text-[13px] leading-[19px]">{row.comment}</p> : null}
+      {row.comment ? (
+        <p className="text-[13px] leading-[19px] whitespace-pre-line">{row.comment}</p>
+      ) : null}
     </div>
   );
 }

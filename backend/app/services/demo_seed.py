@@ -1171,6 +1171,7 @@ async def _seed_sent_mail(
         context.update(
             careers_url=urls.careers_url(company),
             completed_assessment=attempt is not None and attempt.completed_at is not None,
+            status_url=urls.status_url(company, PREVIEW_LINK_PLACEHOLDER),
         )
     rendered = email_render.render(kind, email_render.BUILTIN[kind], context)
     sent_at = application.stage_changed_at + timedelta(minutes=1)

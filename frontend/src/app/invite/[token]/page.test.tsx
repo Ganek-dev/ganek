@@ -1,8 +1,8 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, api, publicInvites } from "@/lib/api";
+import { ApiError, api, publicInvites, type UserOut } from "@/lib/api";
 
 import InviteAcceptPage from "./page";
 
@@ -71,7 +71,7 @@ describe("InviteAcceptPage", () => {
         "a-new-password-1",
       ),
     );
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/admin"));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/admin?joined=1"));
   });
 
   it("names the admin role in the subtitle", async () => {
@@ -267,8 +267,8 @@ describe("InviteAcceptPage", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Accept invite" }),
     );
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/review"));
-    expect(push).not.toHaveBeenCalledWith("/admin");
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/review?joined=1"));
+    expect(push).not.toHaveBeenCalledWith("/admin?joined=1");
   });
 
   it("surfaces an email conflict from accept without killing the form", async () => {
@@ -415,7 +415,7 @@ describe("InviteAcceptPage", () => {
         await screen.findByRole("button", { name: "Join Acme Labs" }),
       );
       expect(mocked.join).toHaveBeenCalledWith("invite-tok");
-      await waitFor(() => expect(push).toHaveBeenCalledWith("/admin"));
+      await waitFor(() => expect(push).toHaveBeenCalledWith("/admin?joined=1"));
     });
 
     it("puts focus on Join when the invitee comes back signed in", async () => {
@@ -572,5 +572,352 @@ describe("InviteAcceptPage", () => {
     expect(
       await screen.findByRole("heading", { name: "This invite has expired" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("InviteAcceptPage password form", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    search = new URLSearchParams();
+    mockedApi.providers.mockResolvedValue({ google: false, mode: "single" });
+    mocked.get.mockResolvedValue({
+      email: "sofia@x.dev",
+      company_name: "Acme Labs",
+      role: "member",
+    });
+  });
+
+  it("keeps the rule visible and tied to the field", async () => {
+    render(<InviteAcceptPage />);
+    const input = await screen.findByLabelText("Password");
+    expect(screen.getByText("At least 10 characters")).toHaveAttribute(
+      "id",
+      "password-hint",
+    );
+    expect(input).toHaveAttribute("aria-describedby", "password-hint");
+    expect(input).not.toHaveAttribute("placeholder");
+    expect(input.closest("form")).toHaveAttribute("novalidate");
+  });
+
+  it("shows a field error for a short password and sends nothing", async () => {
+    render(<InviteAcceptPage />);
+    const input = await screen.findByLabelText("Password");
+    await userEvent.type(input, "short1");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Accept invite" }),
+    );
+    expect(screen.getByText("Use at least 10 characters")).toHaveAttribute(
+      "id",
+      "password-error",
+    );
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAttribute(
+      "aria-describedby",
+      "password-hint password-error",
+    );
+    expect(input).toHaveFocus();
+    expect(mocked.accept).not.toHaveBeenCalled();
+
+    // typing again clears the error
+    await userEvent.type(input, "x");
+    expect(
+      screen.queryByText("Use at least 10 characters"),
+    ).not.toBeInTheDocument();
+    expect(input).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("switches the input type with the show toggle", async () => {
+    render(<InviteAcceptPage />);
+    const input = await screen.findByLabelText("Password");
+    expect(input).toHaveAttribute("type", "password");
+    await userEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(input).toHaveAttribute("type", "text");
+    const hide = screen.getByRole("button", { name: "Hide password" });
+    expect(hide).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(hide);
+    expect(input).toHaveAttribute("type", "password");
+  });
+
+  it("names the work on the button while the account is created", async () => {
+    let resolve: (user: UserOut) => void = () => {};
+    mocked.accept.mockReturnValue(
+      new Promise<UserOut>((done) => {
+        resolve = done;
+      }),
+    );
+    render(<InviteAcceptPage />);
+    await userEvent.type(
+      await screen.findByLabelText("Password"),
+      "a-new-password-1",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Accept invite" }),
+    );
+    const busy = await screen.findByRole("button", {
+      name: "Creating your account…",
+    });
+    expect(busy).toBeDisabled();
+    expect(busy.closest("form")).toHaveAttribute("aria-busy", "true");
+    resolve({
+      id: "u9",
+      company_id: "c1",
+      email: "sofia@x.dev",
+      has_password: true,
+      role: "member",
+    });
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/admin?joined=1"));
+  });
+
+  it("puts the cursor in the password when it is the only input", async () => {
+    render(<InviteAcceptPage />);
+    const input = await screen.findByLabelText("Password");
+    await waitFor(() => expect(input).toHaveFocus());
+  });
+
+  it("leaves focus alone when sign-in buttons come first", async () => {
+    mockedApi.providers.mockResolvedValue({ google: true, mode: "single" });
+    render(<InviteAcceptPage />);
+    const input = await screen.findByLabelText("Password");
+    await screen.findByText("or set a password");
+    expect(input).not.toHaveFocus();
+  });
+
+  it("sets the divider and footer at 11px in the readable grey", async () => {
+    mockedApi.providers.mockResolvedValue({ google: true, mode: "single" });
+    render(<InviteAcceptPage />);
+    const divider = await screen.findByText("or set a password");
+    const footer = screen.getByText(/hiring workspace on Ganek/);
+    for (const el of [divider, footer]) {
+      expect(el).toHaveClass("text-[11px]", "text-g500");
+      expect(el).not.toHaveClass("text-g400");
+    }
+    // the admin focus ring and placeholder colour reach the page
+    expect(divider.closest(".admin-focus")).not.toBeNull();
+  });
+
+  it("names the join on the button while it runs", async () => {
+    mocked.get.mockResolvedValue({
+      email: "sofia@x.dev",
+      company_name: "Acme Labs",
+      role: "member",
+      existing_account: true,
+    });
+    mockedApi.me.mockResolvedValue({
+      id: "u1",
+      company_id: "c0",
+      email: "sofia@x.dev",
+      has_password: true,
+      role: "admin",
+    });
+    mocked.join.mockReturnValue(new Promise<UserOut>(() => {}));
+    render(<InviteAcceptPage />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Join Acme Labs" }),
+    );
+    const busy = await screen.findByRole("button", { name: "Joining…" });
+    expect(busy).toHaveAttribute("aria-busy", "true");
+  });
+});
+
+describe("InviteAcceptPage language", () => {
+  const signedIn: UserOut = {
+    id: "u1",
+    company_id: "c0",
+    email: "sofia@x.dev",
+    has_password: true,
+    role: "member",
+  };
+
+  function setBrowserLanguages(languages: string[] | null) {
+    if (languages === null) {
+      delete (navigator as { languages?: unknown }).languages;
+      delete (navigator as { language?: unknown }).language;
+      return;
+    }
+    Object.defineProperty(navigator, "languages", {
+      value: languages,
+      configurable: true,
+    });
+    Object.defineProperty(navigator, "language", {
+      value: languages[0],
+      configurable: true,
+    });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    search = new URLSearchParams();
+    window.localStorage.clear();
+    mockedApi.providers.mockResolvedValue({ google: false, mode: "single" });
+    mocked.get.mockResolvedValue({
+      email: "sofia@x.dev",
+      company_name: "Acme Labs",
+      role: "member",
+      inviter_label: "Erika Muster",
+    });
+  });
+
+  afterEach(() => {
+    window.localStorage.clear();
+    setBrowserLanguages(null);
+    document.documentElement.lang = "";
+  });
+
+  it("renders the password form in German with locale de", async () => {
+    window.localStorage.setItem("ganek.admin.locale", "de");
+    search = new URLSearchParams({ error: "email-taken" });
+    render(<InviteAcceptPage />);
+    expect(
+      await screen.findByRole("heading", { name: "Acme Labs beitreten" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/hat Sie eingeladen, Acme Labs als Mitglied beizutreten/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Als Mitglied erledigen Sie das tägliche Recruiting/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Mit dieser E-Mail-Adresse gibt es schon ein Konto.",
+    );
+    expect(screen.getByText("Mindestens 10 Zeichen")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Passwort anzeigen" }),
+    ).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Passwort"), "short");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Einladung annehmen" }),
+    );
+    expect(
+      await screen.findByText("Verwenden Sie mindestens 10 Zeichen"),
+    ).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe("de");
+    await waitFor(() => expect(document.title).toBe("Acme Labs beitreten - Ganek"));
+  });
+
+  it("renders the same form in English with locale en", async () => {
+    window.localStorage.setItem("ganek.admin.locale", "en");
+    setBrowserLanguages(["de-DE"]);
+    render(<InviteAcceptPage />);
+    expect(
+      await screen.findByRole("heading", { name: "Join Acme Labs" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Password")).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe("en");
+  });
+
+  it("uses German for a first visit from a de-DE browser", async () => {
+    setBrowserLanguages(["de-DE", "en"]);
+    render(<InviteAcceptPage />);
+    expect(
+      await screen.findByRole("heading", { name: "Acme Labs beitreten" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Einladung annehmen" }),
+    ).toBeInTheDocument();
+  });
+
+  it("stays English for a first visit from an English browser", async () => {
+    setBrowserLanguages(["en-US"]);
+    render(<InviteAcceptPage />);
+    expect(
+      await screen.findByRole("heading", { name: "Join Acme Labs" }),
+    ).toBeInTheDocument();
+  });
+
+  it("words the expired state in German", async () => {
+    window.localStorage.setItem("ganek.admin.locale", "de");
+    mocked.get.mockRejectedValue(new ApiError(410, "This invite has expired"));
+    render(<InviteAcceptPage />);
+    expect(
+      await screen.findByRole("heading", { name: "Diese Einladung ist abgelaufen" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/die Person, die Sie eingeladen hat/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Anmelden" })).toBeInTheDocument();
+  });
+
+  it("words the invalid state in German", async () => {
+    window.localStorage.setItem("ganek.admin.locale", "de");
+    mocked.get.mockRejectedValue(new ApiError(404, "Invite not found"));
+    mockedApi.me.mockResolvedValue(signedIn);
+    render(<InviteAcceptPage />);
+    expect(
+      await screen.findByRole("heading", { name: "Einladung nicht gefunden" }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("link", { name: "Zu Ihrem Arbeitsbereich" }),
+    ).toBeInTheDocument();
+  });
+
+  it("words the load failure in German", async () => {
+    window.localStorage.setItem("ganek.admin.locale", "de");
+    mocked.get.mockRejectedValue("offline");
+    render(<InviteAcceptPage />);
+    expect(
+      await screen.findByRole("heading", {
+        name: "Ihre Einladung konnte nicht geladen werden",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Einladung konnte nicht geladen werden",
+    );
+    expect(
+      screen.getByRole("button", { name: "Erneut versuchen" }),
+    ).toBeInTheDocument();
+  });
+
+  it("words the existing-account states in German", async () => {
+    window.localStorage.setItem("ganek.admin.locale", "de");
+    mocked.get.mockResolvedValue({
+      email: "sofia@x.dev",
+      company_name: "Acme Labs",
+      role: "reviewer",
+      existing_account: true,
+    });
+    mockedApi.me.mockRejectedValue(new ApiError(401, "Not authenticated"));
+    render(<InviteAcceptPage />);
+    expect(
+      await screen.findByRole("link", { name: "Anmelden und beitreten" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Sie wurden als Prüfer eingeladen/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/hat schon ein Ganek-Konto, Sie treten damit bei/),
+    ).toBeInTheDocument();
+  });
+
+  it("words the already-a-member state in German", async () => {
+    window.localStorage.setItem("ganek.admin.locale", "de");
+    mocked.get.mockResolvedValue({
+      email: "sofia@x.dev",
+      company_name: "Acme Labs",
+      role: "member",
+      existing_account: true,
+      already_member: true,
+    });
+    mockedApi.me.mockResolvedValue(signedIn);
+    render(<InviteAcceptPage />);
+    expect(
+      await screen.findByRole("heading", { name: "Sie sind schon bei Acme Labs" }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Zu Acme Labs" }),
+    ).toBeInTheDocument();
+  });
+
+  it("words the sign-in buttons in German", async () => {
+    window.localStorage.setItem("ganek.admin.locale", "de");
+    mockedApi.providers.mockResolvedValue({
+      google: true,
+      oidc: true,
+      oidc_name: "Okta",
+      mode: "single",
+    });
+    render(<InviteAcceptPage />);
+    expect(
+      await screen.findByRole("link", { name: "Weiter mit Google" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Weiter mit Okta" })).toBeInTheDocument();
+    expect(screen.getByText("oder ein Passwort festlegen")).toBeInTheDocument();
   });
 });

@@ -116,6 +116,8 @@ class PublicPrivacyNotice(BaseModel):
     captcha_enabled: bool = Field(default_factory=challenge.active)
     privacy_policy_url: str | None
     brand_primary: str | None
+    # the branding page's corner radius, like the status and interview pages
+    brand_radius: Literal["sharp", "default", "round"] | None = None
     logo_url: str | None
 
 
@@ -262,11 +264,21 @@ class StatusInterviewOut(BaseModel):
     # the booking page (pick a time, or reschedule a booked round) while the
     # round is not over and the application is open; None otherwise
     url: str | None = None
+    # where to meet, as the team set it (a room or a video-call link); booked
+    # rounds only
+    location: str | None = None
+    # the booked round as a calendar file (the booking page's invite.ics),
+    # same lifetime as url; a path on this site
+    calendar_url: str | None = None
 
 
 class ApplicationStatusOut(BaseModel):
     company_name: str
     brand_primary: str | None
+    # the header shows the company's own logo (letter tile when unset) and
+    # the branding page's corner radius, like the quiz and careers pages
+    logo_url: str | None = None
+    brand_radius: Literal["sharp", "default", "round"] | None = None
     job_title: str
     candidate_name: str
     cv_filename: str | None
@@ -285,7 +297,12 @@ class ApplicationStatusOut(BaseModel):
     # G2: honest retention copy + the notice link, server-resolved defaults
     retention_months: int
     privacy_url: str
-    screening_answers: list[StatusScreeningAnswer] = []
+    # the company name links back to the careers page, and one quiet line
+    # says where questions go: the privacy contact when the company set
+    # one, else a reply to any of its emails. No screening answers here:
+    # the candidate gave them, the page has no use for them (minimisation)
+    careers_url: str
+    contact_email: str | None = None
     # non-cancelled interview rounds, oldest first
     interviews: list[StatusInterviewOut] = []
 
@@ -409,6 +426,7 @@ class InterviewPublicOut(BaseModel):
     company_name: str
     brand_primary: str | None
     logo_url: str | None
+    brand_radius: Literal["sharp", "default", "round"] | None = None
     job_title: str
     candidate_first_name: str
     title: str
@@ -422,5 +440,10 @@ class InterviewPublicOut(BaseModel):
     location: str
     # booked and its end has passed: no reschedule, cancel or meeting link
     completed: bool = False
-    # set only when completed, for the past state's status-page link
+    # booked, its start has passed and its end has not: happening now, so
+    # only the meeting link shows; reschedule and cancel answer 409
+    started: bool = False
+    # set when completed or cancelled, for the status-page link
     status_token: str | None = None
+    # the quiet footer line: the company's candidate privacy notice
+    privacy_url: str

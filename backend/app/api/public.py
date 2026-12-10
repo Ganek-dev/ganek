@@ -1,6 +1,5 @@
 import random
 from datetime import UTC, date, datetime, timedelta
-from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response, status
 from sqlalchemy import select
@@ -18,6 +17,7 @@ from app.core.security import (
     read_preview_token,
     read_quiz_token,
     read_status_token,
+    read_status_token_any_age,
 )
 from app.models import (
     Application,
@@ -66,7 +66,6 @@ from app.schemas.public import (
     StatusLinksReceipt,
     StatusLinksRequest,
     StatusQuizOut,
-    StatusScreeningAnswer,
 )
 from app.schemas.users import InviteAcceptRequest, PublicInviteOut
 from app.services import (
@@ -611,17 +610,6 @@ async def _promised_decision_day(
     return decision_dates.decision_expected_on(application, company)
 
 
-def _brand_radius(company: Company) -> Literal["sharp", "default", "round"] | None:
-    """The branding page's corner radius, None when unset or not a known scale
-    (a stale theme value must not fail the candidate's quiz load)."""
-    radius = (company.theme or {}).get("radius")
-    known: tuple[Literal["sharp", "default", "round"], ...] = ("sharp", "default", "round")
-    for scale in known:
-        if radius == scale:
-            return scale
-    return None
-
-
 @router.get(
     "/quiz/{token}",
     response_model=QuizStateOut,
@@ -645,7 +633,7 @@ async def quiz_state(token: str, db: DbSession) -> QuizStateOut:
         job_title=job.title,
         brand_primary=(company.theme or {}).get("primary_color"),
         logo_url=company.logo_url,
-        brand_radius=_brand_radius(company),
+        brand_radius=company_service.brand_radius(company),
         seconds_per_question=quiz_service.seconds_per_question(attempt),
         expires_at=attempt.expires_at,
         practice_available=practice_available,
@@ -870,6 +858,9 @@ async def quiz_request_reissue(
     return {"reissued": False}
 
 
+STATUS_LINK_EXPIRED = "Status link expired"
+
+
 async def _application_by_status_token_or_404(db: DbSession, token: str) -> Application:
     application_id = read_status_token(token)
     application = (
@@ -878,8 +869,41 @@ async def _application_by_status_token_or_404(db: DbSession, token: str) -> Appl
         else None
     )
     if application is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Application not found")
+        # a genuine but old token whose application still exists is the one
+        # case where the page may say "your application is not affected"
+        # (card "Status links: recovery for closed applications"); a cut-off
+        # token or an erased application stays the plain not found
+        detail = "Application not found"
+        if application_id is None:
+            old_id = read_status_token_any_age(token)
+            if old_id is not None and await db.get(Application, old_id) is not None:
+                detail = STATUS_LINK_EXPIRED
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail)
     return application
+
+
+def _status_interview(
+    interview: Interview, company: Company, *, open_round: bool
+) -> StatusInterviewOut:
+    """One round for the status page. The booking link and the calendar file
+    stay while the round is not over and the application is open; where to
+    meet shows once a time is booked."""
+    booked = interview.status is InterviewStatus.BOOKED
+    live = open_round and not interview.is_completed()
+    token = create_interview_token(interview.id) if live else None
+    return StatusInterviewOut(
+        round_number=interview.round_number,
+        status="booked" if booked else "pending",
+        completed=interview.is_completed(),
+        title=interview.title,
+        scheduled_start=interview.scheduled_start,
+        duration_minutes=interview.duration_minutes,
+        url=urls.interview_url(company, token) if token else None,
+        location=(interview.location or None) if booked else None,
+        calendar_url=(
+            f"/api/v1/public/interviews/{token}/invite.ics" if token and booked else None
+        ),
+    )
 
 
 @router.get(
@@ -929,9 +953,12 @@ async def application_status(token: str, db: DbSession) -> ApplicationStatusOut:
             ),
             reissue_url=quiz_link if quiz_status is AttemptStatus.EXPIRED else None,
         )
+    notice = company_service.privacy_notice(company)
     return ApplicationStatusOut(
         company_name=company.name,
         brand_primary=(company.theme or {}).get("primary_color"),
+        logo_url=company.logo_url,
+        brand_radius=company_service.brand_radius(company),
         job_title=application.job.title,
         candidate_name=application.candidate.name,
         cv_filename=application.cv_filename,
@@ -944,26 +971,12 @@ async def application_status(token: str, db: DbSession) -> ApplicationStatusOut:
             shown_stage not in {stage.value for stage in CLOSED_STAGES}
             and datetime.now(UTC).date() > decision_on
         ),
-        retention_months=company_service.privacy_notice(company).retention_months,
+        retention_months=notice.retention_months,
         privacy_url=urls.privacy_notice_url(company),
-        screening_answers=[
-            StatusScreeningAnswer(prompt=answer["prompt"], answer=answer["answer"])
-            for answer in application.screening_answers
-        ],
+        careers_url=urls.careers_url(company),
+        contact_email=notice.privacy_contact_email,
         interviews=[
-            StatusInterviewOut(
-                round_number=interview.round_number,
-                status="booked" if interview.status is InterviewStatus.BOOKED else "pending",
-                completed=interview.is_completed(),
-                title=interview.title,
-                scheduled_start=interview.scheduled_start,
-                duration_minutes=interview.duration_minutes,
-                url=(
-                    urls.interview_url(company, create_interview_token(interview.id))
-                    if actionable and not interview.is_completed(now)
-                    else None
-                ),
-            )
+            _status_interview(interview, company, open_round=actionable)
             for interview in await interviews_service.list_for_application(
                 db, company, application.id
             )
@@ -1237,10 +1250,12 @@ async def _interview_public(
     candidate = interview.application.candidate
     display = interview.interviewer.display_label  # display name, else email local part
     completed = interview.is_completed()
+    cancelled = interview.status is InterviewStatus.CANCELLED
     return InterviewPublicOut(
         company_name=company.name,
         brand_primary=(company.theme or {}).get("primary_color"),
         logo_url=company.logo_url,
+        brand_radius=company_service.brand_radius(company),
         job_title=interview.application.job.title,
         candidate_first_name=(candidate.name or "there").split()[0],
         title=interview.title,
@@ -1253,8 +1268,12 @@ async def _interview_public(
         scheduled_start=interview.scheduled_start,
         location=interview.location,
         completed=completed,
-        # the past state links to the candidate's own status page
-        status_token=create_status_token(interview.application_id) if completed else None,
+        started=interview.has_started() and not completed,
+        # the past and cancelled states link to the candidate's own status page
+        status_token=(
+            create_status_token(interview.application_id) if completed or cancelled else None
+        ),
+        privacy_url=urls.privacy_notice_url(company),
     )
 
 

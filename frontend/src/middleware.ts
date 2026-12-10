@@ -4,19 +4,23 @@ import { publicBaseUrl } from "@/lib/site";
 
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:8000";
 
-/** Public job pages: the backend lookup that decides a real 404.
- * `/jobs/<job>` (single mode) and `/c/<company>/jobs/<job>` (multi mode).
+/** Public candidate pages: the backend lookup that decides a real 404.
+ * `/jobs/<job>` (single mode) and `/c/<company>/jobs/<job>` (multi mode)
+ * ask for the job; `/c/<company>` and `/c/<company>/privacy` ask for the
+ * company (an unknown company slug was a soft 404 before).
  * Returns null for any other path. */
-export function jobLookupPath(pathname: string): string | null {
+export function statusLookupPath(pathname: string): string | null {
   const single = /^\/jobs\/([^/]+)\/?$/.exec(pathname);
   if (single) return `/api/v1/public/company/jobs/${single[1]}`;
   const multi = /^\/c\/([^/]+)\/jobs\/([^/]+)\/?$/.exec(pathname);
   if (multi) return `/api/v1/public/companies/${multi[1]}/jobs/${multi[2]}`;
+  const company = /^\/c\/([^/]+)(?:\/privacy)?\/?$/.exec(pathname);
+  if (company) return `/api/v1/public/companies/${company[1]}`;
   return null;
 }
 
-/** Unknown or closed job: the page still renders its themed "job gone" or
- * global not-found screen, but with a real 404 status. The root loading.tsx
+/** Unknown or closed job, or unknown company: the page still renders its
+ * themed "job gone" or not-found screen, but with a real 404 status. The root loading.tsx
  * makes every page stream, and a streamed response is already a 200 by the
  * time the page could call notFound(), so the status has to be decided here,
  * before rendering (soft 404s are bad for crawlers and Google Jobs). Preview
@@ -251,19 +255,19 @@ async function customDomain(request: NextRequest, slug: string): Promise<NextRes
     return NextResponse.redirect(`${publicBaseUrl()}${pathname}${search}`);
   }
   if ("pass" in route) {
-    const lookup = jobLookupPath(pathname);
+    const lookup = statusLookupPath(pathname);
     return lookup !== null ? jobStatus(request, lookup) : NextResponse.next();
   }
   const target = request.nextUrl.clone();
   target.pathname = route.rewrite;
-  const lookup = jobLookupPath(route.rewrite);
+  const lookup = statusLookupPath(route.rewrite);
   return lookup !== null ? jobStatus(request, lookup, target) : NextResponse.rewrite(target);
 }
 
 /** 1. A verified custom domain or a tenant subdomain (card C1) serves its
  * tenant's careers site at the root, and its slug URLs elsewhere (and a
  * subdomain whose tenant has a custom domain) 301 to the canonical host.
- * 2. Public job pages get a real 404 status. 3. Admin and reviewer shell guard (M5.7 H4): no session cookie ->
+ * 2. Public job and company pages get a real 404 status. 3. Admin and reviewer shell guard (M5.7 H4): no session cookie ->
  * straight to /login, before any admin JS ships. Presence-only - the
  * signature and token_version are verified by the backend on every API
  * call; this just spares logged-out visitors the skeleton-then-redirect
@@ -281,7 +285,7 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   const moved = await slugRedirect(request, host);
   if (moved !== null) return moved;
   const { pathname } = request.nextUrl;
-  const lookup = jobLookupPath(pathname);
+  const lookup = statusLookupPath(pathname);
   if (lookup !== null) return jobStatus(request, lookup);
   if (/^\/(admin|review)(\/|$)/.test(pathname) && !request.cookies.has("ganek_session")) {
     return NextResponse.redirect(new URL("/login", request.url));
