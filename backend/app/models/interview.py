@@ -55,6 +55,10 @@ class Interview(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     description: Mapped[str] = mapped_column(Text, default="")
     duration_minutes: Mapped[int] = mapped_column(SmallInteger)
     timezone: Mapped[str] = mapped_column(String(60))  # IANA, interviewer-side
+    # IANA zone of the candidate's browser at book/reschedule (0061); NULL
+    # before 0061 or when the client sent none: candidate mails then fall
+    # back to the interviewer's zone
+    candidate_timezone: Mapped[str | None] = mapped_column(String(60))
     status: Mapped[InterviewStatus] = mapped_column(
         Enum(
             InterviewStatus,

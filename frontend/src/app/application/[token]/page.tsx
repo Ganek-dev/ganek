@@ -16,6 +16,7 @@ import { CandidateCompanyMark } from "@/components/CandidateCompanyMark";
 import { brandStyle } from "@/lib/brand";
 import { useHeldTitle } from "@/lib/use-held-title";
 import { finishedSummary } from "@/lib/quiz-progress";
+import { localClock, zoneShortName } from "@/lib/time";
 
 /** Candidate status page, handoff screen 21: private magic-link page with a
  * vertical timeline (received -> assessment -> under review -> decision), a
@@ -49,20 +50,17 @@ function formatDateTime(iso: string): string {
   return `${formatDate(iso)}, ${time}`;
 }
 
-/** A booked interview reads with its weekday: "Thu, Dec 12, 10:00". */
+/** A booked interview reads with its weekday, on the viewer's own clock and
+ * short zone name ("Thu, Dec 12, 4:00 AM EST"), so a candidate abroad reads
+ * it right. */
 function formatInterviewTime(iso: string): string {
-  const date = new Date(iso);
-  const day = date.toLocaleDateString("en-US", {
+  const day = new Date(iso).toLocaleDateString("en-US", {
     weekday: "short",
     month: "short",
     day: "numeric",
   });
-  const time = date.toLocaleTimeString("en-US", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-  return `${day}, ${time}`;
+  const zone = zoneShortName(Intl.DateTimeFormat().resolvedOptions().timeZone, iso);
+  return `${day}, ${localClock(iso)}${zone ? ` ${zone}` : ""}`;
 }
 
 /** The location when it is a single web link (a video call), else null: a
@@ -662,7 +660,7 @@ export default function StatusPage() {
             title: `${label} completed`,
             detail: round.scheduled_start ? (
               <span className="font-mono text-[11.5px] text-g500">
-                {formatDateTime(round.scheduled_start)}
+                {formatInterviewTime(round.scheduled_start)}
               </span>
             ) : null,
           }

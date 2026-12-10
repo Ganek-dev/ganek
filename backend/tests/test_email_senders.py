@@ -115,6 +115,57 @@ def test_interview_confirmed_rescheduled_subject(sent: list[providers.OutboundMe
     assert not any(line.startswith("LOCATION") for line in lines)
 
 
+def test_interview_confirmed_in_candidate_zone_with_interviewer_note(
+    sent: list[providers.OutboundMessage],
+) -> None:
+    _confirmed(candidate_timezone="America/New_York")
+    message = sent[0]
+    # 09:00 UTC: 04:00 in New York, 10:00 in Berlin
+    assert "Mon, Nov 16 · 04:00 (America/New_York), 45 minutes, with Erika." in message.text
+    assert "That is Mon, Nov 16 · 10:00 (Europe/Berlin) for Erika." in message.text
+    html = message.html or ""
+    assert "04:00" in html and "(America/New_York)" in html
+    assert "That is Mon, Nov 16 · 10:00 (Europe/Berlin) for Erika." in html
+    assert "\u2013" not in message.text and "\u2014" not in message.text
+    assert message.calendar is not None
+    assert "DTSTART:20261116T090000Z" in _ics_lines(message)
+
+
+def test_interview_confirmed_without_candidate_zone_keeps_interviewer_zone(
+    sent: list[providers.OutboundMessage],
+) -> None:
+    _confirmed(candidate_timezone=None)
+    text = sent[0].text
+    assert "Mon, Nov 16 · 10:00 (Europe/Berlin)" in text
+    assert "That is" not in text
+
+
+def test_interview_confirmed_same_zone_has_no_second_note(
+    sent: list[providers.OutboundMessage],
+) -> None:
+    _confirmed(candidate_timezone="Europe/Berlin")
+    assert "That is" not in sent[0].text
+
+
+def test_interview_reminder_in_candidate_zone(sent: list[providers.OutboundMessage]) -> None:
+    email_service.send_interview_reminder(
+        to="jane@example.com",
+        candidate_name="Jane Applicant",
+        job_title="Backend Engineer",
+        company_name="Acme",
+        start=START,
+        timezone="Europe/Berlin",
+        candidate_timezone="America/New_York",
+        interviewer_name="Erika",
+        location="",
+        booking_url="https://jobs.acme.example/interview/tok",
+        brand_primary=None,
+    )
+    text = sent[0].text
+    assert "Acme: Mon, Nov 16 · 04:00 (America/New_York)." in text
+    assert "That is Mon, Nov 16 · 10:00 (Europe/Berlin) for Erika." in text
+
+
 def test_interview_scheduled_summary_names_candidate(sent: list[providers.OutboundMessage]) -> None:
     _scheduled()
     message = sent[0]

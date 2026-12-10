@@ -9,6 +9,7 @@ summary carries only the first.
 
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, HttpUrl, field_validator
 
@@ -418,6 +419,20 @@ class QuizEventsOut(BaseModel):
 
 class InterviewSlotBody(BaseModel):
     start: datetime
+    # the candidate's browser zone (IANA); an unknown name is dropped, not
+    # rejected, so a quirky browser can still book
+    timezone: str | None = None
+
+    @field_validator("timezone", mode="before")
+    @classmethod
+    def _known_zone(cls, value: object) -> str | None:
+        if not isinstance(value, str) or not value or len(value) > 60:
+            return None
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError, OSError):
+            return None
+        return value
 
 
 class InterviewPublicOut(BaseModel):

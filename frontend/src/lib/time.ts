@@ -70,3 +70,108 @@ export function shortTime(value: unknown): string {
   if (Number.isNaN(date.getTime())) return "";
   return date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }
+
+// ---- candidate-facing time zones (card "Interview times read right for a
+// candidate abroad"). One helper set for the interview and status pages, so
+// a zone is always named the same way: the city from the IANA name plus the
+// short name the viewer's locale uses ("New York, EST").
+
+/** "10:00 AM" or "10:00", in the viewer's locale and its own hour cycle. */
+export function localClock(iso: string, timeZone?: string): string {
+  const date = new Date(iso);
+  try {
+    return date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", timeZone });
+  } catch {
+    return date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  }
+}
+
+/** "New York" from "America/New_York"; the raw name when it has no city. */
+export function zoneCity(timeZone: string): string {
+  const last = timeZone.split("/").pop() ?? timeZone;
+  return last.replace(/_/g, " ");
+}
+
+/** "EST", "GMT+1": the short zone name the viewer's locale uses at `at`. */
+export function zoneShortName(timeZone: string, at: string | Date = new Date()): string {
+  try {
+    const parts = new Intl.DateTimeFormat(undefined, {
+      timeZone,
+      timeZoneName: "short",
+    }).formatToParts(new Date(at));
+    return parts.find((p) => p.type === "timeZoneName")?.value ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** "New York, EST": the one way a candidate page names a zone. */
+export function zoneLabel(timeZone: string, at: string | Date = new Date()): string {
+  const short = zoneShortName(timeZone, at);
+  const city = zoneCity(timeZone);
+  return short && short !== city ? `${city}, ${short}` : city;
+}
+
+/** Minutes `timeZone` is ahead of UTC at `at` (negative when behind). */
+export function zoneOffsetMinutes(timeZone: string, at: string | Date = new Date()): number {
+  const date = new Date(at);
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+    }).formatToParts(date);
+    const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+    const asUtc = Date.UTC(
+      get("year"),
+      get("month") - 1,
+      get("day"),
+      get("hour"),
+      get("minute"),
+      get("second"),
+    );
+    return Math.round((asUtc - Math.floor(date.getTime() / 1000) * 1000) / 60_000);
+  } catch {
+    return 0;
+  }
+}
+
+/** "6h ahead", "5h 30m behind", or "" when both zones read the same clock. */
+export function zoneGap(
+  theirZone: string,
+  yourZone: string,
+  at: string | Date = new Date(),
+): string {
+  const diff = zoneOffsetMinutes(theirZone, at) - zoneOffsetMinutes(yourZone, at);
+  if (diff === 0) return "";
+  const abs = Math.abs(diff);
+  const hours = Math.floor(abs / 60);
+  const minutes = abs % 60;
+  const span = [hours ? `${hours}h` : "", minutes ? `${minutes}m` : ""].filter(Boolean).join(" ");
+  return `${span} ${diff > 0 ? "ahead" : "behind"}`;
+}
+
+export type DayPart = "Morning" | "Afternoon" | "Evening";
+
+/** Before noon is Morning, noon to 17:00 Afternoon, later Evening, read on
+ * the clock of `timeZone`. */
+export function dayPart(iso: string, timeZone?: string): DayPart {
+  let hour: number;
+  try {
+    hour = Number(
+      new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone }).format(
+        new Date(iso),
+      ),
+    );
+  } catch {
+    hour = new Date(iso).getHours();
+  }
+  if (hour < 12) return "Morning";
+  if (hour < 17) return "Afternoon";
+  return "Evening";
+}

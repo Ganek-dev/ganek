@@ -24,6 +24,7 @@ import {
 import { CandidateCompanyMark } from "@/components/CandidateCompanyMark";
 import { CandidatePrivacyLine } from "@/components/CandidatePrivacyLine";
 import { brandStyle } from "@/lib/brand";
+import { dayPart, localClock, zoneCity, zoneGap, zoneLabel, type DayPart } from "@/lib/time";
 import { useHeldTitle } from "@/lib/use-held-title";
 
 function isUrl(value: string): boolean {
@@ -40,7 +41,11 @@ function isUrl(value: string): boolean {
  * 409 to a reschedule or cancel); once its end has passed (`completed`) only
  * the past state shows, with no actions. All times render in the
  * CANDIDATE's browser timezone - selecting a time triggers a silent
- * refetch so a just-taken slot is caught before confirm. After booking
+ * refetch so a just-taken slot is caught before confirm. Clock times use
+ * the browser's locale and hour cycle, grouped Morning / Afternoon /
+ * Evening; the zone chip names the candidate's zone and, when it differs,
+ * the interviewer's city and gap. Book and reschedule send the browser
+ * zone so the candidate's mails read in it too. After booking
  * both sides get an email with an invite.ics; the booked card also offers
  * the file for download. */
 
@@ -53,18 +58,6 @@ function initials(display: string): string {
   return source.toUpperCase();
 }
 
-function tzShortName(timezone: string, iso?: string): string {
-  try {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone: timezone,
-      timeZoneName: "short",
-    }).formatToParts(iso ? new Date(iso) : new Date());
-    return parts.find((p) => p.type === "timeZoneName")?.value ?? "";
-  } catch {
-    return "";
-  }
-}
-
 function dayLabel(iso: string, timezone: string): { weekday: string; date: string } {
   const d = new Date(iso);
   return {
@@ -74,13 +67,10 @@ function dayLabel(iso: string, timezone: string): { weekday: string; date: strin
 }
 
 function timeLabel(iso: string, timezone: string): string {
-  return new Date(iso).toLocaleTimeString("en-US", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-    timeZone: timezone,
-  });
+  return localClock(iso, timezone);
 }
+
+const DAY_PARTS: DayPart[] = ["Morning", "Afternoon", "Evening"];
 
 /** Open days shown at once in the day strip; prev/next page through the rest. */
 const WEEK_SIZE = 7;
@@ -310,30 +300,41 @@ function DayPicker({
         id={panelId}
         role="tabpanel"
         aria-labelledby={tabId(currentDay)}
-        className="mt-4 flex flex-wrap gap-2"
+        className="mt-4 space-y-3"
       >
-        {activeSlots.map((iso) => {
-          const day = dayLabel(iso, localZone);
+        {DAY_PARTS.map((part) => {
+          const slots = activeSlots.filter((iso) => dayPart(iso, localZone) === part);
+          if (slots.length === 0) return null;
           return (
-            <button
-              key={iso}
-              type="button"
-              onClick={() => onSelect(iso)}
-              aria-pressed={selected === iso}
-              aria-label={`${day.weekday}, ${day.date}, ${timeLabel(iso, localZone)} to ${endTime(
-                iso,
-                interview.duration_minutes,
-                localZone,
-              )}`}
-              disabled={busy}
-              className={`h-11 min-w-11 rounded-md border px-3 font-mono text-[12.5px] transition-colors disabled:opacity-50 sm:h-9 pointer-coarse:h-11 ${
-                selected === iso
-                  ? "border-brand bg-brand text-brand-foreground"
-                  : "border-edge bg-surface hover:border-strong"
-              }`}
-            >
-              {timeLabel(iso, localZone)}
-            </button>
+            <div key={part} role="group" aria-label={part}>
+              <p className="mb-1.5 text-[12px] font-medium text-g500">{part}</p>
+              <div className="flex flex-wrap gap-2">
+                {slots.map((iso) => {
+                  const day = dayLabel(iso, localZone);
+                  return (
+                    <button
+                      key={iso}
+                      type="button"
+                      onClick={() => onSelect(iso)}
+                      aria-pressed={selected === iso}
+                      aria-label={`${day.weekday}, ${day.date}, ${timeLabel(iso, localZone)} to ${endTime(
+                        iso,
+                        interview.duration_minutes,
+                        localZone,
+                      )}`}
+                      disabled={busy}
+                      className={`h-11 min-w-11 rounded-md border px-3 font-mono text-[12.5px] transition-colors disabled:opacity-50 sm:h-9 pointer-coarse:h-11 ${
+                        selected === iso
+                          ? "border-brand bg-brand text-brand-foreground"
+                          : "border-edge bg-surface hover:border-strong"
+                      }`}
+                    >
+                      {timeLabel(iso, localZone)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           );
         })}
       </div>
@@ -344,7 +345,7 @@ function DayPicker({
 /** "Tue, Jan 5 · 10:00-10:45" in the candidate's zone. */
 function slotSummary(iso: string, minutes: number, timezone: string): string {
   const day = dayLabel(iso, timezone);
-  return `${day.weekday}, ${day.date} · ${timeLabel(iso, timezone)}-${endTime(
+  return `${day.weekday}, ${day.date} · ${timeLabel(iso, timezone)} - ${endTime(
     iso,
     minutes,
     timezone,
@@ -444,11 +445,11 @@ function BookedView({
               </h2>
               <p className="mt-1 text-[15px]">
                 <span className="font-mono font-semibold">
-                  {timeLabel(start, localZone)}-
+                  {timeLabel(start, localZone)} -{" "}
                   {endTime(start, interview.duration_minutes, localZone)}
                 </span>{" "}
                 <span className="text-[12.5px] text-g500">
-                  {tzShortName(localZone, start)} · {localZone}
+                  {zoneLabel(localZone, start)}
                 </span>
               </p>
             </>
@@ -743,8 +744,8 @@ export default function InterviewBookingPage() {
     try {
       const updated =
         action === "book"
-          ? await publicInterviews.book(token, selected)
-          : await publicInterviews.reschedule(token, selected);
+          ? await publicInterviews.book(token, selected, localZone)
+          : await publicInterviews.reschedule(token, selected, localZone);
       if (seq !== requestSeq.current) return; // superseded by a newer request
       setInterview(updated);
       setSelected(null);
@@ -847,6 +848,11 @@ export default function InterviewBookingPage() {
   }
 
   const showGrid = interview.status === "pending" || (interview.status === "booked" && rescheduling);
+  // "Erika is in Berlin (6h ahead)" only when the two clocks differ
+  // zones are read at the interview's own date, so DST shows as it will be
+  const zoneAt = interview.scheduled_start ?? interview.available_slots[0] ?? new Date();
+  const interviewerGap = zoneGap(interview.timezone, localZone, zoneAt);
+  const interviewerFirst = interview.interviewer_display.split(/\s+/)[0] || "Your interviewer";
 
   return (
     <InterviewFrame style={brandStyle(interview.brand_primary, interview.brand_radius)}>
@@ -994,9 +1000,16 @@ export default function InterviewBookingPage() {
                   ) : null}
                 </p>
               </div>
-              <span className="rounded-full border border-edge px-2.5 py-1 font-mono text-[11px] text-g500">
-                Times shown in {localZone} - your local time
-              </span>
+              <p data-testid="zone-note" className="w-full text-[12.5px] text-g500">
+                Times in your time zone ({zoneLabel(localZone, zoneAt)})
+                {interviewerGap ? (
+                  <>
+                    <span aria-hidden> · </span>
+                    <span className="sr-only">. </span>
+                    {interviewerFirst} is in {zoneCity(interview.timezone)} ({interviewerGap})
+                  </>
+                ) : null}
+              </p>
               {interview.description ? (
                 <p className="w-full border-t border-edge pt-3 text-[13px] text-g600 italic">
                   {interview.description}
@@ -1049,7 +1062,7 @@ export default function InterviewBookingPage() {
                           {slotSummary(selected, interview.duration_minutes, localZone)}
                         </span>{" "}
                         <span className="font-mono text-[11.5px] text-g500">
-                          {tzShortName(localZone, selected)}
+                          {zoneLabel(localZone, selected)}
                         </span>
                       </p>
                       <button

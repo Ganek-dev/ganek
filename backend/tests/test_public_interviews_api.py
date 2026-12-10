@@ -732,6 +732,64 @@ async def test_book_queues_confirmation_and_interviewer_invite(
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_book_stores_candidate_zone_for_the_confirmation(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token, slots = await _booking_token(client, db_session, monkeypatch)
+    interview_id = read_interview_token(token)
+    resp = await client.post(
+        f"/api/v1/public/interviews/{token}/book",
+        json={"start": slots[0], "timezone": "America/New_York"},
+    )
+    assert resp.status_code == 200, resp.text
+    stored = (
+        await db_session.execute(
+            select(Interview.candidate_timezone).where(Interview.id == interview_id)
+        )
+    ).scalar_one()
+    assert stored == "America/New_York"
+    rows = {row.kind: row for row in await _outbox_rows(db_session, interview_id)}
+    assert rows["interview_confirmed"].payload["candidate_timezone"] == "America/New_York"
+    assert rows["interview_confirmed"].payload["timezone"] == "Europe/Berlin"
+    # the interviewer's own mail keeps their zone and knows nothing of this
+    assert "candidate_timezone" not in rows["interview_scheduled"].payload
+
+    moved = await client.post(
+        f"/api/v1/public/interviews/{token}/reschedule",
+        json={"start": slots[2], "timezone": "Asia/Tokyo"},
+    )
+    assert moved.status_code == 200, moved.text
+    db_session.expire_all()
+    stored = (
+        await db_session.execute(
+            select(Interview.candidate_timezone).where(Interview.id == interview_id)
+        )
+    ).scalar_one()
+    assert stored == "Asia/Tokyo"
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_book_without_or_with_unknown_zone_falls_back(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token, slots = await _booking_token(client, db_session, monkeypatch)
+    interview_id = read_interview_token(token)
+    resp = await client.post(
+        f"/api/v1/public/interviews/{token}/book",
+        json={"start": slots[0], "timezone": "Mars/Olympus_Mons"},
+    )
+    assert resp.status_code == 200, resp.text
+    stored = (
+        await db_session.execute(
+            select(Interview.candidate_timezone).where(Interview.id == interview_id)
+        )
+    ).scalar_one()
+    assert stored is None
+    rows = {row.kind: row for row in await _outbox_rows(db_session, interview_id)}
+    assert rows["interview_confirmed"].payload["candidate_timezone"] is None
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
 async def test_reschedule_queues_both_with_sequence_one(
     client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
