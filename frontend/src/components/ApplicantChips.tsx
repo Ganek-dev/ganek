@@ -20,7 +20,9 @@ export const CHIP_TONE = {
     text: "text-red-700 dark:text-red-400",
   },
   muted: {
-    chip: "border-edge bg-muted-fill text-g500",
+    // g600, not g500: on the muted fill g500 was 4.4:1, and less again on
+    // the selected applicant row
+    chip: "border-edge bg-muted-fill text-g600",
     text: "text-g500",
   },
 } as const;

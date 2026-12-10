@@ -193,3 +193,76 @@ describe("score strip marks", () => {
     expect(block![1]).toMatch(/timeout:\s*"border border-g500"/);
   });
 });
+
+// `oklch(L C h)` straight to sRGB (no gamut mapping: the tokens below sit
+// inside sRGB, so clipping only guards against rounding).
+function oklch(value: string): Rgb {
+  const match = value.match(/^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/);
+  if (!match) throw new Error(`not a plain oklch(): ${value}`);
+  const [L, C, h] = match.slice(1).map(Number);
+  const A = C * Math.cos((h * Math.PI) / 180);
+  const B = C * Math.sin((h * Math.PI) / 180);
+  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
+  const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
+  const s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
+  const clip = (c: number) => Math.min(1, Math.max(0, toGamma(Math.min(1, Math.max(0, c)))));
+  return [
+    clip(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+    clip(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+    clip(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
+  ];
+}
+
+// A hex, an oklch() or an rgba() over `under` (alpha composited in sRGB,
+// as the browser paints it).
+function paint(value: string, under: Rgb): Rgb {
+  if (value.startsWith("#")) return hex(value);
+  if (value.startsWith("oklch(")) return oklch(value);
+  const match = value.match(/^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/);
+  if (!match) throw new Error(`unsupported colour: ${value}`);
+  const [r, g, b, a] = match.slice(1).map(Number);
+  return [r / 255, g / 255, b / 255].map((c, i) => c * a + under[i] * (1 - a)) as Rgb;
+}
+
+const themeLight = css.slice(css.indexOf(".theme-light {"), css.indexOf(".theme-dark {"));
+const themeDark = css.slice(css.indexOf(".theme-dark {"), css.indexOf("@theme inline"));
+
+describe("warning chips and the empty score chip reach AA", () => {
+  const blocks = [
+    { name: "light (:root)", block: light },
+    { name: "dark (media)", block: dark },
+    { name: ".theme-light", block: themeLight },
+    { name: ".theme-dark", block: themeDark },
+  ];
+
+  for (const { name, block } of blocks) {
+    it(`${name}: warn text on warn-soft (StatusChip, QuizPreviewPanel badge)`, () => {
+      const soft = oklch(token(block, "warn-soft"));
+      expect(contrast(oklch(token(block, "warn")), soft)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(oklch(token(block, "warn")), hex(token(block, "surface")))).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it(`${name}: the '-' chip (g600 on muted fill) on plain and selected rows`, () => {
+      const surface = hex(token(block, "surface"));
+      // selected applicant row: bg-accent/[0.06] over the surface
+      const accent = hex(token(light, "accent"));
+      const selected = accent.map((c, i) => c * 0.06 + surface[i] * 0.94) as Rgb;
+      const text = hex(token(block, "gray-600"));
+      for (const row of [surface, hex(token(block, "background")), selected]) {
+        const chip = paint(token(block, "muted-fill"), row);
+        expect(contrast(text, chip)).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+  }
+
+  it("light and .theme-light carry the same warn value", () => {
+    expect(token(themeLight, "warn")).toBe(token(light, "warn"));
+  });
+
+  it("the muted chip tone (the '-' score chip) uses g600, not g500", () => {
+    const chips = readFileSync(join(SRC, "components", "ApplicantChips.tsx"), "utf8");
+    const block = chips.match(/muted:\s*\{([^}]*)\}/);
+    expect(block).not.toBeNull();
+    expect(block![1]).toMatch(/chip:\s*"border-edge bg-muted-fill text-g600"/);
+  });
+});
