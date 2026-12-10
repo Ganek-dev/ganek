@@ -476,9 +476,13 @@ async def test_reschedule_and_cancel(
 
 
 async def _book_then_age(
-    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    client: AsyncClient,
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+    ago: timedelta = timedelta(days=2),
 ) -> tuple[str, uuid.UUID | None]:
-    """Book a slot, then move it two days into the past: the interview is over."""
+    """Book a slot, then move its start `ago` into the past (default two days:
+    the interview is over; a minute: it is happening now)."""
     token, slots = await _booking_token(client, db_session, monkeypatch)
     assert (
         await client.post(f"/api/v1/public/interviews/{token}/book", json={"start": slots[0]})
@@ -487,7 +491,7 @@ async def _book_then_age(
     await db_session.execute(
         update(Interview)
         .where(Interview.id == interview_id)
-        .values(scheduled_start=datetime.now(UTC) - timedelta(days=2))
+        .values(scheduled_start=datetime.now(UTC) - ago)
     )
     await db_session.commit()
     return token, interview_id
@@ -569,6 +573,62 @@ async def test_cancel_completed_interview_409_keeps_the_scorecard(
         dismissed_before,
     )
     assert len(await _outbox_rows(db_session, interview_id)) == before_mails
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_started_interview_context_says_happening_now(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token, _ = await _book_then_age(client, db_session, monkeypatch, ago=timedelta(minutes=1))
+    body = (await client.get(f"/api/v1/public/interviews/{token}")).json()
+    assert body["status"] == "booked"
+    assert body["started"] is True
+    assert body["completed"] is False
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_reschedule_after_start_409_leaves_it_alone(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token, interview_id = await _book_then_age(
+        client, db_session, monkeypatch, ago=timedelta(minutes=1)
+    )
+    before = await _interview_state(db_session, interview_id)
+    slots = (await client.get(f"/api/v1/public/interviews/{token}")).json()["available_slots"]
+    start = slots[0] if slots else (datetime.now(UTC) + timedelta(days=3)).isoformat()
+    resp = await client.post(f"/api/v1/public/interviews/{token}/reschedule", json={"start": start})
+    assert resp.status_code == 409
+    assert resp.json()["detail"] == "already-happened"
+    assert await _interview_state(db_session, interview_id) == before
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_cancel_after_start_409_mails_nobody(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token, interview_id = await _book_then_age(
+        client, db_session, monkeypatch, ago=timedelta(minutes=1)
+    )
+    before_mails = len(await _outbox_rows(db_session, interview_id))
+    before = await _interview_state(db_session, interview_id)
+    resp = await client.post(f"/api/v1/public/interviews/{token}/cancel")
+    assert resp.status_code == 409
+    assert resp.json()["detail"] == "already-happened"
+    assert await _interview_state(db_session, interview_id) == before
+    assert len(await _outbox_rows(db_session, interview_id)) == before_mails
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_cancelled_interview_links_the_status_page(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token, slots = await _booking_token(client, db_session, monkeypatch)
+    await client.post(f"/api/v1/public/interviews/{token}/book", json={"start": slots[0]})
+    resp = await client.post(f"/api/v1/public/interviews/{token}/cancel")
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "cancelled"
+    assert resp.json()["status_token"]
+    assert resp.json()["started"] is False
 
 
 async def test_bad_token_404s(client: AsyncClient) -> None:

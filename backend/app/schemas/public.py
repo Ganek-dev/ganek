@@ -438,5 +438,8 @@ class InterviewPublicOut(BaseModel):
     location: str
     # booked and its end has passed: no reschedule, cancel or meeting link
     completed: bool = False
-    # set only when completed, for the past state's status-page link
+    # booked, its start has passed and its end has not: happening now, so
+    # only the meeting link shows; reschedule and cancel answer 409
+    started: bool = False
+    # set when completed or cancelled, for the status-page link
     status_token: str | None = None

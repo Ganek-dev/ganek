@@ -88,6 +88,13 @@ class Interview(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         end = self.scheduled_start + timedelta(minutes=self.duration_minutes)
         return end <= (now or datetime.now(UTC))
 
+    def has_started(self, now: datetime | None = None) -> bool:
+        """Booked and its start has passed: mid-call or over. The candidate
+        can no longer move or cancel it."""
+        if self.status is not InterviewStatus.BOOKED or self.scheduled_start is None:
+            return False
+        return self.scheduled_start <= (now or datetime.now(UTC))
+
     @property
     def completed(self) -> bool:
         return self.is_completed()
