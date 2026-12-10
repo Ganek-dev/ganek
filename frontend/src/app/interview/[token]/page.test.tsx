@@ -66,6 +66,11 @@ function interview(overrides: Partial<InterviewPublic> = {}): InterviewPublic {
   };
 }
 
+/** Time buttons are named "Tue, Jan 5, 10:00 to 10:45"; match on the start. */
+function slotName(start: string): RegExp {
+  return new RegExp(`, ${start} to `);
+}
+
 function withSlots(slots: string[]): InterviewPublic {
   return interview({ available_slots: slots });
 }
@@ -97,10 +102,10 @@ describe("InterviewBookingPage", () => {
     const tueTab = screen.getByRole("tab", { name: /tue.*2/i });
     expect(tueTab).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: /wed.*1/i })).toHaveAttribute("aria-selected", "false");
-    expect(screen.getByRole("button", { name: "10:00" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "14:00" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: slotName("10:00") })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: slotName("14:00") })).toBeInTheDocument();
     // Wed's slot isn't shown until its day chip is active
-    expect(screen.queryByRole("button", { name: "11:30" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: slotName("11:30") })).not.toBeInTheDocument();
     // Art. 13 recipients disclosure at the booking touchpoint (M5.6 G1)
     expect(
       screen.getByText(/calendar invite with your name and email to you and your interviewer/),
@@ -131,14 +136,15 @@ describe("InterviewBookingPage", () => {
     expect(mondayTab).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: /tue.*2/i })).toHaveAttribute("aria-selected", "false");
     await userEvent.click(mondayTab);
-    await userEvent.click(screen.getByRole("button", { name: "10:00" }));
+    await userEvent.click(screen.getByRole("button", { name: slotName("10:00") }));
     await userEvent.click(screen.getByRole("button", { name: /confirm interview/i }));
     expect(mocked.book).toHaveBeenCalledWith("iv-tok", MON_1);
   });
 
-  it("renders every day with slots, even past the old 14-day cap", async () => {
+  it("renders every day with slots, a week at a time, even past the old 14-day cap", async () => {
     // 15 distinct interviewer-tz days, one slot each - the day strip used to
-    // slice to MAX_DAY_CHIPS (14), silently dropping the 15th.
+    // slice to MAX_DAY_CHIPS (14), silently dropping the 15th. It now pages
+    // through them a week at a time instead of a raw scrolling row.
     const fifteenDays = Array.from(
       { length: 15 },
       (_, i) => `2026-08-${String(10 + i).padStart(2, "0")}T08:00:00+00:00`,
@@ -146,7 +152,92 @@ describe("InterviewBookingPage", () => {
     mocked.get.mockResolvedValue(withSlots(fifteenDays));
     render(<InterviewBookingPage />);
     await screen.findByRole("tablist");
-    expect(screen.getAllByRole("tab")).toHaveLength(15);
+    expect(screen.getAllByRole("tab")).toHaveLength(7);
+    expect(screen.getByRole("button", { name: "Previous week" })).toBeDisabled();
+    expect(screen.getByText("Aug 10 to Aug 16")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Next week" }));
+    expect(screen.getAllByRole("tab")).toHaveLength(7);
+    expect(screen.getByRole("tab", { name: /aug 17/i })).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(screen.getByRole("button", { name: "Next week" }));
+    expect(screen.getAllByRole("tab")).toHaveLength(1);
+    expect(screen.getByRole("tab", { name: /aug 24/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next week" })).toBeDisabled();
+    // keyboard: ArrowLeft from the first day of a week pages back and keeps focus
+    screen.getByRole("tab", { name: /aug 24/i }).focus();
+    await userEvent.keyboard("{ArrowLeft}");
+    const aug23 = screen.getByRole("tab", { name: /aug 23/i });
+    expect(aug23).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(aug23).toHaveFocus());
+  });
+
+  it("names time buttons with the date and range, inside a tabpanel tied to the tab", async () => {
+    render(<InterviewBookingPage />);
+    const tueTab = await screen.findByRole("tab", { name: /tue.*2/i });
+    expect(
+      screen.getByRole("button", { name: "Tue, Jan 5, 10:00 to 10:45" }),
+    ).toBeInTheDocument();
+    const panel = screen.getByRole("tabpanel");
+    expect(tueTab).toHaveAttribute("aria-controls", panel.id);
+    expect(panel).toHaveAttribute("aria-labelledby", tueTab.id);
+    expect(panel).toContainElement(screen.getByRole("button", { name: slotName("14:00") }));
+    // pills keep horizontal padding and a 44px minimum width
+    expect(screen.getByRole("button", { name: slotName("14:00") })).toHaveClass(
+      "px-3",
+      "min-w-11",
+      "h-11",
+    );
+  });
+
+  it("booking shows a busy label, then moves focus to the result heading", async () => {
+    const booking = deferred<InterviewPublic>();
+    mocked.book.mockReturnValue(booking.promise);
+    render(<InterviewBookingPage />);
+    await userEvent.click(await screen.findByRole("button", { name: slotName("10:00") }));
+    // the summary sits in a polite live region
+    expect(screen.getByText(/Tue, Jan 5 · 10:00-10:45/).closest("[aria-live]")).toHaveAttribute(
+      "aria-live",
+      "polite",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Confirm interview" }));
+    const busyButton = screen.getByRole("button", { name: "Booking…" });
+    expect(busyButton).toBeDisabled();
+    expect(busyButton.closest("[aria-busy]")).toHaveAttribute("aria-busy", "true");
+    await act(async () => {
+      booking.resolve(
+        interview({ status: "booked", scheduled_start: SLOT_A, available_slots: [] }),
+      );
+    });
+    const result = await screen.findByRole("heading", { name: /Tue, Jan 5 · 10:00-10:45/ });
+    await waitFor(() => expect(result).toHaveFocus());
+    expect(result.closest('[role="status"]')).not.toBeNull();
+    expect(screen.getByText(/invite was emailed to you and Dana Kowalska/)).toBeInTheDocument();
+    // the Art. 13 "Confirming sends..." line is for picking only
+    expect(screen.queryByText(/Confirming sends a calendar invite/)).not.toBeInTheDocument();
+  });
+
+  it("reschedule keeps the current time visible, says Moving, then the moved line", async () => {
+    mocked.get.mockResolvedValue(
+      interview({ status: "booked", scheduled_start: SLOT_A, available_slots: [SLOT_B, SLOT_C] }),
+    );
+    const moving = deferred<InterviewPublic>();
+    mocked.reschedule.mockReturnValue(moving.promise);
+    render(<InterviewBookingPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Reschedule" }));
+    expect(screen.getByRole("heading", { name: "Choose a new time" })).toBeInTheDocument();
+    expect(screen.getByText(/Current: Tue, Jan 5 · 10:00-10:45/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: slotName("14:00") }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm new time" }));
+    expect(screen.getByRole("button", { name: "Moving…" })).toBeDisabled();
+    await act(async () => {
+      moving.resolve(
+        interview({ status: "booked", scheduled_start: SLOT_B, available_slots: [SLOT_A, SLOT_C] }),
+      );
+    });
+    expect(
+      await screen.findByText("Rescheduled - a new invite is on its way to your email"),
+    ).toBeInTheDocument();
+    const result = screen.getByRole("heading", { name: /Tue, Jan 5 · 14:00-14:45/ });
+    await waitFor(() => expect(result).toHaveFocus());
   });
 
   it("shows the local-timezone pill", async () => {
@@ -159,7 +250,7 @@ describe("InterviewBookingPage", () => {
       interview({ status: "booked", scheduled_start: SLOT_B, location: "https://meet.example/x" }),
     );
     render(<InterviewBookingPage />);
-    await userEvent.click(await screen.findByRole("button", { name: "14:00" }));
+    await userEvent.click(await screen.findByRole("button", { name: slotName("14:00") }));
     expect(screen.getByText(/14:00-14:45/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Confirm interview" }));
     await waitFor(() => expect(mocked.book).toHaveBeenCalledWith("iv-tok", SLOT_B));
@@ -168,7 +259,7 @@ describe("InterviewBookingPage", () => {
       "href",
       "https://meet.example/x",
     );
-    const download = screen.getByRole("link", { name: "Download .ics" });
+    const download = screen.getByRole("link", { name: "Add to calendar" });
     expect(download).toHaveAttribute("href", "/api/v1/public/interviews/iv-tok/invite.ics");
     expect(download).toHaveAttribute("download");
     expect(screen.queryByText(/Google/)).not.toBeInTheDocument();
@@ -177,7 +268,7 @@ describe("InterviewBookingPage", () => {
   it("recovers when the slot was just taken at confirm time", async () => {
     mocked.book.mockRejectedValueOnce(new ApiError(409, "slot-taken"));
     render(<InterviewBookingPage />);
-    await userEvent.click(await screen.findByRole("button", { name: "10:00" }));
+    await userEvent.click(await screen.findByRole("button", { name: slotName("10:00") }));
     await userEvent.click(screen.getByRole("button", { name: "Confirm interview" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/just taken/i);
     // initial load + select re-check + post-conflict reload
@@ -189,7 +280,7 @@ describe("InterviewBookingPage", () => {
       .mockResolvedValueOnce(withSlots(["2026-08-12T08:00:00Z", "2026-08-12T09:00:00Z"]))
       .mockResolvedValueOnce(withSlots(["2026-08-12T09:00:00Z"]));
     render(<InterviewBookingPage />);
-    await userEvent.click(await screen.findByRole("button", { name: "10:00" })); // 08:00Z in Berlin (CEST)
+    await userEvent.click(await screen.findByRole("button", { name: slotName("10:00") })); // 08:00Z in Berlin (CEST)
     expect(await screen.findByText(/just taken/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /confirm interview/i })).not.toBeInTheDocument();
   });
@@ -205,7 +296,7 @@ describe("InterviewBookingPage", () => {
     render(<InterviewBookingPage />);
     // clicking the slot fires the (still-pending) re-check GET, then confirm
     // races ahead of it and books successfully.
-    await userEvent.click(await screen.findByRole("button", { name: "10:00" }));
+    await userEvent.click(await screen.findByRole("button", { name: slotName("10:00") }));
     await userEvent.click(screen.getByRole("button", { name: "Confirm interview" }));
     expect(await screen.findByRole("heading", { name: "You're booked in" })).toBeInTheDocument();
 
@@ -224,21 +315,21 @@ describe("InterviewBookingPage", () => {
     mocked.book.mockImplementationOnce(() => bookDeferred.promise);
     render(<InterviewBookingPage />);
 
-    await userEvent.click(await screen.findByRole("button", { name: "10:00" })); // select SLOT_A
+    await userEvent.click(await screen.findByRole("button", { name: slotName("10:00") })); // select SLOT_A
     const getCallsBeforeConfirm = mocked.get.mock.calls.length;
     await userEvent.click(screen.getByRole("button", { name: "Confirm interview" })); // book() now in flight
 
     // While the book POST is in flight, day-tab and time-pill controls must
     // be disabled - a fresh selection here would bump requestSeq past this
     // write's, causing its own (about-to-land) response to be discarded.
-    const otherTime = screen.getByRole("button", { name: "14:00" });
+    const otherTime = screen.getByRole("button", { name: slotName("14:00") });
     const otherDay = screen.getByRole("tab", { name: /wed/i });
     expect(otherTime).toBeDisabled();
     expect(otherDay).toBeDisabled();
     await userEvent.click(otherTime);
     await userEvent.click(otherDay);
     expect(mocked.get).toHaveBeenCalledTimes(getCallsBeforeConfirm); // no new re-check GET fired
-    expect(screen.getByRole("button", { name: "10:00" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: slotName("10:00") })).toHaveAttribute("aria-pressed", "true");
     expect(otherDay).toHaveAttribute("aria-selected", "false"); // active day unchanged
 
     // the in-flight booking still lands normally once it resolves
@@ -261,7 +352,7 @@ describe("InterviewBookingPage", () => {
     render(<InterviewBookingPage />);
     await userEvent.click(await screen.findByRole("button", { name: "Reschedule" }));
     await userEvent.click(await screen.findByRole("tab", { name: /wed/i }));
-    await userEvent.click(screen.getByRole("button", { name: "11:30" }));
+    await userEvent.click(screen.getByRole("button", { name: slotName("11:30") }));
     await userEvent.click(screen.getByRole("button", { name: "Confirm new time" }));
     await waitFor(() => expect(mocked.reschedule).toHaveBeenCalledWith("iv-tok", SLOT_C));
   });
@@ -360,7 +451,7 @@ describe("InterviewBookingPage loading and errors", () => {
   it("already-booked reloads into the booked state and says so", async () => {
     mocked.book.mockRejectedValueOnce(new ApiError(409, "already-booked"));
     render(<InterviewBookingPage />);
-    await userEvent.click(await screen.findByRole("button", { name: "10:00" }));
+    await userEvent.click(await screen.findByRole("button", { name: slotName("10:00") }));
     mocked.get.mockResolvedValue(interview({ status: "booked", scheduled_start: SLOT_B }));
     await userEvent.click(screen.getByRole("button", { name: "Confirm interview" }));
     expect(await screen.findByRole("heading", { name: "You're booked in" })).toBeInTheDocument();
@@ -373,7 +464,7 @@ describe("InterviewBookingPage loading and errors", () => {
     mocked.reschedule.mockRejectedValueOnce(new ApiError(409, "not-booked"));
     render(<InterviewBookingPage />);
     await userEvent.click(await screen.findByRole("button", { name: "Reschedule" }));
-    await userEvent.click(screen.getByRole("button", { name: "14:00" }));
+    await userEvent.click(screen.getByRole("button", { name: slotName("14:00") }));
     mocked.get.mockResolvedValue(interview({ status: "cancelled", available_slots: [] }));
     await userEvent.click(screen.getByRole("button", { name: "Confirm new time" }));
     expect(
