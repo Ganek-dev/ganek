@@ -367,11 +367,14 @@ export function JobList({
             </details>
           ) : null}
           {/* only needed without JS (the controls apply live with it): a
-              noscript never renders when scripts run, so nothing shifts */}
-          <noscript className="contents">
+              noscript never renders when scripts run, so nothing shifts.
+              Never style the noscript itself: with scripts on its children
+              are raw text, and a display class (e.g. contents) would beat
+              the browser's display: none and print the markup. */}
+          <noscript>
             <button
               type="submit"
-              className="h-10 rounded-md bg-inverse px-4 text-sm font-medium text-inverse-foreground pointer-coarse:h-11"
+              className="h-10 w-full rounded-md bg-inverse px-4 text-sm font-medium text-inverse-foreground pointer-coarse:h-11"
             >
               Filter
             </button>
