@@ -1,23 +1,32 @@
 "use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
 import { Wordmark } from "@/components/Wordmark";
+import { careersHrefFor, isCandidatePath } from "@/lib/candidate-paths";
 
 /** Styled catch-all for uncaught render errors (M5.7 H4) - replaces Next's
  * unbranded default. Client component by contract; receives reset() to
  * re-render the segment. */
 export default function ErrorPage({ reset }: { error: Error; reset: () => void }) {
+  const pathname = usePathname() ?? "";
+  const candidate = isCandidatePath(pathname);
+  const careersHref = careersHrefFor(pathname);
   return (
     <main className="flex min-h-screen items-center justify-center bg-background px-6 text-foreground">
       <div className="max-w-[380px] text-center">
-        <Wordmark className="text-[20px]" />
-        <h1 className="mt-5 font-heading text-[25px] leading-[1.2] font-semibold">
-          Something broke
+        {candidate ? null : <Wordmark className="text-[20px]" />}
+        <h1
+          className={`font-heading text-[25px] leading-[1.2] font-semibold ${candidate ? "" : "mt-5"}`}
+        >
+          Something went wrong
         </h1>
         <p className="mt-2.5 text-[14.5px] leading-[22px] text-g600 [text-wrap:pretty]">
-          The page hit an unexpected error. It&apos;s been nothing you did - try again,
-          and if it keeps happening the instance logs will say why.
+          Something went wrong on our side. It wasn&apos;t anything you did. Try again in a
+          moment.
         </p>
-        <div className="mt-[22px] flex items-center justify-center">
+        <div className="mt-[22px] flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
             onClick={reset}
@@ -25,6 +34,14 @@ export default function ErrorPage({ reset }: { error: Error; reset: () => void }
           >
             Try again
           </button>
+          {careersHref ? (
+            <Link
+              href={careersHref}
+              className="inline-flex h-10 items-center rounded-md px-[18px] text-[13.5px] font-semibold underline underline-offset-4 hover:text-accent"
+            >
+              Back to the careers page
+            </Link>
+          ) : null}
         </div>
       </div>
     </main>

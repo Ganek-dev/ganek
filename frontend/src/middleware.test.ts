@@ -6,7 +6,7 @@ import {
   clearDomainCache,
   customDomainRoute,
   isInstanceHost,
-  jobLookupPath,
+  statusLookupPath,
   middleware,
   normalizeHost,
   slugCanonicalPath,
@@ -73,26 +73,35 @@ describe("admin middleware", () => {
       expect(res.headers.get("x-middleware-rewrite")).toBeNull();
     }
     expect(fetchMock).not.toHaveBeenCalled();
-    // slug pages only ask whether the tenant has a verified domain
-    const noDomain = vi.fn().mockResolvedValue(new Response("{}", { status: 404 }));
+    // slug pages ask whether the tenant has a verified domain (cached) and
+    // whether the company exists (the real-404 check)
+    const noDomain = vi.fn(
+      async (url: string) =>
+        new Response("{}", { status: url.includes("/domains/by-slug/") ? 404 : 200 }),
+    );
     vi.stubGlobal("fetch", noDomain);
     for (const path of ["/c/acme", "/c/acme/privacy"]) {
       const res = await middleware(req(path));
       expect(res.headers.get("location")).toBeNull();
       expect(res.headers.get("x-middleware-rewrite")).toBeNull();
     }
-    expect(noDomain).toHaveBeenCalledTimes(1);
+    const urls = noDomain.mock.calls.map(([url]) => url);
+    expect(urls.filter((url) => url.includes("/domains/by-slug/"))).toHaveLength(1);
+    expect(urls.filter((url) => url.endsWith("/public/companies/acme"))).toHaveLength(2);
   });
 });
 
 describe("public job pages: real 404", () => {
   it("maps both job routes to their backend lookup and nothing else", () => {
-    expect(jobLookupPath("/jobs/dev")).toBe("/api/v1/public/company/jobs/dev");
-    expect(jobLookupPath("/jobs/dev/")).toBe("/api/v1/public/company/jobs/dev");
-    expect(jobLookupPath("/c/acme/jobs/dev")).toBe("/api/v1/public/companies/acme/jobs/dev");
-    expect(jobLookupPath("/c/acme")).toBeNull();
-    expect(jobLookupPath("/admin/jobs/1")).toBeNull();
-    expect(jobLookupPath("/jobs/dev/apply")).toBeNull();
+    expect(statusLookupPath("/jobs/dev")).toBe("/api/v1/public/company/jobs/dev");
+    expect(statusLookupPath("/jobs/dev/")).toBe("/api/v1/public/company/jobs/dev");
+    expect(statusLookupPath("/c/acme/jobs/dev")).toBe("/api/v1/public/companies/acme/jobs/dev");
+    expect(statusLookupPath("/c/acme")).toBe("/api/v1/public/companies/acme");
+    expect(statusLookupPath("/c/acme/")).toBe("/api/v1/public/companies/acme");
+    expect(statusLookupPath("/c/acme/privacy")).toBe("/api/v1/public/companies/acme");
+    expect(statusLookupPath("/c/acme/sitemap")).toBeNull();
+    expect(statusLookupPath("/admin/jobs/1")).toBeNull();
+    expect(statusLookupPath("/jobs/dev/apply")).toBeNull();
   });
 
   it("answers 404 for an unknown slug, without a redirect and without view headers", async () => {
@@ -105,6 +114,17 @@ describe("public job pages: real 404", () => {
     const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(url).toMatch(/\/api\/v1\/public\/companies\/acme\/jobs\/nope$/);
     expect(Object.keys(init.headers as Record<string, string>)).toEqual(["Accept"]);
+  });
+
+  it("answers 404 for an unknown company on its careers and privacy pages", async () => {
+    for (const path of ["/c/nope", "/c/nope/privacy"]) {
+      const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 404 }));
+      vi.stubGlobal("fetch", fetchMock);
+      const res = await middleware(req(path));
+      expect(res.status).toBe(404);
+      const urls = fetchMock.mock.calls.map(([url]) => String(url));
+      expect(urls.some((url) => /\/api\/v1\/public\/companies\/nope$/.test(url))).toBe(true);
+    }
   });
 
   it("lets a live job render normally", async () => {
