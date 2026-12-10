@@ -354,6 +354,10 @@ async def test_status_exposes_retention_and_privacy_url(client: AsyncClient) -> 
     body = (await client.get(f"/api/v1/public/applications/{received['status_token']}")).json()
     assert body["retention_months"] == 6  # server-side default
     assert body["privacy_url"].endswith("/privacy")
+    # the header links back to the careers page; no privacy contact set yet,
+    # so the page says to reply to any email instead
+    assert body["privacy_url"] == f"{body['careers_url']}/privacy"
+    assert body["contact_email"] is None
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")

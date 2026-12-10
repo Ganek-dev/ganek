@@ -19,7 +19,8 @@ import { finishedSummary } from "@/lib/quiz-progress";
 
 /** Candidate status page, handoff screen 21: private magic-link page with a
  * vertical timeline (received -> assessment -> under review -> decision), a
- * withdraw and a deletion request that each ask first in an inline panel.
+ * withdraw, a data-copy and a deletion request that each ask first in an
+ * inline panel.
  * Candidate-facing: never shows a score. */
 
 const RED = "var(--danger)";
@@ -197,9 +198,11 @@ function requestErrorCopy(err: unknown): string {
   return "We couldn't send your request just now. Try again in a moment.";
 }
 
-/** The inline ask-first panel for withdrawing and for a deletion request:
- * full width under the divider, a question, the consequence in one line and
- * stacked buttons on phones. The safe choice takes focus when it opens. */
+/** The inline ask-first panel for withdrawing and for a data-copy or
+ * deletion request: full width under the divider, a question, the
+ * consequence in one line and stacked buttons on phones. The safe choice
+ * takes focus when it opens and Esc takes it too. A request that loses
+ * nothing (a data copy) confirms in the neutral tone, not in red. */
 function ConfirmPanel({
   id,
   title,
@@ -210,6 +213,7 @@ function ConfirmPanel({
   busy,
   onKeep,
   onConfirm,
+  neutral = false,
 }: {
   id: string;
   title: string;
@@ -220,6 +224,7 @@ function ConfirmPanel({
   busy: boolean;
   onKeep: () => void;
   onConfirm: () => void;
+  neutral?: boolean;
 }) {
   const keepRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -230,6 +235,12 @@ function ConfirmPanel({
       role="group"
       aria-labelledby={`${id}-title`}
       aria-describedby={`${id}-body`}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !busy) {
+          event.preventDefault();
+          onKeep();
+        }
+      }}
       className="mt-4 rounded-lg border border-edge px-5 py-4"
     >
       <h2 id={`${id}-title`} className="text-[15px] leading-6 font-semibold">
@@ -252,8 +263,11 @@ function ConfirmPanel({
           type="button"
           onClick={onConfirm}
           disabled={busy}
-          className="inline-flex min-h-11 items-center justify-center rounded-md border px-4 text-[13.5px] font-semibold disabled:opacity-60"
-          style={{ color: RED, borderColor: RED }}
+          className={
+            "inline-flex min-h-11 items-center justify-center rounded-md border px-4 text-[13.5px] font-semibold disabled:opacity-60" +
+            (neutral ? " border-edge text-foreground hover:bg-muted-fill/50" : "")
+          }
+          style={neutral ? undefined : { color: RED, borderColor: RED }}
         >
           {busy ? busyLabel : confirmLabel}
         </button>
@@ -379,9 +393,11 @@ export default function StatusPage() {
   const [requestNotice, setRequestNotice] = useState<string | null>(null);
   const [cvReplaced, setCvReplaced] = useState(false);
   const [confirmingDeletion, setConfirmingDeletion] = useState(false);
+  const [confirmingCopy, setConfirmingCopy] = useState(false);
   const [justWithdrew, setJustWithdrew] = useState(false);
   const withdrawTriggerRef = useRef<HTMLButtonElement>(null);
   const deletionTriggerRef = useRef<HTMLButtonElement>(null);
+  const copyTriggerRef = useRef<HTMLButtonElement>(null);
   const withdrawnNoticeRef = useRef<HTMLParagraphElement>(null);
   const requestNoticeRef = useRef<HTMLParagraphElement>(null);
 
@@ -411,8 +427,13 @@ export default function StatusPage() {
   }, [token]);
 
   useEffect(load, [load]);
-  // the tab names the job and the company, not "Ganek"
-  useHeldTitle(status ? `Your application - ${status.job_title} at ${status.company_name}` : null);
+  // the tab names the job and the company, not "Ganek"; while loading, on a
+  // load error and on a dead link it still says what the page is
+  useHeldTitle(
+    status
+      ? `Your application - ${status.job_title} at ${status.company_name}`
+      : "Your application",
+  );
 
   const sendPrivacyRequest = useCallback(
     (kind: "data" | "deletion", companyName: string) => {
@@ -425,6 +446,7 @@ export default function StatusPage() {
       call
         .then(() => {
           setConfirmingDeletion(false);
+          setConfirmingCopy(false);
           setRequestNotice(
             `We've sent your request to ${companyName}. They'll respond within a month.`,
           );
@@ -464,6 +486,10 @@ export default function StatusPage() {
     setConfirmingDeletion(false);
     requestAnimationFrame(() => deletionTriggerRef.current?.focus());
   };
+  const keepCopy = () => {
+    setConfirmingCopy(false);
+    requestAnimationFrame(() => copyTriggerRef.current?.focus());
+  };
   const retry = () => {
     setLoadError(false);
     load();
@@ -473,12 +499,14 @@ export default function StatusPage() {
     return (
       <StatusFrame
         header={
-          <>
+          // on a load error nothing is coming: a neutral header, not
+          // placeholders that read as still loading
+          loadError ? null : (
             <div className="flex items-center gap-2.5">
               <span className="h-[26px] w-[26px] rounded-[7px] bg-muted-fill" />
               <span className="h-4 w-28 rounded-sm bg-muted-fill" />
             </div>
-          </>
+          )
         }
       >
         {loadError ? (
@@ -663,7 +691,8 @@ export default function StatusPage() {
       key: "withdrawn",
       state: "final",
       title: "Withdrawn at your request",
-      detail: (
+      // right after withdrawing the focused notice below says it: once
+      detail: justWithdrew ? null : (
         <span className="text-[13.5px] leading-5 text-g600">
           {`${status.company_name} has been told you withdrew.`}
         </span>
@@ -759,12 +788,17 @@ export default function StatusPage() {
     <StatusFrame
       style={brandStyle(status.brand_primary, status.brand_radius)}
       header={
-        <div className="flex min-w-0 items-center gap-2.5">
+        // the company links back to its careers page: open roles and a way
+        // out for a closed application, never a dead end
+        <a
+          href={status.careers_url}
+          className="-mx-1 flex min-h-11 min-w-0 items-center gap-2.5 rounded-md px-1 hover:underline"
+        >
           <CandidateCompanyMark name={status.company_name} logoUrl={status.logo_url} />
           <span className="truncate font-heading text-[17px] font-semibold">
             {status.company_name}
           </span>
-        </div>
+        </a>
       }
     >
         {loadError ? (
@@ -881,7 +915,7 @@ export default function StatusPage() {
           <p className="label-overline text-[11px] text-g500">Your data</p>
           {withdrawn ? (
             <p className="mt-2 text-[13px] leading-[20px] text-g600">
-              {`Your application is withdrawn. ${status.company_name} keeps your data for up to ${status.retention_months} months, as described in the `}
+              {`${status.company_name} keeps your data for up to ${status.retention_months} months, as described in the `}
               <a href={status.privacy_url} className="underline hover:text-foreground">
                 privacy notice
               </a>
@@ -905,6 +939,19 @@ export default function StatusPage() {
             >
               {requestNotice}
             </p>
+          ) : confirmingCopy ? (
+            <ConfirmPanel
+              id="copy-confirm"
+              title={`Ask ${status.company_name} for a copy of your data?`}
+              body="They reply within a month by email."
+              keepLabel="Not now"
+              confirmLabel="Ask for a copy"
+              busyLabel="Sending..."
+              busy={requestBusy}
+              neutral
+              onKeep={keepCopy}
+              onConfirm={() => sendPrivacyRequest("data", status.company_name)}
+            />
           ) : confirmingDeletion ? (
             <ConfirmPanel
               id="deletion-confirm"
@@ -924,12 +971,13 @@ export default function StatusPage() {
           ) : (
             <div className="mt-1 flex flex-col items-start sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
               <button
+                ref={copyTriggerRef}
                 type="button"
                 disabled={requestBusy}
-                onClick={() => sendPrivacyRequest("data", status.company_name)}
+                onClick={() => setConfirmingCopy(true)}
                 className="-mx-2 inline-flex min-h-11 items-center px-2 text-[13px] text-g500 underline hover:text-foreground disabled:opacity-50"
               >
-                {requestBusy ? "Sending..." : "Request a copy of my data"}
+                Request a copy of my data
               </button>
               <button
                 ref={deletionTriggerRef}
@@ -948,6 +996,22 @@ export default function StatusPage() {
             </p>
           ) : null}
         </div>
+        <p className="mt-5 text-[13px] leading-[20px] text-g600">
+          {status.contact_email ? (
+            <>
+              Questions? Write to{" "}
+              <a
+                href={`mailto:${status.contact_email}`}
+                className="underline hover:text-foreground"
+              >
+                {status.contact_email}
+              </a>
+              .
+            </>
+          ) : (
+            `Questions? Reply to any email from ${status.company_name}.`
+          )}
+        </p>
     </StatusFrame>
   );
 }

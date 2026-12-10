@@ -67,7 +67,6 @@ from app.schemas.public import (
     StatusLinksReceipt,
     StatusLinksRequest,
     StatusQuizOut,
-    StatusScreeningAnswer,
 )
 from app.schemas.users import InviteAcceptRequest, PublicInviteOut
 from app.services import (
@@ -966,6 +965,7 @@ async def application_status(token: str, db: DbSession) -> ApplicationStatusOut:
             ),
             reissue_url=quiz_link if quiz_status is AttemptStatus.EXPIRED else None,
         )
+    notice = company_service.privacy_notice(company)
     return ApplicationStatusOut(
         company_name=company.name,
         brand_primary=(company.theme or {}).get("primary_color"),
@@ -983,12 +983,10 @@ async def application_status(token: str, db: DbSession) -> ApplicationStatusOut:
             shown_stage not in {stage.value for stage in CLOSED_STAGES}
             and datetime.now(UTC).date() > decision_on
         ),
-        retention_months=company_service.privacy_notice(company).retention_months,
+        retention_months=notice.retention_months,
         privacy_url=urls.privacy_notice_url(company),
-        screening_answers=[
-            StatusScreeningAnswer(prompt=answer["prompt"], answer=answer["answer"])
-            for answer in application.screening_answers
-        ],
+        careers_url=urls.careers_url(company),
+        contact_email=notice.privacy_contact_email,
         interviews=[
             _status_interview(interview, company, open_round=actionable)
             for interview in await interviews_service.list_for_application(
