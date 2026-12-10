@@ -454,12 +454,28 @@ describe("InterviewBookingPage", () => {
     expect(body.parentElement?.className).not.toContain("items-center");
   });
 
-  it("colours the interviewer initials and meeting link with the readable brand text", async () => {
+  it("colours the meeting link with the readable brand text and the initials with the foreground", async () => {
     mocked.get.mockResolvedValue(interview({ location: "https://meet.example/x" }));
     render(<InterviewBookingPage />);
     const link = await screen.findByRole("link", { name: /meet\.example\/x/ });
     expect(link).toHaveClass("text-brand-text");
-    expect(screen.getByText("DK")).toHaveClass("text-brand-text");
+    // brand text on the brand tint was 4.23:1 in dark; see the contrast suite
+    expect(screen.getByText("DK")).toHaveClass("text-foreground");
+    expect(screen.getByText("DK")).not.toHaveClass("text-brand-text");
+  });
+
+  it("the active day chip shows its count at full strength, separated by weight", async () => {
+    render(<InterviewBookingPage />);
+    const tueTab = await screen.findByRole("tab", { name: /tue.*2/i });
+    const counts = screen.getAllByTestId("interview-day-count");
+    const active = counts.find((el) => tueTab.contains(el))!;
+    const idle = counts.find((el) => !tueTab.contains(el))!;
+    expect(active.className).not.toMatch(/opacity/);
+    expect(active).toHaveClass("font-normal");
+    expect(tueTab.querySelector("span")).toHaveClass("font-semibold");
+    expect(tueTab.innerHTML).not.toMatch(/opacity-/);
+    // inactive chips sit on the surface, where the dimmed count still reads
+    expect(idle).toHaveClass("opacity-70");
   });
 });
 
@@ -643,7 +659,7 @@ describe("InterviewBookingPage company identity", () => {
   it("gives a one-word interviewer name one initial", async () => {
     mocked.get.mockResolvedValue(interview({ interviewer_display: "Erika" }));
     render(<InterviewBookingPage />);
-    expect(await screen.findByText("E")).toHaveClass("text-brand-text");
+    expect(await screen.findByText("E")).toHaveClass("text-foreground");
     expect(screen.queryByText("ER")).not.toBeInTheDocument();
   });
 });

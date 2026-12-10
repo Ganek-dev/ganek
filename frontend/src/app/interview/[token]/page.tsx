@@ -220,11 +220,23 @@ function DayPicker({
                   : "border-edge bg-surface hover:border-strong"
               }`}
             >
-              <span className="font-medium">
+              {/* On the brand fill every line is the full-strength brand
+                  foreground (an 0.7 opacity count was 4.2:1 on #6d28d9 and
+                  less on lighter brands); weight alone separates the lines. */}
+              <span className={isActive ? "font-semibold" : "font-medium"}>
                 {label.weekday}{" "}
-                <span className="font-mono text-[11.5px] opacity-80">{label.date}</span>
+                <span
+                  className={`font-mono text-[11.5px] ${isActive ? "font-normal" : "opacity-80"}`}
+                >
+                  {label.date}
+                </span>
               </span>
-              <span className="font-mono text-[11px] opacity-70">{slots.length} open</span>
+              <span
+                data-testid="interview-day-count"
+                className={`font-mono text-[11px] ${isActive ? "font-normal" : "opacity-70"}`}
+              >
+                {slots.length} open
+              </span>
             </button>
           );
         })}
@@ -790,7 +802,8 @@ export default function InterviewBookingPage() {
             <div className="card mt-6 flex flex-wrap items-center gap-4 p-4">
               <div
                 aria-hidden
-                className="flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold text-brand-text"
+                data-testid="interview-avatar"
+                className="flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold text-foreground"
                 style={{
                   background: "color-mix(in oklab, var(--brand-primary) 12%, var(--surface))",
                 }}
