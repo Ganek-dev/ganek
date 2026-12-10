@@ -553,8 +553,8 @@ async def reschedule(db: AsyncSession, interview: Interview, *, start: datetime)
     replaces the old event in both calendars; the route mails it."""
     if interview.status is not InterviewStatus.BOOKED:
         raise NotBookedError  # cheap pre-lock fast path
-    if interview.is_completed():
-        raise AlreadyHappenedError  # a past interview is not moved into a new one
+    if interview.has_started():
+        raise AlreadyHappenedError  # a started or past interview is not moved
     start = start.astimezone(UTC)
     await _require_available(db, interview, start)  # slot set before the lock, as in book()
     await _lock_interviewer(db, interview.interviewer_user_id)
@@ -563,7 +563,7 @@ async def reschedule(db: AsyncSession, interview: Interview, *, start: datetime)
     await db.refresh(interview, attribute_names=["status", "scheduled_start", "ics_sequence"])
     if interview.status is not InterviewStatus.BOOKED:
         raise NotBookedError
-    if interview.is_completed():
+    if interview.has_started():
         raise AlreadyHappenedError
     await _require_unbooked(db, interview, start)
     interview.scheduled_start = start
@@ -579,8 +579,8 @@ async def candidate_cancel(db: AsyncSession, interview: Interview) -> Interview:
     The route mails the interviewer's cancel notice."""
     if interview.status is InterviewStatus.CANCELLED:
         return interview
-    if interview.is_completed():
-        # Over already: cancelling now would dismiss the interviewer's scorecard.
+    if interview.has_started():
+        # Started or over: cancelling now would dismiss the interviewer's scorecard.
         raise AlreadyHappenedError
     interview.status = InterviewStatus.CANCELLED
     activity.record(

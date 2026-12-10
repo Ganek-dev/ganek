@@ -283,6 +283,46 @@ def test_cancelled_interviewer_without_candidate_name_is_neutral(
     assert sum(1 for line in lines if line.startswith("ATTENDEE")) == 1
 
 
+def _reminder(sent: list[providers.OutboundMessage], location: str) -> providers.OutboundMessage:
+    email_service.send_interview_reminder(
+        to="jane@example.com",
+        ref="app-1",
+        candidate_name="Jane Applicant",
+        job_title="Backend Engineer",
+        company_name="Acme",
+        start=START,
+        timezone="Europe/Berlin",
+        location=location,
+        booking_url="https://jobs.acme.example/interview/int-tok",
+        brand_primary=None,
+    )
+    return sent[0]
+
+
+def test_interview_reminder_links_the_booking_page_and_the_call(
+    sent: list[providers.OutboundMessage],
+) -> None:
+    message = _reminder(sent, "https://meet.example.com/abc-def")
+    assert "Change or cancel the time: https://jobs.acme.example/interview/int-tok" in message.text
+    assert "Join the call: https://meet.example.com/abc-def" in message.text
+    assert "Where:" not in message.text  # the link is the place
+    assert message.html is not None
+    assert 'href="https://meet.example.com/abc-def"' in message.html
+    assert ">Join the call</a>" in message.html
+    assert 'href="https://jobs.acme.example/interview/int-tok"' in message.html
+
+
+def test_interview_reminder_keeps_a_room_as_text(
+    sent: list[providers.OutboundMessage],
+) -> None:
+    message = _reminder(sent, "Room 2, 3rd floor")
+    assert "Where: Room 2, 3rd floor" in message.text
+    assert "Join the call" not in message.text
+    assert "https://jobs.acme.example/interview/int-tok" in message.text
+    assert message.html is not None
+    assert "Join the call" not in message.html
+
+
 def test_interview_reminder_interviewer_mentions_candidate_and_link(
     sent: list[providers.OutboundMessage],
 ) -> None:

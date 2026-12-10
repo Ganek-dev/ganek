@@ -15,7 +15,7 @@ export function NotFoundScreen({
   home: { href: string; label: string } | null;
 }) {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-6 text-foreground">
+    <main className="candidate-focus flex min-h-screen items-center justify-center bg-background px-6 text-foreground">
       <div className="max-w-[380px] text-center">
         <Wordmark className="text-[20px]" />
         <h1 className="mt-5 font-heading text-[25px] leading-[1.2] font-semibold">{title}</h1>

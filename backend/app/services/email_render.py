@@ -302,16 +302,22 @@ def _signoff(company_name: str, lead: str) -> tuple[str, str]:
     return text, html
 
 
+STATUS_LINK_LABEL = "See where your application stands"
+# zinc-600 on white is about 7.7:1: quiet next to the body, still AA (card
+# "Status links: recovery for closed applications"; was 11px #a1a1aa, 2.5:1)
+_STATUS_LINK_STYLE = "font-size: 13.5px; line-height: 20px; color: #52525b;"
+
+
 def _with_status_link(signoff: tuple[str, str], status_url: object) -> tuple[str, str]:
     """A sign-off followed by the quiet status link, when there is one."""
     sign_text, sign_html = signoff
     if not status_url:
         return sign_text, sign_html
-    text = f"Track your application: {status_url}\n\n" + sign_text
+    text = f"{STATUS_LINK_LABEL}: {status_url}\n\n" + sign_text
     html = sign_html + (
-        f'<div style="margin-top: 16px; font-family: monospace; font-size: 11px; '
-        f'color: #a1a1aa;"><a href="{escape(str(status_url))}" style="color: #a1a1aa; '
-        f'text-decoration: underline;">application status</a></div>'
+        f'<div style="margin-top: 16px; {_STATUS_LINK_STYLE}">'
+        f'<a href="{escape(str(status_url))}" style="color: #52525b; '
+        f'text-decoration: underline;">{STATUS_LINK_LABEL}</a></div>'
     )
     return text, html
 
@@ -380,7 +386,11 @@ def _action_block(
             _signoff(company, "Looking forward to it,"), context.get("status_url")
         )
     careers_url = str(context.get("careers_url") or "")
-    sign_text, sign_html = _signoff(company, "All the best,")
+    # the rejection carries the status link too: the page is where the
+    # candidate asks for a copy or the deletion of their data
+    sign_text, sign_html = _with_status_link(
+        _signoff(company, "All the best,"), context.get("status_url")
+    )
     text = f"See open positions: {careers_url}\n\n" + sign_text
     html = (
         f'<div style="margin-top: 20px; text-align: center;">'

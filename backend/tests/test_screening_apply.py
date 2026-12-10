@@ -170,7 +170,7 @@ async def test_answers_never_change_stage_mail_or_quiz(
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
-async def test_status_page_and_dsar_show_answers_without_preferred_or_match(
+async def test_status_page_hides_answers_dsar_shows_them_without_match(
     client: AsyncClient,
 ) -> None:
     base, creds = await _publish(client, QUESTIONS)
@@ -178,14 +178,10 @@ async def test_status_page_and_dsar_show_answers_without_preferred_or_match(
     status_body = (
         await client.get(f"/api/v1/public/applications/{received['status_token']}")
     ).json()
-    assert status_body["screening_answers"] == [
-        {"prompt": "Can you work in Germany?", "answer": "no"},
-        {"prompt": "Days on site?", "answer": "1-2"},
-        {"prompt": "Notice period?", "answer": "4 weeks"},
-        {"prompt": "I confirm the information is accurate", "answer": True},
-    ]
+    # data minimisation: the status payload never echoes the answers back
+    assert "screening_answers" not in status_body
     dumped = json.dumps(status_body)
-    assert "preferred" not in dumped and '"match"' not in dumped
+    assert "Can you work in Germany?" not in dumped and "4 weeks" not in dumped
 
     app = await _admin_application(client, creds)
     bundle = (await client.get(f"/api/v1/applications/{app['id']}/dsar-export")).json()

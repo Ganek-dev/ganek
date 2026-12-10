@@ -237,14 +237,38 @@ def test_stage_advance_links_the_status_page_only_when_given() -> None:
     with_link = render(
         "stage_advance", BUILTIN["stage_advance"], _advance_ctx("https://jobs.example.com/s/tok")
     )
-    assert "Track your application: https://jobs.example.com/s/tok" in with_link.text
+    assert "See where your application stands: https://jobs.example.com/s/tok" in with_link.text
     assert 'href="https://jobs.example.com/s/tok"' in with_link.html
     without = render("stage_advance", BUILTIN["stage_advance"], _advance_ctx(None))
-    assert "Track your application" not in without.text
+    assert "See where your application stands" not in without.text
     for r in (with_link, without):
         assert r.subject == "Next step: interviews at ACME Ganek"
         assert r.text.endswith("Looking forward to it,\nThe ACME Ganek hiring team\n")
         assert "Good news, Marta Vidal - let's talk</h1>" in r.html
+
+
+@pytest.mark.parametrize("kind", ["application_received", "stage_advance", "rejection"])
+def test_status_link_reads_at_a_glance_in_every_candidate_mail(kind: str) -> None:
+    """Card "Status links: recovery for closed applications": the link is a
+    readable sentence at 13.5px in AA zinc-600, not 11px #a1a1aa monospace,
+    and the rejection mail carries it too."""
+    base = {"application_received": INVITE_CTX, "stage_advance": _advance_ctx(None)}.get(
+        kind, REJECTION_CTX
+    )
+    url = "https://jobs.example.com/application/tok"
+    r = render(kind, BUILTIN[kind], {**base, "status_url": url})
+    assert f"See where your application stands: {url}" in r.text
+    assert f'href="{url}" style="color: #52525b;' in r.html
+    assert "See where your application stands</a>" in r.html
+    assert "font-size: 13.5px" in r.html
+    for stale in ('style="color: #a1a1aa', "font-size: 11px", "application status</a>"):
+        assert stale not in r.html
+
+
+def test_rejection_without_a_status_link_is_unchanged() -> None:
+    r = render("rejection", BUILTIN["rejection"], {**REJECTION_CTX, "completed_assessment": False})
+    assert "See where your application stands" not in r.text
+    assert r.text.endswith("All the best,\nThe ACME Ganek hiring team\n")
 
 
 def test_values_are_html_escaped_and_text_kept_raw() -> None:
@@ -360,7 +384,10 @@ def test_literal_render_keeps_braces_and_escapes_html() -> None:
     assert rendered.body == "Line <b>one</b>\n\n{{job_title}} stays"
     assert "<h1" in rendered.html and "Line &lt;b&gt;one&lt;/b&gt;</h1>" in rendered.html
     assert "{{job_title}} stays</p>" in rendered.html
-    assert "Looking forward to it," in rendered.text and "application status" in rendered.html
+    assert (
+        "Looking forward to it," in rendered.text
+        and "See where your application stands" in rendered.html
+    )
 
 
 def test_render_message_is_the_neutral_card_without_an_action_block() -> None:
@@ -407,7 +434,11 @@ def test_application_received_builtin_is_the_neutral_card_with_a_signoff() -> No
     assert '<b style="font-weight: 600;">Senior Frontend Engineer</b>' in rendered.html
     assert NEUTRAL_BAR in rendered.html and "privacy notice" in rendered.html
     assert "The ACME Ganek hiring team" in rendered.html
-    for action in ("Start the assessment", "See open positions", "application status"):
+    for action in (
+        "Start the assessment",
+        "See open positions",
+        "See where your application stands",
+    ):
         assert action not in rendered.html
 
 

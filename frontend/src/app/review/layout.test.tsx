@@ -220,6 +220,22 @@ describe("ReviewLayout", () => {
       window.history.pushState({}, "", "/");
     }
   });
+  it("welcomes a reviewer who just joined, once, and says requests come by email", async () => {
+    window.history.replaceState(null, "", "/review?joined=1");
+    render(
+      <ReviewLayout>
+        <p>page content</p>
+      </ReviewLayout>,
+    );
+    const welcome = await screen.findByTestId("joined-welcome");
+    await waitFor(() => expect(welcome).toHaveTextContent("You joined Acme Labs as Reviewer."));
+    expect(welcome).toHaveTextContent(/you get an email/);
+    expect(window.location.search).toBe("");
+    await userEvent.click(within(welcome).getByRole("button", { name: "Dismiss welcome" }));
+    expect(screen.queryByTestId("joined-welcome")).not.toBeInTheDocument();
+    window.history.replaceState(null, "", "/");
+  });
+
 });
 
 describe("ReviewLayout in German", () => {

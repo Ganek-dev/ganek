@@ -6,13 +6,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 
 import { CvReuploadCard } from "@/components/CvReuploadCard";
-import { ApiError, publicApplications, type ApplicationStatus } from "@/lib/api";
+import {
+  ApiError,
+  publicApplications,
+  type ApplicationStatus,
+  type StatusInterview,
+} from "@/lib/api";
+import { CandidateCompanyMark } from "@/components/CandidateCompanyMark";
 import { brandStyle } from "@/lib/brand";
-import { answeredSummary } from "@/lib/quiz-progress";
+import { useHeldTitle } from "@/lib/use-held-title";
+import { finishedSummary } from "@/lib/quiz-progress";
 
 /** Candidate status page, handoff screen 21: private magic-link page with a
  * vertical timeline (received -> assessment -> under review -> decision), a
- * withdraw and a deletion request that each ask first in an inline panel.
+ * withdraw, a data-copy and a deletion request that each ask first in an
+ * inline panel.
  * Candidate-facing: never shows a score. */
 
 const RED = "var(--danger)";
@@ -41,7 +49,32 @@ function formatDateTime(iso: string): string {
   return `${formatDate(iso)}, ${time}`;
 }
 
-type StepState = "done" | "current" | "upcoming" | "muted";
+/** A booked interview reads with its weekday: "Thu, Dec 12, 10:00". */
+function formatInterviewTime(iso: string): string {
+  const date = new Date(iso);
+  const day = date.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+  const time = date.toLocaleTimeString("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+  return `${day}, ${time}`;
+}
+
+/** The location when it is a single web link (a video call), else null: a
+ * room or an address stays plain text. Mirrors the reminder mail. */
+function joinUrl(location: string | null | undefined): string | null {
+  const value = (location ?? "").trim();
+  return /^https?:\/\/\S+$/.test(value) ? value : null;
+}
+
+/** "final": a filled neutral marker that ends the timeline (withdrawn), so
+ * it never looks unfinished. */
+type StepState = "done" | "current" | "upcoming" | "muted" | "final";
 
 function StepMarker({ state, last }: { state: StepState; last: boolean }) {
   return (
@@ -57,6 +90,8 @@ function StepMarker({ state, last }: { state: StepState; last: boolean }) {
         >
           <span className="h-2 w-2 rounded-full bg-brand" />
         </span>
+      ) : state === "final" ? (
+        <span data-marker="final" className="box-border h-6 w-6 rounded-full bg-g400" />
       ) : (
         <span className="box-border h-6 w-6 rounded-full border-2 border-edge" />
       )}
@@ -163,9 +198,11 @@ function requestErrorCopy(err: unknown): string {
   return "We couldn't send your request just now. Try again in a moment.";
 }
 
-/** The inline ask-first panel for withdrawing and for a deletion request:
- * full width under the divider, a question, the consequence in one line and
- * stacked buttons on phones. The safe choice takes focus when it opens. */
+/** The inline ask-first panel for withdrawing and for a data-copy or
+ * deletion request: full width under the divider, a question, the
+ * consequence in one line and stacked buttons on phones. The safe choice
+ * takes focus when it opens and Esc takes it too. A request that loses
+ * nothing (a data copy) confirms in the neutral tone, not in red. */
 function ConfirmPanel({
   id,
   title,
@@ -176,6 +213,7 @@ function ConfirmPanel({
   busy,
   onKeep,
   onConfirm,
+  neutral = false,
 }: {
   id: string;
   title: string;
@@ -186,6 +224,7 @@ function ConfirmPanel({
   busy: boolean;
   onKeep: () => void;
   onConfirm: () => void;
+  neutral?: boolean;
 }) {
   const keepRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -196,6 +235,12 @@ function ConfirmPanel({
       role="group"
       aria-labelledby={`${id}-title`}
       aria-describedby={`${id}-body`}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !busy) {
+          event.preventDefault();
+          onKeep();
+        }
+      }}
       className="mt-4 rounded-lg border border-edge px-5 py-4"
     >
       <h2 id={`${id}-title`} className="text-[15px] leading-6 font-semibold">
@@ -218,8 +263,11 @@ function ConfirmPanel({
           type="button"
           onClick={onConfirm}
           disabled={busy}
-          className="inline-flex min-h-11 items-center justify-center rounded-md border px-4 text-[13.5px] font-semibold disabled:opacity-60"
-          style={{ color: RED, borderColor: RED }}
+          className={
+            "inline-flex min-h-11 items-center justify-center rounded-md border px-4 text-[13.5px] font-semibold disabled:opacity-60" +
+            (neutral ? " border-edge text-foreground hover:bg-muted-fill/50" : "")
+          }
+          style={neutral ? undefined : { color: RED, borderColor: RED }}
         >
           {busy ? busyLabel : confirmLabel}
         </button>
@@ -228,32 +276,50 @@ function ConfirmPanel({
   );
 }
 
-const SENT_NOTICE = "If that address has an open application, we've emailed your links.";
+const SENT_NOTICE = "If we have an application from that address, we've emailed your links.";
+/** The 404 detail of a genuine status link that is only too old, while its
+ * application still exists (backend ``STATUS_LINK_EXPIRED``). */
+const LINK_EXPIRED_DETAIL = "Status link expired";
+const ADDRESS_ERROR = "Check the email address - it doesn't look complete.";
 
 /** The dead end for an expired or cut-off status link (card "Status links: a
  * fresh link in every candidate email and a way to get one back"): centred
- * like JobGone, says the application is safe, and mails fresh links to the
- * address on file. The answer never says whether there was an application. */
-function ExpiredLink({ token }: { token: string }) {
+ * like JobGone and mails fresh links to the address on file. The answer
+ * never says whether there was an application. Only a genuine link that is
+ * just too old says the application is safe (card "Status links: recovery
+ * for closed applications"): a cut-off link cannot know. */
+function ExpiredLink({ token, expired }: { token: string; expired: boolean }) {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [addressError, setAddressError] = useState(false);
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // aria-disabled, not disabled, while busy: a disabled button drops
+    // keyboard focus to the body
+    if (busy) return;
     const email = String(new FormData(event.currentTarget).get("email") ?? "").trim();
     setBusy(true);
     setError(null);
+    setAddressError(false);
     publicApplications
       .requestLinks(token, email)
       .then(() => setSent(true))
-      .catch((err: unknown) =>
+      .catch((err: unknown) => {
+        if (err instanceof ApiError && err.status === 422) {
+          // the server refused the address (``name@gmail``): say so on the
+          // field, not as a retry that can never work
+          setAddressError(true);
+          setError(ADDRESS_ERROR);
+          return;
+        }
         setError(
           err instanceof ApiError && err.status === 429
             ? "Too many tries. Wait a minute, then try again."
             : "We couldn't send that just now. Try again in a moment.",
-        ),
-      )
+        );
+      })
       .finally(() => setBusy(false));
   }
 
@@ -265,8 +331,8 @@ function ExpiredLink({ token }: { token: string }) {
           This link has expired or is incomplete
         </h1>
         <p className="mt-2.5 text-[14.5px] leading-[22px] text-g600 [text-wrap:pretty]">
-          Your application is not affected. Enter the email you applied with and we&apos;ll
-          send you fresh links.
+          {expired ? "Your application is not affected. " : null}Enter the email you applied
+          with and we&apos;ll send you fresh links.
         </p>
         {sent ? (
           <p
@@ -284,18 +350,23 @@ function ExpiredLink({ token }: { token: string }) {
                 type="email"
                 autoComplete="email"
                 required
-                className="h-11 w-full rounded-md border-[1.5px] border-edge bg-transparent px-3.5 text-[15px] text-foreground"
+                aria-invalid={addressError || undefined}
+                aria-describedby={addressError ? "recover-error" : undefined}
+                onChange={() => {
+                  if (addressError) setAddressError(false);
+                }}
+                className="h-11 w-full rounded-md border-[1.5px] border-edge bg-transparent px-3.5 text-[15px] text-foreground aria-[invalid=true]:border-danger"
               />
             </label>
             <button
               type="submit"
-              disabled={busy}
-              className="flex h-11 w-full items-center justify-center rounded-md bg-brand text-[15px] font-semibold text-brand-foreground hover:brightness-[0.94] disabled:bg-muted-fill disabled:text-g500 disabled:hover:brightness-100"
+              aria-disabled={busy || undefined}
+              className="flex h-11 w-full items-center justify-center rounded-md bg-brand text-[15px] font-semibold text-brand-foreground hover:brightness-[0.94] aria-disabled:bg-muted-fill aria-disabled:text-g500 aria-disabled:hover:brightness-100"
             >
               {busy ? "Sending..." : "Email me fresh links"}
             </button>
             {error ? (
-              <p role="alert" className="text-sm" style={{ color: RED }}>
+              <p id="recover-error" role="alert" className="text-sm" style={{ color: RED }}>
                 {error}
               </p>
             ) : null}
@@ -312,6 +383,7 @@ export default function StatusPage() {
 
   const [status, setStatus] = useState<ApplicationStatus | null>(null);
   const [invalid, setInvalid] = useState(false);
+  const [linkExpired, setLinkExpired] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [withdrawError, setWithdrawError] = useState<string | null>(null);
   const [requestError, setRequestError] = useState<string | null>(null);
@@ -321,9 +393,11 @@ export default function StatusPage() {
   const [requestNotice, setRequestNotice] = useState<string | null>(null);
   const [cvReplaced, setCvReplaced] = useState(false);
   const [confirmingDeletion, setConfirmingDeletion] = useState(false);
+  const [confirmingCopy, setConfirmingCopy] = useState(false);
   const [justWithdrew, setJustWithdrew] = useState(false);
   const withdrawTriggerRef = useRef<HTMLButtonElement>(null);
   const deletionTriggerRef = useRef<HTMLButtonElement>(null);
+  const copyTriggerRef = useRef<HTMLButtonElement>(null);
   const withdrawnNoticeRef = useRef<HTMLParagraphElement>(null);
   const requestNoticeRef = useRef<HTMLParagraphElement>(null);
 
@@ -345,12 +419,21 @@ export default function StatusPage() {
         setLoadError(false);
       })
       .catch((err: unknown) => {
-        if (err instanceof ApiError && err.status === 404) setInvalid(true);
-        else setLoadError(true);
+        if (err instanceof ApiError && err.status === 404) {
+          setLinkExpired(err.detail === LINK_EXPIRED_DETAIL);
+          setInvalid(true);
+        } else setLoadError(true);
       });
   }, [token]);
 
   useEffect(load, [load]);
+  // the tab names the job and the company, not "Ganek"; while loading, on a
+  // load error and on a dead link it still says what the page is
+  useHeldTitle(
+    status
+      ? `Your application - ${status.job_title} at ${status.company_name}`
+      : "Your application",
+  );
 
   const sendPrivacyRequest = useCallback(
     (kind: "data" | "deletion", companyName: string) => {
@@ -363,6 +446,7 @@ export default function StatusPage() {
       call
         .then(() => {
           setConfirmingDeletion(false);
+          setConfirmingCopy(false);
           setRequestNotice(
             `We've sent your request to ${companyName}. They'll respond within a month.`,
           );
@@ -392,7 +476,7 @@ export default function StatusPage() {
       .finally(() => setBusy(false));
   }, [token, load]);
 
-  if (invalid) return <ExpiredLink token={token} />;
+  if (invalid) return <ExpiredLink token={token} expired={linkExpired} />;
   const keepApplication = () => {
     setConfirming(false);
     // the trigger is back on the next render: return focus to it
@@ -401,6 +485,10 @@ export default function StatusPage() {
   const keepData = () => {
     setConfirmingDeletion(false);
     requestAnimationFrame(() => deletionTriggerRef.current?.focus());
+  };
+  const keepCopy = () => {
+    setConfirmingCopy(false);
+    requestAnimationFrame(() => copyTriggerRef.current?.focus());
   };
   const retry = () => {
     setLoadError(false);
@@ -411,13 +499,14 @@ export default function StatusPage() {
     return (
       <StatusFrame
         header={
-          <>
+          // on a load error nothing is coming: a neutral header, not
+          // placeholders that read as still loading
+          loadError ? null : (
             <div className="flex items-center gap-2.5">
               <span className="h-[26px] w-[26px] rounded-[7px] bg-muted-fill" />
               <span className="h-4 w-28 rounded-sm bg-muted-fill" />
             </div>
-            <span className="label-overline text-[11px] text-g500">Application</span>
-          </>
+          )
         }
       >
         {loadError ? (
@@ -438,12 +527,12 @@ export default function StatusPage() {
   const withdrawn = status.stage === "withdrawn";
   const closed = decided || withdrawn;
   const quizDone = status.quiz?.status === "completed";
+  const offer = status.stage === "offer";
 
   type Step = {
     key: string;
     state: StepState;
     title: string;
-    titleClass?: string;
     detail: React.ReactNode;
   };
   const steps: Step[] = [
@@ -467,8 +556,10 @@ export default function StatusPage() {
             title: "Assessment completed",
             detail: (
               <span className="font-mono text-[11.5px] text-g500">
-                {status.quiz.completed_at ? `${formatDateTime(status.quiz.completed_at)} · ` : ""}
-                {answeredSummary(status.quiz)}
+                {/* never an answered/total pair: next to "completed" it reads as a score */}
+                {status.quiz.completed_at
+                  ? `Submitted ${formatDateTime(status.quiz.completed_at)}`
+                  : finishedSummary(status.quiz)}
               </span>
             ),
           }
@@ -513,6 +604,51 @@ export default function StatusPage() {
             },
     );
   }
+  // a booked round reads where candidates look for it: weekday, length and
+  // where to meet, with Join (a video link), Add to calendar and Reschedule
+  const interviewStep = (round: StatusInterview, label: string, isClosed: boolean): Step => {
+    const booked = round.status === "booked" && round.scheduled_start !== null;
+    const join = booked && !isClosed ? joinUrl(round.location) : null;
+    const where = round.location ? (joinUrl(round.location) ? "Video call" : round.location) : null;
+    return {
+      key: `interview-${round.round_number}`,
+      state: isClosed ? "muted" : "current",
+      title: label,
+      detail: (
+        <>
+          {round.title ? (
+            <span className="block text-[13.5px] leading-5 text-g600">{round.title}</span>
+          ) : null}
+          {booked && round.scheduled_start ? (
+            <span className="block font-mono text-[11.5px] text-g500">
+              {[formatInterviewTime(round.scheduled_start), `${round.duration_minutes} min`, where]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          ) : isClosed ? null : round.url ? null : (
+            <span className="block text-[13.5px] leading-5 text-g600">
+              Pick a time from the link in your email.
+            </span>
+          )}
+          {isClosed ? null : (
+            <span className="flex flex-wrap gap-x-2">
+              {join ? <ActionLink href={join}>Join the call</ActionLink> : null}
+              {booked && round.calendar_url ? (
+                <ActionLink href={round.calendar_url} secondary>
+                  Add to calendar
+                </ActionLink>
+              ) : null}
+              {round.url ? (
+                <ActionLink href={round.url} secondary={round.status === "booked"}>
+                  {round.status === "booked" ? "Reschedule" : "Pick a time"}
+                </ActionLink>
+              ) : null}
+            </span>
+          )}
+        </>
+      ),
+    };
+  };
   const rounds = status.interviews ?? [];
   for (const round of rounds) {
     const label = rounds.length > 1 || round.round_number > 1
@@ -530,33 +666,22 @@ export default function StatusPage() {
               </span>
             ) : null,
           }
-        : {
-            key: `interview-${round.round_number}`,
-            state: closed ? "muted" : "current",
-            title: label,
-            detail: (
-              <>
-                {round.title ? (
-                  <span className="block text-[13.5px] leading-5 text-g600">{round.title}</span>
-                ) : null}
-                {round.status === "booked" && round.scheduled_start ? (
-                  <span className="block font-mono text-[11.5px] text-g500">
-                    {formatDateTime(round.scheduled_start)} · {round.duration_minutes} min
-                  </span>
-                ) : closed ? null : round.url ? null : (
-                  <span className="block text-[13.5px] leading-5 text-g600">
-                    Pick a time from the link in your email.
-                  </span>
-                )}
-                {round.url && !closed ? (
-                  <ActionLink href={round.url} secondary={round.status === "booked"}>
-                    {round.status === "booked" ? "Reschedule" : "Pick a time"}
-                  </ActionLink>
-                ) : null}
-              </>
-            ),
-          },
+        : interviewStep(round, label, closed),
     );
+  }
+  // moved to interview before any round is set up in Ganek: say so, rather
+  // than reading like screening
+  if (status.stage === "interview" && rounds.length === 0) {
+    steps.push({
+      key: "interview",
+      state: "current",
+      title: "Interview",
+      detail: (
+        <span className="max-w-[380px] text-[13.5px] leading-5 text-g600">
+          The team will send you a time by email.
+        </span>
+      ),
+    });
   }
   // exactly one current step: the review waits while the assessment or an
   // interview is still ahead of the candidate
@@ -564,9 +689,10 @@ export default function StatusPage() {
   if (withdrawn) {
     steps.push({
       key: "withdrawn",
-      state: "muted",
+      state: "final",
       title: "Withdrawn at your request",
-      detail: (
+      // right after withdrawing the focused notice below says it: once
+      detail: justWithdrew ? null : (
         <span className="text-[13.5px] leading-5 text-g600">
           {`${status.company_name} has been told you withdrew.`}
         </span>
@@ -575,7 +701,7 @@ export default function StatusPage() {
   } else {
     const together = status.quiz !== null ? " and assessment together" : "";
     steps.push(
-      decided
+      decided || offer
         ? {
             key: "review",
             state: "done",
@@ -587,7 +713,18 @@ export default function StatusPage() {
               </span>
             ),
           }
-        : waiting
+        : status.cv_reupload_requested
+          ? {
+              key: "review",
+              state: waiting ? "upcoming" : "current",
+              title: "Waiting for your new CV",
+              detail: (
+                <span className="max-w-[380px] text-[13.5px] leading-5 text-g600">
+                  {`${status.company_name} reviews your application once your new CV is in. You'll hear back by email, either way.`}
+                </span>
+              ),
+            }
+          : waiting
           ? {
               key: "review",
               state: "upcoming",
@@ -603,7 +740,6 @@ export default function StatusPage() {
               key: "review",
               state: "current",
               title: "Under review",
-              titleClass: "text-brand-text",
               detail: (
                 <span className="max-w-[380px] text-[13.5px] leading-5 text-g600">
                   The hiring team is looking at your application{together}. You&apos;ll hear
@@ -612,8 +748,21 @@ export default function StatusPage() {
               ),
             },
     );
+    // offer: its own step, factual only (never amounts or "accepted"), and
+    // no decision date or running-late line next to it
     steps.push(
-      decided
+      offer
+        ? {
+            key: "offer",
+            state: "current",
+            title: "Offer stage",
+            detail: (
+              <span className="max-w-[380px] text-[13.5px] leading-5 text-g600">
+                The team will be in touch by email about next steps.
+              </span>
+            ),
+          }
+        : decided
         ? {
             key: "decision",
             state: "done",
@@ -637,19 +786,19 @@ export default function StatusPage() {
 
   return (
     <StatusFrame
-      style={brandStyle(status.brand_primary)}
+      style={brandStyle(status.brand_primary, status.brand_radius)}
       header={
-        <>
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-[26px] w-[26px] items-center justify-center rounded-[7px] bg-brand font-heading text-sm font-bold text-brand-foreground">
-              {status.company_name[0]?.toUpperCase()}
-            </span>
-            <span className="font-heading text-[17px] font-semibold">
-              {status.company_name}
-            </span>
-          </div>
-          <span className="label-overline text-[11px] text-g500">Application</span>
-        </>
+        // the company links back to its careers page: open roles and a way
+        // out for a closed application, never a dead end
+        <a
+          href={status.careers_url}
+          className="-mx-1 flex min-h-11 min-w-0 items-center gap-2.5 rounded-md px-1 hover:underline"
+        >
+          <CandidateCompanyMark name={status.company_name} logoUrl={status.logo_url} />
+          <span className="truncate font-heading text-[17px] font-semibold">
+            {status.company_name}
+          </span>
+        </a>
       }
     >
         {loadError ? (
@@ -668,7 +817,10 @@ export default function StatusPage() {
           {status.cv_filename !== null ? (
             <>
               <span aria-hidden>·</span>
-              <span>{status.cv_filename}</span>
+              <span>
+                {status.cv_filename}
+                {status.cv_reupload_requested ? " - needs a new copy" : ""}
+              </span>
             </>
           ) : null}
         </div>
@@ -703,7 +855,9 @@ export default function StatusPage() {
                     "text-[15px] leading-6 font-semibold " +
                     (step.state === "upcoming" || step.state === "muted"
                       ? "text-g500"
-                      : (step.titleClass ?? ""))
+                      : step.state === "current"
+                        ? "text-brand-text"
+                        : "")
                   }
                 >
                   {step.title}
@@ -761,7 +915,7 @@ export default function StatusPage() {
           <p className="label-overline text-[11px] text-g500">Your data</p>
           {withdrawn ? (
             <p className="mt-2 text-[13px] leading-[20px] text-g600">
-              {`Your application is withdrawn. ${status.company_name} keeps your data for up to ${status.retention_months} months, as described in the `}
+              {`${status.company_name} keeps your data for up to ${status.retention_months} months, as described in the `}
               <a href={status.privacy_url} className="underline hover:text-foreground">
                 privacy notice
               </a>
@@ -785,6 +939,19 @@ export default function StatusPage() {
             >
               {requestNotice}
             </p>
+          ) : confirmingCopy ? (
+            <ConfirmPanel
+              id="copy-confirm"
+              title={`Ask ${status.company_name} for a copy of your data?`}
+              body="They reply within a month by email."
+              keepLabel="Not now"
+              confirmLabel="Ask for a copy"
+              busyLabel="Sending..."
+              busy={requestBusy}
+              neutral
+              onKeep={keepCopy}
+              onConfirm={() => sendPrivacyRequest("data", status.company_name)}
+            />
           ) : confirmingDeletion ? (
             <ConfirmPanel
               id="deletion-confirm"
@@ -804,12 +971,13 @@ export default function StatusPage() {
           ) : (
             <div className="mt-1 flex flex-col items-start sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
               <button
+                ref={copyTriggerRef}
                 type="button"
                 disabled={requestBusy}
-                onClick={() => sendPrivacyRequest("data", status.company_name)}
+                onClick={() => setConfirmingCopy(true)}
                 className="-mx-2 inline-flex min-h-11 items-center px-2 text-[13px] text-g500 underline hover:text-foreground disabled:opacity-50"
               >
-                {requestBusy ? "Sending..." : "Request a copy of my data"}
+                Request a copy of my data
               </button>
               <button
                 ref={deletionTriggerRef}
@@ -828,6 +996,22 @@ export default function StatusPage() {
             </p>
           ) : null}
         </div>
+        <p className="mt-5 text-[13px] leading-[20px] text-g600">
+          {status.contact_email ? (
+            <>
+              Questions? Write to{" "}
+              <a
+                href={`mailto:${status.contact_email}`}
+                className="underline hover:text-foreground"
+              >
+                {status.contact_email}
+              </a>
+              .
+            </>
+          ) : (
+            `Questions? Reply to any email from ${status.company_name}.`
+          )}
+        </p>
     </StatusFrame>
   );
 }

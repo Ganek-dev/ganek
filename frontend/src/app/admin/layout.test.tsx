@@ -1097,6 +1097,75 @@ describe("AdminLayout", () => {
       expect(mockedCompany.get).not.toHaveBeenCalled(); // admin-only read stays admin-only
     });
   });
+  describe("after joining a company", () => {
+    afterEach(() => {
+      window.history.replaceState(null, "", "/");
+    });
+
+    it("welcomes once on ?joined=1 with the company and role, and drops the flag", async () => {
+      pathname = "/admin";
+      window.history.replaceState(null, "", "/admin?joined=1");
+      mockedApi.me.mockResolvedValue({
+        id: "u1",
+        company_id: "c1",
+        email: "sam@acme.dev",
+        has_password: true,
+        role: "member",
+      });
+      render(
+        <AdminLayout>
+          <p>page content</p>
+        </AdminLayout>,
+      );
+      const welcome = await screen.findByTestId("joined-welcome");
+      await waitFor(() => expect(welcome).toHaveTextContent("You joined Acme as Member."));
+      expect(within(welcome).getByRole("link", { name: "Jobs" })).toHaveAttribute(
+        "href",
+        "/admin/jobs",
+      );
+      expect(window.location.search).toBe("");
+      await userEvent.click(within(welcome).getByRole("button", { name: "Dismiss welcome" }));
+      expect(screen.queryByTestId("joined-welcome")).not.toBeInTheDocument();
+    });
+
+    it("shows no welcome without the flag", async () => {
+      pathname = "/admin";
+      window.history.replaceState(null, "", "/admin");
+      render(
+        <AdminLayout>
+          <p>page content</p>
+        </AdminLayout>,
+      );
+      expect(await screen.findByText("page content")).toBeInTheDocument();
+      expect(screen.queryByTestId("joined-welcome")).not.toBeInTheDocument();
+    });
+  });
+
+  it("names the active company in the phone top bar for a multi-company account", async () => {
+    const { unmount } = render(
+      <AdminLayout>
+        <p>page content</p>
+      </AdminLayout>,
+    );
+    expect(await screen.findByText("page content")).toBeInTheDocument();
+    await waitFor(() => expect(mockedApi.companies).toHaveBeenCalled());
+    expect(screen.queryByTestId("top-bar-company")).not.toBeInTheDocument();
+    unmount();
+
+    mockedApi.companies.mockResolvedValue([
+      { company_id: "c1", name: "Acme", slug: "acme", role: "admin", active: true },
+      { company_id: "c2", name: "Globex", slug: "globex", role: "member", active: false },
+    ]);
+    render(
+      <AdminLayout>
+        <p>page content</p>
+      </AdminLayout>,
+    );
+    const topBar = await screen.findByTestId("top-bar-company");
+    expect(topBar).toHaveTextContent("Acme");
+    expect(topBar.closest("header")).not.toBeNull();
+  });
+
 });
 
 describe("AdminLayout in German", () => {

@@ -34,6 +34,34 @@ export function readStoredLocale(): Locale {
   }
 }
 
+/** The browser's own language as a locale ("de-DE" gives "de"), or null
+ * when it names none we have. */
+export function browserLocale(): Locale | null {
+  try {
+    const tags = navigator.languages?.length ? navigator.languages : [navigator.language];
+    for (const tag of tags) {
+      const base = (tag ?? "").toLowerCase().split("-")[0];
+      if (isLocale(base)) return base;
+    }
+  } catch {
+    /* no navigator (server render): fall through */
+  }
+  return null;
+}
+
+/** For a page a visitor may open before ever picking a language (the
+ * team invite): the stored choice when there is one, else the browser
+ * language, else English. */
+export function readPreferredLocale(): Locale {
+  try {
+    const value = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+    if (isLocale(value)) return value;
+  } catch {
+    /* storage blocked: the browser language still applies */
+  }
+  return browserLocale() ?? DEFAULT_LOCALE;
+}
+
 function storeLocale(locale: Locale) {
   try {
     window.localStorage.setItem(LOCALE_STORAGE_KEY, locale);
@@ -77,17 +105,21 @@ const LocaleContext = createContext<LocaleContextValue>({
 
 /** `fixed` pins the locale for a subtree (a shared component on a page
  * that is not translated yet stays English); without it the stored
- * choice applies. */
+ * choice applies. `browserFallback` lets a visitor with no stored choice
+ * get their browser language instead of English. */
 export function LocaleProvider({
   children,
   fixed,
+  browserFallback = false,
 }: {
   children: React.ReactNode;
   fixed?: Locale;
+  browserFallback?: boolean;
 }) {
-  const [stored, setLocaleState] = useState<Locale>(() =>
-    typeof window === "undefined" ? DEFAULT_LOCALE : readStoredLocale(),
-  );
+  const [stored, setLocaleState] = useState<Locale>(() => {
+    if (typeof window === "undefined") return DEFAULT_LOCALE;
+    return browserFallback ? readPreferredLocale() : readStoredLocale();
+  });
   const locale = fixed ?? stored;
 
   const setLocale = useCallback((next: Locale) => {

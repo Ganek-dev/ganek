@@ -21,6 +21,7 @@ NOTICE_FIELDS = {
     "retention_months",
     "privacy_policy_url",
     "brand_primary",
+    "brand_radius",
     "logo_url",
     "captcha_enabled",
 }
@@ -113,6 +114,16 @@ async def test_privacy_notice_defaults_and_no_settings_leak(client: AsyncClient)
     assert body["privacy_contact_email"] is None
     assert body["retention_months"] == RETENTION_DEFAULT_MONTHS
     assert body["privacy_policy_url"] is None
+    assert body["brand_radius"] is None
+
+
+@pytest.mark.usefixtures("migrated_db", "multi_mode")
+async def test_privacy_notice_carries_the_company_radius(client: AsyncClient) -> None:
+    _, slug = await _register_admin(client)
+    resp = await client.patch("/api/v1/company/branding", json={"radius": "round"})
+    assert resp.status_code == 200, resp.text
+    notice = (await client.get(f"/api/v1/public/companies/{slug}/privacy")).json()
+    assert notice["brand_radius"] == "round"
 
 
 @pytest.mark.usefixtures("migrated_db")

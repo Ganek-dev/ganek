@@ -297,6 +297,7 @@ def send_rejection(
     company_name: str,
     careers_url: str,
     completed_assessment: bool,
+    status_url: str | None = None,
     controller_name: str | None = None,
     privacy_url: str | None = None,
     template_id: str | None = None,
@@ -320,6 +321,7 @@ def send_rejection(
             "company_name": company_name,
             "careers_url": careers_url,
             "completed_assessment": completed_assessment,
+            "status_url": status_url,
             "controller_name": controller_name,
             "privacy_url": privacy_url,
         },
@@ -831,6 +833,15 @@ def send_interview_cancelled_interviewer(
     send_email(to=to, subject=subject, body=body, html=html, ref=ref, calendar=calendar)
 
 
+def _join_url(location: str) -> str | None:
+    """The location when it is a single web link (a video call), else None:
+    a room or an address stays plain text."""
+    candidate = location.strip()
+    if candidate.startswith(("https://", "http://")) and not any(c.isspace() for c in candidate):
+        return candidate
+    return None
+
+
 def send_interview_reminder(
     *,
     to: str,
@@ -841,11 +852,14 @@ def send_interview_reminder(
     start: datetime,
     timezone: str,
     location: str,
+    booking_url: str,
     brand_primary: str | None,
     controller_name: str | None = None,
     privacy_url: str | None = None,
 ) -> None:
-    """T-24h reminder for a booked interview (D7 arq job)."""
+    """T-24h reminder for a booked interview (D7 arq job). The mail most
+    likely to prompt a change, so it carries the booking page, and a Join
+    button when the location is a video-call link."""
     brand = brand_primary or DEFAULT_BRAND_PRIMARY
     brand_fg = _brand_foreground(brand)
     safe_candidate = escape(candidate_name)
@@ -859,13 +873,19 @@ def send_interview_reminder(
         local = start
     when = f"{local:%a}, {local:%b} {local.day} · {local:%H:%M}"
     subject = f"Reminder: your interview at {company_name} is coming up"
+    join = _join_url(location)
 
     body = (
         f"Hi {candidate_name},\n"
         f"\n"
         f"A quick reminder about your {job_title} interview at\n"
         f"{company_name}: {when} ({timezone}).\n"
-        f"\n" + (f"Where: {location}\n\n" if location else "") + f"Good luck!\n"
+        f"\n"
+        + (f"Join the call: {join}\n\n" if join else "")
+        + (f"Where: {location}\n\n" if location and not join else "")
+        + f"Change or cancel the time: {booking_url}\n"
+        f"\n"
+        f"Good luck!\n"
         f"- {company_name} (via Ganek)\n" + _privacy_text(privacy_url)
     )
     content = (
@@ -876,7 +896,20 @@ def send_interview_reminder(
             f'interview at {safe_company}: <b style="font-weight: 600;">{when}</b> '
             f'<span style="font-family: monospace; font-size: 12px;">({escape(timezone)})</span>.'
         )
-        + (_paragraph(f"Where: {escape(location)}") if location else "")
+        + (_paragraph(f"Where: {escape(location)}") if location and not join else "")
+        + (
+            f'<a href="{escape(join)}" style="margin-top: 22px; display: block; '
+            f"text-align: center; height: 46px; line-height: 46px; "
+            f"background: {brand}; color: {brand_fg}; "
+            f'border-radius: 10px; font-size: 15px; font-weight: 600; text-decoration: none;">'
+            f"Join the call</a>"
+            if join
+            else ""
+        )
+        + _paragraph(
+            f'Need another time? <a href="{escape(booking_url)}" style="color: inherit; '
+            f'font-weight: 600;">Change or cancel the time</a>.'
+        )
     )
     html = _card_html(
         bar_color=brand,

@@ -1,4 +1,5 @@
 import hashlib
+from typing import Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -74,6 +75,17 @@ def controller_name(company: Company) -> str:
     return (company.settings or {}).get("legal_name") or company.name
 
 
+def brand_radius(company: Company) -> Literal["sharp", "default", "round"] | None:
+    """The branding page's corner radius, None when unset or not a known scale
+    (a stale theme value must not fail a candidate page load)."""
+    radius = (company.theme or {}).get("radius")
+    known: tuple[Literal["sharp", "default", "round"], ...] = ("sharp", "default", "round")
+    for scale in known:
+        if radius == scale:
+            return scale
+    return None
+
+
 def privacy_notice(company: Company) -> PublicPrivacyNotice:
     """Per-company variables for the candidate privacy notice page.
 
@@ -88,6 +100,7 @@ def privacy_notice(company: Company) -> PublicPrivacyNotice:
         retention_months=stored.get("retention_months") or RETENTION_DEFAULT_MONTHS,
         privacy_policy_url=stored.get("privacy_policy_url"),
         brand_primary=(company.theme or {}).get("primary_color"),
+        brand_radius=brand_radius(company),
         logo_url=company.logo_url,
     )
 

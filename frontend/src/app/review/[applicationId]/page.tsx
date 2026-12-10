@@ -80,6 +80,29 @@ function Section({
   );
 }
 
+/** Quiz prompts are markdown; the reviewer view only needs inline code
+ * (`-p 8080:80`) to read right, so backtick spans become <code> and the
+ * rest stays plain text. No markdown library, no HTML from the prompt. */
+function PromptText({ text }: { text: string }) {
+  const parts = text.split(/`([^`]+)`/);
+  return (
+    <>
+      {parts.map((part, index) =>
+        index % 2 === 1 ? (
+          <code
+            key={index}
+            className="rounded-sm bg-muted-fill px-1 py-px font-mono text-[12px]"
+          >
+            {part}
+          </code>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
+}
+
 function answerText(answer: string | boolean | null, t: T): string {
   if (answer === null || answer === "") return t("review.notAnswered");
   if (answer === true || answer === "yes") return t("review.yes");
@@ -147,11 +170,24 @@ function ReadOnlyCard({
   return (
     <div className="rounded-md border border-edge px-3 py-2">
       <div className="flex items-center gap-2">
-        <Avatar label={row.reviewer_label} />
-        <span className="text-[13px] font-medium">{row.reviewer_label}</span>
-        {row.recommendation ? (
-          <Chip>{t(RECOMMENDATION_KEYS[row.recommendation])}</Chip>
-        ) : null}
+        {own ? (
+          // the section heading already says whose card this is
+          row.recommendation ? (
+            <span className="text-[13px] font-medium">
+              {t("review.recommendationIs", {
+                value: t(RECOMMENDATION_KEYS[row.recommendation]),
+              })}
+            </span>
+          ) : null
+        ) : (
+          <>
+            <Avatar label={row.reviewer_label} />
+            <span className="text-[13px] font-medium">{row.reviewer_label}</span>
+            {row.recommendation ? (
+              <Chip>{t(RECOMMENDATION_KEYS[row.recommendation])}</Chip>
+            ) : null}
+          </>
+        )}
         <span className="ml-auto flex items-center gap-2 text-[11.5px] text-g500">
           {row.submitted_at ? formatAge(t, row.submitted_at) : null}
           {row.edited ? ` · ${t("review.edited")}` : null}
@@ -343,7 +379,22 @@ export default function ReviewDetailPage() {
         {t("review.yourCandidates")}
       </Link>
       <h1 className="mt-3 font-heading text-[22px] font-semibold">{data.candidate_name}</h1>
-      <p className="text-[14px] text-g600">{data.job_title}</p>
+      <p className="text-[14px] text-g600">
+        {data.job_url ? (
+          <a
+            href={data.job_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 hover:text-accent hover:underline"
+          >
+            {data.job_title}
+            <ExternalLink aria-hidden className="h-3.5 w-3.5" />
+            <span className="sr-only">{t("review.opensNewTab")}</span>
+          </a>
+        ) : (
+          data.job_title
+        )}
+      </p>
       {request ? (
         <p className="mt-2 text-[13.5px] text-g600">
           {request}
@@ -395,18 +446,19 @@ export default function ReviewDetailPage() {
       <Section title={t("review.quiz")}>
         {quiz ? (
           <div>
-            <p className="text-[14px] font-medium">
-              {quizSummaryLine(quiz, t)}
-              {quiz.score !== null ? (
-                <span className="ml-2 font-mono text-[12.5px] font-normal text-g600">
-                  {Math.round(quiz.score * 100)}%
-                </span>
-              ) : null}
-            </p>
+            <p className="text-[14px]">{quizSummaryLine(quiz, t)}</p>
             <ul className="mt-2 divide-y divide-divider rounded-md border border-edge">
               {quiz.questions.map((question, index) => (
-                <li key={index} className="flex items-center justify-between gap-3 px-3.5 py-2">
-                  <span className="text-[13px]">{question.prompt}</span>
+                <li key={index} className="flex items-start justify-between gap-3 px-3.5 py-2">
+                  <div className="min-w-0">
+                    <p className="text-[13px] leading-[19px]">
+                      <PromptText text={question.prompt} />
+                    </p>
+                    <p className="mt-0.5 font-mono text-[11.5px] text-g500">
+                      {question.tag ? `${question.tag} · ` : ""}
+                      {t("review.difficulty", { n: question.difficulty })}
+                    </p>
+                  </div>
                   <Chip>{t(OUTCOME_LABELS[question.outcome])}</Chip>
                 </li>
               ))}
@@ -496,6 +548,9 @@ export default function ReviewDetailPage() {
 
       {mine?.state === "open" && data.hidden_until_submitted ? (
         <p className="mt-4 text-[13px] text-g600">{t("review.othersHidden")}</p>
+      ) : null}
+      {mine?.state === "submitted" && !data.hidden_until_submitted && data.others.length === 0 ? (
+        <p className="mt-4 text-[13px] text-g600">{t("review.noColleagues")}</p>
       ) : null}
       {data.others.length > 0 ? (
         <Section title={t("review.colleagues")}>

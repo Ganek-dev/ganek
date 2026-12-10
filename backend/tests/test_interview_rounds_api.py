@@ -135,6 +135,34 @@ async def test_upcoming_booked_round_blocks_the_next(
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_status_page_shows_where_and_a_calendar_file_once_booked(
+    client: AsyncClient, captured: list[dict[str, object]]
+) -> None:
+    application_id, admin_id = await _company_with_applicant(client)
+    url = f"/api/v1/applications/{application_id}/interview"
+    payload = {**_payload(admin_id), "location": "https://meet.example.com/abc-def"}
+    assert (await client.post(url, json=payload)).status_code == 201
+    token = str(captured[0]["booking_url"]).rsplit("/", 1)[-1]
+    status_url = f"/api/v1/public/applications/{create_status_token(uuid.UUID(application_id))}"
+
+    pending = (await client.get(status_url)).json()["interviews"][0]
+    assert pending["location"] is None  # nothing to join before a time is picked
+    assert pending["calendar_url"] is None
+
+    slots = (await client.get(f"/api/v1/public/interviews/{token}")).json()["available_slots"]
+    booked = await client.post(f"/api/v1/public/interviews/{token}/book", json={"start": slots[0]})
+    assert booked.status_code == 200, booked.text
+    round_ = (await client.get(status_url)).json()["interviews"][0]
+    assert round_["location"] == "https://meet.example.com/abc-def"
+    calendar_url = round_["calendar_url"]
+    assert calendar_url.startswith("/api/v1/public/interviews/")
+    assert calendar_url.endswith("/invite.ics")
+    ics = await client.get(calendar_url)
+    assert ics.status_code == 200, ics.text
+    assert "BEGIN:VCALENDAR" in ics.text
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
 async def test_cancelled_round_is_reused_and_round_two_books(
     client: AsyncClient, db_session: AsyncSession, captured: list[dict[str, object]]
 ) -> None:
