@@ -18,6 +18,7 @@ from app.core.security import (
     read_preview_token,
     read_quiz_token,
     read_status_token,
+    read_status_token_any_age,
 )
 from app.models import (
     Application,
@@ -870,6 +871,9 @@ async def quiz_request_reissue(
     return {"reissued": False}
 
 
+STATUS_LINK_EXPIRED = "Status link expired"
+
+
 async def _application_by_status_token_or_404(db: DbSession, token: str) -> Application:
     application_id = read_status_token(token)
     application = (
@@ -878,7 +882,16 @@ async def _application_by_status_token_or_404(db: DbSession, token: str) -> Appl
         else None
     )
     if application is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Application not found")
+        # a genuine but old token whose application still exists is the one
+        # case where the page may say "your application is not affected"
+        # (card "Status links: recovery for closed applications"); a cut-off
+        # token or an erased application stays the plain not found
+        detail = "Application not found"
+        if application_id is None:
+            old_id = read_status_token_any_age(token)
+            if old_id is not None and await db.get(Application, old_id) is not None:
+                detail = STATUS_LINK_EXPIRED
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail)
     return application
 
 

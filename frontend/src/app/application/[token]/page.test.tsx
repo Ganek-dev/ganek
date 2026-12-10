@@ -482,7 +482,7 @@ describe("StatusPage", () => {
 
   it("shows the expired-link dead end with the email form on 404", async () => {
     const { ApiError } = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
-    mocked.status.mockRejectedValue(new ApiError(404, "Not found"));
+    mocked.status.mockRejectedValue(new ApiError(404, "Status link expired"));
     render(<StatusPage />);
     expect(
       await screen.findByRole("heading", { name: "This link has expired or is incomplete" }),
@@ -491,6 +491,54 @@ describe("StatusPage", () => {
     expect(screen.getByText(/Your application is not affected\./)).toBeInTheDocument();
     expect(screen.getByLabelText("Email you applied with")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Email me fresh links" })).toBeInTheDocument();
+  });
+
+  it("only a genuine expired link says the application is not affected", async () => {
+    const { ApiError } = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+    mocked.status.mockRejectedValue(new ApiError(404, "Application not found"));
+    render(<StatusPage />);
+    expect(
+      await screen.findByText(/Enter the email you applied with and we'll send you fresh links/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Your application is not affected/)).toBeNull();
+  });
+
+  it("a refused address says so on the field and keeps focus on the button", async () => {
+    const { ApiError } = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+    mocked.status.mockRejectedValue(new ApiError(404, "Not found"));
+    mocked.requestLinks.mockRejectedValue(new ApiError(422, "value is not a valid email"));
+    const user = userEvent.setup();
+    render(<StatusPage />);
+    const input = await screen.findByLabelText("Email you applied with");
+    await user.type(input, "name@gmail");
+    const button = screen.getByRole("button", { name: "Email me fresh links" });
+    await user.click(button);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Check the email address - it doesn't look complete.");
+    expect(alert).not.toHaveTextContent(/Try again in a moment/);
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAttribute("aria-describedby", alert.id);
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveFocus();
+    // typing a correction clears the invalid state
+    await user.type(input, ".com");
+    expect(input).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("marks the button busy without disabling it while sending", async () => {
+    const { ApiError } = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+    mocked.status.mockRejectedValue(new ApiError(404, "Not found"));
+    mocked.requestLinks.mockReturnValue(new Promise(() => {}));
+    const user = userEvent.setup();
+    render(<StatusPage />);
+    await user.type(await screen.findByLabelText("Email you applied with"), "marta@example.com");
+    await user.click(screen.getByRole("button", { name: "Email me fresh links" }));
+    const busy = await screen.findByRole("button", { name: "Sending..." });
+    expect(busy).toHaveAttribute("aria-disabled", "true");
+    expect(busy).not.toBeDisabled();
+    expect(busy).toHaveFocus();
+    await user.click(busy);
+    expect(mocked.requestLinks).toHaveBeenCalledTimes(1);
   });
 
   it("mails fresh links and shows the neutral confirmation", async () => {
@@ -502,7 +550,7 @@ describe("StatusPage", () => {
     await user.type(await screen.findByLabelText("Email you applied with"), " marta@example.com ");
     await user.click(screen.getByRole("button", { name: "Email me fresh links" }));
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "If that address has an open application, we've emailed your links.",
+      "If we have an application from that address, we've emailed your links.",
     );
     expect(mocked.requestLinks).toHaveBeenCalledWith("status-tok", "marta@example.com");
     expect(screen.queryByLabelText("Email you applied with")).toBeNull();

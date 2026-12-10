@@ -11,7 +11,9 @@ RESEND_WINDOW), so it holds across workers without redis and a retried
 submit cannot flood an inbox.
 
 The invalid status page asks for the address too (``recover``): status
-links live 30 days, a decision can come later.
+links live 30 days, a decision can come later. Recovery covers closed
+applications as well: a rejected or withdrawn candidate still has the
+status page's privacy requests for as long as the application is kept.
 """
 
 import uuid
@@ -24,7 +26,6 @@ from sqlalchemy.orm import selectinload
 from app.core import urls
 from app.core.security import create_quiz_token, create_status_token, read_status_token_any_age
 from app.models import Application, ApplicationStage, Candidate, Company, EmailOutbox, Job
-from app.models.application import CLOSED_STAGES
 from app.models.quiz import AttemptStatus
 from app.services import company as company_service
 from app.services import outbox as outbox_service
@@ -86,15 +87,18 @@ async def resend(db: AsyncSession, company_id: uuid.UUID, job_id: uuid.UUID, ema
 
 
 async def recover(db: AsyncSession, token: str, email: str) -> int:
-    """Mail fresh links for every open application of ``email`` (card
-    "Status links: a fresh link in every candidate email and a way to get
-    one back"). Returns how many mails were queued; callers answer the same
-    whatever it is.
+    """Mail fresh links for every application of ``email`` that still
+    exists (card "Status links: a fresh link in every candidate email and a
+    way to get one back"). Closed ones count too (card "Status links:
+    recovery for closed applications"): the status page is where a rejected
+    or withdrawn candidate asks for a copy or the deletion of their data,
+    until retention or erasure removes the application. Returns how many
+    mails were queued; callers answer the same whatever it is.
 
     A genuine token, however old, names the application and so the company:
     only that company's applications qualify. A token that is not genuine
     (cut off by a mail client, mistyped) names nothing, so every company
-    where the address has an open application mails its own links. Either
+    where the address has an application mails its own links. Either
     way the links go only to the address on file and never onto the page,
     and each application is throttled like the duplicate-apply resend."""
     address = email.strip().lower()
@@ -104,7 +108,6 @@ async def recover(db: AsyncSession, token: str, email: str) -> int:
         .where(
             Candidate.company_id == Application.company_id,
             func.lower(Candidate.email) == address,
-            Application.stage.not_in(CLOSED_STAGES),
         )
         .options(
             selectinload(Application.candidate),

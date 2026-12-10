@@ -234,32 +234,50 @@ function ConfirmPanel({
   );
 }
 
-const SENT_NOTICE = "If that address has an open application, we've emailed your links.";
+const SENT_NOTICE = "If we have an application from that address, we've emailed your links.";
+/** The 404 detail of a genuine status link that is only too old, while its
+ * application still exists (backend ``STATUS_LINK_EXPIRED``). */
+const LINK_EXPIRED_DETAIL = "Status link expired";
+const ADDRESS_ERROR = "Check the email address - it doesn't look complete.";
 
 /** The dead end for an expired or cut-off status link (card "Status links: a
  * fresh link in every candidate email and a way to get one back"): centred
- * like JobGone, says the application is safe, and mails fresh links to the
- * address on file. The answer never says whether there was an application. */
-function ExpiredLink({ token }: { token: string }) {
+ * like JobGone and mails fresh links to the address on file. The answer
+ * never says whether there was an application. Only a genuine link that is
+ * just too old says the application is safe (card "Status links: recovery
+ * for closed applications"): a cut-off link cannot know. */
+function ExpiredLink({ token, expired }: { token: string; expired: boolean }) {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [addressError, setAddressError] = useState(false);
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // aria-disabled, not disabled, while busy: a disabled button drops
+    // keyboard focus to the body
+    if (busy) return;
     const email = String(new FormData(event.currentTarget).get("email") ?? "").trim();
     setBusy(true);
     setError(null);
+    setAddressError(false);
     publicApplications
       .requestLinks(token, email)
       .then(() => setSent(true))
-      .catch((err: unknown) =>
+      .catch((err: unknown) => {
+        if (err instanceof ApiError && err.status === 422) {
+          // the server refused the address (``name@gmail``): say so on the
+          // field, not as a retry that can never work
+          setAddressError(true);
+          setError(ADDRESS_ERROR);
+          return;
+        }
         setError(
           err instanceof ApiError && err.status === 429
             ? "Too many tries. Wait a minute, then try again."
             : "We couldn't send that just now. Try again in a moment.",
-        ),
-      )
+        );
+      })
       .finally(() => setBusy(false));
   }
 
@@ -271,8 +289,8 @@ function ExpiredLink({ token }: { token: string }) {
           This link has expired or is incomplete
         </h1>
         <p className="mt-2.5 text-[14.5px] leading-[22px] text-g600 [text-wrap:pretty]">
-          Your application is not affected. Enter the email you applied with and we&apos;ll
-          send you fresh links.
+          {expired ? "Your application is not affected. " : null}Enter the email you applied
+          with and we&apos;ll send you fresh links.
         </p>
         {sent ? (
           <p
@@ -290,18 +308,23 @@ function ExpiredLink({ token }: { token: string }) {
                 type="email"
                 autoComplete="email"
                 required
-                className="h-11 w-full rounded-md border-[1.5px] border-edge bg-transparent px-3.5 text-[15px] text-foreground"
+                aria-invalid={addressError || undefined}
+                aria-describedby={addressError ? "recover-error" : undefined}
+                onChange={() => {
+                  if (addressError) setAddressError(false);
+                }}
+                className="h-11 w-full rounded-md border-[1.5px] border-edge bg-transparent px-3.5 text-[15px] text-foreground aria-[invalid=true]:border-danger"
               />
             </label>
             <button
               type="submit"
-              disabled={busy}
-              className="flex h-11 w-full items-center justify-center rounded-md bg-brand text-[15px] font-semibold text-brand-foreground hover:brightness-[0.94] disabled:bg-muted-fill disabled:text-g500 disabled:hover:brightness-100"
+              aria-disabled={busy || undefined}
+              className="flex h-11 w-full items-center justify-center rounded-md bg-brand text-[15px] font-semibold text-brand-foreground hover:brightness-[0.94] aria-disabled:bg-muted-fill aria-disabled:text-g500 aria-disabled:hover:brightness-100"
             >
               {busy ? "Sending..." : "Email me fresh links"}
             </button>
             {error ? (
-              <p role="alert" className="text-sm" style={{ color: RED }}>
+              <p id="recover-error" role="alert" className="text-sm" style={{ color: RED }}>
                 {error}
               </p>
             ) : null}
@@ -318,6 +341,7 @@ export default function StatusPage() {
 
   const [status, setStatus] = useState<ApplicationStatus | null>(null);
   const [invalid, setInvalid] = useState(false);
+  const [linkExpired, setLinkExpired] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [withdrawError, setWithdrawError] = useState<string | null>(null);
   const [requestError, setRequestError] = useState<string | null>(null);
@@ -351,8 +375,10 @@ export default function StatusPage() {
         setLoadError(false);
       })
       .catch((err: unknown) => {
-        if (err instanceof ApiError && err.status === 404) setInvalid(true);
-        else setLoadError(true);
+        if (err instanceof ApiError && err.status === 404) {
+          setLinkExpired(err.detail === LINK_EXPIRED_DETAIL);
+          setInvalid(true);
+        } else setLoadError(true);
       });
   }, [token]);
 
@@ -400,7 +426,7 @@ export default function StatusPage() {
       .finally(() => setBusy(false));
   }, [token, load]);
 
-  if (invalid) return <ExpiredLink token={token} />;
+  if (invalid) return <ExpiredLink token={token} expired={linkExpired} />;
   const keepApplication = () => {
     setConfirming(false);
     // the trigger is back on the next render: return focus to it

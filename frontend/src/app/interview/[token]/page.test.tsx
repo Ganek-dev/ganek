@@ -317,7 +317,7 @@ describe("InterviewBookingPage", () => {
     await user.click(screen.getByRole("button", { name: "Email me fresh links" }));
     expect(requestLinks).toHaveBeenCalledWith("iv-tok", "marta@example.com");
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "If that address has an open application, we've emailed your links.",
+      "If we have an application from that address, we've emailed your links.",
     );
   });
 
