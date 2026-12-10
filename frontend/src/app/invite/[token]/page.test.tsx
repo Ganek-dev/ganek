@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, api, publicInvites, type UserOut } from "@/lib/api";
 
@@ -716,5 +716,208 @@ describe("InviteAcceptPage password form", () => {
     );
     const busy = await screen.findByRole("button", { name: "Joining…" });
     expect(busy).toHaveAttribute("aria-busy", "true");
+  });
+});
+
+describe("InviteAcceptPage language", () => {
+  const signedIn: UserOut = {
+    id: "u1",
+    company_id: "c0",
+    email: "sofia@x.dev",
+    has_password: true,
+    role: "member",
+  };
+
+  function setBrowserLanguages(languages: string[] | null) {
+    if (languages === null) {
+      delete (navigator as { languages?: unknown }).languages;
+      delete (navigator as { language?: unknown }).language;
+      return;
+    }
+    Object.defineProperty(navigator, "languages", {
+      value: languages,
+      configurable: true,
+    });
+    Object.defineProperty(navigator, "language", {
+      value: languages[0],
+      configurable: true,
+    });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    search = new URLSearchParams();
+    window.localStorage.clear();
+    mockedApi.providers.mockResolvedValue({ google: false, mode: "single" });
+    mocked.get.mockResolvedValue({
+      email: "sofia@x.dev",
+      company_name: "Acme Labs",
+      role: "member",
+      inviter_label: "Erika Muster",
+    });
+  });
+
+  afterEach(() => {
+    window.localStorage.clear();
+    setBrowserLanguages(null);
+    document.documentElement.lang = "";
+  });
+
+  it("renders the password form in German with locale de", async () => {
+    window.localStorage.setItem("ganek.admin.locale", "de");
+    search = new URLSearchParams({ error: "email-taken" });
+    render(<InviteAcceptPage />);
+    expect(
+      await screen.findByRole("heading", { name: "Acme Labs beitreten" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/hat Sie eingeladen, Acme Labs als Mitglied beizutreten/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Als Mitglied erledigen Sie das tägliche Recruiting/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Mit dieser E-Mail-Adresse gibt es schon ein Konto.",
+    );
+    expect(screen.getByText("Mindestens 10 Zeichen")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Passwort anzeigen" }),
+    ).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Passwort"), "short");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Einladung annehmen" }),
+    );
+    expect(
+      await screen.findByText("Verwenden Sie mindestens 10 Zeichen"),
+    ).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe("de");
+    await waitFor(() => expect(document.title).toBe("Acme Labs beitreten - Ganek"));
+  });
+
+  it("renders the same form in English with locale en", async () => {
+    window.localStorage.setItem("ganek.admin.locale", "en");
+    setBrowserLanguages(["de-DE"]);
+    render(<InviteAcceptPage />);
+    expect(
+      await screen.findByRole("heading", { name: "Join Acme Labs" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Password")).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe("en");
+  });
+
+  it("uses German for a first visit from a de-DE browser", async () => {
+    setBrowserLanguages(["de-DE", "en"]);
+    render(<InviteAcceptPage />);
+    expect(
+      await screen.findByRole("heading", { name: "Acme Labs beitreten" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Einladung annehmen" }),
+    ).toBeInTheDocument();
+  });
+
+  it("stays English for a first visit from an English browser", async () => {
+    setBrowserLanguages(["en-US"]);
+    render(<InviteAcceptPage />);
+    expect(
+      await screen.findByRole("heading", { name: "Join Acme Labs" }),
+    ).toBeInTheDocument();
+  });
+
+  it("words the expired state in German", async () => {
+    window.localStorage.setItem("ganek.admin.locale", "de");
+    mocked.get.mockRejectedValue(new ApiError(410, "This invite has expired"));
+    render(<InviteAcceptPage />);
+    expect(
+      await screen.findByRole("heading", { name: "Diese Einladung ist abgelaufen" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/die Person, die Sie eingeladen hat/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Anmelden" })).toBeInTheDocument();
+  });
+
+  it("words the invalid state in German", async () => {
+    window.localStorage.setItem("ganek.admin.locale", "de");
+    mocked.get.mockRejectedValue(new ApiError(404, "Invite not found"));
+    mockedApi.me.mockResolvedValue(signedIn);
+    render(<InviteAcceptPage />);
+    expect(
+      await screen.findByRole("heading", { name: "Einladung nicht gefunden" }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("link", { name: "Zu Ihrem Arbeitsbereich" }),
+    ).toBeInTheDocument();
+  });
+
+  it("words the load failure in German", async () => {
+    window.localStorage.setItem("ganek.admin.locale", "de");
+    mocked.get.mockRejectedValue("offline");
+    render(<InviteAcceptPage />);
+    expect(
+      await screen.findByRole("heading", {
+        name: "Ihre Einladung konnte nicht geladen werden",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Einladung konnte nicht geladen werden",
+    );
+    expect(
+      screen.getByRole("button", { name: "Erneut versuchen" }),
+    ).toBeInTheDocument();
+  });
+
+  it("words the existing-account states in German", async () => {
+    window.localStorage.setItem("ganek.admin.locale", "de");
+    mocked.get.mockResolvedValue({
+      email: "sofia@x.dev",
+      company_name: "Acme Labs",
+      role: "reviewer",
+      existing_account: true,
+    });
+    mockedApi.me.mockRejectedValue(new ApiError(401, "Not authenticated"));
+    render(<InviteAcceptPage />);
+    expect(
+      await screen.findByRole("link", { name: "Anmelden und beitreten" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Sie wurden als Prüfer eingeladen/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/hat schon ein Ganek-Konto, Sie treten damit bei/),
+    ).toBeInTheDocument();
+  });
+
+  it("words the already-a-member state in German", async () => {
+    window.localStorage.setItem("ganek.admin.locale", "de");
+    mocked.get.mockResolvedValue({
+      email: "sofia@x.dev",
+      company_name: "Acme Labs",
+      role: "member",
+      existing_account: true,
+      already_member: true,
+    });
+    mockedApi.me.mockResolvedValue(signedIn);
+    render(<InviteAcceptPage />);
+    expect(
+      await screen.findByRole("heading", { name: "Sie sind schon bei Acme Labs" }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Zu Acme Labs" }),
+    ).toBeInTheDocument();
+  });
+
+  it("words the sign-in buttons in German", async () => {
+    window.localStorage.setItem("ganek.admin.locale", "de");
+    mockedApi.providers.mockResolvedValue({
+      google: true,
+      oidc: true,
+      oidc_name: "Okta",
+      mode: "single",
+    });
+    render(<InviteAcceptPage />);
+    expect(
+      await screen.findByRole("link", { name: "Weiter mit Google" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Weiter mit Okta" })).toBeInTheDocument();
+    expect(screen.getByText("oder ein Passwort festlegen")).toBeInTheDocument();
   });
 });
