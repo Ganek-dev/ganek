@@ -70,6 +70,14 @@ describe("LoginPage", () => {
     }
   });
 
+  it("paints input placeholders with the --placeholder token (4.5:1), not the browser default", async () => {
+    render(<LoginPage />);
+    await waitFor(() => expect(mocked.providers).toHaveBeenCalled());
+    for (const input of [screen.getByLabelText("Email"), screen.getByLabelText("Password")]) {
+      expect(input).toHaveClass("placeholder:text-(--placeholder)");
+    }
+  });
+
   it("keeps the email divider at 11px in a gray that passes AA", async () => {
     mocked.providers.mockResolvedValue({ google: true, mode: "single" });
     render(<LoginPage />);

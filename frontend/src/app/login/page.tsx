@@ -21,8 +21,9 @@ import { homePath, isReviewNext, safeNext } from "@/lib/home";
  * offers no new workspace; "Forgot?" keeps `next` so a reset finds the way
  * back. */
 
+// placeholder: the --placeholder token (4.5:1); the browser default was 3.7:1
 const inputCls =
-  "h-10 w-full rounded-md border-[1.5px] border-edge bg-surface px-3.5 text-sm outline-none focus:border-accent";
+  "h-10 w-full rounded-md border-[1.5px] border-edge bg-surface px-3.5 text-sm outline-none placeholder:text-(--placeholder) focus:border-accent";
 
 const OAUTH_ERRORS: Record<string, string> = {
   "use-password":

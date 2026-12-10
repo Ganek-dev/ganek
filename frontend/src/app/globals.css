@@ -53,7 +53,9 @@
      what was scattered per-file oklch literals before M5.7 H5 */
   --ok: oklch(0.37 0.084 168);
   --ok-soft: oklch(0.95 0.052 163);
-  --warn: oklch(0.55 0.16 55);
+  /* 0.52, not 0.55: warn text is 11.5px on warn-soft in chips, and 0.55 was
+     4.4:1 there (5.0:1 now, 5.8:1 on white) */
+  --warn: oklch(0.52 0.16 55);
   --warn-soft: oklch(0.96 0.04 55);
   --danger: oklch(0.45 0.12 25);
   --danger-soft: oklch(0.96 0.03 25);
@@ -132,7 +134,7 @@
 
   --ok: oklch(0.37 0.084 168);
   --ok-soft: oklch(0.95 0.052 163);
-  --warn: oklch(0.55 0.16 55);
+  --warn: oklch(0.52 0.16 55);
   --warn-soft: oklch(0.96 0.04 55);
   --danger: oklch(0.45 0.12 25);
   --danger-soft: oklch(0.96 0.03 25);
