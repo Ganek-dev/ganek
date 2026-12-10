@@ -164,6 +164,10 @@ describe("StatusPage", () => {
     render(<StatusPage />);
     expect(await screen.findByText("Interview")).toBeInTheDocument();
     expect(screen.getByText(/30 min/)).toBeInTheDocument();
+    // the viewer's own clock plus its short zone name ("Jan 5, 1:00 PM UTC")
+    expect(screen.getByText(/30 min/).textContent).toMatch(
+      /^Jan \d{1,2}, \d{1,2}:\d{2}( [AP]M)? \S+ · 30 min$/,
+    );
     expect(screen.queryByText(/round/)).toBeNull();
   });
 

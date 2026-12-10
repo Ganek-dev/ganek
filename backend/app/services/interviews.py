@@ -454,7 +454,13 @@ async def _queue_reminder(interview: Interview, start: datetime) -> str | None:
     return job_id if queued else None
 
 
-async def book(db: AsyncSession, interview: Interview, *, start: datetime) -> Interview:
+async def book(
+    db: AsyncSession,
+    interview: Interview,
+    *,
+    start: datetime,
+    candidate_timezone: str | None = None,
+) -> Interview:
     """Candidate picks a slot: re-check the live slot set, lock, write the
     booking. The route queues the confirmation and the interviewer invite
     (each with the .ics) after this commits.
@@ -477,6 +483,8 @@ async def book(db: AsyncSession, interview: Interview, *, start: datetime) -> In
     interview.status = InterviewStatus.BOOKED
     interview.scheduled_start = start
     interview.ics_sequence = 0
+    if candidate_timezone:
+        interview.candidate_timezone = candidate_timezone
     activity.record(
         db,
         company_id=interview.company_id,
@@ -518,7 +526,13 @@ async def _request_scorecard(db: AsyncSession, interview: Interview, start: date
         pass  # an open or submitted row already exists for this reviewer
 
 
-async def reschedule(db: AsyncSession, interview: Interview, *, start: datetime) -> Interview:
+async def reschedule(
+    db: AsyncSession,
+    interview: Interview,
+    *,
+    start: datetime,
+    candidate_timezone: str | None = None,
+) -> Interview:
     """Move a booked interview. Bumps the iTIP sequence so the new invite
     replaces the old event in both calendars; the route mails it."""
     if interview.status is not InterviewStatus.BOOKED:
@@ -538,6 +552,8 @@ async def reschedule(db: AsyncSession, interview: Interview, *, start: datetime)
     await _require_unbooked(db, interview, start)
     interview.scheduled_start = start
     interview.ics_sequence = interview.ics_sequence + 1
+    if candidate_timezone:
+        interview.candidate_timezone = candidate_timezone
     interview.reminder_job_id = await _queue_reminder(interview, start)
     await scorecards_service.reschedule_for_interview(db, interview, start=start)
     await db.commit()

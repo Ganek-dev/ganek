@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { ageInWords, relativeAge, relativeTime, shortTime } from "./time";
+import {
+  ageInWords,
+  dayPart,
+  relativeAge,
+  relativeTime,
+  shortTime,
+  zoneCity,
+  zoneGap,
+  zoneOffsetMinutes,
+} from "./time";
 
 describe("relativeTime", () => {
   const now = new Date("2026-08-17T12:00:00Z");
@@ -65,5 +74,37 @@ describe("ageInWords", () => {
     expect(ageInWords(ago(2 * 3_600_000), now)).toBe("2 hours ago");
     expect(ageInWords(ago(4 * 86_400_000), now)).toBe("4 days ago");
     expect(ageInWords(ago(14 * 86_400_000), now)).toBe("2 weeks ago");
+  });
+});
+
+describe("candidate time zones", () => {
+  const winter = "2027-01-05T12:00:00Z";
+  const summer = "2026-07-05T12:00:00Z";
+
+  it("reads the city from an IANA name", () => {
+    expect(zoneCity("America/New_York")).toBe("New York");
+    expect(zoneCity("America/Argentina/Buenos_Aires")).toBe("Buenos Aires");
+    expect(zoneCity("UTC")).toBe("UTC");
+  });
+
+  it("measures offsets at the given date, DST included", () => {
+    expect(zoneOffsetMinutes("Europe/Berlin", winter)).toBe(60);
+    expect(zoneOffsetMinutes("Europe/Berlin", summer)).toBe(120);
+    expect(zoneOffsetMinutes("America/New_York", winter)).toBe(-300);
+    expect(zoneOffsetMinutes("Asia/Kolkata", winter)).toBe(330);
+  });
+
+  it("words the gap between two zones", () => {
+    expect(zoneGap("Europe/Berlin", "America/New_York", winter)).toBe("6h ahead");
+    expect(zoneGap("America/New_York", "Europe/Berlin", winter)).toBe("6h behind");
+    expect(zoneGap("Asia/Kolkata", "Europe/Berlin", winter)).toBe("4h 30m ahead");
+    expect(zoneGap("Europe/Berlin", "Europe/Paris", winter)).toBe("");
+  });
+
+  it("splits the day into morning, afternoon and evening", () => {
+    expect(dayPart("2027-01-05T11:59:00Z", "UTC")).toBe("Morning");
+    expect(dayPart("2027-01-05T12:00:00Z", "UTC")).toBe("Afternoon");
+    expect(dayPart("2027-01-05T17:00:00Z", "UTC")).toBe("Evening");
+    expect(dayPart("2027-01-05T17:00:00Z", "America/New_York")).toBe("Afternoon");
   });
 });

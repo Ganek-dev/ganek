@@ -1311,6 +1311,7 @@ async def _queue_booking_mails(
         booking_url=urls.interview_url(company, create_interview_token(interview.id)),
         interviewer_email=interviewer.email,
         brand_primary=(company.theme or {}).get("primary_color"),
+        candidate_timezone=interview.candidate_timezone,
         **common,
     )
     await outbox_service.queue_email(
@@ -1374,7 +1375,9 @@ async def interview_book(
             status_code=status.HTTP_409_CONFLICT, detail="This interview was cancelled"
         )
     try:
-        interview = await interviews_service.book(db, interview, start=payload.start)
+        interview = await interviews_service.book(
+            db, interview, start=payload.start, candidate_timezone=payload.timezone
+        )
     except interviews_service.AlreadyBookedError:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="already-booked") from None
     except interviews_service.SlotUnavailableError:
@@ -1396,7 +1399,9 @@ async def interview_reschedule(
 ) -> InterviewPublicOut:
     interview = await _interview_by_token_or_404(db, token)
     try:
-        interview = await interviews_service.reschedule(db, interview, start=payload.start)
+        interview = await interviews_service.reschedule(
+            db, interview, start=payload.start, candidate_timezone=payload.timezone
+        )
     except interviews_service.NotBookedError:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="not-booked") from None
     except interviews_service.AlreadyHappenedError:

@@ -9,6 +9,7 @@ import { CvReuploadCard } from "@/components/CvReuploadCard";
 import { ApiError, publicApplications, type ApplicationStatus } from "@/lib/api";
 import { brandStyle } from "@/lib/brand";
 import { answeredSummary } from "@/lib/quiz-progress";
+import { localClock, zoneShortName } from "@/lib/time";
 
 /** Candidate status page, handoff screen 21: private magic-link page with a
  * vertical timeline (received -> assessment -> under review -> decision), a
@@ -39,6 +40,13 @@ function formatDateTime(iso: string): string {
     hour12: false,
   });
   return `${formatDate(iso)}, ${time}`;
+}
+
+/** An interview time: the viewer's own clock and its short zone name
+ * ("Jan 5, 4:00 AM EST"), so a candidate abroad reads it right. */
+function formatInterviewTime(iso: string): string {
+  const zone = zoneShortName(Intl.DateTimeFormat().resolvedOptions().timeZone, iso);
+  return `${formatDate(iso)}, ${localClock(iso)}${zone ? ` ${zone}` : ""}`;
 }
 
 type StepState = "done" | "current" | "upcoming" | "muted";
@@ -526,7 +534,7 @@ export default function StatusPage() {
             title: `${label} completed`,
             detail: round.scheduled_start ? (
               <span className="font-mono text-[11.5px] text-g500">
-                {formatDateTime(round.scheduled_start)}
+                {formatInterviewTime(round.scheduled_start)}
               </span>
             ) : null,
           }
@@ -541,7 +549,7 @@ export default function StatusPage() {
                 ) : null}
                 {round.status === "booked" && round.scheduled_start ? (
                   <span className="block font-mono text-[11.5px] text-g500">
-                    {formatDateTime(round.scheduled_start)} · {round.duration_minutes} min
+                    {formatInterviewTime(round.scheduled_start)} · {round.duration_minutes} min
                   </span>
                 ) : closed ? null : round.url ? null : (
                   <span className="block text-[13.5px] leading-5 text-g600">

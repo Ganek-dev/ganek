@@ -1351,15 +1351,16 @@ export interface InterviewPublic {
 
 export const publicInterviews = {
   get: (token: string) => request<InterviewPublic>(`/api/v1/public/interviews/${token}`),
-  book: (token: string, start: string) =>
+  /** `timezone`: the browser's IANA zone, so the candidate's mails read in it. */
+  book: (token: string, start: string, timezone?: string) =>
     request<InterviewPublic>(`/api/v1/public/interviews/${token}/book`, {
       method: "POST",
-      body: JSON.stringify({ start }),
+      body: JSON.stringify({ start, timezone }),
     }),
-  reschedule: (token: string, start: string) =>
+  reschedule: (token: string, start: string, timezone?: string) =>
     request<InterviewPublic>(`/api/v1/public/interviews/${token}/reschedule`, {
       method: "POST",
-      body: JSON.stringify({ start }),
+      body: JSON.stringify({ start, timezone }),
     }),
   cancel: (token: string) =>
     request<InterviewPublic>(`/api/v1/public/interviews/${token}/cancel`, {
