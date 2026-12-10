@@ -1,7 +1,8 @@
 "use client";
 
+import { Eye, EyeOff } from "lucide-react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 
 import { AuthShell } from "@/components/AuthShell";
 import { GoogleButton } from "@/components/GoogleButton";
@@ -28,7 +29,12 @@ import { useHeldTitle } from "@/lib/use-held-title";
  * account can also be created through Google or the instance's OpenID
  * Connect provider (slice 11), which must vouch for the invited email.
  * Every dead end (expired, used, already a member, load failure, wrong
- * account) offers a way on: a link or a button. */
+ * account) offers a way on: a link or a button. The password rule stays
+ * visible under the field, a short password gets a field error instead of the
+ * browser's own bubble, and the page area carries the admin focus ring. */
+
+const MIN_PASSWORD = 10;
+const MAX_PASSWORD = 128;
 
 const primaryCls =
   "inline-flex h-[42px] w-full items-center justify-center rounded-md bg-inverse text-[14.5px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50";
@@ -125,6 +131,11 @@ function InviteAcceptForm() {
   const [sso, setSso] = useState<string | null>(null);
   // existing-account invites: who is signed in here (null = nobody)
   const [me, setMe] = useState<UserOut | null | undefined>(undefined);
+  // providers answered (or failed): only then is "password only" known
+  const [providersKnown, setProvidersKnown] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
 
   const signInError = SIGN_IN_ERRORS[searchParams.get("error") ?? ""] ?? null;
   useHeldTitle(invite ? `Join ${invite.company_name} - Ganek` : null);
@@ -137,9 +148,11 @@ function InviteAcceptForm() {
         if (cancelled) return;
         setGoogle(p.google);
         setSso(p.oidc ? (p.oidc_name ?? "SSO") : null);
+        setProvidersKnown(true);
       })
       .catch(() => {
         /* flags stay off - password accept is unaffected */
+        if (!cancelled) setProvidersKnown(true);
       });
     return () => {
       cancelled = true;
@@ -187,6 +200,17 @@ function InviteAcceptForm() {
     };
   }, [token, attempt]);
 
+  // the password field is the only input: put the cursor in it
+  const passwordOnly =
+    invite !== null &&
+    !invite.existing_account &&
+    providersKnown &&
+    !google &&
+    !sso;
+  useEffect(() => {
+    if (passwordOnly) passwordRef.current?.focus();
+  }, [passwordOnly]);
+
   function retryLoad() {
     setError(null);
     setAttempt((n) => n + 1);
@@ -195,13 +219,23 @@ function InviteAcceptForm() {
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    setBusy(true);
-    const data = new FormData(event.currentTarget);
-    try {
-      const user = await publicInvites.accept(
-        token,
-        String(data.get("password") ?? ""),
+    const password = String(
+      new FormData(event.currentTarget).get("password") ?? "",
+    );
+    const tooShort = password.length < MIN_PASSWORD;
+    if (tooShort || password.length > MAX_PASSWORD) {
+      setPasswordError(
+        tooShort
+          ? `Use at least ${MIN_PASSWORD} characters`
+          : `Use ${MAX_PASSWORD} characters or fewer`,
       );
+      passwordRef.current?.focus();
+      return;
+    }
+    setPasswordError(null);
+    setBusy(true);
+    try {
+      const user = await publicInvites.accept(token, password);
       router.push(joinedHome(homePath(user)));
     } catch (err) {
       if (err instanceof ApiError && err.status === 410) {
@@ -394,9 +428,10 @@ function InviteAcceptForm() {
             type="button"
             onClick={() => handleGoToCompany(invite.company_name, me)}
             disabled={busy}
+            aria-busy={busy || undefined}
             className={primaryCls}
           >
-            {busy ? "…" : `Go to ${invite.company_name}`}
+            {busy ? "Opening…" : `Go to ${invite.company_name}`}
           </button>
         ) : me ? (
           <>
@@ -458,10 +493,11 @@ function InviteAcceptForm() {
               type="button"
               onClick={handleJoin}
               disabled={busy}
+              aria-busy={busy || undefined}
               autoFocus
               className="inline-flex h-[42px] w-full items-center justify-center rounded-md bg-inverse text-[14.5px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
             >
-              {busy ? "…" : `Join ${invite.company_name}`}
+              {busy ? "Joining…" : `Join ${invite.company_name}`}
             </button>
             <p className="text-center text-[12.5px] text-g500">
               Your other companies stay. Switch between them from the sidebar.
@@ -535,7 +571,7 @@ function InviteAcceptForm() {
           ) : null}
           <div className="flex items-center gap-3 pt-2">
             <span aria-hidden className="h-px flex-1 bg-edge" />
-            <span className="font-mono text-[10.5px] tracking-wide text-g400 uppercase">
+            <span className="font-mono text-[11px] tracking-wide text-g500 uppercase">
               or set a password
             </span>
             <span aria-hidden className="h-px flex-1 bg-edge" />
@@ -543,19 +579,62 @@ function InviteAcceptForm() {
         </>
       ) : null}
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
-        <label className="flex flex-col gap-2">
-          <span className="text-[13.5px] font-medium">Password</span>
-          <input
-            name="password"
-            type="password"
-            autoComplete="new-password"
-            minLength={10}
-            required
-            placeholder="10+ characters"
-            className={inputCls}
-          />
-        </label>
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        aria-busy={busy || undefined}
+        className="flex flex-col gap-3.5"
+      >
+        <div className="flex flex-col gap-2">
+          <label htmlFor="password" className="text-[13.5px] font-medium">
+            Password
+          </label>
+          <div className="relative">
+            <input
+              ref={passwordRef}
+              id="password"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              minLength={MIN_PASSWORD}
+              maxLength={MAX_PASSWORD}
+              required
+              aria-invalid={passwordError ? true : undefined}
+              aria-describedby={
+                passwordError ? "password-hint password-error" : "password-hint"
+              }
+              onChange={() => setPasswordError(null)}
+              className={`${inputCls} pr-11`}
+            />
+            <button
+              type="button"
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-pressed={showPassword}
+              onClick={() => setShowPassword((shown) => !shown)}
+              className="absolute inset-y-0 right-0 inline-flex w-10 items-center justify-center rounded-r-md text-g500 hover:text-accent-text"
+            >
+              {showPassword ? (
+                <EyeOff aria-hidden className="h-4 w-4" />
+              ) : (
+                <Eye aria-hidden className="h-4 w-4" />
+              )}
+            </button>
+          </div>
+          <p
+            id="password-hint"
+            className="text-[12.5px] leading-[18px] text-g600"
+          >
+            At least {MIN_PASSWORD} characters
+          </p>
+          {passwordError ? (
+            <p
+              id="password-error"
+              className="text-[12.5px] leading-[18px] text-red-600 dark:text-red-400"
+            >
+              {passwordError}
+            </p>
+          ) : null}
+        </div>
         {error ? (
           <p role="alert" className="text-sm text-red-600 dark:text-red-400">
             {error}
@@ -566,10 +645,10 @@ function InviteAcceptForm() {
           disabled={busy}
           className="mt-1 inline-flex h-[42px] w-full items-center justify-center rounded-md bg-inverse text-[14.5px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
         >
-          {busy ? "…" : "Accept invite"}
+          {busy ? "Creating your account…" : "Accept invite"}
         </button>
       </form>
-      <p className="text-center font-mono text-[10.5px] leading-4 text-g400">
+      <p className="text-center font-mono text-[11px] leading-4 text-g500">
         Joining {invite.company_name}&apos;s hiring workspace on Ganek
       </p>
     </AuthShell>
@@ -578,8 +657,11 @@ function InviteAcceptForm() {
 
 export default function InviteAcceptPage() {
   return (
-    <Suspense>
-      <InviteAcceptForm />
-    </Suspense>
+    // the admin focus ring and placeholder colour on every control here
+    <div className="admin-focus">
+      <Suspense>
+        <InviteAcceptForm />
+      </Suspense>
+    </div>
   );
 }

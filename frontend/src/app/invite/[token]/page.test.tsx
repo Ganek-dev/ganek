@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, api, publicInvites } from "@/lib/api";
+import { ApiError, api, publicInvites, type UserOut } from "@/lib/api";
 
 import InviteAcceptPage from "./page";
 
@@ -572,5 +572,149 @@ describe("InviteAcceptPage", () => {
     expect(
       await screen.findByRole("heading", { name: "This invite has expired" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("InviteAcceptPage password form", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    search = new URLSearchParams();
+    mockedApi.providers.mockResolvedValue({ google: false, mode: "single" });
+    mocked.get.mockResolvedValue({
+      email: "sofia@x.dev",
+      company_name: "Acme Labs",
+      role: "member",
+    });
+  });
+
+  it("keeps the rule visible and tied to the field", async () => {
+    render(<InviteAcceptPage />);
+    const input = await screen.findByLabelText("Password");
+    expect(screen.getByText("At least 10 characters")).toHaveAttribute(
+      "id",
+      "password-hint",
+    );
+    expect(input).toHaveAttribute("aria-describedby", "password-hint");
+    expect(input).not.toHaveAttribute("placeholder");
+    expect(input.closest("form")).toHaveAttribute("novalidate");
+  });
+
+  it("shows a field error for a short password and sends nothing", async () => {
+    render(<InviteAcceptPage />);
+    const input = await screen.findByLabelText("Password");
+    await userEvent.type(input, "short1");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Accept invite" }),
+    );
+    expect(screen.getByText("Use at least 10 characters")).toHaveAttribute(
+      "id",
+      "password-error",
+    );
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAttribute(
+      "aria-describedby",
+      "password-hint password-error",
+    );
+    expect(input).toHaveFocus();
+    expect(mocked.accept).not.toHaveBeenCalled();
+
+    // typing again clears the error
+    await userEvent.type(input, "x");
+    expect(
+      screen.queryByText("Use at least 10 characters"),
+    ).not.toBeInTheDocument();
+    expect(input).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("switches the input type with the show toggle", async () => {
+    render(<InviteAcceptPage />);
+    const input = await screen.findByLabelText("Password");
+    expect(input).toHaveAttribute("type", "password");
+    await userEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(input).toHaveAttribute("type", "text");
+    const hide = screen.getByRole("button", { name: "Hide password" });
+    expect(hide).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(hide);
+    expect(input).toHaveAttribute("type", "password");
+  });
+
+  it("names the work on the button while the account is created", async () => {
+    let resolve: (user: UserOut) => void = () => {};
+    mocked.accept.mockReturnValue(
+      new Promise<UserOut>((done) => {
+        resolve = done;
+      }),
+    );
+    render(<InviteAcceptPage />);
+    await userEvent.type(
+      await screen.findByLabelText("Password"),
+      "a-new-password-1",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Accept invite" }),
+    );
+    const busy = await screen.findByRole("button", {
+      name: "Creating your account…",
+    });
+    expect(busy).toBeDisabled();
+    expect(busy.closest("form")).toHaveAttribute("aria-busy", "true");
+    resolve({
+      id: "u9",
+      company_id: "c1",
+      email: "sofia@x.dev",
+      has_password: true,
+      role: "member",
+    });
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/admin?joined=1"));
+  });
+
+  it("puts the cursor in the password when it is the only input", async () => {
+    render(<InviteAcceptPage />);
+    const input = await screen.findByLabelText("Password");
+    await waitFor(() => expect(input).toHaveFocus());
+  });
+
+  it("leaves focus alone when sign-in buttons come first", async () => {
+    mockedApi.providers.mockResolvedValue({ google: true, mode: "single" });
+    render(<InviteAcceptPage />);
+    const input = await screen.findByLabelText("Password");
+    await screen.findByText("or set a password");
+    expect(input).not.toHaveFocus();
+  });
+
+  it("sets the divider and footer at 11px in the readable grey", async () => {
+    mockedApi.providers.mockResolvedValue({ google: true, mode: "single" });
+    render(<InviteAcceptPage />);
+    const divider = await screen.findByText("or set a password");
+    const footer = screen.getByText(/hiring workspace on Ganek/);
+    for (const el of [divider, footer]) {
+      expect(el).toHaveClass("text-[11px]", "text-g500");
+      expect(el).not.toHaveClass("text-g400");
+    }
+    // the admin focus ring and placeholder colour reach the page
+    expect(divider.closest(".admin-focus")).not.toBeNull();
+  });
+
+  it("names the join on the button while it runs", async () => {
+    mocked.get.mockResolvedValue({
+      email: "sofia@x.dev",
+      company_name: "Acme Labs",
+      role: "member",
+      existing_account: true,
+    });
+    mockedApi.me.mockResolvedValue({
+      id: "u1",
+      company_id: "c0",
+      email: "sofia@x.dev",
+      has_password: true,
+      role: "admin",
+    });
+    mocked.join.mockReturnValue(new Promise<UserOut>(() => {}));
+    render(<InviteAcceptPage />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Join Acme Labs" }),
+    );
+    const busy = await screen.findByRole("button", { name: "Joining…" });
+    expect(busy).toHaveAttribute("aria-busy", "true");
   });
 });
