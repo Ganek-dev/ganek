@@ -879,8 +879,21 @@ describe("job list filters on phones", () => {
   it("keeps the no-JS Filter button in a noscript, so hydration shifts nothing", () => {
     const html = renderToString(<JobList jobs={jobs} hrefPrefix="/jobs" />);
     expect(html).toMatch(/<noscript[^>]*>\s*<button type="submit"[^>]*>Filter<\/button>/);
+    // an unstyled noscript: a class like "contents" overrides the browser's
+    // display: none and prints the button markup as text with JS on
+    expect(html).toMatch(/<noscript>\s*<button/);
+    expect(html).not.toMatch(/<noscript\s[^>]*(class|style)=/);
     // with scripts running the button never renders
     render(<JobList jobs={jobs} hrefPrefix="/jobs" />);
     expect(screen.queryByRole("button", { name: "Filter" })).toBeNull();
+  });
+
+  it("never shows the no-JS button markup as visible text", () => {
+    const { container } = render(<JobList jobs={jobs} hrefPrefix="/jobs" />);
+    expect(container.textContent).not.toContain("<button");
+    for (const el of container.querySelectorAll("noscript")) {
+      expect(el.getAttribute("class")).toBeNull();
+      expect(el.getAttribute("style")).toBeNull();
+    }
   });
 });
