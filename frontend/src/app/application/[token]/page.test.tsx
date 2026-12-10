@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { publicApplications, publicApply, type ApplicationStatus } from "@/lib/api";
+import { ApiError, publicApplications, publicApply, type ApplicationStatus } from "@/lib/api";
 
 import StatusPage from "./page";
 
@@ -772,7 +772,9 @@ describe("StatusPage privacy actions", () => {
       expect(
         await screen.findByRole("heading", { name: "Please upload your CV again" }),
       ).toBeInTheDocument();
-      expect(screen.getByText(/virus scanner flagged the file you sent/)).toBeInTheDocument();
+      // action and reassurance first; the scanner only in the secondary clause
+      expect(screen.getByText(/We couldn't open your CV safely/)).toBeInTheDocument();
+      expect(screen.getByText(/virus scanner flagged the file/)).toBeInTheDocument();
       // the signature is for the team; the page never names it
       expect(screen.queryByText(/eicar/i)).toBeNull();
 
@@ -809,14 +811,56 @@ describe("StatusPage privacy actions", () => {
 
     it("shows a failed replacement in the card", async () => {
       const upload = vi.spyOn(publicApply, "uploadCv").mockResolvedValue(undefined);
-      mocked.replaceCv.mockRejectedValue(new Error("CV must be a PDF"));
+      mocked.replaceCv.mockRejectedValue(new ApiError(422, "raw server detail"));
       render(<StatusPage />);
       await screen.findByRole("heading", { name: "Please upload your CV again" });
       const file = new File(["%PDF-1.4"], "fresh.pdf", { type: "application/pdf" });
       await userEvent.upload(screen.getByLabelText("Upload a new CV (PDF)"), file);
-      expect(await screen.findByRole("alert")).toHaveTextContent("CV must be a PDF");
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "We couldn't read that file as a PDF. Export your CV as a fresh PDF and try again.",
+      );
+      // never the server's own detail string
+      expect(screen.queryByText(/raw server detail/)).toBeNull();
       expect(screen.getByRole("heading", { name: "Please upload your CV again" })).toBeInTheDocument();
       upload.mockRestore();
+    });
+
+    it("labels the flagged file and waits for the new CV in the timeline", async () => {
+      render(<StatusPage />);
+      await screen.findByRole("heading", { name: "Please upload your CV again" });
+      expect(screen.getByText("marta-vidal-cv.pdf - needs a new copy")).toBeInTheDocument();
+      expect(screen.getByText("Waiting for your new CV")).toBeInTheDocument();
+      expect(screen.queryByText("Under review")).toBeNull();
+      expect(screen.queryByText(/is looking at your application/)).toBeNull();
+    });
+
+    it.each([
+      [409, "This page no longer needs a new CV. Reload it to see where your application stands."],
+      [413, "Your CV is larger than 10 MB. Export a smaller PDF and try again."],
+      [422, "We couldn't read that file as a PDF. Export your CV as a fresh PDF and try again."],
+      [429, "Too many tries. Wait a minute, then try again."],
+      [500, "The upload didn't go through. Try again in a moment."],
+    ])("maps a %i to written copy", async (code, copy) => {
+      const upload = vi.spyOn(publicApply, "uploadCv").mockResolvedValue(undefined);
+      mocked.replaceCv.mockRejectedValue(new ApiError(code, "server detail"));
+      render(<StatusPage />);
+      await screen.findByRole("heading", { name: "Please upload your CV again" });
+      const file = new File(["%PDF-1.4"], "fresh.pdf", { type: "application/pdf" });
+      await userEvent.upload(screen.getByLabelText("Upload a new CV (PDF)"), file);
+      expect(await screen.findByRole("alert")).toHaveTextContent(copy);
+      upload.mockRestore();
+    });
+
+    it("lets Tab skip the hidden file input", async () => {
+      render(<StatusPage />);
+      await screen.findByRole("heading", { name: "Please upload your CV again" });
+      const input = screen.getByLabelText("Upload a new CV (PDF)");
+      expect(input).toHaveAttribute("tabindex", "-1");
+      const button = screen.getByRole("button", { name: "Choose a new PDF" });
+      const user = userEvent.setup();
+      button.focus();
+      await user.tab({ shift: true });
+      expect(input).not.toHaveFocus();
     });
 
     it("does not show the card when no new CV is needed", async () => {
