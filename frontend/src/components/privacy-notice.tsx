@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { ArrowLeft, ExternalLink } from "lucide-react";
+
 import { brandStyle } from "@/lib/brand";
 import type { PublicPrivacyNotice } from "@/lib/public-api";
 
@@ -36,7 +38,7 @@ export function PrivacyNotice({
   return (
     <main
       className="candidate-focus min-h-screen bg-surface text-foreground"
-      style={brandStyle(notice.brand_primary ?? undefined)}
+      style={brandStyle(notice.brand_primary, notice.brand_radius)}
     >
       <div className="mx-auto max-w-[720px] px-5 pt-10 pb-14 sm:px-6">
         <header className="flex items-center gap-2.5">
@@ -129,7 +131,13 @@ export function PrivacyNotice({
             rel="noreferrer"
             className="mt-4 block rounded-lg border-[1.5px] border-edge px-4 py-3.5 text-[14px] font-medium hover:bg-muted-fill"
           >
-            {notice.company_name} also maintains its own privacy policy - read it here.
+            <span className="flex items-start gap-1.5">
+              <span>
+                {notice.company_name} also maintains its own privacy policy - read it here.
+              </span>
+              <ExternalLink aria-hidden className="mt-[3px] h-3.5 w-3.5 shrink-0 text-g500" />
+              <span className="sr-only">(opens in a new tab)</span>
+            </span>
             <span className="mt-0.5 block text-[12.5px] font-normal text-g500">
               The points below cover what happens on this careers site specifically.
             </span>
@@ -203,6 +211,10 @@ export function PrivacyNotice({
               The {notice.company_name} hiring team, on this platform.
             </li>
             <li className={liCls}>
+              Colleagues the hiring team asks to review you see your application and
+              assessment, nothing else.
+            </li>
+            <li className={liCls}>
               The infrastructure this site runs on - servers, file storage for CVs, and the
               email delivery service.
             </li>
@@ -269,8 +281,12 @@ export function PrivacyNotice({
         </section>
 
         <footer className="mt-10 border-t border-divider pt-5">
-          <Link href={backHref} className="text-[13.5px] font-medium underline">
-            ← Back to careers
+          <Link
+            href={backHref}
+            className="inline-flex items-center gap-1.5 text-[13.5px] font-medium underline"
+          >
+            <ArrowLeft aria-hidden className="h-3.5 w-3.5" />
+            Back to careers
           </Link>
         </footer>
       </div>

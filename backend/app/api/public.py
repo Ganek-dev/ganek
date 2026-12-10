@@ -1,6 +1,5 @@
 import random
 from datetime import UTC, date, datetime, timedelta
-from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response, status
 from sqlalchemy import select
@@ -611,17 +610,6 @@ async def _promised_decision_day(
     return decision_dates.decision_expected_on(application, company)
 
 
-def _brand_radius(company: Company) -> Literal["sharp", "default", "round"] | None:
-    """The branding page's corner radius, None when unset or not a known scale
-    (a stale theme value must not fail the candidate's quiz load)."""
-    radius = (company.theme or {}).get("radius")
-    known: tuple[Literal["sharp", "default", "round"], ...] = ("sharp", "default", "round")
-    for scale in known:
-        if radius == scale:
-            return scale
-    return None
-
-
 @router.get(
     "/quiz/{token}",
     response_model=QuizStateOut,
@@ -645,7 +633,7 @@ async def quiz_state(token: str, db: DbSession) -> QuizStateOut:
         job_title=job.title,
         brand_primary=(company.theme or {}).get("primary_color"),
         logo_url=company.logo_url,
-        brand_radius=_brand_radius(company),
+        brand_radius=company_service.brand_radius(company),
         seconds_per_question=quiz_service.seconds_per_question(attempt),
         expires_at=attempt.expires_at,
         practice_available=practice_available,
@@ -970,7 +958,7 @@ async def application_status(token: str, db: DbSession) -> ApplicationStatusOut:
         company_name=company.name,
         brand_primary=(company.theme or {}).get("primary_color"),
         logo_url=company.logo_url,
-        brand_radius=_brand_radius(company),
+        brand_radius=company_service.brand_radius(company),
         job_title=application.job.title,
         candidate_name=application.candidate.name,
         cv_filename=application.cv_filename,
@@ -1267,7 +1255,7 @@ async def _interview_public(
         company_name=company.name,
         brand_primary=(company.theme or {}).get("primary_color"),
         logo_url=company.logo_url,
-        brand_radius=_brand_radius(company),
+        brand_radius=company_service.brand_radius(company),
         job_title=interview.application.job.title,
         candidate_first_name=(candidate.name or "there").split()[0],
         title=interview.title,

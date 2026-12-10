@@ -116,6 +116,8 @@ class PublicPrivacyNotice(BaseModel):
     captcha_enabled: bool = Field(default_factory=challenge.active)
     privacy_policy_url: str | None
     brand_primary: str | None
+    # the branding page's corner radius, like the status and interview pages
+    brand_radius: Literal["sharp", "default", "round"] | None = None
     logo_url: str | None
 
 

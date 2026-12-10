@@ -84,6 +84,8 @@ export interface PublicPrivacyNotice {
   retention_months: number;
   privacy_policy_url: string | null;
   brand_primary: string | null;
+  /** the branding page's corner radius; absent on older backends */
+  brand_radius?: "sharp" | "default" | "round" | null;
   logo_url: string | null;
 }
 
