@@ -237,7 +237,7 @@ function DayPicker({
   );
 }
 
-const SENT_NOTICE = "If that address has an open application, we've emailed your links.";
+const SENT_NOTICE = "If we have an application from that address, we've emailed your links.";
 
 /** Dead end for an unknown or replaced scheduling link. The 404 names no
  * company, so the copy stays company-neutral; the way out is the status-link
