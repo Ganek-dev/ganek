@@ -25,7 +25,7 @@ from app.core import urls
 from app.core.config import settings
 from app.core.logcfg import configure_logging
 from app.core.observability import init_sentry
-from app.core.security import create_quiz_token
+from app.core.security import create_interview_token, create_quiz_token
 from app.models import (
     Application,
     ApplicationStage,
@@ -159,6 +159,7 @@ async def send_interview_reminder(
             candidate_timezone=interview.candidate_timezone,
             interviewer_name=interviewer.display_label,
             location=interview.location,
+            booking_url=urls.interview_url(company, create_interview_token(interview.id)),
             brand_primary=(company.theme or {}).get("primary_color"),
             controller_name=company_service.controller_name(company),
             privacy_url=urls.privacy_notice_url(company),

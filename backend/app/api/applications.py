@@ -1083,6 +1083,7 @@ def _rejection_kwargs(company: Company, application: Application) -> dict[str, A
         "company_name": company.name,
         "careers_url": urls.careers_url(company),
         "completed_assessment": attempt is not None and attempt.completed_at is not None,
+        "status_url": urls.status_url(company, create_status_token(application.id)),
         "controller_name": company_service.controller_name(company),
         "privacy_url": urls.privacy_notice_url(company),
     }

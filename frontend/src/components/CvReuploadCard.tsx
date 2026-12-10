@@ -10,6 +10,24 @@ import { ApiError, publicApplications, publicApply } from "@/lib/api";
  * (board card "CV virus scanning (ClamAV container)"). The replacement goes
  * through the same presigned upload as the apply form and is scanned again;
  * the signature name stays with the hiring team. */
+/** Written copy per failure (never the server's detail string). */
+export function reuploadErrorCopy(status: number, maxSizeMb: number | null): string {
+  switch (status) {
+    case 409:
+      return "This page no longer needs a new CV. Reload it to see where your application stands.";
+    case 413:
+      return maxSizeMb !== null
+        ? `Your CV is larger than ${maxSizeMb} MB. Export a smaller PDF and try again.`
+        : "Your CV is too large. Export a smaller PDF and try again.";
+    case 422:
+      return "We couldn't read that file as a PDF. Export your CV as a fresh PDF and try again.";
+    case 429:
+      return "Too many tries. Wait a minute, then try again.";
+    default:
+      return "The upload didn't go through. Try again in a moment.";
+  }
+}
+
 export function CvReuploadCard({
   token,
   companyName,
@@ -34,10 +52,12 @@ export function CvReuploadCard({
       return;
     }
     setBusy(0);
+    let maxSizeMb: number | null = null;
     try {
       const ticket = await publicApplications.cvUploadTicket(token);
+      maxSizeMb = ticket.max_size_mb;
       if (file.size > ticket.max_size_mb * 1024 * 1024) {
-        throw new ApiError(413, `Your CV exceeds the ${ticket.max_size_mb} MB limit.`);
+        throw new ApiError(413, "too large");
       }
       await publicApply.uploadCv(ticket, file, (fraction) => setBusy(fraction));
       await publicApplications.replaceCv(token, {
@@ -46,7 +66,7 @@ export function CvReuploadCard({
       });
       onReplaced();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "CV upload failed - please try again");
+      setError(reuploadErrorCopy(err instanceof ApiError ? err.status : 0, maxSizeMb));
     } finally {
       setBusy(null);
     }
@@ -69,7 +89,10 @@ export function CvReuploadCard({
             Please upload your CV again
           </h2>
           <p className="mt-1 text-[13.5px] leading-5 text-g600">
-            {`Our virus scanner flagged the file you sent, so ${companyName} cannot open it. This often happens with files from some editors or shared drives. Export your CV as a fresh PDF and upload it here - your application stays as it is.`}
+            {`We couldn't open your CV safely. Export it as a fresh PDF and upload it here - your application stays as it is.`}
+          </p>
+          <p className="mt-1 text-[13px] leading-5 text-g500">
+            {`Our virus scanner flagged the file, so ${companyName} cannot open it yet. This often happens with files from some editors or shared drives, not because of your computer.`}
           </p>
           <input
             ref={inputRef}
@@ -77,6 +100,7 @@ export function CvReuploadCard({
             type="file"
             accept="application/pdf,.pdf"
             className="sr-only"
+            tabIndex={-1}
             aria-label="Upload a new CV (PDF)"
             onChange={handleFile}
             disabled={busy !== null}

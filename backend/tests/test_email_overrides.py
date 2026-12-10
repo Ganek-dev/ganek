@@ -166,6 +166,6 @@ async def test_interview_override_keeps_the_status_link_and_signoff(
     (mail,) = sent
     assert mail["subject"] == "Let's talk next week"
     assert mail["body"].startswith(
-        "Hi Jane\n\nWe would like to meet you.\n\nTrack your application:"
+        "Hi Jane\n\nWe would like to meet you.\n\nSee where your application stands:"
     )
     assert f"Looking forward to it,\nThe {company_name} hiring team" in mail["body"]

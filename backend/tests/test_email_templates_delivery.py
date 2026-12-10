@@ -2,6 +2,7 @@
 snapshots the resolved subject and body at queue time, the senders render
 the snapshot, the preview by template equals the delivered mail."""
 
+import re
 from typing import Any
 from uuid import uuid4
 
@@ -182,8 +183,15 @@ async def test_preview_by_template_id_matches_the_sent_mail(
     assert (await _reject(client, app_id, template_id=template["id"])).status_code == 200
     mail = sent[-1]  # the apply confirmation went out first
     assert mail["subject"] == preview["subject"]
-    assert mail["body"] == preview["text"]
-    assert mail["html"] == preview["html"]
+
+    # the rejection carries the status link: the mail has the candidate's
+    # token, the preview a placeholder (never the capability itself)
+    def same_link(part: str) -> str:
+        return re.sub(r"/application/[^\s\"<]+", "/application/TOKEN", part)
+
+    assert "/application/" in mail["body"]
+    assert same_link(mail["body"]) == same_link(preview["text"])
+    assert same_link(mail["html"]) == same_link(preview["html"])
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode", "sent")

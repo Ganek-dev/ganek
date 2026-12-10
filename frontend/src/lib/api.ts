@@ -390,7 +390,7 @@ export const api = {
   me: () => sharedGet<UserOut>("/api/v1/auth/me"),
   providers: () => sharedGet<Providers>("/api/v1/auth/providers"),
   /** The user's company seats (feeds the company switcher). */
-  companies: () => request<CompanySeat[]>("/api/v1/auth/companies"),
+  companies: () => sharedGet<CompanySeat[]>("/api/v1/auth/companies"),
   /** Make another seat the active company; its role comes with it. */
   switchCompany: (companyId: string) =>
     request<UserOut>("/api/v1/auth/switch-company", {
@@ -1111,7 +1111,14 @@ export interface ReviewQuizSummary {
   correct: number;
   total: number;
   timed_out: number;
-  questions: { prompt: string; outcome: ReviewQuizOutcome }[];
+  /** tag = the question's topic (first tag), difficulty 1-5; never the
+   * options or the correct key */
+  questions: {
+    prompt: string;
+    tag: string | null;
+    difficulty: number;
+    outcome: ReviewQuizOutcome;
+  }[];
 }
 
 export interface ReviewInterview {
@@ -1139,6 +1146,8 @@ export interface ReviewApplicationOut {
   application_id: string;
   candidate_name: string;
   job_title: string;
+  /** the public job page while the job is published, else null */
+  job_url: string | null;
   stage_label: string;
   /** the link itself is minted on click by review.cv, never at page load */
   has_cv: boolean;
@@ -1293,6 +1302,10 @@ export interface StatusQuiz {
 export interface ApplicationStatus {
   company_name: string;
   brand_primary: string | null;
+  /** The branding page's logo: the header shows it instead of the letter tile. */
+  logo_url?: string | null;
+  /** The branding page's corner radius (brandStyle radius scale). */
+  brand_radius?: "sharp" | "default" | "round" | null;
   job_title: string;
   candidate_name: string;
   cv_filename: string | null;
@@ -1310,6 +1323,11 @@ export interface ApplicationStatus {
   retention_months: number;
   /** Absolute link to the company's privacy notice. */
   privacy_url: string;
+  /** The company's careers page: the header name links back to it. */
+  careers_url: string;
+  /** The company's privacy contact when set: questions go there, else a
+   * reply to any of its emails. */
+  contact_email?: string | null;
   /** Non-cancelled interview rounds, oldest first. */
   interviews?: StatusInterview[];
 }
@@ -1325,12 +1343,18 @@ export interface StatusInterview {
   /** The booking page (pick a time or reschedule) while the round is not
    * over and the application is open. */
   url?: string | null;
+  /** Where to meet (a room or a video-call link); booked rounds only. */
+  location?: string | null;
+  /** The booked round as a calendar file, same lifetime as url. */
+  calendar_url?: string | null;
 }
 
 export interface InterviewPublic {
   company_name: string;
   brand_primary: string | null;
   logo_url: string | null;
+  /** The branding page's corner radius (brandStyle radius scale). */
+  brand_radius?: "sharp" | "default" | "round" | null;
   job_title: string;
   candidate_first_name: string;
   title: string;
@@ -1345,8 +1369,14 @@ export interface InterviewPublic {
   location: string;
   /** Booked and its end has passed: the page shows the past state only. */
   completed: boolean;
-  /** Set only when completed: the candidate's status page token. */
+  /** Booked, started and not yet over: "Happening now", join link only. */
+  started?: boolean;
+  /** Set when completed or cancelled: the candidate's status page token. */
   status_token: string | null;
+  /** Set only when cancelled: who cancelled it. */
+  cancelled_by?: "candidate" | "team" | null;
+  /** The company's candidate privacy notice, for the footer line. */
+  privacy_url?: string;
 }
 
 export const publicInterviews = {

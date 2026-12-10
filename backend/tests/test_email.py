@@ -140,9 +140,9 @@ def test_application_received_carries_the_status_link(
     )
 
     text, html = _sent_parts(FakeSMTP.sent[0])
-    assert "Track your application: https://jobs.example.com/application/tok-123" in text
+    assert "See where your application stands: https://jobs.example.com/application/tok-123" in text
     assert 'href="https://jobs.example.com/application/tok-123"' in html
-    assert "application status</a>" in html
+    assert "See where your application stands</a>" in html
 
 
 def test_private_links_on_request_has_its_own_opening(
@@ -397,7 +397,7 @@ def test_stage_advance_links_status_page_when_given(
     text, html = _sent_parts(FakeSMTP.sent[0])
     assert "https://jobs.example.com/application/status-tok" in text
     assert "https://jobs.example.com/application/status-tok" in html
-    assert "application status" in html
+    assert "See where your application stands" in html
 
 
 def test_rejection_renders_neutral_with_assessment_line(

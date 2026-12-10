@@ -22,7 +22,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core import queue, urls
 from app.core.config import settings
-from app.models import Application, Company, Interview, InterviewStatus, User
+from app.models import ActivityLog, Application, Company, Interview, InterviewStatus, User
 from app.services import activity, ics
 from app.services import scorecards as scorecards_service
 
@@ -375,9 +375,39 @@ async def cancel_interview(
         type=activity.INTERVIEW_CANCELLED,
         actor_user_id=actor_user_id,
         application_id=interview.application_id,
+        payload={"interview_id": str(interview.id), "by": "team"},
     )
     await scorecards_service.dismiss_for_interview(db, interview, actor_user_id=actor_user_id)
     await db.commit()
+
+
+async def cancelled_by(db: AsyncSession, interview: Interview) -> str | None:
+    """Who cancelled a cancelled interview: "candidate" or "team" (None
+    while it is not cancelled). Read from the cancel's activity row; a row
+    written before the payload named the interview falls back to its actor
+    (NULL actor = the candidate's own cancel)."""
+    if interview.status is not InterviewStatus.CANCELLED:
+        return None
+    rows = (
+        await db.execute(
+            select(ActivityLog)
+            .where(
+                ActivityLog.application_id == interview.application_id,
+                ActivityLog.type == activity.INTERVIEW_CANCELLED,
+            )
+            .order_by(ActivityLog.created_at.desc())
+        )
+    ).scalars()
+    legacy: ActivityLog | None = None
+    for row in rows:
+        named = row.payload.get("interview_id")
+        if named == str(interview.id):
+            return "candidate" if row.payload.get("by") == "candidate" else "team"
+        if named is None and legacy is None:
+            legacy = row
+    if legacy is not None and legacy.actor_user_id is None:
+        return "candidate"
+    return "team"
 
 
 async def get_by_id_public(db: AsyncSession, interview_id: uuid.UUID) -> Interview | None:
@@ -537,8 +567,8 @@ async def reschedule(
     replaces the old event in both calendars; the route mails it."""
     if interview.status is not InterviewStatus.BOOKED:
         raise NotBookedError  # cheap pre-lock fast path
-    if interview.is_completed():
-        raise AlreadyHappenedError  # a past interview is not moved into a new one
+    if interview.has_started():
+        raise AlreadyHappenedError  # a started or past interview is not moved
     start = start.astimezone(UTC)
     await _require_available(db, interview, start)  # slot set before the lock, as in book()
     await _lock_interviewer(db, interview.interviewer_user_id)
@@ -547,7 +577,7 @@ async def reschedule(
     await db.refresh(interview, attribute_names=["status", "scheduled_start", "ics_sequence"])
     if interview.status is not InterviewStatus.BOOKED:
         raise NotBookedError
-    if interview.is_completed():
+    if interview.has_started():
         raise AlreadyHappenedError
     await _require_unbooked(db, interview, start)
     interview.scheduled_start = start
@@ -565,8 +595,8 @@ async def candidate_cancel(db: AsyncSession, interview: Interview) -> Interview:
     The route mails the interviewer's cancel notice."""
     if interview.status is InterviewStatus.CANCELLED:
         return interview
-    if interview.is_completed():
-        # Over already: cancelling now would dismiss the interviewer's scorecard.
+    if interview.has_started():
+        # Started or over: cancelling now would dismiss the interviewer's scorecard.
         raise AlreadyHappenedError
     interview.status = InterviewStatus.CANCELLED
     activity.record(
@@ -574,6 +604,7 @@ async def candidate_cancel(db: AsyncSession, interview: Interview) -> Interview:
         company_id=interview.company_id,
         type=activity.INTERVIEW_CANCELLED,
         application_id=interview.application_id,
+        payload={"interview_id": str(interview.id), "by": "candidate"},
     )
     await scorecards_service.dismiss_for_interview(
         db, interview, actor_user_id=None, reason="interview_cancelled"

@@ -79,7 +79,7 @@ describe("interview page for a candidate abroad", () => {
   it("sends the browser zone with the booking", async () => {
     mocked.book.mockResolvedValue(interview({ status: "booked", scheduled_start: LATER }));
     render(<InterviewBookingPage />);
-    await userEvent.click(await screen.findByRole("button", { name: "9:00 AM" }));
+    await userEvent.click(await screen.findByRole("button", { name: /, 9:00 AM to / }));
     expect(screen.getByText(/9:00 AM - 9:45 AM/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Confirm interview" }));
     await waitFor(() =>
@@ -87,7 +87,8 @@ describe("interview page for a candidate abroad", () => {
     );
     await screen.findByRole("heading", { name: "You're booked in" });
     // the booked card reads 9:00 AM New York, with the same zone name as the note
-    expect(screen.getByText(/· 9:00 AM - 9:45 AM/)).toBeInTheDocument();
-    expect(screen.getAllByText(/New York, EST/).length).toBeGreaterThanOrEqual(2);
+    const card = screen.getByTestId("interview-time");
+    expect(card).toHaveTextContent("9:00 AM - 9:45 AM");
+    expect(card).toHaveTextContent("New York, EST");
   });
 });

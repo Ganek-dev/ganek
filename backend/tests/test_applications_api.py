@@ -1,5 +1,5 @@
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient, Response
@@ -10,9 +10,9 @@ from sqlalchemy.pool import NullPool
 
 from app.core import security
 from app.core.config import settings
-from app.models import EmailOutbox
+from app.models import Application, ApplicationStage, EmailOutbox
 from app.services import email as email_service
-from app.services import private_links
+from app.services import erasure, private_links
 from tests.db import database_reachable, s3_reachable
 from tests.helpers import upload_pdf
 
@@ -341,6 +341,88 @@ async def test_status_link_recovery_mails_fresh_links_and_answers_the_same(
     again = await client.post(f"/api/v1/public/applications/{token}/links", json={"email": email})
     assert (again.status_code, again.json()) == (known.status_code, known.json())
     assert len(resent) == 1
+
+
+async def _set_stage(application_id: UUID, stage: ApplicationStage) -> None:
+    engine = create_async_engine(settings.database_url, poolclass=NullPool)
+    try:
+        async with async_sessionmaker(engine)() as db:
+            await db.execute(
+                update(Application).where(Application.id == application_id).values(stage=stage)
+            )
+            await db.commit()
+    finally:
+        await engine.dispose()
+
+
+async def _erase(application_id: UUID) -> None:
+    engine = create_async_engine(settings.database_url, poolclass=NullPool)
+    try:
+        async with async_sessionmaker(engine)() as db:
+            application = await db.get(Application, application_id)
+            assert application is not None
+            await erasure.erase_application(db, application)
+            await db.commit()
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_status_link_recovery_covers_closed_applications_until_erasure(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Card "Status links: recovery for closed applications": a rejected
+    candidate whose link expired still gets fresh links (the status page is
+    where they ask for their data), until the application is erased. The
+    answer is identical for an unknown address throughout."""
+    resent: list[dict[str, object]] = []
+    monkeypatch.setattr(email_service, "send_private_links", lambda **kwargs: resent.append(kwargs))
+    company_slug, job_slug = await _publishing_company(client)
+    email = f"jane-{uuid4().hex[:8]}@ganek-ci.dev"
+    token = await _apply_once(client, company_slug, job_slug, email)
+    application_id = security.read_status_token(token)
+    assert application_id is not None
+    await _set_stage(application_id, ApplicationStage.REJECTED)
+
+    real_loads = security._status_serializer.loads
+
+    def expired(raw: str, max_age: int | None = None) -> object:
+        if max_age is not None:
+            raise SignatureExpired("expired")
+        return real_loads(raw)
+
+    monkeypatch.setattr(security._status_serializer, "loads", expired)
+    # the page knows this genuine link is only too old: "not affected" holds
+    page = await client.get(f"/api/v1/public/applications/{token}")
+    assert (page.status_code, page.json()["detail"]) == (404, "Status link expired")
+    cut = await client.get(f"/api/v1/public/applications/{token[:12]}")
+    assert (cut.status_code, cut.json()["detail"]) == (404, "Application not found")
+
+    known = await client.post(f"/api/v1/public/applications/{token}/links", json={"email": email})
+    assert known.status_code == 202, known.text
+    assert [m["to"] for m in resent] == [email]
+    assert resent[0]["quiz_url"] is None
+    monkeypatch.setattr(security._status_serializer, "loads", real_loads)
+    fresh = str(resent[0]["status_url"]).rsplit("/", 1)[1]
+    reopened = await client.get(f"/api/v1/public/applications/{fresh}")
+    assert reopened.status_code == 200, reopened.text
+    assert reopened.json()["stage"] == "rejected"
+
+    unknown = await client.post(
+        f"/api/v1/public/applications/{token}/links",
+        json={"email": f"nobody-{uuid4().hex[:8]}@ganek-ci.dev"},
+    )
+    assert (unknown.status_code, unknown.json()) == (known.status_code, known.json())
+
+    # erased: nothing left to link to, same answer, no mail, plain not found
+    await _erase(application_id)
+    resent.clear()
+    erased = await client.post(f"/api/v1/public/applications/{token}/links", json={"email": email})
+    assert (erased.status_code, erased.json()) == (known.status_code, known.json())
+    assert resent == []
+    monkeypatch.setattr(security._status_serializer, "loads", expired)
+    gone = await client.get(f"/api/v1/public/applications/{token}")
+    assert (gone.status_code, gone.json()["detail"]) == (404, "Application not found")
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")

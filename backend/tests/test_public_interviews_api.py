@@ -358,6 +358,12 @@ async def test_booking_context(
     assert len(body["available_slots"]) > 0
     assert body["location"] == ""
     assert "Book Co" in body["company_name"]
+    # the page frame follows the branding page: logo (null = letter tile), radius
+    assert body["logo_url"] is None
+    assert body["brand_radius"] is None
+    # the footer line links the company's own notice (multi mode: /c/<slug>/privacy)
+    assert "/c/" in body["privacy_url"]
+    assert body["privacy_url"].endswith("/privacy")
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
@@ -473,9 +479,13 @@ async def test_reschedule_and_cancel(
 
 
 async def _book_then_age(
-    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    client: AsyncClient,
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+    ago: timedelta = timedelta(days=2),
 ) -> tuple[str, uuid.UUID | None]:
-    """Book a slot, then move it two days into the past: the interview is over."""
+    """Book a slot, then move its start `ago` into the past (default two days:
+    the interview is over; a minute: it is happening now)."""
     token, slots = await _booking_token(client, db_session, monkeypatch)
     assert (
         await client.post(f"/api/v1/public/interviews/{token}/book", json={"start": slots[0]})
@@ -484,7 +494,7 @@ async def _book_then_age(
     await db_session.execute(
         update(Interview)
         .where(Interview.id == interview_id)
-        .values(scheduled_start=datetime.now(UTC) - timedelta(days=2))
+        .values(scheduled_start=datetime.now(UTC) - ago)
     )
     await db_session.commit()
     return token, interview_id
@@ -566,6 +576,62 @@ async def test_cancel_completed_interview_409_keeps_the_scorecard(
         dismissed_before,
     )
     assert len(await _outbox_rows(db_session, interview_id)) == before_mails
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_started_interview_context_says_happening_now(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token, _ = await _book_then_age(client, db_session, monkeypatch, ago=timedelta(minutes=1))
+    body = (await client.get(f"/api/v1/public/interviews/{token}")).json()
+    assert body["status"] == "booked"
+    assert body["started"] is True
+    assert body["completed"] is False
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_reschedule_after_start_409_leaves_it_alone(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token, interview_id = await _book_then_age(
+        client, db_session, monkeypatch, ago=timedelta(minutes=1)
+    )
+    before = await _interview_state(db_session, interview_id)
+    slots = (await client.get(f"/api/v1/public/interviews/{token}")).json()["available_slots"]
+    start = slots[0] if slots else (datetime.now(UTC) + timedelta(days=3)).isoformat()
+    resp = await client.post(f"/api/v1/public/interviews/{token}/reschedule", json={"start": start})
+    assert resp.status_code == 409
+    assert resp.json()["detail"] == "already-happened"
+    assert await _interview_state(db_session, interview_id) == before
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_cancel_after_start_409_mails_nobody(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token, interview_id = await _book_then_age(
+        client, db_session, monkeypatch, ago=timedelta(minutes=1)
+    )
+    before_mails = len(await _outbox_rows(db_session, interview_id))
+    before = await _interview_state(db_session, interview_id)
+    resp = await client.post(f"/api/v1/public/interviews/{token}/cancel")
+    assert resp.status_code == 409
+    assert resp.json()["detail"] == "already-happened"
+    assert await _interview_state(db_session, interview_id) == before
+    assert len(await _outbox_rows(db_session, interview_id)) == before_mails
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_cancelled_interview_links_the_status_page(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token, slots = await _booking_token(client, db_session, monkeypatch)
+    await client.post(f"/api/v1/public/interviews/{token}/book", json={"start": slots[0]})
+    resp = await client.post(f"/api/v1/public/interviews/{token}/cancel")
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "cancelled"
+    assert resp.json()["status_token"]
+    assert resp.json()["started"] is False
 
 
 async def test_bad_token_404s(client: AsyncClient) -> None:
@@ -742,7 +808,7 @@ async def test_reschedule_queues_both_with_sequence_one(
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
-async def test_candidate_cancel_booked_mails_interviewer_only(
+async def test_candidate_cancel_booked_mails_both_sides(
     client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     token, slots = await _booking_token(client, db_session, monkeypatch)
@@ -751,13 +817,37 @@ async def test_candidate_cancel_booked_mails_interviewer_only(
         await client.post(f"/api/v1/public/interviews/{token}/book", json={"start": slots[0]})
     ).status_code == 200
     before = len(await _outbox_rows(db_session, interview_id))
-    assert (await client.post(f"/api/v1/public/interviews/{token}/cancel")).status_code == 200
+    cancelled = await client.post(f"/api/v1/public/interviews/{token}/cancel")
+    assert cancelled.status_code == 200
+    assert cancelled.json()["cancelled_by"] == "candidate"
     rows = await _outbox_rows(db_session, interview_id)
-    assert len(rows) == before + 1
-    assert rows[-1].kind == "interview_cancelled_interviewer"
-    assert rows[-1].payload["cancelled_by"] == "The candidate"
-    assert rows[-1].payload["to"].startswith("admin-")
-    assert rows[-1].payload["sequence"] == 1
+    assert len(rows) == before + 2
+    by_kind = {row.kind: row.payload for row in rows[before:]}
+    interviewer = by_kind["interview_cancelled_interviewer"]
+    assert interviewer["cancelled_by"] == "The candidate"
+    assert interviewer["to"].startswith("admin-")
+    assert interviewer["sequence"] == 1
+    # the candidate's own confirmation carries the CANCEL calendar fields
+    mine = by_kind["interview_cancelled"]
+    assert mine["cancelled_by_candidate"] is True
+    assert mine["to"] != interviewer["to"]
+    assert mine["uid"] == interviewer["uid"]
+    assert mine["sequence"] == 1
+    # the page reads the same answer back
+    context = await client.get(f"/api/v1/public/interviews/{token}")
+    assert context.json()["cancelled_by"] == "candidate"
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_cancelled_by_is_absent_until_cancelled(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token, slots = await _booking_token(client, db_session, monkeypatch)
+    assert (
+        await client.post(f"/api/v1/public/interviews/{token}/book", json={"start": slots[0]})
+    ).status_code == 200
+    context = await client.get(f"/api/v1/public/interviews/{token}")
+    assert context.json()["cancelled_by"] is None
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
@@ -791,6 +881,7 @@ async def test_sequences_stay_monotonic(
     assert by_kind["interview_confirmed"] == [0, 1, 2]
     assert by_kind["interview_scheduled"] == [0, 1, 2]
     assert by_kind["interview_cancelled_interviewer"] == [3]
+    assert by_kind["interview_cancelled"] == [3]
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")

@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { publicApplications, publicApply, type ApplicationStatus } from "@/lib/api";
+import { ApiError, publicApplications, publicApply, type ApplicationStatus } from "@/lib/api";
 
 import StatusPage from "./page";
 
@@ -48,6 +48,7 @@ function makeStatus(overrides: Partial<ApplicationStatus> = {}): ApplicationStat
     decision_overdue: false,
     retention_months: 6,
     privacy_url: "https://jobs.example/c/acme/privacy",
+    careers_url: "https://jobs.example/c/acme",
     ...overrides,
   };
 }
@@ -70,7 +71,8 @@ describe("StatusPage", () => {
     expect(screen.getByText("marta-vidal-cv.pdf")).toBeInTheDocument();
     expect(screen.getByText("Application received")).toBeInTheDocument();
     expect(screen.getByText("Assessment completed")).toBeInTheDocument();
-    expect(screen.getByText(/12 of 12 answered/)).toBeInTheDocument();
+    expect(screen.getByText(/^Submitted Jul 24, /)).toBeInTheDocument();
+    expect(screen.queryByText(/\d+ of \d+/)).toBeNull();
     expect(screen.getByText("Under review")).toBeInTheDocument();
     expect(screen.getByText(/hear back by email, either way/)).toBeInTheDocument();
     expect(screen.queryByText(/two weeks/)).toBeNull();
@@ -112,8 +114,73 @@ describe("StatusPage", () => {
       }),
     );
     render(<StatusPage />);
-    expect(await screen.findByText(/6 answered, 2 timed out/)).toBeInTheDocument();
-    expect(screen.queryByText(/8 of 8 answered/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/^Submitted Jul 24, /)).toBeInTheDocument();
+    // a completed quiz never shows an answered/total pair: it reads as a score
+    expect(screen.queryByText(/\d+ of \d+/)).toBeNull();
+    expect(screen.queryByText(/answered/)).toBeNull();
+  });
+
+  it("without a submit time the completed step says how many questions are done", async () => {
+    mocked.status.mockResolvedValue(
+      makeStatus({
+        quiz: { status: "completed", answered: 8, timed_out: 0, total: 8, completed_at: null },
+      }),
+    );
+    render(<StatusPage />);
+    expect(await screen.findByText("8 questions done - all answered in time")).toBeInTheDocument();
+    expect(screen.queryByText(/\d+ of \d+/)).toBeNull();
+  });
+
+  it("an offer gets its own current step and no decision date", async () => {
+    mocked.status.mockResolvedValue(makeStatus({ stage: "offer", decision_overdue: true }));
+    render(<StatusPage />);
+    const title = await screen.findByText("Offer stage");
+    expect(title).toHaveClass("text-brand-text");
+    expect(title.closest("[data-step]")).toHaveAttribute("aria-current", "step");
+    expect(screen.getByText("The team will be in touch by email about next steps.")).toBeInTheDocument();
+    expect(screen.getByText("Reviewed")).toBeInTheDocument();
+    expect(screen.queryByText("Under review")).toBeNull();
+    expect(screen.queryByText(/expected by|running late|planned for/)).toBeNull();
+    expect(screen.queryByText("Decision")).toBeNull();
+    expect(screen.queryByText(/accepted|salary|€|\$/i)).toBeNull();
+    expect(document.querySelectorAll('[aria-current="step"]')).toHaveLength(1);
+  });
+
+  it("interview stage without a round says a time will come by email", async () => {
+    mocked.status.mockResolvedValue(makeStatus({ stage: "interview", interviews: [] }));
+    render(<StatusPage />);
+    const title = await screen.findByText("Interview");
+    expect(title).toHaveClass("text-brand-text");
+    expect(title.closest("[data-step]")).toHaveAttribute("aria-current", "step");
+    expect(screen.getByText("The team will send you a time by email.")).toBeInTheDocument();
+    // the review waits behind the interview: one current step
+    expect(screen.getByText("Review")).toHaveClass("text-g500");
+    expect(screen.queryByText("Under review")).toBeNull();
+    expect(document.querySelectorAll('[aria-current="step"]')).toHaveLength(1);
+  });
+
+  it("a current assessment and a current interview round use the brand text", async () => {
+    mocked.status.mockResolvedValue(
+      makeStatus({
+        stage: "interview",
+        quiz: { status: "pending", answered: 0, timed_out: 0, total: 8, completed_at: null, url: "/q/x" },
+        interviews: [
+          {
+            round_number: 1,
+            status: "pending",
+            completed: false,
+            title: "Hiring manager interview",
+            scheduled_start: null,
+            duration_minutes: 30,
+          },
+        ],
+      }),
+    );
+    render(<StatusPage />);
+    expect(await screen.findByText("Assessment")).toHaveClass("text-brand-text");
+    expect(screen.getByText("Interview")).toHaveClass("text-brand-text");
+    // a booked or pending round already exists: no extra "send you a time" step
+    expect(screen.queryByText("The team will send you a time by email.")).toBeNull();
   });
 
   it("lists interview rounds in order with their state", async () => {
@@ -164,9 +231,9 @@ describe("StatusPage", () => {
     render(<StatusPage />);
     expect(await screen.findByText("Interview")).toBeInTheDocument();
     expect(screen.getByText(/30 min/)).toBeInTheDocument();
-    // the viewer's own clock plus its short zone name ("Jan 5, 1:00 PM UTC")
+    // weekday, the viewer's own clock and its short zone name ("Tue, Jan 5, 1:00 PM UTC")
     expect(screen.getByText(/30 min/).textContent).toMatch(
-      /^Jan \d{1,2}, \d{1,2}:\d{2}( [AP]M)? \S+ · 30 min$/,
+      /^\w{3}, Jan \d{1,2}, \d{1,2}:\d{2}( [AP]M)? \S+ · 30 min$/,
     );
     expect(screen.queryByText(/round/)).toBeNull();
   });
@@ -224,6 +291,66 @@ describe("StatusPage", () => {
       expect(reschedule).toHaveAttribute("href", "https://jobs.example/interview/int-tok");
       expect(screen.getByText("Team interview")).toBeInTheDocument();
       expect(currentSteps(container)).toEqual(["interview-1"]);
+    });
+
+    it("a booked video interview reads with its weekday and offers Join and Add to calendar", async () => {
+      mocked.status.mockResolvedValue(
+        makeStatus({
+          interviews: [
+            {
+              round_number: 1,
+              status: "booked",
+              completed: false,
+              title: "Team interview",
+              scheduled_start: "2027-01-05T13:00:00Z",
+              duration_minutes: 45,
+              url: "https://jobs.example/interview/int-tok",
+              location: "https://meet.example.com/abc-def",
+              calendar_url: "/api/v1/public/interviews/int-tok/invite.ics",
+            },
+          ],
+        }),
+      );
+      render(<StatusPage />);
+      const join = await screen.findByRole("link", { name: "Join the call" });
+      expect(join).toHaveAttribute("href", "https://meet.example.com/abc-def");
+      expect(screen.getByRole("link", { name: "Add to calendar" })).toHaveAttribute(
+        "href",
+        "/api/v1/public/interviews/int-tok/invite.ics",
+      );
+      expect(screen.getByRole("link", { name: "Reschedule" })).toBeInTheDocument();
+      const weekday = new Date("2027-01-05T13:00:00Z").toLocaleDateString("en-US", {
+        weekday: "short",
+      });
+      expect(
+        screen.getByText(
+          (text) => text.startsWith(`${weekday}, Jan 5`) && text.endsWith("45 min · Video call"),
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("a booked room interview shows the room as text, with no Join link", async () => {
+      mocked.status.mockResolvedValue(
+        makeStatus({
+          interviews: [
+            {
+              round_number: 1,
+              status: "booked",
+              completed: false,
+              title: "Team interview",
+              scheduled_start: "2027-01-05T13:00:00Z",
+              duration_minutes: 45,
+              url: "https://jobs.example/interview/int-tok",
+              location: "Room 2, 3rd floor",
+              calendar_url: "/api/v1/public/interviews/int-tok/invite.ics",
+            },
+          ],
+        }),
+      );
+      render(<StatusPage />);
+      expect(await screen.findByText(/45 min · Room 2, 3rd floor$/)).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Join the call" })).toBeNull();
+      expect(screen.getByRole("link", { name: "Add to calendar" })).toBeInTheDocument();
     });
 
     it("once the interview is over only the review is current", async () => {
@@ -387,11 +514,18 @@ describe("StatusPage", () => {
     mocked.status.mockResolvedValue(makeStatus({ stage: "withdrawn" }));
     await userEvent.click(screen.getByRole("button", { name: /Yes, withdraw/ }));
     await waitFor(() => expect(mocked.withdraw).toHaveBeenCalledWith("status-tok"));
-    expect(await screen.findByText(/Withdrawn at your request/)).toBeInTheDocument();
+    const withdrawnTitle = await screen.findByText(/Withdrawn at your request/);
+    // the timeline ends on a filled neutral marker, not an empty circle
+    expect(
+      withdrawnTitle.closest("[data-step]")?.querySelector('[data-marker="final"]'),
+    ).not.toBeNull();
     expect(screen.queryByRole("button", { name: "Withdraw application" })).toBeNull();
     const done = screen.getByRole("status");
     expect(done).toHaveTextContent("Your application is withdrawn. ACME Ganek has been told.");
     await waitFor(() => expect(done).toHaveFocus());
+    // said once: no repeat in the timeline or the data paragraph
+    expect(screen.getAllByText(/has been told/)).toHaveLength(1);
+    expect(screen.getAllByText(/Your application is withdrawn/)).toHaveLength(1);
   });
 
   it("Keep my application closes the confirm, sends nothing and returns focus", async () => {
@@ -416,7 +550,7 @@ describe("StatusPage", () => {
 
   it("shows the expired-link dead end with the email form on 404", async () => {
     const { ApiError } = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
-    mocked.status.mockRejectedValue(new ApiError(404, "Not found"));
+    mocked.status.mockRejectedValue(new ApiError(404, "Status link expired"));
     render(<StatusPage />);
     expect(
       await screen.findByRole("heading", { name: "This link has expired or is incomplete" }),
@@ -425,6 +559,54 @@ describe("StatusPage", () => {
     expect(screen.getByText(/Your application is not affected\./)).toBeInTheDocument();
     expect(screen.getByLabelText("Email you applied with")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Email me fresh links" })).toBeInTheDocument();
+  });
+
+  it("only a genuine expired link says the application is not affected", async () => {
+    const { ApiError } = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+    mocked.status.mockRejectedValue(new ApiError(404, "Application not found"));
+    render(<StatusPage />);
+    expect(
+      await screen.findByText(/Enter the email you applied with and we'll send you fresh links/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Your application is not affected/)).toBeNull();
+  });
+
+  it("a refused address says so on the field and keeps focus on the button", async () => {
+    const { ApiError } = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+    mocked.status.mockRejectedValue(new ApiError(404, "Not found"));
+    mocked.requestLinks.mockRejectedValue(new ApiError(422, "value is not a valid email"));
+    const user = userEvent.setup();
+    render(<StatusPage />);
+    const input = await screen.findByLabelText("Email you applied with");
+    await user.type(input, "name@gmail");
+    const button = screen.getByRole("button", { name: "Email me fresh links" });
+    await user.click(button);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Check the email address - it doesn't look complete.");
+    expect(alert).not.toHaveTextContent(/Try again in a moment/);
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAttribute("aria-describedby", alert.id);
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveFocus();
+    // typing a correction clears the invalid state
+    await user.type(input, ".com");
+    expect(input).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("marks the button busy without disabling it while sending", async () => {
+    const { ApiError } = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+    mocked.status.mockRejectedValue(new ApiError(404, "Not found"));
+    mocked.requestLinks.mockReturnValue(new Promise(() => {}));
+    const user = userEvent.setup();
+    render(<StatusPage />);
+    await user.type(await screen.findByLabelText("Email you applied with"), "marta@example.com");
+    await user.click(screen.getByRole("button", { name: "Email me fresh links" }));
+    const busy = await screen.findByRole("button", { name: "Sending..." });
+    expect(busy).toHaveAttribute("aria-disabled", "true");
+    expect(busy).not.toBeDisabled();
+    expect(busy).toHaveFocus();
+    await user.click(busy);
+    expect(mocked.requestLinks).toHaveBeenCalledTimes(1);
   });
 
   it("mails fresh links and shows the neutral confirmation", async () => {
@@ -436,7 +618,7 @@ describe("StatusPage", () => {
     await user.type(await screen.findByLabelText("Email you applied with"), " marta@example.com ");
     await user.click(screen.getByRole("button", { name: "Email me fresh links" }));
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "If that address has an open application, we've emailed your links.",
+      "If we have an application from that address, we've emailed your links.",
     );
     expect(mocked.requestLinks).toHaveBeenCalledWith("status-tok", "marta@example.com");
     expect(screen.queryByLabelText("Email you applied with")).toBeNull();
@@ -472,10 +654,27 @@ describe("StatusPage privacy actions", () => {
     expect(link).toHaveAttribute("href", "https://jobs.example/c/acme/privacy");
   });
 
-  it("request-a-copy posts and shows the receipt", async () => {
+  it("links the single-mode notice the server resolves, unchanged", async () => {
+    mocked.status.mockResolvedValue(makeStatus({ privacy_url: "https://careers.acme.test/privacy" }));
+    render(<StatusPage />);
+    await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
+    expect(screen.getByRole("link", { name: "privacy notice" })).toHaveAttribute(
+      "href",
+      "https://careers.acme.test/privacy",
+    );
+  });
+
+  it("request-a-copy asks first, then posts and shows the receipt", async () => {
     render(<StatusPage />);
     await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
     await userEvent.click(screen.getByRole("button", { name: "Request a copy of my data" }));
+    expect(mocked.requestData).not.toHaveBeenCalled(); // asks first, like deletion
+    const panel = screen.getByRole("group", {
+      name: "Ask ACME Ganek for a copy of your data?",
+    });
+    expect(panel).toHaveTextContent("They reply within a month by email.");
+    expect(within(panel).getByRole("button", { name: "Not now" })).toHaveFocus();
+    await userEvent.click(within(panel).getByRole("button", { name: "Ask for a copy" }));
     await waitFor(() => expect(mocked.requestData).toHaveBeenCalledWith("status-tok"));
     expect(await screen.findByRole("status")).toHaveTextContent(
       "We've sent your request to ACME Ganek. They'll respond within a month.",
@@ -499,6 +698,25 @@ describe("StatusPage privacy actions", () => {
     const receipt = await screen.findByRole("status");
     expect(receipt).toHaveTextContent("We've sent your request to ACME Ganek.");
     await waitFor(() => expect(receipt).toHaveFocus());
+  });
+
+  it("Esc in a confirm panel keeps, sends nothing and returns focus", async () => {
+    render(<StatusPage />);
+    await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
+    await userEvent.click(screen.getByRole("button", { name: "Request a copy of my data" }));
+    await userEvent.keyboard("{Escape}");
+    expect(mocked.requestData).not.toHaveBeenCalled();
+    expect(screen.queryByRole("group")).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Request a copy of my data" })).toHaveFocus(),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Withdraw application" }));
+    await userEvent.keyboard("{Escape}");
+    expect(mocked.withdraw).not.toHaveBeenCalled();
+    expect(screen.queryByRole("group", { name: "Withdraw your application?" })).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Withdraw application" })).toHaveFocus(),
+    );
   });
 
   it("Keep my data closes the deletion confirm without a request", async () => {
@@ -550,7 +768,7 @@ describe("StatusPage privacy actions", () => {
     await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
     const link = screen.getByRole("link", { name: "privacy notice" });
     expect(link.closest("p")).toHaveTextContent(
-      "Your application is withdrawn. ACME Ganek keeps your data for up to 6 months, as described in the privacy notice, then deletes it. You can ask for deletion sooner.",
+      "ACME Ganek keeps your data for up to 6 months, as described in the privacy notice, then deletes it. You can ask for deletion sooner.",
     );
     expect(screen.queryByText(/kept for the period described/)).toBeNull();
   });
@@ -560,6 +778,7 @@ describe("StatusPage privacy actions", () => {
     render(<StatusPage />);
     await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
     await userEvent.click(screen.getByRole("button", { name: "Request a copy of my data" }));
+    await userEvent.click(screen.getByRole("button", { name: "Ask for a copy" }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("We couldn't send your request just now.");
     expect(screen.queryByText(/Internal Server Error/)).toBeNull();
@@ -598,7 +817,9 @@ describe("StatusPage privacy actions", () => {
       expect(
         await screen.findByRole("heading", { name: "Please upload your CV again" }),
       ).toBeInTheDocument();
-      expect(screen.getByText(/virus scanner flagged the file you sent/)).toBeInTheDocument();
+      // action and reassurance first; the scanner only in the secondary clause
+      expect(screen.getByText(/We couldn't open your CV safely/)).toBeInTheDocument();
+      expect(screen.getByText(/virus scanner flagged the file/)).toBeInTheDocument();
       // the signature is for the team; the page never names it
       expect(screen.queryByText(/eicar/i)).toBeNull();
 
@@ -635,14 +856,56 @@ describe("StatusPage privacy actions", () => {
 
     it("shows a failed replacement in the card", async () => {
       const upload = vi.spyOn(publicApply, "uploadCv").mockResolvedValue(undefined);
-      mocked.replaceCv.mockRejectedValue(new Error("CV must be a PDF"));
+      mocked.replaceCv.mockRejectedValue(new ApiError(422, "raw server detail"));
       render(<StatusPage />);
       await screen.findByRole("heading", { name: "Please upload your CV again" });
       const file = new File(["%PDF-1.4"], "fresh.pdf", { type: "application/pdf" });
       await userEvent.upload(screen.getByLabelText("Upload a new CV (PDF)"), file);
-      expect(await screen.findByRole("alert")).toHaveTextContent("CV must be a PDF");
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "We couldn't read that file as a PDF. Export your CV as a fresh PDF and try again.",
+      );
+      // never the server's own detail string
+      expect(screen.queryByText(/raw server detail/)).toBeNull();
       expect(screen.getByRole("heading", { name: "Please upload your CV again" })).toBeInTheDocument();
       upload.mockRestore();
+    });
+
+    it("labels the flagged file and waits for the new CV in the timeline", async () => {
+      render(<StatusPage />);
+      await screen.findByRole("heading", { name: "Please upload your CV again" });
+      expect(screen.getByText("marta-vidal-cv.pdf - needs a new copy")).toBeInTheDocument();
+      expect(screen.getByText("Waiting for your new CV")).toBeInTheDocument();
+      expect(screen.queryByText("Under review")).toBeNull();
+      expect(screen.queryByText(/is looking at your application/)).toBeNull();
+    });
+
+    it.each([
+      [409, "This page no longer needs a new CV. Reload it to see where your application stands."],
+      [413, "Your CV is larger than 10 MB. Export a smaller PDF and try again."],
+      [422, "We couldn't read that file as a PDF. Export your CV as a fresh PDF and try again."],
+      [429, "Too many tries. Wait a minute, then try again."],
+      [500, "The upload didn't go through. Try again in a moment."],
+    ])("maps a %i to written copy", async (code, copy) => {
+      const upload = vi.spyOn(publicApply, "uploadCv").mockResolvedValue(undefined);
+      mocked.replaceCv.mockRejectedValue(new ApiError(code, "server detail"));
+      render(<StatusPage />);
+      await screen.findByRole("heading", { name: "Please upload your CV again" });
+      const file = new File(["%PDF-1.4"], "fresh.pdf", { type: "application/pdf" });
+      await userEvent.upload(screen.getByLabelText("Upload a new CV (PDF)"), file);
+      expect(await screen.findByRole("alert")).toHaveTextContent(copy);
+      upload.mockRestore();
+    });
+
+    it("lets Tab skip the hidden file input", async () => {
+      render(<StatusPage />);
+      await screen.findByRole("heading", { name: "Please upload your CV again" });
+      const input = screen.getByLabelText("Upload a new CV (PDF)");
+      expect(input).toHaveAttribute("tabindex", "-1");
+      const button = screen.getByRole("button", { name: "Choose a new PDF" });
+      const user = userEvent.setup();
+      button.focus();
+      await user.tab({ shift: true });
+      expect(input).not.toHaveFocus();
     });
 
     it("does not show the card when no new CV is needed", async () => {
@@ -695,6 +958,9 @@ describe("StatusPage loading and load errors", () => {
     expect(screen.queryByText(/Internal Server Error/)).toBeNull();
     expect(screen.queryByLabelText("Loading your application")).toBeNull();
     expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+    // nothing is coming: no placeholder pills in the header either
+    expect(screen.getByTestId("status-header")).toBeEmptyDOMElement();
+    await waitFor(() => expect(document.title).toBe("Your application"));
   });
 
   it("Retry refetches and shows the application", async () => {
@@ -722,5 +988,88 @@ describe("StatusPage loading and load errors", () => {
       "Your application already has a decision, so it can't be withdrawn.",
     );
     expect(await screen.findByText(/Decision made - check your email/)).toBeInTheDocument();
+  });
+});
+
+describe("StatusPage company identity", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    document.title = "Ganek";
+  });
+
+  it("shows the company logo when the branding page has one", async () => {
+    mocked.status.mockResolvedValue(makeStatus({ logo_url: "https://cdn.example/acme.png" }));
+    render(<StatusPage />);
+    const logo = await screen.findByTestId("company-logo");
+    expect(logo).toHaveAttribute("src", "https://cdn.example/acme.png");
+    expect(screen.queryByTestId("company-letter")).not.toBeInTheDocument();
+  });
+
+  it("falls back to the letter tile without a logo", async () => {
+    mocked.status.mockResolvedValue(makeStatus());
+    render(<StatusPage />);
+    expect(await screen.findByTestId("company-letter")).toHaveTextContent("A");
+    expect(screen.queryByTestId("company-logo")).not.toBeInTheDocument();
+  });
+
+  it("names the job and the company in the tab title", async () => {
+    mocked.status.mockResolvedValue(makeStatus());
+    render(<StatusPage />);
+    await waitFor(() =>
+      expect(document.title).toBe(
+        "Your application - Senior Frontend Engineer at ACME Ganek",
+      ),
+    );
+  });
+
+  it("the company name links back to the careers page", async () => {
+    mocked.status.mockResolvedValue(makeStatus());
+    render(<StatusPage />);
+    const link = await screen.findByRole("link", { name: "ACME Ganek" });
+    expect(link).toHaveAttribute("href", "https://jobs.example/c/acme");
+    expect(within(screen.getByTestId("status-header")).getByRole("link")).toBe(link);
+  });
+
+  it("says where questions go: reply to an email, or the contact address", async () => {
+    mocked.status.mockResolvedValue(makeStatus());
+    const { unmount } = render(<StatusPage />);
+    expect(
+      await screen.findByText("Questions? Reply to any email from ACME Ganek."),
+    ).toBeInTheDocument();
+    unmount();
+    mocked.status.mockResolvedValue(makeStatus({ contact_email: "people@acme.example" }));
+    render(<StatusPage />);
+    const mail = await screen.findByRole("link", { name: "people@acme.example" });
+    expect(mail).toHaveAttribute("href", "mailto:people@acme.example");
+    expect(screen.queryByText(/Reply to any email/)).toBeNull();
+  });
+
+  it("the tab says Your application while loading and on a dead link", async () => {
+    mocked.status.mockImplementationOnce(() => new Promise<ApplicationStatus>(() => {}));
+    const { unmount } = render(<StatusPage />);
+    await waitFor(() => expect(document.title).toBe("Your application"));
+    unmount();
+    document.title = "Ganek";
+    const { ApiError } = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+    mocked.status.mockRejectedValueOnce(new ApiError(404, "Not found"));
+    render(<StatusPage />);
+    await screen.findByRole("heading", { name: /This link has expired/ });
+    await waitFor(() => expect(document.title).toBe("Your application"));
+  });
+
+  it("says Your application once, not again in the header", async () => {
+    mocked.status.mockResolvedValue(makeStatus());
+    render(<StatusPage />);
+    await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
+    expect(within(screen.getByTestId("status-header")).queryByText("Application")).toBeNull();
+    expect(screen.getByText("Your application")).toBeInTheDocument();
+  });
+
+  it("passes the branding page's corner radius to the page", async () => {
+    mocked.status.mockResolvedValue(makeStatus({ brand_radius: "sharp" }));
+    render(<StatusPage />);
+    await screen.findByTestId("company-letter");
+    const main = screen.getByRole("main");
+    expect(main.style.getPropertyValue("--radius-lg")).toBe("6px");
   });
 });

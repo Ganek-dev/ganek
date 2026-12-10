@@ -297,6 +297,7 @@ def send_rejection(
     company_name: str,
     careers_url: str,
     completed_assessment: bool,
+    status_url: str | None = None,
     controller_name: str | None = None,
     privacy_url: str | None = None,
     template_id: str | None = None,
@@ -320,6 +321,7 @@ def send_rejection(
             "company_name": company_name,
             "careers_url": careers_url,
             "completed_assessment": completed_assessment,
+            "status_url": status_url,
             "controller_name": controller_name,
             "privacy_url": privacy_url,
         },
@@ -655,35 +657,60 @@ def send_interview_cancelled(
     sequence: int | None = None,
     interviewer_name: str | None = None,
     interviewer_email: str | None = None,
+    # the candidate cancelled it themselves: a confirmation, not news
+    cancelled_by_candidate: bool = False,
 ) -> None:
     """Interview request withdrawn/cancelled notice (neutral, no brand accent)."""
     safe_candidate = escape(candidate_name)
     safe_job = escape(job_title)
     safe_company = escape(company_name)
-    subject = f"Interview cancelled - {job_title} at {company_name}"
     when_text = ""
     if start is not None and timezone is not None:
         when_text = f" ({_local_when(start, timezone)}, {timezone})"
 
-    body = (
-        f"Hi {candidate_name},\n"
-        f"\n"
-        f"The scheduled interview for the {job_title} position at\n"
-        f"{company_name}{when_text} has been cancelled. If a new time is needed,\n"
-        f"you'll receive a fresh scheduling link.\n"
-        f"\n"
-        f"- {company_name} (via Ganek)\n" + _privacy_text(privacy_url)
-    )
-    content = (
-        '<h1 style="margin: 22px 0 0; font-size: 22px; line-height: 1.25; font-weight: 600;">'
-        "Interview cancelled</h1>"
-        + _paragraph(
-            f"Hi {safe_candidate} - the scheduled interview for the "
-            f'<b style="font-weight: 600;">{safe_job}</b> position at {safe_company}'
-            f"{escape(when_text)} has been cancelled."
+    if cancelled_by_candidate:
+        told = interviewer_name or company_name
+        subject = f"You cancelled your interview - {job_title} at {company_name}"
+        body = (
+            f"Hi {candidate_name},\n"
+            f"\n"
+            f"You cancelled the interview for the {job_title} position at\n"
+            f"{company_name}{when_text}. {told} has been told.\n"
+            f"Remove it from your calendar if it's still there.\n"
+            f"\n"
+            f"- {company_name} (via Ganek)\n" + _privacy_text(privacy_url)
         )
-        + _paragraph("If a new time is needed, you'll receive a fresh scheduling link.")
-    )
+        content = (
+            '<h1 style="margin: 22px 0 0; font-size: 22px; line-height: 1.25; font-weight: 600;">'
+            "You cancelled your interview</h1>"
+            + _paragraph(
+                f"Hi {safe_candidate} - you cancelled the interview for the "
+                f'<b style="font-weight: 600;">{safe_job}</b> position at {safe_company}'
+                f"{escape(when_text)}. {escape(told)} has been told."
+            )
+            + _paragraph("Remove it from your calendar if it's still there.")
+        )
+    else:
+        subject = f"Interview cancelled - {job_title} at {company_name}"
+        body = (
+            f"Hi {candidate_name},\n"
+            f"\n"
+            f"The scheduled interview for the {job_title} position at\n"
+            f"{company_name}{when_text} has been cancelled. If a new time is needed,\n"
+            f"you'll receive a fresh scheduling link.\n"
+            f"\n"
+            f"- {company_name} (via Ganek)\n" + _privacy_text(privacy_url)
+        )
+        content = (
+            '<h1 style="margin: 22px 0 0; font-size: 22px; line-height: 1.25; font-weight: 600;">'
+            "Interview cancelled</h1>"
+            + _paragraph(
+                f"Hi {safe_candidate} - the scheduled interview for the "
+                f'<b style="font-weight: 600;">{safe_job}</b> position at {safe_company}'
+                f"{escape(when_text)} has been cancelled."
+            )
+            + _paragraph("If a new time is needed, you'll receive a fresh scheduling link.")
+        )
     html = _card_html(
         bar_color=NEUTRAL_BAR,
         brand=DEFAULT_BRAND_PRIMARY,
@@ -806,6 +833,15 @@ def send_interview_cancelled_interviewer(
     send_email(to=to, subject=subject, body=body, html=html, ref=ref, calendar=calendar)
 
 
+def _join_url(location: str) -> str | None:
+    """The location when it is a single web link (a video call), else None:
+    a room or an address stays plain text."""
+    candidate = location.strip()
+    if candidate.startswith(("https://", "http://")) and not any(c.isspace() for c in candidate):
+        return candidate
+    return None
+
+
 def send_interview_reminder(
     *,
     to: str,
@@ -816,6 +852,7 @@ def send_interview_reminder(
     start: datetime,
     timezone: str,
     location: str,
+    booking_url: str,
     brand_primary: str | None,
     controller_name: str | None = None,
     privacy_url: str | None = None,
@@ -823,7 +860,9 @@ def send_interview_reminder(
     interviewer_name: str | None = None,
 ) -> None:
     """T-24h reminder for a booked interview (D7 arq job), in the
-    candidate's zone when the booking page sent one (0061)."""
+    candidate's zone when the booking page sent one (0061). The mail most
+    likely to prompt a change, so it carries the booking page, and a Join
+    button when the location is a video-call link."""
     brand = brand_primary or DEFAULT_BRAND_PRIMARY
     brand_fg = _brand_foreground(brand)
     safe_candidate = escape(candidate_name)
@@ -836,6 +875,7 @@ def send_interview_reminder(
         interviewer_name=interviewer_name,
     )
     subject = f"Reminder: your interview at {company_name} is coming up"
+    join = _join_url(location)
 
     body = (
         f"Hi {candidate_name},\n"
@@ -844,8 +884,11 @@ def send_interview_reminder(
         f"{company_name}: {when} ({zone}).\n"
         + (f"{zone_note}\n" if zone_note else "")
         + "\n"
-        + (f"Where: {location}\n\n" if location else "")
-        + f"Good luck!\n"
+        + (f"Join the call: {join}\n\n" if join else "")
+        + (f"Where: {location}\n\n" if location and not join else "")
+        + f"Change or cancel the time: {booking_url}\n"
+        f"\n"
+        f"Good luck!\n"
         f"- {company_name} (via Ganek)\n" + _privacy_text(privacy_url)
     )
     content = (
@@ -857,7 +900,20 @@ def send_interview_reminder(
             f'<span style="font-family: monospace; font-size: 12px;">({escape(zone)})</span>.'
         )
         + (_paragraph(escape(zone_note)) if zone_note else "")
-        + (_paragraph(f"Where: {escape(location)}") if location else "")
+        + (_paragraph(f"Where: {escape(location)}") if location and not join else "")
+        + (
+            f'<a href="{escape(join)}" style="margin-top: 22px; display: block; '
+            f"text-align: center; height: 46px; line-height: 46px; "
+            f"background: {brand}; color: {brand_fg}; "
+            f'border-radius: 10px; font-size: 15px; font-weight: 600; text-decoration: none;">'
+            f"Join the call</a>"
+            if join
+            else ""
+        )
+        + _paragraph(
+            f'Need another time? <a href="{escape(booking_url)}" style="color: inherit; '
+            f'font-weight: 600;">Change or cancel the time</a>.'
+        )
     )
     html = _card_html(
         bar_color=brand,
