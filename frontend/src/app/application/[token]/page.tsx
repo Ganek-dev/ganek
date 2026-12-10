@@ -684,7 +684,18 @@ export default function StatusPage() {
               </span>
             ),
           }
-        : waiting
+        : status.cv_reupload_requested
+          ? {
+              key: "review",
+              state: waiting ? "upcoming" : "current",
+              title: "Waiting for your new CV",
+              detail: (
+                <span className="max-w-[380px] text-[13.5px] leading-5 text-g600">
+                  {`${status.company_name} reviews your application once your new CV is in. You'll hear back by email, either way.`}
+                </span>
+              ),
+            }
+          : waiting
           ? {
               key: "review",
               state: "upcoming",
@@ -772,7 +783,10 @@ export default function StatusPage() {
           {status.cv_filename !== null ? (
             <>
               <span aria-hidden>·</span>
-              <span>{status.cv_filename}</span>
+              <span>
+                {status.cv_filename}
+                {status.cv_reupload_requested ? " - needs a new copy" : ""}
+              </span>
             </>
           ) : null}
         </div>
