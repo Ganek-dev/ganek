@@ -81,6 +81,7 @@ function detail(over: Partial<ReviewApplicationOut> = {}): ReviewApplicationOut 
     application_id: "a1",
     candidate_name: "Ada Lovelace",
     job_title: "Backend Engineer",
+    job_url: null,
     stage_label: "Offer",
     has_cv: true,
     screening_answers: [{ prompt: "Work permit?", answer: "Needs sponsorship" }],
@@ -90,9 +91,9 @@ function detail(over: Partial<ReviewApplicationOut> = {}): ReviewApplicationOut 
       total: 8,
       timed_out: 2,
       questions: [
-        { prompt: "What is a mutex?", outcome: "correct" },
-        { prompt: "Explain CAP", outcome: "wrong" },
-        { prompt: "Big-O of sort", outcome: "timed_out" },
+        { prompt: "What is a mutex?", tag: "concurrency", difficulty: 2, outcome: "correct" },
+        { prompt: "Explain CAP", tag: "distributed", difficulty: 4, outcome: "wrong" },
+        { prompt: "Big-O of sort", tag: null, difficulty: 1, outcome: "timed_out" },
       ],
     },
     interview: {
@@ -146,6 +147,81 @@ describe("ReviewDetailPage", () => {
     expect(
       screen.getByText("Colleagues' scorecards appear after you submit yours."),
     ).toBeInTheDocument();
+  });
+
+  it("shows topic and difficulty per quiz row and no percentage", async () => {
+    mockedReview.get.mockResolvedValue(detail());
+    render(<ReviewDetailPage />);
+    await screen.findByRole("heading", { name: "Ada Lovelace" });
+    expect(screen.getByText("concurrency · Difficulty 2 of 5")).toBeInTheDocument();
+    expect(screen.getByText("distributed · Difficulty 4 of 5")).toBeInTheDocument();
+    expect(screen.getByText("Difficulty 1 of 5")).toBeInTheDocument();
+    expect(screen.queryByText("75%")).not.toBeInTheDocument();
+  });
+
+  it("renders backticks in a prompt as inline code", async () => {
+    mockedReview.get.mockResolvedValue(
+      detail({
+        quiz: {
+          score: 1,
+          correct: 1,
+          total: 1,
+          timed_out: 0,
+          questions: [
+            {
+              prompt: "What does `-p 8080:80` mean in `docker run`?",
+              tag: "docker",
+              difficulty: 2,
+              outcome: "correct",
+            },
+          ],
+        },
+      }),
+    );
+    const { container } = render(<ReviewDetailPage />);
+    await screen.findByRole("heading", { name: "Ada Lovelace" });
+    const codes = [...container.querySelectorAll("code")].map((node) => node.textContent);
+    expect(codes).toEqual(["-p 8080:80", "docker run"]);
+    expect(container.textContent).not.toContain("`");
+    expect(screen.getByText(/mean in/)).toHaveTextContent(
+      "What does -p 8080:80 mean in docker run?",
+    );
+  });
+
+  it("links the job title to the public job page in a new tab", async () => {
+    mockedReview.get.mockResolvedValue(
+      detail({ job_url: "https://careers.acme.example/jobs/backend" }),
+    );
+    render(<ReviewDetailPage />);
+    const link = await screen.findByRole("link", { name: /Backend Engineer/ });
+    expect(link).toHaveAttribute("href", "https://careers.acme.example/jobs/backend");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(link).toHaveTextContent("(opens in a new tab)");
+  });
+
+  it("shows the job title as plain text without a public page", async () => {
+    mockedReview.get.mockResolvedValue(detail());
+    render(<ReviewDetailPage />);
+    await screen.findByRole("heading", { name: "Ada Lovelace" });
+    expect(screen.queryByRole("link", { name: /Backend Engineer/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps comment line breaks and drops the own name from the own card", async () => {
+    const mine = card({
+      state: "submitted",
+      submitted_at: "2026-11-01T10:00:00Z",
+      recommendation: "yes",
+      comment: "Strong on SQL.\nShaky on caching.",
+      can_edit: false,
+    });
+    mockedReview.get.mockResolvedValue(detail({ mine, hidden_until_submitted: false }));
+    render(<ReviewDetailPage />);
+    expect(await screen.findByText("Recommendation: Yes")).toBeInTheDocument();
+    expect(screen.queryByText("Max Berger")).not.toBeInTheDocument();
+    const comment = screen.getByText(/Strong on SQL/);
+    expect(comment.textContent).toBe("Strong on SQL.\nShaky on caching.");
+    expect(comment).toHaveClass("whitespace-pre-line");
   });
 
   it("names the candidate in the tab title, and the scorecard before the read lands", async () => {
@@ -301,7 +377,30 @@ describe("ReviewDetailPage", () => {
     expect(screen.getByText("Strong yes")).toBeInTheDocument();
     expect(screen.getByLabelText("4 of 4")).toBeInTheDocument();
     expect(screen.queryByText(/appear after you submit/)).not.toBeInTheDocument();
+    expect(screen.queryByText("No colleague scorecards yet.")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Submit scorecard" })).not.toBeInTheDocument();
+  });
+
+  it("says no colleague scorecards yet after submitting when there are none", async () => {
+    const user = userEvent.setup();
+    const submitted = card({
+      state: "submitted",
+      submitted_at: "2026-11-01T10:00:00Z",
+      recommendation: "yes",
+      can_edit: true,
+    });
+    mockedReview.get
+      .mockResolvedValueOnce(detail())
+      .mockResolvedValueOnce(detail({ mine: submitted, hidden_until_submitted: false }));
+    mockedReview.list.mockResolvedValue([]);
+    mockedCards.submit.mockResolvedValue(submitted);
+    render(<ReviewDetailPage />);
+    await screen.findByRole("heading", { name: "Ada Lovelace" });
+    expect(screen.queryByText("No colleague scorecards yet.")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Yes" }));
+    await user.click(screen.getByRole("button", { name: "Submit scorecard" }));
+    expect(await screen.findByText("No colleague scorecards yet.")).toBeInTheDocument();
+    expect(screen.queryByText(/appear after you submit/)).not.toBeInTheDocument();
   });
 
   it("after submit focuses the heading, names the edit deadline and offers the next candidate", async () => {

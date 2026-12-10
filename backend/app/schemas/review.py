@@ -16,7 +16,13 @@ QuizOutcome = Literal["correct", "wrong", "timed_out", "unanswered"]
 
 
 class ReviewQuizQuestion(BaseModel):
+    """One served prompt and how it went. The topic tag and difficulty let a
+    reviewer tell an easy miss from a hard one; the options and the correct
+    key stay out."""
+
     prompt: str
+    tag: str | None
+    difficulty: int
     outcome: QuizOutcome
 
 
@@ -53,6 +59,8 @@ class ReviewApplicationOut(BaseModel):
     application_id: uuid.UUID
     candidate_name: str
     job_title: str
+    # the public job page while the job is published, else None
+    job_url: str | None
     stage_label: str
     # presigned on click via GET /review/applications/{id}/cv, so the link
     # never expires on an open tab and only a real open is logged

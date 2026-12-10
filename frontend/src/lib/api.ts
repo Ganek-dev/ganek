@@ -1111,7 +1111,14 @@ export interface ReviewQuizSummary {
   correct: number;
   total: number;
   timed_out: number;
-  questions: { prompt: string; outcome: ReviewQuizOutcome }[];
+  /** tag = the question's topic (first tag), difficulty 1-5; never the
+   * options or the correct key */
+  questions: {
+    prompt: string;
+    tag: string | null;
+    difficulty: number;
+    outcome: ReviewQuizOutcome;
+  }[];
 }
 
 export interface ReviewInterview {
@@ -1139,6 +1146,8 @@ export interface ReviewApplicationOut {
   application_id: string;
   candidate_name: string;
   job_title: string;
+  /** the public job page while the job is published, else null */
+  job_url: string | null;
   stage_label: string;
   /** the link itself is minted on click by review.cv, never at page load */
   has_cv: boolean;
