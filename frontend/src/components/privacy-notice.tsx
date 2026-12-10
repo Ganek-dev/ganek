@@ -14,9 +14,16 @@ function months(n: number): string {
 }
 
 const h2Cls = "font-heading text-[17px] font-semibold tracking-[-0.01em]";
-const pCls = "mt-2 text-[14.5px] leading-[22px] text-g600";
-const liCls = "text-[14.5px] leading-[22px] text-g600";
+// max-w-prose (65ch) keeps body lines near 75 characters on wide screens.
+const pCls = "mt-2 max-w-prose text-[14.5px] leading-[22px] text-g600";
+const liCls = "max-w-prose text-[14.5px] leading-[22px] text-g600";
 const termCls = "font-medium text-foreground";
+const shortLinkCls = "font-medium text-foreground underline underline-offset-2";
+
+/** A legal citation that never wraps mid-token ("art. 6(1)(f)"). */
+function Cite({ children }: { children: string }) {
+  return <span className="whitespace-nowrap">{children}</span>;
+}
 
 export function PrivacyNotice({
   notice,
@@ -33,27 +40,39 @@ export function PrivacyNotice({
     >
       <div className="mx-auto max-w-[720px] px-5 pt-10 pb-14 sm:px-6">
         <header className="flex items-center gap-2.5">
-          {notice.logo_url ? (
-            // eslint-disable-next-line @next/next/no-img-element -- served by the instance's own API
-            <img
-              src={notice.logo_url}
-              alt=""
-              className="h-7 w-7 rounded-md bg-white object-contain"
-            />
-          ) : (
-            <span
-              aria-hidden
-              className="flex h-7 w-7 items-center justify-center rounded-md text-[13px] font-bold"
-              style={{
-                background: "var(--brand-primary)",
-                color: "var(--brand-primary-foreground)",
-              }}
-            >
-              {notice.company_name.charAt(0).toUpperCase()}
-            </span>
-          )}
-          <span className="text-sm font-semibold">{notice.company_name}</span>
-          <span className="ml-auto font-mono text-[11px] text-g500">Careers · Privacy</span>
+          <Link href={backHref} className="flex min-w-0 items-center gap-2.5 rounded-md">
+            {notice.logo_url ? (
+              // eslint-disable-next-line @next/next/no-img-element -- served by the instance's own API
+              <img
+                src={notice.logo_url}
+                alt=""
+                className="h-7 w-7 rounded-md bg-white object-contain"
+              />
+            ) : (
+              <span
+                aria-hidden
+                className="flex h-7 w-7 items-center justify-center rounded-md text-[13px] font-bold"
+                style={{
+                  background: "var(--brand-primary)",
+                  color: "var(--brand-primary-foreground)",
+                }}
+              >
+                {notice.company_name.charAt(0).toUpperCase()}
+              </span>
+            )}
+            <span className="truncate text-sm font-semibold">{notice.company_name}</span>
+          </Link>
+          <nav aria-label="Breadcrumb" className="ml-auto shrink-0">
+            <ol className="flex items-center gap-1.5 font-mono text-[11px] text-g500">
+              <li>
+                <Link href={backHref} className="underline underline-offset-2">
+                  Careers
+                </Link>
+              </li>
+              <li aria-hidden>·</li>
+              <li aria-current="page">Privacy</li>
+            </ol>
+          </nav>
         </header>
 
         <h1 className="mt-8 font-heading text-[26px] leading-[1.2] font-semibold tracking-[-0.01em]">
@@ -64,6 +83,44 @@ export function PrivacyNotice({
           applications made on this careers site. The site runs on Ganek, an open-source
           hiring platform.
         </p>
+
+        <section
+          aria-labelledby="in-short"
+          className="mt-5 max-w-prose rounded-lg border-[1.5px] border-edge px-4 py-3.5"
+        >
+          <h2 id="in-short" className="text-[13px] font-semibold tracking-[0.02em] text-g500">
+            In short
+          </h2>
+          <dl className="mt-2 space-y-2 text-[14px] leading-[21px] text-g600">
+            <div>
+              <dt className="inline font-medium text-foreground">Who holds your data: </dt>
+              <dd className="inline">
+                {notice.legal_name}.{" "}
+                <a href="#who-sees" className={shortLinkCls}>
+                  Who sees it
+                </a>
+              </dd>
+            </div>
+            <div>
+              <dt className="inline font-medium text-foreground">How long: </dt>
+              <dd className="inline">
+                {months(notice.retention_months)} after a decision.{" "}
+                <a href="#retention" className={shortLinkCls}>
+                  How long it&apos;s kept
+                </a>
+              </dd>
+            </div>
+            <div>
+              <dt className="inline font-medium text-foreground">A copy or deletion: </dt>
+              <dd className="inline">
+                ask any time.{" "}
+                <a href="#rights" className={shortLinkCls}>
+                  Your rights
+                </a>
+              </dd>
+            </div>
+          </dl>
+        </section>
 
         {notice.privacy_policy_url ? (
           <a
@@ -117,29 +174,29 @@ export function PrivacyNotice({
           <ul className="mt-2 list-disc space-y-1.5 pl-5">
             <li className={liCls}>
               <span className={termCls}>Considering your application</span> - the steps you
-              ask for by applying (GDPR art. 6(1)(b)). No consent checkbox is needed for
+              ask for by applying (<Cite>GDPR art. 6(1)(b)</Cite>). No consent checkbox is needed for
               this, and none is asked.
             </li>
             <li className={liCls}>
               <span className={termCls}>Keeping assessments fair</span> - integrity signals
-              are collected on legitimate-interest grounds (art. 6(1)(f)). People review
+              are collected on legitimate-interest grounds (<Cite>art. 6(1)(f)</Cite>). People review
               them; they never change your score and never reject anyone automatically.
             </li>
             <li className={liCls}>
               <span className={termCls}>Imported candidates</span> - inviting someone{" "}
               {notice.company_name} already had on record to this role&apos;s screening rests
-              on legitimate interest (art. 6(1)(f)); you can object or ask for deletion at
+              on legitimate interest (<Cite>art. 6(1)(f)</Cite>); you can object or ask for deletion at
               any time (below).
             </li>
             <li className={liCls}>
               <span className={termCls}>After a decision</span> - applications are kept for
               a limited period (below) so hiring decisions can be reviewed and defended
-              (art. 6(1)(f)).
+              (<Cite>art. 6(1)(f)</Cite>).
             </li>
           </ul>
         </section>
 
-        <section className="mt-7">
+        <section id="who-sees" className="mt-7 scroll-mt-6">
           <h2 className={h2Cls}>Who sees your data</h2>
           <ul className="mt-2 list-disc space-y-1.5 pl-5">
             <li className={liCls}>
@@ -152,7 +209,7 @@ export function PrivacyNotice({
           </ul>
         </section>
 
-        <section className="mt-7">
+        <section id="retention" className="mt-7 scroll-mt-6">
           <h2 className={h2Cls}>How long it&apos;s kept</h2>
           <p className={pCls}>
             Unsuccessful and withdrawn applications are removed{" "}
@@ -167,7 +224,7 @@ export function PrivacyNotice({
           </p>
         </section>
 
-        <section className="mt-7">
+        <section id="rights" className="mt-7 scroll-mt-6">
           <h2 className={h2Cls}>Your rights</h2>
           <p className={pCls}>
             You can ask for a copy of your data, have it corrected or deleted, restrict or
