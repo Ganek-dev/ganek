@@ -288,6 +288,66 @@ describe("StatusPage", () => {
       expect(currentSteps(container)).toEqual(["interview-1"]);
     });
 
+    it("a booked video interview reads with its weekday and offers Join and Add to calendar", async () => {
+      mocked.status.mockResolvedValue(
+        makeStatus({
+          interviews: [
+            {
+              round_number: 1,
+              status: "booked",
+              completed: false,
+              title: "Team interview",
+              scheduled_start: "2027-01-05T13:00:00Z",
+              duration_minutes: 45,
+              url: "https://jobs.example/interview/int-tok",
+              location: "https://meet.example.com/abc-def",
+              calendar_url: "/api/v1/public/interviews/int-tok/invite.ics",
+            },
+          ],
+        }),
+      );
+      render(<StatusPage />);
+      const join = await screen.findByRole("link", { name: "Join the call" });
+      expect(join).toHaveAttribute("href", "https://meet.example.com/abc-def");
+      expect(screen.getByRole("link", { name: "Add to calendar" })).toHaveAttribute(
+        "href",
+        "/api/v1/public/interviews/int-tok/invite.ics",
+      );
+      expect(screen.getByRole("link", { name: "Reschedule" })).toBeInTheDocument();
+      const weekday = new Date("2027-01-05T13:00:00Z").toLocaleDateString("en-US", {
+        weekday: "short",
+      });
+      expect(
+        screen.getByText(
+          (text) => text.startsWith(`${weekday}, Jan 5`) && text.endsWith("45 min · Video call"),
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("a booked room interview shows the room as text, with no Join link", async () => {
+      mocked.status.mockResolvedValue(
+        makeStatus({
+          interviews: [
+            {
+              round_number: 1,
+              status: "booked",
+              completed: false,
+              title: "Team interview",
+              scheduled_start: "2027-01-05T13:00:00Z",
+              duration_minutes: 45,
+              url: "https://jobs.example/interview/int-tok",
+              location: "Room 2, 3rd floor",
+              calendar_url: "/api/v1/public/interviews/int-tok/invite.ics",
+            },
+          ],
+        }),
+      );
+      render(<StatusPage />);
+      expect(await screen.findByText(/45 min · Room 2, 3rd floor$/)).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Join the call" })).toBeNull();
+      expect(screen.getByRole("link", { name: "Add to calendar" })).toBeInTheDocument();
+    });
+
     it("once the interview is over only the review is current", async () => {
       mocked.status.mockResolvedValue(
         makeStatus({

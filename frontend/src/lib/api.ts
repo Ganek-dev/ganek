@@ -1338,6 +1338,10 @@ export interface StatusInterview {
   /** The booking page (pick a time or reschedule) while the round is not
    * over and the application is open. */
   url?: string | null;
+  /** Where to meet (a room or a video-call link); booked rounds only. */
+  location?: string | null;
+  /** The booked round as a calendar file, same lifetime as url. */
+  calendar_url?: string | null;
 }
 
 export interface InterviewPublic {
