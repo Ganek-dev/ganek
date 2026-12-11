@@ -444,3 +444,26 @@ describe("WebhooksCard in German", () => {
     expect(await screen.findByText("Noch keine Webhooks.")).toBeInTheDocument();
   });
 });
+
+describe("WebhooksCard while loading", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.localStorage.clear();
+    mocked.list.mockReturnValue(new Promise<never>(() => {}));
+  });
+
+  afterEach(() => window.localStorage.clear());
+
+  it("a first visit reserves the one-line empty state", () => {
+    render(<WebhooksCard />);
+    const skeleton = screen.getByTestId("webhooks-card").querySelector('[aria-busy="true"]');
+    expect(skeleton).toHaveStyle({ height: "18px" });
+  });
+
+  it("holds the list height of the last visit", () => {
+    window.localStorage.setItem("ganek.reserve.developers-webhooks.l", "140");
+    render(<WebhooksCard />);
+    const skeleton = screen.getByTestId("webhooks-card").querySelector('[aria-busy="true"]');
+    expect(skeleton).toHaveStyle({ height: "140px" });
+  });
+});

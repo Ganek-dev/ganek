@@ -266,9 +266,13 @@ export default function DevelopersPage() {
                 </div>
               ))
             )}
-            <p className="border-t border-divider px-4 py-2.5 font-mono text-[11px] text-g500">
-              Careers powered by Ganek
-            </p>
+            {/* drawn with the roles, not under the skeleton: the list arriving
+                would slide it down the page */}
+            {feed === null ? null : (
+              <p className="border-t border-divider px-4 py-2.5 font-mono text-[11px] text-g500">
+                Careers powered by Ganek
+              </p>
+            )}
           </div>
         </aside>
       </div>

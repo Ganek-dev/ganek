@@ -88,6 +88,23 @@ describe("DevelopersPage", () => {
     expect(preview).toHaveTextContent("Careers powered by Ganek");
   });
 
+  it("draws the preview footer with the roles, not under the loading rows", async () => {
+    let resolveFeed: (value: JobsFeed) => void = () => {};
+    mockedFeed.mockReturnValue(
+      new Promise<JobsFeed>((resolve) => {
+        resolveFeed = resolve;
+      }),
+    );
+    render(<DevelopersPage />);
+    const preview = await screen.findByTestId("widget-preview");
+    expect(preview.querySelector('[aria-busy="true"]')).not.toBeNull();
+    expect(preview).not.toHaveTextContent("Careers powered by Ganek");
+
+    resolveFeed(feed);
+    expect(await within(preview).findByText("Careers powered by Ganek")).toBeInTheDocument();
+    expect(preview).toHaveTextContent("Senior Frontend Engineer");
+  });
+
   it("builds the snippet from theme and tags choices", async () => {
     render(<DevelopersPage />);
     const snippet = await screen.findByText(/data-workspace="acmelabs"/);

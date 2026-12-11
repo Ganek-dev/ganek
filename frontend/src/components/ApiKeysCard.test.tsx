@@ -237,3 +237,26 @@ describe("ApiKeysCard in German", () => {
     expect(screen.queryByText("gk_live_SECRET")).not.toBeInTheDocument();
   });
 });
+
+describe("ApiKeysCard while loading", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.localStorage.clear();
+    mocked.list.mockReturnValue(new Promise<never>(() => {}));
+  });
+
+  afterEach(() => window.localStorage.clear());
+
+  it("a first visit reserves the one-line empty state", () => {
+    render(<ApiKeysCard />);
+    const skeleton = screen.getByTestId("api-keys-card").querySelector('[aria-busy="true"]');
+    expect(skeleton).toHaveStyle({ height: "18px" });
+  });
+
+  it("holds the list height of the last visit", () => {
+    window.localStorage.setItem("ganek.reserve.developers-api-keys.l", "92");
+    render(<ApiKeysCard />);
+    const skeleton = screen.getByTestId("api-keys-card").querySelector('[aria-busy="true"]');
+    expect(skeleton).toHaveStyle({ height: "92px" });
+  });
+});

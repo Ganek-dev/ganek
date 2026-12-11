@@ -434,6 +434,11 @@ function JobsPageInner() {
     />
   );
 
+  // the rows wait for the applicant counts too (counts arriving after the rows
+  // rewrap every phone card), and the summary line waits with them so it never
+  // pushes the skeleton down
+  const listPending = visible === null || (applicants === null && !countsFailed);
+
   return (
     <section className="space-y-4">
       <div className="flex items-center justify-between">
@@ -482,7 +487,7 @@ function JobsPageInner() {
         </div>
       </div>
 
-      {summaryParts.length > 0 ? (
+      {!listPending && summaryParts.length > 0 ? (
         <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12.5px] text-g600">
           {summaryParts.map((part, index) => (
             <span key={part.focus} className="inline-flex items-center gap-1.5">
@@ -546,10 +551,10 @@ function JobsPageInner() {
         </p>
       ) : null}
 
-      {visible === null ? (
+      {listPending ? (
         // a failed first load shows its error above, not a skeleton that never ends
         loadFailed ? null : (
-          <div aria-busy="true" className="space-y-2">
+          <div key="skeleton" aria-busy="true" className="space-y-2">
             {Array.from({ length: 4 }, (_, i) => (
               <div key={i} className="h-14 animate-pulse rounded-lg bg-muted-fill" />
             ))}
@@ -601,13 +606,15 @@ function JobsPageInner() {
           ) : null}
         </p>
       ) : narrow ? (
-        <ul aria-label="Jobs" className="space-y-2">
+        <ul key="cards" aria-label="Jobs" className="space-y-2">
           {visible.map((job) => (
             <JobCard key={job.id} job={job} applicant={applicants?.[job.id]} menu={rowMenu(job)} />
           ))}
         </ul>
       ) : (
-        <div className="card overflow-visible">
+        // keyed apart from the skeleton: a reused node reads as one element
+        // jumping down when the summary line lands above it
+        <div key="table" className="card overflow-visible">
           <table className="w-full text-[13.5px]">
             <thead>
               <tr className="border-b border-divider text-left text-[12.5px] font-medium text-g500">
