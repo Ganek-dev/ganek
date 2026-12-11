@@ -16,8 +16,7 @@ export const STATUS_LABEL: Record<JobStatus, string> = {
  * one chip that asks for action: an open role with no quiz yet. */
 export const STATUS_PILL: Record<JobStatus, string> = {
   draft: "border-edge bg-muted-fill text-g600",
-  published:
-    "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300",
+  published: "border-ok/20 bg-ok-soft text-ok",
   closed: "border-edge bg-transparent text-g500",
 };
 
@@ -54,7 +53,7 @@ export function AssessmentChip({ job }: { job: JobOut }) {
   }
   if (job.status === "published") {
     return (
-      <span className="inline-flex h-[21px] items-center rounded-full border border-amber-200 bg-amber-50 px-2 font-mono text-[11px] text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
+      <span className="inline-flex h-[21px] items-center rounded-full border border-warn/20 bg-warn-soft px-2 font-mono text-[11px] text-warn">
         no quiz yet
       </span>
     );
