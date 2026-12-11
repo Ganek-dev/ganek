@@ -337,7 +337,7 @@ export default function ReviewDetailPage() {
   if (error && !data) {
     return (
       <div role="alert" className="py-8">
-        <p className="text-[14px] text-red-600 dark:text-red-400">{error}</p>
+        <p className="text-[14px] text-danger">{error}</p>
         <button
           type="button"
           onClick={() => {
@@ -416,7 +416,7 @@ export default function ReviewDetailPage() {
             {t("review.openCv")}
           </button>
           {cvError ? (
-            <p role="alert" className="text-[13px] text-red-600 dark:text-red-400">
+            <p role="alert" className="text-[13px] text-danger">
               {t("review.cvFailed")}. {cvError}{" "}
               <button
                 type="button"
@@ -564,7 +564,7 @@ export default function ReviewDetailPage() {
         </Section>
       ) : null}
       {error ? (
-        <p role="alert" className="mt-3 text-[12.5px] text-red-600 dark:text-red-400">
+        <p role="alert" className="mt-3 text-[12.5px] text-danger">
           {error}
         </p>
       ) : null}

@@ -51,7 +51,7 @@ ok = hmac.compare_digest(expected, headers["X-Ganek-Signature"])`;
 const EVENTS: WebhookEvent[] = ["application.created", "stage.changed", "quiz.completed"];
 
 const inputCls =
-  "h-9 rounded-md border-[1.5px] border-edge bg-surface px-3 text-[13px] outline-none focus:border-accent aria-[invalid=true]:border-red-500";
+  "h-9 rounded-md border-[1.5px] border-edge bg-surface px-3 text-[13px] outline-none focus:border-accent aria-[invalid=true]:border-danger";
 
 /** Row and secondary buttons: 36px tall on phones, compact from `sm` up. */
 const rowBtn = "inline-flex h-9 items-center rounded-md text-[12px] sm:h-7";
@@ -89,7 +89,7 @@ function formatWhen(value: string, intlLocale: string): string {
 const STATUS_TONE: Record<DeliveryStatus, string> = {
   queued: "text-g500",
   delivered: "text-emerald-700 dark:text-emerald-300",
-  failed: "text-red-600 dark:text-red-400",
+  failed: "text-danger",
 };
 
 /** Status is told by an icon and a word, never by colour alone. */
@@ -167,7 +167,7 @@ function DeliveryHistory({
     >
       <p className="text-[11.5px] text-g500">{t("webhooks.historyHint")}</p>
       {error ? (
-        <p role="alert" className="mt-1 text-[12px] text-red-600 dark:text-red-400">
+        <p role="alert" className="mt-1 text-[12px] text-danger">
           {error}
         </p>
       ) : null}
@@ -200,7 +200,7 @@ function DeliveryHistory({
                 <span className="font-mono text-g700">{delivery.event}</span>
                 <span className="text-g500">{when}</span>
                 {delivery.last_error ? (
-                  <span className="min-w-0 truncate font-mono text-red-600 dark:text-red-400">
+                  <span className="min-w-0 truncate font-mono text-danger">
                     {delivery.last_error}
                   </span>
                 ) : null}
@@ -528,7 +528,7 @@ export function WebhooksCard() {
                 className={`${inputCls} w-full sm:w-40`}
               />
               {nameError ? (
-                <span id="webhook-name-error" className="text-[12px] text-red-600 dark:text-red-400">
+                <span id="webhook-name-error" className="text-[12px] text-danger">
                   {nameError}
                 </span>
               ) : null}
@@ -554,7 +554,7 @@ export function WebhooksCard() {
                 className={`${inputCls} w-full`}
               />
               {urlError ? (
-                <span id="webhook-url-error" className="text-[12px] text-red-600 dark:text-red-400">
+                <span id="webhook-url-error" className="text-[12px] text-danger">
                   {urlError}
                 </span>
               ) : null}
@@ -592,7 +592,7 @@ export function WebhooksCard() {
             </span>
           </fieldset>
           {createError ? (
-            <p role="alert" className="text-[12.5px] text-red-600 dark:text-red-400">
+            <p role="alert" className="text-[12.5px] text-danger">
               {createError}
             </p>
           ) : null}
@@ -600,7 +600,7 @@ export function WebhooksCard() {
       ) : null}
 
       {error ? (
-        <p role="alert" className="mt-2 text-[12.5px] text-red-600 dark:text-red-400">
+        <p role="alert" className="mt-2 text-[12.5px] text-danger">
           {error}
         </p>
       ) : null}

@@ -147,7 +147,7 @@ export function ShareLinksCard({
               aria-describedby={
                 typed && !invalid ? `${CUSTOM_STATUS_ID} ${CUSTOM_PREVIEW_ID}` : CUSTOM_STATUS_ID
               }
-              className="mt-1.5 h-8 w-full rounded-md border border-edge bg-surface px-2.5 font-mono text-[12px] text-foreground aria-[invalid=true]:border-red-500"
+              className="mt-1.5 h-8 w-full rounded-md border border-edge bg-surface px-2.5 font-mono text-[12px] text-foreground aria-[invalid=true]:border-danger"
             />
             {typed && !invalid && customName !== null ? (
               <ul id={CUSTOM_PREVIEW_ID} className="mt-2">

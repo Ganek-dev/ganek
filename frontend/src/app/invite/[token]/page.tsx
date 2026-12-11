@@ -401,7 +401,7 @@ function InviteAcceptForm() {
         <AuthShell title={t("invite.loadFailedTitle")}>
           <p
             role="alert"
-            className="text-center text-sm text-red-600 dark:text-red-400"
+            className="text-center text-sm text-danger"
           >
             {error}
           </p>
@@ -442,7 +442,7 @@ function InviteAcceptForm() {
         }
       >
         {error ? (
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+          <p role="alert" className="text-sm text-danger">
             {error}
           </p>
         ) : null}
@@ -516,7 +516,7 @@ function InviteAcceptForm() {
             {error ? (
               <p
                 role="alert"
-                className="text-sm text-red-600 dark:text-red-400"
+                className="text-sm text-danger"
               >
                 {error}
               </p>
@@ -590,7 +590,7 @@ function InviteAcceptForm() {
     >
       <InviteDetails invite={invite} />
       {signInError ? (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="text-sm text-danger">
           {signInError}
         </p>
       ) : null}
@@ -672,14 +672,14 @@ function InviteAcceptForm() {
           {passwordError ? (
             <p
               id="password-error"
-              className="text-[12.5px] leading-[18px] text-red-600 dark:text-red-400"
+              className="text-[12.5px] leading-[18px] text-danger"
             >
               {passwordError}
             </p>
           ) : null}
         </div>
         {error ? (
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+          <p role="alert" className="text-sm text-danger">
             {error}
           </p>
         ) : null}

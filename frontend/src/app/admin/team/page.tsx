@@ -145,7 +145,7 @@ function ConfirmRow({
 
 function RowError({ message }: { message: string }) {
   return (
-    <p role="alert" className="w-full text-[12.5px] text-red-600 dark:text-red-400">
+    <p role="alert" className="w-full text-[12.5px] text-danger">
       {message}
     </p>
   );
@@ -292,7 +292,7 @@ export default function TeamPage() {
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       ) : null}

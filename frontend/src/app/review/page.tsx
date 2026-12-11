@@ -136,7 +136,7 @@ export default function ReviewListPage() {
       <h1 className="font-heading text-[22px] font-semibold">{t("review.yourCandidates")}</h1>
       {failed ? (
         <div role="alert" className="mt-4">
-          <p className="text-[13.5px] text-red-600 dark:text-red-400">
+          <p className="text-[13.5px] text-danger">
             {t("review.loadListFailed")}
           </p>
           <button

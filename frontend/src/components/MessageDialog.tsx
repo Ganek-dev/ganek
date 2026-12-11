@@ -137,7 +137,7 @@ export function MessageDialog({
             </>
           )}
           {error ? (
-            <p role="alert" className="text-[12.5px] text-red-600 dark:text-red-400">
+            <p role="alert" className="text-[12.5px] text-danger">
               {error}
             </p>
           ) : null}

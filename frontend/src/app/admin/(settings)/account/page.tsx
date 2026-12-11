@@ -207,7 +207,7 @@ function AccountContent() {
               <p
                 id="account-name-error"
                 role="alert"
-                className="text-[12.5px] text-red-600 dark:text-red-400"
+                className="text-[12.5px] text-danger"
               >
                 {t("account.nameFailed")}
               </p>
@@ -290,7 +290,7 @@ function AccountContent() {
               </label>
               <div>
                 {error ? (
-                  <p role="alert" className="mb-2 text-sm text-red-600 dark:text-red-400">
+                  <p role="alert" className="mb-2 text-sm text-danger">
                     {error}
                   </p>
                 ) : null}

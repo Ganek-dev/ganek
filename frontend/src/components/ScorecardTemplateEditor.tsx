@@ -186,12 +186,12 @@ export function ScorecardTemplateEditor({
                   className={inputCls}
                 />
                 {blank ? (
-                  <span role="alert" className="block text-xs text-red-600 dark:text-red-400">
+                  <span role="alert" className="block text-xs text-danger">
                     {LABEL_REQUIRED}
                   </span>
                 ) : null}
                 {tooLong === index ? (
-                  <span role="alert" className="block text-xs text-red-600 dark:text-red-400">
+                  <span role="alert" className="block text-xs text-danger">
                     {LABEL_TOO_LONG}
                   </span>
                 ) : null}

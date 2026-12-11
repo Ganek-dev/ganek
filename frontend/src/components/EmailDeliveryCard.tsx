@@ -71,7 +71,7 @@ export function EmailDeliveryCard() {
             className={`text-[12.5px] ${
               testResult.ok
                 ? "text-emerald-700 dark:text-emerald-400"
-                : "text-red-600 dark:text-red-400"
+                : "text-danger"
             }`}
           >
             {testResult.message}

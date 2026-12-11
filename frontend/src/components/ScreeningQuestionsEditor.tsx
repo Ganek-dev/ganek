@@ -34,7 +34,7 @@ const selectCls =
 /** 36px tap targets on phones, the compact 28px from `sm` up. */
 const iconBtnCls =
   "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-g500 hover:bg-hover-fill hover:text-foreground disabled:opacity-40 sm:h-7 sm:w-7";
-const errorCls = "block text-xs text-red-600 dark:text-red-400";
+const errorCls = "block text-xs text-danger";
 
 function localId(): string {
   const bytes = new Uint8Array(4);
@@ -171,7 +171,7 @@ export function ScreeningQuestionsEditor({
           key={question.id}
           aria-label={`Question ${index + 1}`}
           aria-invalid={marked ? true : undefined}
-          className={`min-w-0 rounded-md border p-3.5 ${marked ? "border-red-600 dark:border-red-400" : "border-edge"}`}
+          className={`min-w-0 rounded-md border p-3.5 ${marked ? "border-danger" : "border-edge"}`}
         >
           <div className="mb-2 flex items-center justify-between gap-2">
             <p aria-hidden className="text-xs font-semibold text-g600">
