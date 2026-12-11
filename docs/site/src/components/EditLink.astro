@@ -1,0 +1,35 @@
+---
+// Compliance pages are filled in by a DPO, not edited as site source: the
+// link to the GitHub editor stays, but it says what it is for there.
+// Every other page keeps Starlight's own "Edit page" link.
+import Default from "@astrojs/starlight/components/EditLink.astro";
+import { Icon } from "@astrojs/starlight/components";
+
+const { editUrl, id } = Astro.locals.starlightRoute;
+const compliance = id === "compliance" || id.startsWith("compliance/");
+---
+
+{
+  compliance ? (
+    editUrl && (
+      <a href={editUrl} class="sl-flex print:hidden">
+        <Icon name="pencil" size="1.2em" />
+        Suggest a correction
+      </a>
+    )
+  ) : (
+    <Default />
+  )
+}
+
+<style>
+  a {
+    gap: 0.5rem;
+    align-items: center;
+    text-decoration: none;
+    color: var(--sl-color-gray-3);
+  }
+  a:hover {
+    color: var(--sl-color-white);
+  }
+</style>
