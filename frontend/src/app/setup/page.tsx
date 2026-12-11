@@ -460,7 +460,7 @@ function SetupForm() {
                   type="button"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                   onClick={() => setShowPassword((shown) => !shown)}
-                  className="absolute inset-y-0 right-0 inline-flex w-10 items-center justify-center rounded-r-md text-g500 hover:text-accent-text focus-visible:outline-2 focus-visible:outline-accent"
+                  className="absolute inset-y-0 right-0 inline-flex w-10 items-center justify-center rounded-r-md text-g500 hover:text-accent-text"
                 >
                   {showPassword ? (
                     <EyeOff aria-hidden className="h-4 w-4" />
