@@ -477,7 +477,7 @@ export default function QuizPage() {
 
   if (phase === "loading" && error !== null) {
     return (
-      <main className="min-h-screen bg-surface text-foreground">
+      <main className="candidate-focus min-h-screen bg-surface text-foreground">
         <div className={centered}>
           <div className="text-center">
             <div
@@ -521,7 +521,7 @@ export default function QuizPage() {
     const bar = "animate-pulse rounded-sm bg-muted-fill";
     return (
       <main
-        className="flex min-h-screen flex-col bg-surface text-foreground"
+        className="candidate-focus flex min-h-screen flex-col bg-surface text-foreground"
         aria-busy="true"
         data-testid="quiz-skeleton"
       >
@@ -575,7 +575,7 @@ export default function QuizPage() {
   }
   if (phase === "invalid") {
     return (
-      <main className="min-h-screen bg-surface text-foreground">
+      <main className="candidate-focus min-h-screen bg-surface text-foreground">
         <div className={centered}>
           <div className="text-center">
             <div
@@ -621,7 +621,7 @@ export default function QuizPage() {
       }
     };
     return (
-      <main className={centered}>
+      <main className={`candidate-focus ${centered}`}>
         <div className="text-center">
           <div
             className="mx-auto flex h-11 w-11 items-center justify-center rounded-full"
@@ -684,7 +684,7 @@ export default function QuizPage() {
     // screen 20 - no score shown, ever
     return (
       <main
-        className="flex min-h-screen flex-col bg-surface text-foreground"
+        className="candidate-focus flex min-h-screen flex-col bg-surface text-foreground"
         style={brandStyle(state?.brand_primary, state?.brand_radius)}
       >
         <header className="flex h-[52px] shrink-0 items-center justify-between gap-4 border-b border-divider px-4 sm:h-[60px] sm:px-7">
@@ -820,7 +820,7 @@ export default function QuizPage() {
     if (skipStep === "skipped") {
       return (
         <main
-          className="flex min-h-screen flex-col bg-surface text-foreground"
+          className="candidate-focus flex min-h-screen flex-col bg-surface text-foreground"
           style={brandStyle(state.brand_primary, state.brand_radius)}
         >
           <div className="flex flex-1 items-center justify-center">
@@ -854,7 +854,7 @@ export default function QuizPage() {
     }
     return (
       <main
-        className="flex min-h-screen flex-col bg-surface text-foreground"
+        className="candidate-focus flex min-h-screen flex-col bg-surface text-foreground"
         style={brandStyle(state.brand_primary, state.brand_radius)}
       >
         <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-divider px-4 sm:h-[60px] sm:px-7">
@@ -1116,7 +1116,7 @@ export default function QuizPage() {
                 : `Question ${question?.index ?? ""} of ${question?.total ?? ""}`;
     return (
       <main
-        className="flex min-h-screen flex-col bg-surface text-foreground"
+        className="candidate-focus flex min-h-screen flex-col bg-surface text-foreground"
         style={brandStyle(state?.brand_primary, state?.brand_radius)}
       >
         {practice ? (

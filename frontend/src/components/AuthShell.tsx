@@ -14,7 +14,7 @@ export function AuthShell({
   footer?: React.ReactNode;
 }) {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background p-4">
+    <main className="admin-focus flex min-h-screen items-center justify-center bg-background p-4">
       <div className="flex w-[360px] flex-col items-center">
         <Wordmark className="text-[22px]" />
         <h1 className="mt-6 text-center font-heading text-2xl font-semibold tracking-[-0.01em]">

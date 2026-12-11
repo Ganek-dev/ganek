@@ -129,6 +129,8 @@ describe("QuizPage", () => {
     });
     expect(screen.getByText(/Search your inbox for the application email/)).toBeInTheDocument();
     expect(heading.closest("main")).toHaveClass("bg-surface");
+    // the candidate focus ring (brand text colour) covers the dead-end screens too
+    expect(heading.closest("main")).toHaveClass("candidate-focus");
     expect(heading.parentElement).toHaveClass("text-center");
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
   });
@@ -242,6 +244,7 @@ describe("QuizPage", () => {
     mocked.next.mockResolvedValue({ done: false, question });
     render(<QuizPage />);
     expect(await screen.findByText("Ready when you are, Jane")).toBeInTheDocument();
+    expect(screen.getByRole("main")).toHaveClass("candidate-focus");
     expect(screen.getByText(/no pause button/)).toBeInTheDocument();
     expect(screen.getByText(/questions - single choice/)).toBeInTheDocument();
     // the 0:00 rule says what happens to a selected answer and to no answer
@@ -260,6 +263,7 @@ describe("QuizPage", () => {
 
     await startRealAssessment();
     expect(await screen.findByText(/Question 1/, { selector: "header span" })).toBeInTheDocument();
+    expect(screen.getByRole("main")).toHaveClass("candidate-focus");
     expect(screen.getByText("What does the GIL prevent?")).toBeInTheDocument();
     // options rendered in served order, lettered A-D
     const optionA = screen.getByRole("button", { name: /Any use of threads/ });

@@ -27,6 +27,16 @@ describe("root error boundary", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
+  it("scopes the focus ring by audience: candidate pages brand, everything else admin", () => {
+    usePathname.mockReturnValue("/c/acme/jobs/dev");
+    const { unmount } = render(<ErrorPage error={new Error("boom")} reset={() => {}} />);
+    expect(screen.getByRole("main")).toHaveClass("candidate-focus");
+    unmount();
+    usePathname.mockReturnValue("/login");
+    render(<ErrorPage error={new Error("boom")} reset={() => {}} />);
+    expect(screen.getByRole("main")).toHaveClass("admin-focus");
+  });
+
   it("on a token page: no careers link it cannot know", () => {
     usePathname.mockReturnValue("/application/tok");
     render(<ErrorPage error={new Error("boom")} reset={() => {}} />);

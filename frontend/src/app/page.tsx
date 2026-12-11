@@ -46,7 +46,7 @@ export default async function Home({ searchParams }: Props) {
 
   return (
     <main
-      className="min-h-screen bg-surface text-foreground"
+      className="candidate-focus min-h-screen bg-surface text-foreground"
       style={themeStyle(page.company)}
     >
       {demo ? <DemoBanner tone="brand" /> : null}
