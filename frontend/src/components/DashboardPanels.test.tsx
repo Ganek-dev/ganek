@@ -219,6 +219,9 @@ describe("QueuePanel", () => {
     expect(await screen.findByText("Add a quiz to SRE")).toBeInTheDocument();
     expect(screen.getByText("3 open")).toBeInTheDocument();
     expect(screen.queryByText("Item dismissed")).not.toBeInTheDocument();
+    // the undo is said, not silent
+    expect(screen.getByRole("status")).toHaveTextContent("Restored");
+    expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
     // one read: the item came back from what the page already had
     expect(mocked.queue.list).toHaveBeenCalledTimes(1);
   });
@@ -291,6 +294,7 @@ describe("QueuePanel", () => {
     await userEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(mocked.tasks.toggle).toHaveBeenLastCalledWith("t1", false);
     expect(await screen.findByText("Call Marta")).toBeInTheDocument();
+    expect(screen.getByText("Restored")).toBeInTheDocument();
   });
 
   it("keeps the typed words and says so when a task cannot be added", async () => {

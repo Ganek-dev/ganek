@@ -51,5 +51,15 @@ describe("Toast", () => {
       vi.advanceTimersByTime(TOAST_MS);
       expect(onDismiss).toHaveBeenCalledTimes(1);
     });
+
+    it("starts a fresh timer for a new message even if the old one was held", () => {
+      const onDismiss = vi.fn();
+      const { rerender } = render(<Toast message={{ id: 1, text: "Moved." }} onDismiss={onDismiss} />);
+      fireEvent.focus(screen.getByText("Moved.").parentElement as HTMLElement);
+      // the held toast is replaced (an Undo became "Restored"); no blur arrives
+      rerender(<Toast message={{ id: 2, text: "Restored" }} onDismiss={onDismiss} />);
+      vi.advanceTimersByTime(TOAST_MS);
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+    });
   });
 });

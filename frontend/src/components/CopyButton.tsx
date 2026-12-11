@@ -46,26 +46,39 @@ export function CopyButton({
   }
 
   return (
-    <button
-      type="button"
-      aria-label={name}
-      onClick={copy}
-      className={
-        className ||
-        "inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-edge bg-surface px-2 text-[12px] font-medium text-g700 hover:bg-muted-fill"
-      }
-    >
-      {copied ? (
-        <>
-          <Check aria-hidden className="h-3 w-3 text-ok" />
-          <span lang={locale}>{t("copy.copied")}</span>
-        </>
-      ) : (
-        <>
-          <Copy aria-hidden className="h-3 w-3" />
-          {children ?? <span lang={locale}>{t("copy.copy")}</span>}
-        </>
-      )}
-    </button>
+    <>
+      <button
+        type="button"
+        aria-label={name}
+        onClick={copy}
+        className={
+          className ||
+          "inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-edge bg-surface px-2 text-[12px] font-medium text-g700 hover:bg-muted-fill"
+        }
+      >
+        {copied ? (
+          <>
+            <Check aria-hidden className="h-3 w-3 text-ok" />
+            <span lang={locale}>{t("copy.copied")}</span>
+          </>
+        ) : (
+          <>
+            <Copy aria-hidden className="h-3 w-3" />
+            {children ?? <span lang={locale}>{t("copy.copy")}</span>}
+          </>
+        )}
+      </button>
+      {/* the name above stays put, so the confirmation is said here. A
+          polite live region, not role=status: the page's own status line
+          stays the one status on the page. */}
+      <span
+        aria-live="polite"
+        aria-atomic="true"
+        lang={locale}
+        className="sr-only"
+      >
+        {copied ? t("copy.copied") : ""}
+      </span>
+    </>
   );
 }

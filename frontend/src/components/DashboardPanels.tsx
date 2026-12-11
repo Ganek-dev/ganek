@@ -248,8 +248,13 @@ export function QueuePanel() {
             await undo();
           } catch {
             setActionError(failed);
+            setToast((current) => (current?.id === id ? null : current));
+            return;
           }
-          setToast((current) => (current?.id === id ? null : current));
+          // said, not silent: the toast turns into a short confirmation
+          toastSeq.current += 1;
+          const restored = { id: toastSeq.current, text: "Restored" };
+          setToast((current) => (current?.id === id ? restored : current));
         },
       },
     });
