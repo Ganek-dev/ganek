@@ -35,7 +35,7 @@ describe("StatusPill", () => {
     render(<StatusPill status="closed" />);
     const pill = screen.getByText("Closed");
     expect(pill.className).toContain("text-g500");
-    expect(pill.className).not.toMatch(/amber/);
+    expect(pill.className).not.toMatch(/amber|warn/);
   });
 });
 
@@ -51,14 +51,14 @@ describe("AssessmentChip", () => {
     );
   });
 
-  it("keeps amber for an open role with no quiz yet", () => {
+  it("keeps the warn tone for an open role with no quiz yet", () => {
     render(<AssessmentChip job={job("published", quiz({ enabled: false }))} />);
-    expect(screen.getByText("no quiz yet").className).toMatch(/amber/);
+    expect(screen.getByText("no quiz yet").className).toMatch(/bg-warn-soft/);
   });
 
   it("says quiz off for a draft or closed role without a quiz", () => {
     render(<AssessmentChip job={job("closed", quiz({ enabled: false }))} />);
     const chip = screen.getByText("quiz off");
-    expect(chip.className).not.toMatch(/amber/);
+    expect(chip.className).not.toMatch(/amber|warn/);
   });
 });

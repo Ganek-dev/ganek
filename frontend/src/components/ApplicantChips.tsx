@@ -4,21 +4,23 @@ import { STAGE_LABELS } from "@/lib/stages";
 /** Chip tones, the score chip and the stage pill shared by the applicant
  * review list (screen 11) and the job overview's candidate table. */
 
-/** Tones for stage pills and the mismatch / flag chip family. Never used
+/** Tones for stage pills and the mismatch / flag chip family, on the same
+ * ok / warn / danger tokens as the board StatusChip so a green or amber
+ * reads the same everywhere. Never used
  * for a quiz score: scores are evidence, not a verdict (decision
  * 2026-12-06), so they get the neutral ramp below. */
 export const CHIP_TONE = {
   positive: {
-    chip: "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300",
-    text: "text-emerald-700 dark:text-emerald-300",
+    chip: "border-ok/20 bg-ok-soft text-ok",
+    text: "text-ok",
   },
   caution: {
-    chip: "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300",
-    text: "text-amber-700 dark:text-amber-300",
+    chip: "border-warn/20 bg-warn-soft text-warn",
+    text: "text-warn",
   },
   negative: {
-    chip: "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300",
-    text: "text-red-700 dark:text-red-400",
+    chip: "border-danger/20 bg-danger-soft text-danger",
+    text: "text-danger",
   },
   muted: {
     // g600, not g500: on the muted fill g500 was 4.4:1, and less again on
