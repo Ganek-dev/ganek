@@ -7,6 +7,7 @@ import { Suspense, useState } from "react";
 import { AuthShell } from "@/components/AuthShell";
 import { api } from "@/lib/api";
 import { homePath, safeNext } from "@/lib/home";
+import { BusyLabel } from "@/components/BusyLabel";
 
 /** Reset password, handoff screen 13c (M5.7 H4 - the real flow at last).
  * Without ?token= this asks for an email and always claims success (the
@@ -81,8 +82,8 @@ function RequestForm({ next }: { next: string | null }) {
             className={inputCls}
           />
         </label>
-        <button type="submit" disabled={busy} className={buttonCls}>
-          {busy ? "…" : "Send reset link"}
+        <button aria-busy={busy || undefined} type="submit" disabled={busy} className={buttonCls}>
+          <BusyLabel busy={busy}>Send reset link</BusyLabel>
         </button>
       </form>
     </AuthShell>
@@ -153,8 +154,8 @@ function NewPasswordForm({ token }: { token: string }) {
             </Link>
           </p>
         ) : null}
-        <button type="submit" disabled={busy} className={buttonCls}>
-          {busy ? "…" : "Set password"}
+        <button aria-busy={busy || undefined} type="submit" disabled={busy} className={buttonCls}>
+          <BusyLabel busy={busy}>Set password</BusyLabel>
         </button>
       </form>
     </AuthShell>

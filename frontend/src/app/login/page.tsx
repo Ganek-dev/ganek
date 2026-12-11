@@ -10,6 +10,7 @@ import { GoogleButton } from "@/components/GoogleButton";
 import { SsoButton } from "@/components/SsoButton";
 import { api, publicInvites, type PublicInvite } from "@/lib/api";
 import { homePath, isReviewNext, safeNext } from "@/lib/home";
+import { BusyLabel } from "@/components/BusyLabel";
 
 /** Login, handoff screen 13a. Google and single sign-on (OpenID Connect)
  * appear when the instance has them configured (providers flags); the
@@ -192,11 +193,12 @@ function LoginForm() {
             </p>
           ) : null}
           <button
+            aria-busy={busy || undefined}
             type="submit"
             disabled={busy}
             className="mt-1 inline-flex h-[42px] w-full items-center justify-center rounded-md bg-inverse text-[14.5px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
           >
-            {busy ? "…" : "Continue"}
+            <BusyLabel busy={busy}>Continue</BusyLabel>
           </button>
         </form>
       </AuthShell>
@@ -244,12 +246,13 @@ function LoginForm() {
             <span className="font-mono text-[12px] text-g600">{demoLogin.email}</span>.
           </p>
           <button
+            aria-busy={busy || undefined}
             type="button"
             disabled={busy}
             onClick={() => signIn(demoLogin.email, demoLogin.password)}
             className="mt-3 inline-flex h-9 w-full items-center justify-center rounded-md bg-inverse text-[13.5px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
           >
-            {busy ? "…" : "Sign in to the demo"}
+            <BusyLabel busy={busy}>Sign in to the demo</BusyLabel>
           </button>
         </div>
       ) : null}
@@ -326,11 +329,12 @@ function LoginForm() {
           </p>
         ) : null}
         <button
+          aria-busy={busy || undefined}
           type="submit"
           disabled={busy}
           className="mt-1 inline-flex h-[42px] w-full items-center justify-center rounded-md bg-inverse text-[14.5px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
         >
-          {busy ? "…" : "Log in"}
+          <BusyLabel busy={busy}>Log in</BusyLabel>
         </button>
       </form>
     </AuthShell>

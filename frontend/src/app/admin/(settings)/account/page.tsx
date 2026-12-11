@@ -12,6 +12,8 @@ import { api, type UserOut } from "@/lib/api";
 import { useLocale } from "@/lib/i18n/locale";
 import { initials } from "@/lib/initials";
 import type { MessageKey } from "@/lib/i18n/messages";
+import { BusyLabel } from "@/components/BusyLabel";
+import { SaveStatus } from "@/components/SaveStatus";
 
 /** Account settings, handoff screen 15, in three groups: Profile (name,
  * language, role), Sign-in and security (password, sign-in methods, 2FA and
@@ -198,11 +200,13 @@ function AccountContent() {
               <button
                 type="submit"
                 disabled={nameBusy || !user}
+                aria-busy={nameBusy || undefined}
                 className="inline-flex h-9 items-center self-start rounded-md border border-edge px-3.5 text-[13px] font-medium hover:bg-muted-fill/50 disabled:opacity-50 sm:self-auto"
               >
-                {nameBusy ? "…" : nameSaved ? t("account.saved") : t("account.saveName")}
+                <BusyLabel busy={nameBusy}>{t("account.saveName")}</BusyLabel>
               </button>
             </div>
+            <SaveStatus saved={nameSaved ? t("account.saved") : null} />
             {nameError ? (
               <p
                 id="account-name-error"
@@ -300,11 +304,12 @@ function AccountContent() {
                   </p>
                 ) : null}
                 <button
+                  aria-busy={busy || undefined}
                   type="submit"
                   disabled={busy}
                   className="inline-flex min-h-8 items-center rounded-md bg-inverse px-3.5 py-1 text-[13.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
                 >
-                  {busy ? "…" : t("account.updatePassword")}
+                  <BusyLabel busy={busy}>{t("account.updatePassword")}</BusyLabel>
                 </button>
               </div>
             </form>

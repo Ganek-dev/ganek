@@ -11,6 +11,7 @@ import {
   focusFirstScreeningProblem,
 } from "@/components/ScreeningQuestionsEditor";
 import { companyApi, type ScorecardCriterion, type ScreeningQuestion } from "@/lib/api";
+import { SaveStatus as SaveStatusRow } from "@/components/SaveStatus";
 
 /** Hiring behavior settings (D6): what happens when a candidate's expired
  * assessment link asks for a re-issue (27c). Companion to the branding tab;
@@ -109,14 +110,11 @@ function CardFooter({
           Discard
         </button>
       ) : null}
-      <span role="status" className="text-[12.5px] text-emerald-700 dark:text-emerald-400">
-        {status?.kind === "saving" ? "Saving..." : status?.kind === "saved" ? "Saved" : ""}
-      </span>
-      {status?.kind === "error" ? (
-        <span role="alert" className="text-[12.5px] text-danger">
-          {status.message}
-        </span>
-      ) : null}
+      <SaveStatusRow
+        saving={saving ? "Saving..." : null}
+        saved={status?.kind === "saved" ? "Saved" : null}
+        error={status?.kind === "error" ? status.message : null}
+      />
     </div>
   );
 }

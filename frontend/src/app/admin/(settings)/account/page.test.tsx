@@ -67,6 +67,12 @@ describe("AccountPage", () => {
     expect(screen.getByRole("button", { name: "Leave Globex" })).toBeInTheDocument();
   });
 
+  it("confirms the display name on the shared save row", async () => {
+    render(<AccountPage />);
+    await screen.findByRole("textbox", { name: "Email" });
+    expect(screen.getByTestId("save-status")).toBeInTheDocument();
+  });
+
   it("renders the profile card with email and role from api.me()", async () => {
     render(<AccountPage />);
     expect(await screen.findByRole("textbox", { name: "Email" })).toHaveValue(
@@ -290,7 +296,9 @@ describe("AccountPage", () => {
     await userEvent.type(field, "The Miner");
     await userEvent.click(screen.getByRole("button", { name: "Save name" }));
     await waitFor(() => expect(mocked.updateProfile).toHaveBeenCalledWith("The Miner"));
-    expect(await screen.findByRole("button", { name: "Saved" })).toBeInTheDocument();
+    // the button keeps its name; the shared save row confirms
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved");
+    expect(screen.getByRole("button", { name: "Save name" })).toBeEnabled();
   });
 
   it("locks password, two-factor, sessions and Google on a demo instance", async () => {

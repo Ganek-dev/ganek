@@ -84,6 +84,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Menu, MenuContent, MenuDotsTrigger, MenuItem, MenuTrigger } from "@/components/ui/menu";
+import { BusyLabel } from "@/components/BusyLabel";
 
 /** Applicant review, handoff screen 11: split view - a 360px list of
  * candidates (score chips, flag dots, stage chip) beside a detail panel
@@ -719,12 +720,13 @@ function BulkActionBar({
               ) : null}
             </div>
             <button
+              aria-busy={busy || undefined}
               type="button"
               disabled={busy}
               onClick={() => void confirmReject()}
               className="inline-flex h-7 items-center rounded-sm bg-red-600 px-2.5 text-[12.5px] font-medium text-white hover:brightness-[0.94] disabled:opacity-50"
             >
-              {busy ? "…" : "Yes, reject"}
+              <BusyLabel busy={busy}>Yes, reject</BusyLabel>
             </button>
             <button
               type="button"
@@ -765,12 +767,13 @@ function BulkActionBar({
               {target !== "" ? (
                 <>
                   <button
+                    aria-busy={busy || undefined}
                     type="button"
                     disabled={busy || tooMany || movable.length === 0}
                     onClick={() => void move(target)}
                     className="inline-flex h-7 items-center rounded-sm bg-inverse px-2.5 text-[12.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
                   >
-                    {busy ? "…" : `Move ${movable.length} to ${STAGE_LABELS[target]}`}
+                    <BusyLabel busy={busy}>{`Move ${movable.length} to ${STAGE_LABELS[target]}`}</BusyLabel>
                   </button>
                   <span className="text-[12px] text-g600">
                     {movable.length === 0
@@ -1562,12 +1565,13 @@ function DetailPanel({
             } with your company - CV files, assessment results, notes and calendar events. It cannot be undone.`}
           </span>
           <button
+            aria-busy={eraseBusy || undefined}
             type="button"
             disabled={eraseBusy}
             onClick={() => void confirmErase()}
             className="inline-flex h-7 items-center rounded-sm bg-red-600 px-2.5 text-[12.5px] font-medium text-white hover:brightness-[0.94] disabled:opacity-50"
           >
-            {eraseBusy ? "…" : "Yes, erase"}
+            <BusyLabel busy={eraseBusy}>Yes, erase</BusyLabel>
           </button>
           <button
             type="button"
@@ -1620,11 +1624,12 @@ function DetailPanel({
                 Cancel
               </button>
               <button
+                aria-busy={emailBusy || undefined}
                 type="submit"
                 disabled={emailBusy}
                 className="inline-flex h-8 items-center rounded-md bg-accent px-3.5 text-[13px] font-semibold text-white hover:brightness-[0.94] disabled:opacity-50"
               >
-                {emailBusy ? "…" : "Save email"}
+                <BusyLabel busy={emailBusy}>Save email</BusyLabel>
               </button>
             </div>
           </form>
@@ -2775,12 +2780,13 @@ function ApplicantsContent() {
           {items !== null && items.length < total ? (
             <div className="border-t border-divider p-2.5 text-center">
               <button
+                aria-busy={loadingMore || undefined}
                 type="button"
                 onClick={loadMore}
                 disabled={loadingMore}
                 className="inline-flex h-8 items-center rounded-md px-3 text-[12.5px] font-medium text-g600 hover:bg-hover-fill disabled:opacity-50"
               >
-                {loadingMore ? "…" : `Load more (${items.length} of ${total})`}
+                <BusyLabel busy={loadingMore}>{`Load more (${items.length} of ${total})`}</BusyLabel>
               </button>
             </div>
           ) : null}

@@ -113,6 +113,19 @@ describe("LoginPage", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("keeps the Log in name while signing in, with a spinner instead of an ellipsis", async () => {
+    mocked.login.mockReturnValue(new Promise(() => {}));
+    render(<LoginPage />);
+    await userEvent.type(screen.getByLabelText("Email"), "you@company.com");
+    await userEvent.type(screen.getByLabelText("Password"), "correct-horse-battery");
+    await userEvent.click(screen.getByRole("button", { name: "Log in" }));
+    const busy = await screen.findByRole("button", { name: "Log in" });
+    await waitFor(() => expect(busy).toHaveAttribute("aria-busy", "true"));
+    expect(busy).toBeDisabled();
+    expect(busy).not.toHaveTextContent("…");
+    expect(busy.querySelector("svg.animate-spin")).not.toBeNull();
+  });
+
   it("submits credentials and redirects on success", async () => {
     render(<LoginPage />);
     await userEvent.type(screen.getByLabelText("Email"), "you@company.com");

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { BusyLabel } from "@/components/BusyLabel";
 
 /** The decision date this candidate's status page promises (card: candidate
  * promises). Empty = the Hiring settings window (applied + N days); a date
@@ -88,11 +89,12 @@ export function DecisionDateControl({
             className="h-8 rounded-md border border-edge bg-surface px-2 font-mono text-[12.5px] outline-none focus:border-g400"
           />
           <button
+            aria-busy={busy || undefined}
             type="submit"
             disabled={busy}
             className="inline-flex h-8 items-center rounded-md bg-inverse px-3 text-[12.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
           >
-            {busy ? "…" : "Save"}
+            <BusyLabel busy={busy}>Save</BusyLabel>
           </button>
           {value !== null ? (
             <button

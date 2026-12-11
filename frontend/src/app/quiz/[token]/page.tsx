@@ -21,6 +21,7 @@ import { clockOffsetMs, useCountdownMs } from "@/lib/use-countdown";
 
 import { Captcha, isCaptchaError } from "@/components/Captcha";
 import { CandidatePrivacyLine } from "@/components/CandidatePrivacyLine";
+import { BusyLabel } from "@/components/BusyLabel";
 
 /** Quiz exam surface (screens 05 / 26b): countdown ring above the stem,
  * A-D option cards, explicit lock step, keyboard controls. Layout is fixed
@@ -660,12 +661,13 @@ export default function QuizPage() {
                 <Captcha onChange={setAltcha} error={captchaError} />
               </div>
               <button
+                aria-busy={reissueState === "busy" || undefined}
                 type="button"
                 disabled={reissueState === "busy"}
                 onClick={requestLink}
               className="mt-6 inline-flex h-10 items-center rounded-lg border-[1.5px] border-edge bg-surface px-5 text-[14px] font-semibold text-foreground hover:bg-muted-fill disabled:opacity-50"
             >
-                {reissueState === "busy" ? "…" : "Request a new link"}
+                <BusyLabel busy={reissueState === "busy"}>Request a new link</BusyLabel>
               </button>
             </>
           )}
@@ -942,12 +944,13 @@ export default function QuizPage() {
                 </button>
               ) : null}
               <button
+                aria-busy={busy || undefined}
                 type="button"
                 onClick={gated(advance)}
                 disabled={busy}
                 className="flex h-12 w-full items-center justify-center rounded-[10px] bg-brand px-6 text-[15px] font-semibold text-brand-foreground hover:brightness-[0.94] disabled:bg-muted-fill disabled:text-g500 disabled:hover:brightness-100 sm:w-auto"
               >
-                {busy ? "…" : "Start the real assessment"}
+                <BusyLabel busy={busy}>Start the real assessment</BusyLabel>
               </button>
             </div>
             {ackNudge && !acknowledged ? (
@@ -1261,12 +1264,13 @@ export default function QuizPage() {
                     Another practice question
                   </button>
                   <button
+                    aria-busy={busy || undefined}
                     type="button"
                     onClick={advance}
                     disabled={busy}
                     className="flex h-11 items-center justify-center rounded-[10px] bg-brand px-5 text-[15px] font-semibold text-brand-foreground hover:brightness-[0.94] disabled:bg-muted-fill disabled:text-g500"
                   >
-                    {busy ? "…" : "I'm ready - start the real assessment"}
+                    <BusyLabel busy={busy}>{"I'm ready - start the real assessment"}</BusyLabel>
                   </button>
                 </div>
               </>

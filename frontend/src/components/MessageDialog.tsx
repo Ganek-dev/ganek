@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { applications, type EmailPreview, type MessageInput } from "@/lib/api";
+import { BusyLabel } from "@/components/BusyLabel";
 
 /** A one-off message to a candidate from the panel (card "Candidate
  * emails", PR 4): subject and body as typed, a live preview of the mail as
@@ -151,12 +152,13 @@ export function MessageDialog({
             Cancel
           </button>
           <button
+            aria-busy={sending || undefined}
             type="button"
             onClick={() => void send()}
             disabled={!complete || sending}
             className="inline-flex h-8 items-center rounded-md bg-accent px-3.5 text-[13px] font-semibold text-white hover:brightness-[0.94] disabled:opacity-50"
           >
-            {sending ? "…" : "Send"}
+            <BusyLabel busy={sending}>Send</BusyLabel>
           </button>
         </div>
       </DialogContent>

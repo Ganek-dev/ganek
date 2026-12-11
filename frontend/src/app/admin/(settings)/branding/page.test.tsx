@@ -96,6 +96,12 @@ describe("BrandingPage", () => {
     );
   });
 
+  it("confirms theme saves on the shared save row", async () => {
+    render(<BrandingPage />);
+    await screen.findByText(`${window.location.host}/c/acme`);
+    expect(screen.getByTestId("save-status")).toBeInTheDocument();
+  });
+
   it("loads company branding, shows domain and preview", async () => {
     render(<BrandingPage />);
     // multi mode: careers live under /c/{slug} on this host - never ganek.dev
@@ -282,7 +288,7 @@ describe("BrandingPage", () => {
     const file = new File(["fake-png"], "logo.png", { type: "image/png" });
     await userEvent.upload(input, file);
     await waitFor(() => expect(mocked.uploadLogo).toHaveBeenCalledWith(file));
-    expect(await screen.findByRole("status")).toHaveTextContent("Logo updated");
+    expect(await screen.findByText("Logo updated")).toHaveAttribute("role", "status");
     expect(screen.getByAltText("Company logo")).toHaveAttribute(
       "src",
       "http://localhost/api/v1/public/companies/acme/logo?v=1",
@@ -316,7 +322,7 @@ describe("BrandingPage", () => {
       await user.click(screen.getByRole("button", { name: "Remove" }));
       // off the card at once, with a way back; the server has not heard yet
       expect(screen.queryByAltText("Company logo")).not.toBeInTheDocument();
-      expect(screen.getByRole("status")).toHaveTextContent("Logo removed");
+      expect(screen.getByText("Logo removed").closest('[role="status"]')).not.toBeNull();
       expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
       expect(mocked.removeLogo).not.toHaveBeenCalled();
       await act(async () => {

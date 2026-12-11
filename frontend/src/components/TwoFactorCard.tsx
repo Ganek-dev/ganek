@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { api, type UserOut } from "@/lib/api";
 import { useLocale } from "@/lib/i18n/locale";
+import { BusyLabel } from "@/components/BusyLabel";
 
 /** Account page card for the second factor and "sign out everywhere"
  * (board card A6). Enrolment is two steps: the backend hands out a secret,
@@ -110,13 +111,14 @@ export function TwoFactorCard({ user, onUserChange, locked = false, headingLevel
             </button>
           ) : (
             <button
+              aria-busy={busy || undefined}
               type="button"
               onClick={start}
               disabled={busy || locked}
               title={lockedTitle}
               className={primaryBtn}
             >
-              {busy ? "…" : t("mfa.setUp")}
+              <BusyLabel busy={busy}>{t("mfa.setUp")}</BusyLabel>
             </button>
           )
         ) : null}
@@ -154,8 +156,8 @@ export function TwoFactorCard({ user, onUserChange, locked = false, headingLevel
             />
           </label>
           <div className="flex gap-2">
-            <button type="submit" disabled={busy} className={primaryBtn}>
-              {busy ? "…" : t("mfa.turnOn")}
+            <button aria-busy={busy || undefined} type="submit" disabled={busy} className={primaryBtn}>
+              <BusyLabel busy={busy}>{t("mfa.turnOn")}</BusyLabel>
             </button>
             <button
               type="button"
@@ -202,8 +204,8 @@ export function TwoFactorCard({ user, onUserChange, locked = false, headingLevel
             />
           </label>
           <div className="flex gap-2">
-            <button type="submit" disabled={busy} className={primaryBtn}>
-              {busy ? "…" : t("mfa.turnOffSubmit")}
+            <button aria-busy={busy || undefined} type="submit" disabled={busy} className={primaryBtn}>
+              <BusyLabel busy={busy}>{t("mfa.turnOffSubmit")}</BusyLabel>
             </button>
             <button
               type="button"

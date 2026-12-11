@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { api, ApiError, type SignInMethod, type UserOut } from "@/lib/api";
 import { useLocale } from "@/lib/i18n/locale";
+import { BusyLabel } from "@/components/BusyLabel";
 
 interface Row {
   method: SignInMethod;
@@ -123,12 +124,13 @@ export function SignInMethodsCard({
                   ) : null}
                   <div className="mt-2 flex gap-2">
                     <button
+                      aria-busy={busy || undefined}
                       type="button"
                       disabled={busy}
                       onClick={() => void unlink(row)}
                       className="inline-flex h-8 items-center rounded-md bg-inverse px-3 text-[13px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
                     >
-                      {busy ? "…" : t("signIn.unlinkMethod", { method: row.label })}
+                      <BusyLabel busy={busy}>{t("signIn.unlinkMethod", { method: row.label })}</BusyLabel>
                     </button>
                     <button
                       type="button"
