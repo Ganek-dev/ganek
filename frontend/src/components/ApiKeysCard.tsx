@@ -21,7 +21,7 @@ import { EMBED_DOCS_URL } from "@/lib/share-links";
  * early until then. */
 
 const inputCls =
-  "h-9 rounded-md border-[1.5px] border-edge bg-surface px-3 text-[13px] outline-none focus:border-accent aria-[invalid=true]:border-red-500";
+  "h-9 rounded-md border-[1.5px] border-edge bg-surface px-3 text-[13px] outline-none focus:border-accent aria-[invalid=true]:border-danger";
 
 /** Row and secondary buttons: 36px tall on phones, compact from `sm` up. */
 const rowBtn = "inline-flex h-9 items-center rounded-md text-[12px] sm:h-7";
@@ -227,7 +227,7 @@ export function ApiKeysCard() {
               className={`${inputCls} w-full sm:w-44`}
             />
             {nameError ? (
-              <span id="api-key-name-error" className="text-[12px] text-red-600 dark:text-red-400">
+              <span id="api-key-name-error" className="text-[12px] text-danger">
                 {nameError}
               </span>
             ) : null}
@@ -260,7 +260,7 @@ export function ApiKeysCard() {
             </button>
           </div>
           {createError ? (
-            <p role="alert" className="text-[12.5px] text-red-600 dark:text-red-400 sm:basis-full">
+            <p role="alert" className="text-[12.5px] text-danger sm:basis-full">
               {createError}
             </p>
           ) : null}
@@ -268,7 +268,7 @@ export function ApiKeysCard() {
       ) : null}
 
       {error ? (
-        <p role="alert" className="mt-2 text-[12.5px] text-red-600 dark:text-red-400">
+        <p role="alert" className="mt-2 text-[12.5px] text-danger">
           {error}
         </p>
       ) : null}

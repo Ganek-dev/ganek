@@ -361,7 +361,7 @@ export function ImportCandidatesCard({
       {error ? (
         <p
           role="alert"
-          className="mt-2 text-[12.5px] text-red-600 dark:text-red-400"
+          className="mt-2 text-[12.5px] text-danger"
         >
           {error}
         </p>

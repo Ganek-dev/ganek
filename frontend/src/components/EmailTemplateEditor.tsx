@@ -196,7 +196,7 @@ export function EmailTemplateEditor({
     if (issue === null) return null;
     return (
       <div id={`${ids}-${field}-error`} className="mt-1 text-[12.5px] font-normal">
-        <p role="alert" className="text-red-600 dark:text-red-400">
+        <p role="alert" className="text-danger">
           {issue.message}
         </p>
         {issue.kind === "unknown" && issue.suggestion !== null ? (
@@ -370,7 +370,7 @@ export function EmailTemplateEditor({
               </div>
             </div>
             {preview.kind === "invalid" && !hasIssue ? (
-              <p role="alert" className="mt-1 text-[12.5px] text-red-600 dark:text-red-400">
+              <p role="alert" className="mt-1 text-[12.5px] text-danger">
                 {preview.message}
               </p>
             ) : null}
@@ -423,7 +423,7 @@ export function EmailTemplateEditor({
           </div>
         </div>
         {saveError ? (
-          <p role="alert" className="mt-3 text-[12.5px] text-red-600 dark:text-red-400">
+          <p role="alert" className="mt-3 text-[12.5px] text-danger">
             {saveError}
           </p>
         ) : null}

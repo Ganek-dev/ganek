@@ -869,7 +869,7 @@ function BulkActionBar({
           </>
         )}
       {error ? (
-        <span role="alert" className="text-[12.5px] text-red-600 dark:text-red-400">
+        <span role="alert" className="text-[12.5px] text-danger">
           {error}
         </span>
       ) : null}
@@ -1608,7 +1608,7 @@ function DetailPanel({
               />
             </div>
             {emailError ? (
-              <p role="alert" className="text-[12.5px] text-red-600 dark:text-red-400">
+              <p role="alert" className="text-[12.5px] text-danger">
                 {emailError}
               </p>
             ) : null}
@@ -2564,7 +2564,7 @@ function ApplicantsContent() {
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       ) : null}

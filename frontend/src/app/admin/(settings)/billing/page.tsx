@@ -160,7 +160,7 @@ function BillingSettings() {
   if (error && !plan) {
     return (
       <section className="max-w-[680px] space-y-4">
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       </section>
@@ -181,7 +181,7 @@ function BillingSettings() {
   return (
     <section className="max-w-[680px] space-y-4">
       {error ? (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       ) : null}

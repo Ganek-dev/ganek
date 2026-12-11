@@ -116,7 +116,7 @@ export function SignInMethodsCard({
                   {error ? (
                     <p
                       role="alert"
-                      className="mt-1.5 text-[12.5px] text-red-600 dark:text-red-400"
+                      className="mt-1.5 text-[12.5px] text-danger"
                     >
                       {error}
                     </p>

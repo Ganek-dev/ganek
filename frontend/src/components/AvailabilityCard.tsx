@@ -325,12 +325,12 @@ export function AvailabilityCard({ headingLevel = 2 }: { headingLevel?: 2 | 3 } 
 
       <div className="mt-4">
         {invalidDay ? (
-          <p id={invalidId} role="alert" className="mb-2 text-sm text-red-600 dark:text-red-400">
+          <p id={invalidId} role="alert" className="mb-2 text-sm text-danger">
             {t("availability.invalid", { day: t(`day.${invalidDay}`) })}
           </p>
         ) : null}
         {error ? (
-          <p role="alert" className="mb-2 text-sm text-red-600 dark:text-red-400">
+          <p role="alert" className="mb-2 text-sm text-danger">
             {error}
           </p>
         ) : null}

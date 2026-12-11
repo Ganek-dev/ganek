@@ -59,7 +59,7 @@ function fieldErrorsFrom(err: unknown): FieldErrors {
 function FieldError({ id, message }: { id: string; message: string | undefined }) {
   if (!message) return null;
   return (
-    <p id={id} className="text-[12.5px] leading-[18px] text-red-600 dark:text-red-400">
+    <p id={id} className="text-[12.5px] leading-[18px] text-danger">
       {message}
     </p>
   );
@@ -369,7 +369,7 @@ function SetupForm() {
       ) : null}
 
       {expired ? (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="text-sm text-danger">
           This Google signup session expired.{" "}
           <Link href="/login" className="font-medium underline">
             Sign in with Google again
@@ -504,7 +504,7 @@ function SetupForm() {
         </div>
         {googlePending ? null : <Captcha onChange={setAltcha} error={captchaError} />}
         {error ? (
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+          <p role="alert" className="text-sm text-danger">
             {error}
           </p>
         ) : null}

@@ -954,7 +954,7 @@ export default function QuestionnaireBuilderPage() {
 
   if (error && questionnaire === null) {
     return (
-      <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+      <p role="alert" className="text-sm text-danger">
         {error}
       </p>
     );
@@ -976,7 +976,7 @@ export default function QuestionnaireBuilderPage() {
         ? {
             label: "Save failed",
             icon: <CircleAlert aria-hidden className="h-3 w-3" />,
-            tone: "text-red-600 dark:text-red-400",
+            tone: "text-danger",
           }
         : dirty
           ? {
@@ -1021,7 +1021,7 @@ export default function QuestionnaireBuilderPage() {
                 aria-invalid={nameMissing || undefined}
                 aria-describedby={nameMissing ? "questionnaire-name-error" : undefined}
                 className={`field-sizing-content block basis-full resize-none overflow-hidden border-b-[1.5px] border-dashed bg-transparent pb-0.5 font-heading text-[18px] leading-[26px] font-semibold tracking-[-0.01em] outline-none focus:border-accent lg:min-w-0 lg:flex-1 lg:basis-0 lg:text-[22px] lg:leading-[30px] ${
-                  nameMissing ? "border-red-600 dark:border-red-400" : "border-edge"
+                  nameMissing ? "border-danger" : "border-edge"
                 }`}
               />
             )}
@@ -1049,7 +1049,7 @@ export default function QuestionnaireBuilderPage() {
             <p
               id="questionnaire-name-error"
               role="alert"
-              className="mt-1 text-[12px] text-red-600 dark:text-red-400"
+              className="mt-1 text-[12px] text-danger"
             >
               Name required - changes are not saved until the questionnaire has a name.
             </p>
@@ -1130,7 +1130,7 @@ export default function QuestionnaireBuilderPage() {
       />
 
       {error ? (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       ) : null}
@@ -1346,7 +1346,7 @@ export default function QuestionnaireBuilderPage() {
                 </div>
               )}
               {libraryReady && libraryError !== null ? (
-                <p role="alert" className="mt-2 text-center text-[12px] text-red-600 dark:text-red-400">
+                <p role="alert" className="mt-2 text-center text-[12px] text-danger">
                   {libraryError}{" "}
                   <button
                     type="button"

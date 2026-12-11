@@ -113,7 +113,7 @@ function CardFooter({
         {status?.kind === "saving" ? "Saving..." : status?.kind === "saved" ? "Saved" : ""}
       </span>
       {status?.kind === "error" ? (
-        <span role="alert" className="text-[12.5px] text-red-600 dark:text-red-400">
+        <span role="alert" className="text-[12.5px] text-danger">
           {status.message}
         </span>
       ) : null}
@@ -295,7 +295,7 @@ export default function HiringSettingsPage() {
     <section className="max-w-[680px] space-y-4">
       <UnsavedChangesGuard isDirty={isDirty} />
       {loadError ? (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="text-sm text-danger">
           {loadError}
         </p>
       ) : null}
@@ -334,7 +334,7 @@ export default function HiringSettingsPage() {
           <span className="text-[13px] text-g600">days</span>
         </div>
         {limitError ? (
-          <p id="stage-limit-error" className="mt-1.5 text-[12.5px] text-red-600 dark:text-red-400">
+          <p id="stage-limit-error" className="mt-1.5 text-[12.5px] text-danger">
             {limitError}
           </p>
         ) : null}
@@ -416,13 +416,13 @@ export default function HiringSettingsPage() {
         {windowError ? (
           <p
             id="decision-window-error"
-            className="mt-1.5 text-[12.5px] text-red-600 dark:text-red-400"
+            className="mt-1.5 text-[12.5px] text-danger"
           >
             {windowError}
           </p>
         ) : null}
         {windowStatus?.kind === "error" ? (
-          <p role="alert" className="mt-1.5 text-[12.5px] text-red-600 dark:text-red-400">
+          <p role="alert" className="mt-1.5 text-[12.5px] text-danger">
             {windowStatus.message}
           </p>
         ) : null}

@@ -147,7 +147,7 @@ export default function PrivacySettingsPage() {
     return (
       <section className="max-w-[680px] space-y-4">
         {error ? (
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+          <p role="alert" className="text-sm text-danger">
             {error}
           </p>
         ) : (
@@ -308,7 +308,7 @@ export default function PrivacySettingsPage() {
           {t("privacy.viewNotice")}
         </a>
         {error ? (
-          <p role="alert" className="text-[12.5px] text-red-600 dark:text-red-400">
+          <p role="alert" className="text-[12.5px] text-danger">
             {error}
           </p>
         ) : notice && !dirty ? (

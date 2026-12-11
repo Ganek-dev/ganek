@@ -89,7 +89,7 @@ export default function DevelopersPage() {
     return (
       <section className="max-w-[880px] space-y-4">
         {error !== null ? (
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+          <p role="alert" className="text-sm text-danger">
             {error || t("developers.loadFailed")}
           </p>
         ) : (

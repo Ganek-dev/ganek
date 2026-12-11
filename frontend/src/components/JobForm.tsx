@@ -242,8 +242,8 @@ export function teamOnlySummary(ownerSet: boolean, noteSet: boolean): string {
 const inputCls =
   "h-9 w-full rounded-md border border-edge bg-transparent px-3 text-sm focus:border-g400";
 const labelCls = "text-[13.5px] font-medium";
-const invalidCls = " border-red-500 dark:border-red-400";
-const fieldErrorCls = "text-xs leading-[18px] text-red-600 dark:text-red-400";
+const invalidCls = " border-danger";
+const fieldErrorCls = "text-xs leading-[18px] text-danger";
 
 /** Every named field of the form as one string, for the unsaved-changes
  * comparison against the values the form started with. */
@@ -1348,14 +1348,14 @@ export function JobForm({
         {typeof rail === "function" ? rail({ dirty }) : rail}
 
         {invalidNames.length > 0 ? (
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+          <p role="alert" className="text-sm text-danger">
             {invalidNames.length === 1
               ? `Check ${invalidNames[0]} before saving.`
               : `Check ${invalidNames.length} fields before saving: ${invalidNames.join(", ")}.`}
           </p>
         ) : null}
         {error ? (
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+          <p role="alert" className="text-sm text-danger">
             {error}
           </p>
         ) : null}

@@ -113,7 +113,7 @@ export function CustomDomainCard() {
       </div>
 
       {error ? (
-        <p role="alert" className="text-[13px] text-red-600 dark:text-red-400">
+        <p role="alert" className="text-[13px] text-danger">
           {error}
         </p>
       ) : null}

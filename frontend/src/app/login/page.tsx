@@ -187,7 +187,7 @@ function LoginForm() {
             Lost the app? A recovery code works here too.
           </span>
           {error ? (
-            <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+            <p role="alert" className="text-sm text-danger">
               {error}
             </p>
           ) : null}
@@ -228,7 +228,7 @@ function LoginForm() {
       }
     >
       {oauthError ? (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="text-sm text-danger">
           {oauthError}
         </p>
       ) : null}
@@ -321,7 +321,7 @@ function LoginForm() {
           />
         </div>
         {error ? (
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+          <p role="alert" className="text-sm text-danger">
             {error}
           </p>
         ) : null}

@@ -85,7 +85,7 @@ function NoteRow({
         ) : null}
       </div>
       {error ? (
-        <p role="alert" className="mt-1 text-[11.5px] text-red-600 dark:text-red-400">
+        <p role="alert" className="mt-1 text-[11.5px] text-danger">
           {error}
         </p>
       ) : null}
@@ -202,7 +202,7 @@ export function NotesCard({ applicationId }: { applicationId: string }) {
       </div>
 
       {error ? (
-        <p role="alert" className="mt-2 text-[12.5px] text-red-600 dark:text-red-400">
+        <p role="alert" className="mt-2 text-[12.5px] text-danger">
           {error}
         </p>
       ) : null}

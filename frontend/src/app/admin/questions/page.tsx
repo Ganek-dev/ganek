@@ -717,7 +717,7 @@ function BulkActionBar({
         </span>
       ) : null}
       {error ? (
-        <span role="alert" className="text-[12.5px] text-red-600 dark:text-red-400">
+        <span role="alert" className="text-[12.5px] text-danger">
           {error}
         </span>
       ) : null}
@@ -1304,7 +1304,7 @@ function BankBrowser({
       <BulkBarSlot selection={selection} visibleIds={visibleIds} />
 
       {error ? (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       ) : null}
@@ -1514,8 +1514,8 @@ const SECONDS_MIN = 10;
 const SECONDS_MAX = 60;
 const TAGS_MAX = 10;
 const SUGGESTIONS_MAX = 8;
-const fieldErrorCls = "text-xs leading-[18px] text-red-600 dark:text-red-400";
-const fieldCls = `${inputCls} aria-invalid:border-red-600 dark:aria-invalid:border-red-400`;
+const fieldErrorCls = "text-xs leading-[18px] text-danger";
+const fieldCls = `${inputCls} aria-invalid:border-danger`;
 
 /** One tag the way the server stores it: trimmed, lowercase, inner whitespace
  * collapsed to one space. The same shape as job quiz tags, so the "no job
@@ -1644,7 +1644,7 @@ function TagCombobox({
     <div>
       <div
         className={`flex min-h-9 flex-wrap items-center gap-1.5 rounded-md border px-2 py-1.5 ${
-          invalid ? "border-red-600 dark:border-red-400" : "border-edge"
+          invalid ? "border-danger" : "border-edge"
         }`}
       >
         {tags.map((tag) => (
@@ -1841,7 +1841,7 @@ function QuestionForm({
   }
 
   const textareaCls =
-    "w-full rounded-md border border-edge bg-transparent px-3 py-2 text-sm outline-none focus:border-g400 aria-invalid:border-red-600 dark:aria-invalid:border-red-400";
+    "w-full rounded-md border border-edge bg-transparent px-3 py-2 text-sm outline-none focus:border-g400 aria-invalid:border-danger";
 
   return (
     <form
@@ -2266,7 +2266,7 @@ function CompanyQuestions({
       <BulkBarSlot selection={selection} visibleIds={selectableIds} />
 
       {error ? (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       ) : null}

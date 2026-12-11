@@ -326,7 +326,7 @@ export function ScorecardForm({
           <p
             id={`${uid}-recommendation-error`}
             role="alert"
-            className="mt-1 text-[12px] text-red-600 dark:text-red-400"
+            className="mt-1 text-[12px] text-danger"
           >
             {t("scorecard.pickRecommendation")}
           </p>
@@ -434,7 +434,7 @@ export function ScorecardForm({
       ) : null}
 
       {error ? (
-        <p role="alert" className="text-[12.5px] text-red-600 dark:text-red-400">
+        <p role="alert" className="text-[12.5px] text-danger">
           {error}
         </p>
       ) : null}

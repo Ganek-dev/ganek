@@ -317,7 +317,7 @@ export function TimelineCard({
             </p>
           ) : null}
           {hint ? (
-            <p className="mt-2 text-[11.5px] text-red-600 dark:text-red-400">{hint}</p>
+            <p className="mt-2 text-[11.5px] text-danger">{hint}</p>
           ) : null}
         </>
       )}
