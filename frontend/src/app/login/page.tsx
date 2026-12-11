@@ -6,6 +6,7 @@ import { FlaskConical } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
 
 import { AuthShell } from "@/components/AuthShell";
+import { Input } from "@/components/ui/input";
 import { GoogleButton } from "@/components/GoogleButton";
 import { SsoButton } from "@/components/SsoButton";
 import { api, publicInvites, type PublicInvite } from "@/lib/api";
@@ -23,8 +24,6 @@ import { BusyLabel } from "@/components/BusyLabel";
  * back. */
 
 // placeholder: the --placeholder token (4.5:1); the browser default was 3.7:1
-const inputCls =
-  "h-10 w-full rounded-md border-[1.5px] border-edge bg-surface px-3.5 text-sm outline-none placeholder:text-(--placeholder) focus:border-accent";
 
 const OAUTH_ERRORS: Record<string, string> = {
   "use-password":
@@ -174,14 +173,13 @@ function LoginForm() {
         <form key="mfa-step" onSubmit={handleCode} className="flex flex-col gap-3.5">
           <label className="flex flex-col gap-2">
             <span className="text-[13.5px] font-medium">Authenticator code</span>
-            <input
+            <Input
               name="code"
               inputMode="numeric"
               autoComplete="one-time-code"
               autoFocus
               required
               placeholder="123 456"
-              className={inputCls}
             />
           </label>
           <span className="text-[12.5px] text-g500">
@@ -291,7 +289,7 @@ function LoginForm() {
       <form key="password-step" onSubmit={handleSubmit} className="flex flex-col gap-3.5">
         <label className="flex flex-col gap-2">
           <span className="text-[13.5px] font-medium">Email</span>
-          <input
+          <Input
             name="email"
             type="email"
             autoComplete="email"
@@ -299,7 +297,6 @@ function LoginForm() {
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             placeholder="you@company.com"
-            className={inputCls}
           />
         </label>
         <div className="flex flex-col gap-2">
@@ -314,13 +311,12 @@ function LoginForm() {
               Forgot?
             </Link>
           </div>
-          <input
+          <Input
             id="password"
             name="password"
             type="password"
             autoComplete="current-password"
             required
-            className={inputCls}
           />
         </div>
         {error ? (
