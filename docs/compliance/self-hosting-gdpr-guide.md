@@ -1,6 +1,6 @@
 # Self-hosting Ganek under the GDPR
 
-> Not legal advice - see the [pack README](README.md). This guide maps GDPR
+> Not legal advice - see the [pack overview](README.md). This guide maps GDPR
 > duties onto the controls Ganek actually ships, so "comply" becomes a list
 > of things you can point at.
 
@@ -387,4 +387,4 @@ Product guarantees you can rely on, as shipped:
   checks.
 
 If your fork changes any of the above, the pack's analyses need redoing -
-see [the pack README](README.md).
+see [the pack overview](README.md).

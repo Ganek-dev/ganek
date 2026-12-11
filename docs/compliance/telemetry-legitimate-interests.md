@@ -3,7 +3,7 @@
 > The balancing analysis (Art. 6(1)(f)) behind Ganek's integrity monitoring,
 > written to be attached to your [DPIA](dpia-template.md) and referenced
 > from your [records](records-of-processing-template.md). Not legal
-> advice - see the [pack README](README.md). Sign and date it as the
+> advice - see the [pack overview](README.md). Sign and date it as the
 > controller: `{company, assessor, date}`.
 
 ## What exactly is processed

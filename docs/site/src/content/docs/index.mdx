@@ -1,13 +1,18 @@
 ---
-title: Ganek docs
+title: Self-host Ganek
 description: Self-host Ganek, an open-source careers page with built-in skill screening quizzes and an ATS-lite.
 template: splash
 hero:
+  title: Ganek docs
   tagline: An open-source careers page with skill screening quizzes and an ATS-lite. One docker compose up, your data on your infrastructure, GDPR-ready.
   actions:
     - text: Quickstart
       link: /quickstart/
       icon: right-arrow
+    - text: Try the demo
+      link: https://demo.ganek.dev
+      icon: external
+      variant: secondary
     - text: Source on GitHub
       link: https://github.com/Ganek-dev/ganek
       icon: external
@@ -18,15 +23,18 @@ import { Card, CardGrid } from "@astrojs/starlight/components";
 
 <CardGrid stagger>
   <Card title="Run it" icon="rocket">
-    [Quickstart](/quickstart/) gets a stack up with Docker Compose. [Configuration](/configuration/) lists every setting. [Self-hosting](/self-hosting/) covers production hardening, upgrades and backups.
+    [Quickstart](/quickstart/) gets a stack up with Docker Compose. [Configuration](/configuration/) lists every setting. [Self-hosting](/self-hosting/) covers production hardening, upgrades and backups. To look around first, sign in to the [public demo](https://demo.ganek.dev): a fictional company, nothing you type is kept.
+  </Card>
+  <Card title="Work with it" icon="list-format">
+    [Dashboard and reports](/dashboard/) explains the status chips and who each candidate is waiting on. [Jobs and applicants](/jobs-and-applicants/) covers screening questions, held rejection emails and extra quiz time. [Scorecards](/scorecards/) collect ratings from colleagues, and [roles](/roles/) set what admins, members and reviewers can do.
   </Card>
   <Card title="Extend it" icon="puzzle">
-    [Question packs](/question-packs/) explains the open question bank and how to add a domain. [API and embed](/api-embed/) covers the public jobs feed and the widget for your own site.
+    [Question packs](/question-packs/) explains the open question bank and how to add a domain. [API and embed](/api-embed/) covers the public jobs feed, the API and the widget for your own site. [ATS handoff](/ats-handoff/) sends hired candidates on to the system you already use.
   </Card>
   <Card title="Compliance pack" icon="approve-check">
-    The [compliance pack](/compliance/) makes your controller duties practical: a self-hosting GDPR guide, a pre-filled DPIA, an Art. 30 records template and a breach runbook.
+    The [compliance pack](/compliance/) makes your controller duties practical: the [GDPR guide](/compliance/self-hosting-gdpr-guide/), a pre-filled [DPIA](/compliance/dpia-template/), [Art. 30 records](/compliance/records-of-processing-template/), a [breach runbook](/compliance/breach-runbook/), the [telemetry LIA](/compliance/telemetry-legitimate-interests/) and the [AI Act statement](/compliance/ai-act-statement/).
   </Card>
-  <Card title="The quiz decides who you talk to" icon="list-format">
+  <Card title="The quiz decides who you talk to" icon="star">
     Questions are served one at a time, timing and scoring are server-side, correct answers never reach the browser. Focus-loss and paste telemetry becomes flags for a human. Ganek never auto-rejects anyone.
   </Card>
 </CardGrid>

@@ -1,7 +1,7 @@
 # Records of processing activities (Art. 30) - Ganek recruitment
 
 > Pre-filled template. `{Curly braces}` are yours. Not legal advice - see
-> the [pack README](README.md).
+> the [pack overview](README.md).
 
 Keep this record even if you have fewer than 250 employees: the Art. 30(5)
 derogation excludes processing that is more than occasional, and running an

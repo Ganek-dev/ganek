@@ -1,7 +1,7 @@
 # Personal data breach runbook (Art. 33/34)
 
 > Read once *before* an incident. Not legal advice - see the
-> [pack README](README.md). The 72-hour clock starts when you become
+> [pack overview](README.md). The 72-hour clock starts when you become
 > *aware* of a breach - this runbook exists so those hours go into
 > response, not research.
 

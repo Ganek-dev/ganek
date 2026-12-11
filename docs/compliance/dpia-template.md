@@ -3,7 +3,7 @@
 > Pre-filled template. Everything describing Ganek's behavior is filled in
 > and accurate for the version you deployed it with; everything in
 > `{curly braces}` is yours to complete. Not legal advice - see the
-> [pack README](README.md).
+> [pack overview](README.md).
 
 **Controller:** `{legal name, address, contact}`
 **DPO / responsible person:** `{name or "no DPO - see records, Art. 37 assessment"}`
