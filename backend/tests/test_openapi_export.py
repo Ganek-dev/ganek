@@ -14,8 +14,11 @@ from app.services.openapi_export import TARGET, build_schema, render
 
 pytestmark = pytest.mark.skipif(not TARGET.exists(), reason="runs from a repo checkout only")
 
+# uv.lock is not committed, so CI resolves FastAPI and pydantic afresh; a new
+# release there can change the rendered schema without a code change.
 REGENERATE = (
-    "docs/site/public/openapi.json is stale: run `uv run python -m app.services.openapi_export`"
+    "docs/site/public/openapi.json is stale: run `uv lock --upgrade && uv sync` "
+    "(CI uses the newest FastAPI/pydantic), then `uv run python -m app.services.openapi_export`"
 )
 REF = "#/components/schemas/"
 DASH = re.compile("[" + chr(0x2013) + chr(0x2014) + "]")
