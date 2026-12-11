@@ -1,8 +1,23 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { forwardedClientHeaders } from "@/lib/client-address";
 import { publicBaseUrl } from "@/lib/site";
 
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:8000";
+
+/** Seconds a busy careers page asks crawlers and clients to wait. The
+ * public limit is a one-minute window, so a minute covers it. */
+export const BUSY_RETRY_AFTER_SECONDS = 60;
+
+/** Headers for a middleware backend lookup: JSON, plus the visitor's
+ * address so the backend's per-client limit sees the visitor, not this
+ * container. */
+function lookupHeaders(request: NextRequest): Record<string, string> {
+  return {
+    Accept: "application/json",
+    ...forwardedClientHeaders(request.headers),
+  };
+}
 
 /** Public candidate pages: the backend lookup that decides a real 404.
  * `/jobs/<job>` (single mode) and `/c/<company>/jobs/<job>` (multi mode)
@@ -25,8 +40,10 @@ export function statusLookupPath(pathname: string): string | null {
  * time the page could call notFound(), so the status has to be decided here,
  * before rendering (soft 404s are bad for crawlers and Google Jobs). Preview
  * links skip the check (the token lookup belongs to the page, and previews
- * are noindex anyway). Any backend hiccup fails open: the page renders as
- * before. The lookup never carries the view headers, so it never counts a
+ * are noindex anyway). A busy backend (429 or 5xx) answers 503 with
+ * Retry-After, and the page renders its busy state; an unreachable backend
+ * fails open: the page renders as before. The lookup never carries the view
+ * headers, so it never counts a
  * view. `target` is the internal route a custom domain path was rewritten
  * to (null: the request path itself). */
 async function jobStatus(
@@ -34,21 +51,31 @@ async function jobStatus(
   lookup: string,
   target: URL | null = null,
 ): Promise<NextResponse> {
-  const pass = () => (target ? NextResponse.rewrite(target) : NextResponse.next());
+  const pass = () =>
+    target ? NextResponse.rewrite(target) : NextResponse.next();
   if (request.nextUrl.searchParams.has("preview")) return pass();
   // client-side navigations and prefetches fetch the RSC payload: the status
   // only matters to document loads (crawlers), and a 404 there would turn a
   // soft navigation into a hard reload
-  if (request.headers.has("rsc") || request.headers.has("next-router-prefetch")) {
+  if (
+    request.headers.has("rsc") ||
+    request.headers.has("next-router-prefetch")
+  ) {
     return pass();
   }
   try {
     const resp = await fetch(`${BACKEND_URL}${lookup}`, {
       cache: "no-store",
-      headers: { Accept: "application/json" },
+      headers: lookupHeaders(request),
     });
     if (resp.status === 404) {
       return NextResponse.rewrite(target ?? request.nextUrl, { status: 404 });
+    }
+    if (resp.status === 429 || resp.status >= 500) {
+      return NextResponse.rewrite(target ?? request.nextUrl, {
+        status: 503,
+        headers: { "Retry-After": String(BUSY_RETRY_AFTER_SECONDS) },
+      });
     }
   } catch {
     // fail open
@@ -76,7 +103,9 @@ export function isInstanceHost(host: string): boolean {
   if (!host.includes(".")) return true;
   let instance = "";
   try {
-    instance = new URL(publicBaseUrl()).hostname.toLowerCase().replace(/\.+$/, "");
+    instance = new URL(publicBaseUrl()).hostname
+      .toLowerCase()
+      .replace(/\.+$/, "");
   } catch {
     // a malformed base URL: treat no host as the instance's
   }
@@ -89,7 +118,10 @@ const RESOLVE_CACHE_MAX = 1000;
  * host (the verified custom domain, else the tenant subdomain). */
 export type HostTenant = { slug: string; domain: string | null };
 
-const resolveCache = new Map<string, { tenant: HostTenant | null; expires: number }>();
+const resolveCache = new Map<
+  string,
+  { tenant: HostTenant | null; expires: number }
+>();
 
 const slugCache = new Map<string, { domain: string | null; expires: number }>();
 
@@ -105,7 +137,10 @@ export function clearDomainCache(): void {
  * a domain removed or downgraded stops routing within that minute. Backend
  * errors are not cached and fail open (the request is served as on the
  * instance host). */
-async function hostTenant(host: string): Promise<HostTenant | null> {
+async function hostTenant(
+  request: NextRequest,
+  host: string,
+): Promise<HostTenant | null> {
   const now = Date.now();
   const hit = resolveCache.get(host);
   if (hit && hit.expires > now) return hit.tenant;
@@ -113,14 +148,16 @@ async function hostTenant(host: string): Promise<HostTenant | null> {
   try {
     const resp = await fetch(
       `${BACKEND_URL}/api/v1/public/domains/resolve?host=${encodeURIComponent(host)}`,
-      { cache: "no-store", headers: { Accept: "application/json" } },
+      { cache: "no-store", headers: lookupHeaders(request) },
     );
     if (resp.status === 404) {
       tenant = null;
     } else if (resp.ok) {
       const body = (await resp.json()) as { slug?: unknown; domain?: unknown };
-      const slug = typeof body.slug === "string" && body.slug ? body.slug : null;
-      const domain = typeof body.domain === "string" && body.domain ? body.domain : null;
+      const slug =
+        typeof body.slug === "string" && body.slug ? body.slug : null;
+      const domain =
+        typeof body.domain === "string" && body.domain ? body.domain : null;
       tenant = slug === null ? null : { slug, domain };
     } else {
       return null;
@@ -138,7 +175,10 @@ async function hostTenant(host: string): Promise<HostTenant | null> {
  * plan without custom domains, single mode).
  * Cached per slug for a minute like the Host lookup; backend errors are not
  * cached and fail open (no redirect). */
-async function slugCustomDomain(slug: string): Promise<string | null> {
+async function slugCustomDomain(
+  request: NextRequest,
+  slug: string,
+): Promise<string | null> {
   const now = Date.now();
   const hit = slugCache.get(slug);
   if (hit && hit.expires > now) return hit.domain;
@@ -146,13 +186,14 @@ async function slugCustomDomain(slug: string): Promise<string | null> {
   try {
     const resp = await fetch(
       `${BACKEND_URL}/api/v1/public/domains/by-slug/${encodeURIComponent(slug)}`,
-      { cache: "no-store", headers: { Accept: "application/json" } },
+      { cache: "no-store", headers: lookupHeaders(request) },
     );
     if (resp.status === 404) {
       domain = null;
     } else if (resp.ok) {
       const body = (await resp.json()) as { domain?: unknown };
-      domain = typeof body.domain === "string" && body.domain ? body.domain : null;
+      domain =
+        typeof body.domain === "string" && body.domain ? body.domain : null;
     } else {
       return null;
     }
@@ -167,7 +208,9 @@ async function slugCustomDomain(slug: string): Promise<string | null> {
 /** The careers path a slug URL (`/c/{slug}`, `/c/{slug}/jobs/<job>`,
  * `/c/{slug}/privacy`) has on the tenant's custom domain, with the slug it
  * belongs to; null for any other path. The inverse of customDomainRoute. */
-export function slugCanonicalPath(pathname: string): { slug: string; path: string } | null {
+export function slugCanonicalPath(
+  pathname: string,
+): { slug: string; path: string } | null {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   const m = /^\/c\/([^/]+)(\/privacy|\/jobs\/[^/]+)?$/.exec(path);
   if (!m) return null;
@@ -181,14 +224,21 @@ export function slugCanonicalPath(pathname: string): { slug: string; path: strin
  * page), and client-side navigations or prefetches are left alone (a
  * cross-origin redirect would break the RSC fetch). Null when the request
  * is served as is. */
-async function slugRedirect(request: NextRequest, host: string): Promise<NextResponse | null> {
+async function slugRedirect(
+  request: NextRequest,
+  host: string,
+): Promise<NextResponse | null> {
   const canonical = slugCanonicalPath(request.nextUrl.pathname);
   if (canonical === null) return null;
   if (request.nextUrl.searchParams.has("preview")) return null;
-  if (request.headers.has("rsc") || request.headers.has("next-router-prefetch")) return null;
-  const domain = await slugCustomDomain(canonical.slug);
+  if (request.headers.has("rsc") || request.headers.has("next-router-prefetch"))
+    return null;
+  const domain = await slugCustomDomain(request, canonical.slug);
   if (domain === null || domain === host) return null;
-  return NextResponse.redirect(`https://${domain}${canonical.path}${request.nextUrl.search}`, 301);
+  return NextResponse.redirect(
+    `https://${domain}${canonical.path}${request.nextUrl.search}`,
+    301,
+  );
 }
 
 /** Signed-in surfaces stay on the instance host: a custom domain only
@@ -205,12 +255,12 @@ const ADMIN_PATH = /^\/(admin|review|login|setup)(\/|$)/;
  * - `{pass}`: everything else (the tenant's own `/c/{slug}` links, the
  *   capability-token pages such as quiz and application status). */
 export type CustomDomainRoute =
-  | { rewrite: string }
-  | { notFound: true }
-  | { admin: true }
-  | { pass: true };
+  { rewrite: string } | { notFound: true } | { admin: true } | { pass: true };
 
-export function customDomainRoute(pathname: string, slug: string): CustomDomainRoute {
+export function customDomainRoute(
+  pathname: string,
+  slug: string,
+): CustomDomainRoute {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   if (path === "/") return { rewrite: `/c/${slug}` };
   if (path === "/privacy") return { rewrite: `/c/${slug}/privacy` };
@@ -237,12 +287,16 @@ export function canonicalHostRedirectUrl(
   const route = customDomainRoute(request.nextUrl.pathname, tenant.slug);
   if (!("rewrite" in route)) return null;
   if (request.nextUrl.searchParams.has("preview")) return null;
-  if (request.headers.has("rsc") || request.headers.has("next-router-prefetch")) return null;
+  if (request.headers.has("rsc") || request.headers.has("next-router-prefetch"))
+    return null;
   const path = route.rewrite.slice(`/c/${tenant.slug}`.length) || "/";
   return `https://${tenant.domain}${path}${request.nextUrl.search}`;
 }
 
-async function customDomain(request: NextRequest, slug: string): Promise<NextResponse> {
+async function customDomain(
+  request: NextRequest,
+  slug: string,
+): Promise<NextResponse> {
   const { pathname, search } = request.nextUrl;
   const route = customDomainRoute(pathname, slug);
   if ("notFound" in route) {
@@ -261,7 +315,9 @@ async function customDomain(request: NextRequest, slug: string): Promise<NextRes
   const target = request.nextUrl.clone();
   target.pathname = route.rewrite;
   const lookup = statusLookupPath(route.rewrite);
-  return lookup !== null ? jobStatus(request, lookup, target) : NextResponse.rewrite(target);
+  return lookup !== null
+    ? jobStatus(request, lookup, target)
+    : NextResponse.rewrite(target);
 }
 
 /** 1. A verified custom domain or a tenant subdomain (card C1) serves its
@@ -275,7 +331,7 @@ async function customDomain(request: NextRequest, slug: string): Promise<NextRes
 export async function middleware(request: NextRequest): Promise<NextResponse> {
   const host = normalizeHost(request.headers.get("host"));
   if (!isInstanceHost(host)) {
-    const tenant = await hostTenant(host);
+    const tenant = await hostTenant(request, host);
     if (tenant !== null) {
       const canonical = canonicalHostRedirectUrl(request, host, tenant);
       if (canonical !== null) return NextResponse.redirect(canonical, 301);
@@ -287,7 +343,10 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   const { pathname } = request.nextUrl;
   const lookup = statusLookupPath(pathname);
   if (lookup !== null) return jobStatus(request, lookup);
-  if (/^\/(admin|review)(\/|$)/.test(pathname) && !request.cookies.has("ganek_session")) {
+  if (
+    /^\/(admin|review)(\/|$)/.test(pathname) &&
+    !request.cookies.has("ganek_session")
+  ) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
   return NextResponse.next();
