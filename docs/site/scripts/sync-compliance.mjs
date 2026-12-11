@@ -1,7 +1,8 @@
 // Copies docs/compliance/*.md (the single source of truth, linked from the
 // README, CONTRIBUTING and .env.example) into the Starlight content tree with
 // the frontmatter Starlight needs. Sibling links become site routes; the edit
-// link points at the original file. Output is gitignored.
+// link points at the original file (labelled "Suggest a correction" by
+// src/components/EditLink.astro). Output is gitignored.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -48,6 +49,20 @@ function lastCommit(file) {
   return date === "" ? null : date;
 }
 
+// The pages are documents to fill in and keep, so each one (not the
+// overview) opens with a link to its plain Markdown source on GitHub.
+function download(file) {
+  if (file === "README.md") return "";
+  const raw = `https://raw.githubusercontent.com/Ganek-dev/ganek/main/docs/compliance/${file}`;
+  return [
+    ":::tip[Use this document]",
+    `[Download this template](${raw}) as Markdown (\`${file}\`). It opens in any text editor or word processor; fill in your details and keep the copy with your records.`,
+    ":::",
+    "",
+    "",
+  ].join("\n");
+}
+
 rmSync(target, { recursive: true, force: true });
 mkdirSync(target, { recursive: true });
 
@@ -73,6 +88,6 @@ for (const file of files) {
     "",
   ].join("\n");
   const out = file === "README.md" ? "index.md" : file;
-  writeFileSync(join(target, out), front + body.trimStart());
+  writeFileSync(join(target, out), front + download(file) + body.trimStart());
 }
 console.log(`synced ${files.length} compliance pages`);
