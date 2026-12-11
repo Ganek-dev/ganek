@@ -24,7 +24,7 @@ export function NotFoundScreen({
           <div className="mt-[22px] flex items-center justify-center">
             <Link
               href={home.href}
-              className="inline-flex h-10 items-center rounded-md border-[1.5px] border-edge px-[18px] text-[13.5px] font-semibold hover:border-accent hover:text-accent"
+              className="inline-flex h-10 items-center rounded-md border-[1.5px] border-edge px-[18px] text-[13.5px] font-semibold hover:border-accent hover:text-accent-text"
             >
               {home.label}
             </Link>

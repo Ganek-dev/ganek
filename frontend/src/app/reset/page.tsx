@@ -23,7 +23,7 @@ function BackToLogin({ next = null }: { next?: string | null }) {
   return (
     <Link
       href={next ? `/login?next=${encodeURIComponent(next)}` : "/login"}
-      className="font-medium text-accent hover:underline"
+      className="font-medium text-accent-text hover:underline"
     >
       ← Back to log in
     </Link>
@@ -132,7 +132,7 @@ function NewPasswordForm({ token }: { token: string }) {
               className={inputCls}
             />
           </label>
-          <span className="font-mono text-[10.5px] text-g400">at least 10 characters</span>
+          <span className="font-mono text-[11px] text-g500">at least 10 characters</span>
         </div>
         <label className="flex flex-col gap-2">
           <span className="text-[13.5px] font-medium">Repeat password</span>
