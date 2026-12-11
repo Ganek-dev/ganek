@@ -46,6 +46,9 @@ describe("UnsavedChangesGuard", () => {
     render(<Page dirty />);
     expect(await clickThrough("Jobs")).toBe(true);
     expect(screen.getByRole("dialog")).toHaveTextContent("Leave without saving?");
+    const leave = screen.getByRole("button", { name: "Leave without saving" });
+    expect(leave).toHaveAttribute("data-variant", "primary");
+    expect(leave).toHaveAttribute("data-size", "sm");
     await userEvent.click(screen.getByRole("button", { name: "Leave without saving" }));
     expect(push).toHaveBeenCalledWith("/admin/jobs?status=draft#top");
   });

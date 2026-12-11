@@ -204,7 +204,7 @@ describe("SetupPage", () => {
     expect(password).toHaveAttribute("type", "password");
   });
 
-  it("says it is creating while the request runs", async () => {
+  it("keeps the Create workspace name while the request runs, with a spinner", async () => {
     let finish: (value: Awaited<ReturnType<typeof api.register>>) => void = () => {};
     mocked.register.mockReturnValueOnce(
       new Promise((resolve) => {
@@ -217,7 +217,11 @@ describe("SetupPage", () => {
     await userEvent.type(screen.getByLabelText("Company name"), "Fjord");
     await userEvent.click(screen.getByRole("button", { name: "Create workspace" }));
 
-    expect(await screen.findByRole("button", { name: "Creating..." })).toBeDisabled();
+    const busy = await screen.findByRole("button", { name: "Create workspace" });
+    await waitFor(() => expect(busy).toHaveAttribute("aria-busy", "true"));
+    expect(busy).toBeDisabled();
+    expect(busy).toHaveAttribute("data-variant", "primary");
+    expect(busy.querySelector("svg.animate-spin")).not.toBeNull();
     expect(container.querySelector("form")).toHaveAttribute("aria-busy", "true");
     expect(screen.getByRole("status")).toHaveTextContent("Creating your workspace");
     finish({ id: "u1", company_id: "c1", email: "ines@fjord.no", has_password: true, role: "admin" });

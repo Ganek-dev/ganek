@@ -61,6 +61,14 @@ describe("ResetPasswordPage", () => {
     expect(input).toHaveClass("h-11", "border-[1.5px]");
   });
 
+  it("uses the shared large primary Button", () => {
+    render(<ResetPasswordPage />);
+    const button = screen.getByRole("button", { name: "Send reset link" });
+    expect(button).toHaveAttribute("data-variant", "primary");
+    expect(button).toHaveAttribute("data-size", "lg");
+    expect(button).toHaveAttribute("type", "submit");
+  });
+
   it("requests a link and claims success without revealing accounts", async () => {
     render(<ResetPasswordPage />);
     await userEvent.type(screen.getByLabelText("Email"), "you@company.com");

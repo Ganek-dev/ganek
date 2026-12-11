@@ -135,6 +135,14 @@ describe("LoginPage", () => {
     expect(busy.querySelector("svg.animate-spin")).not.toBeNull();
   });
 
+  it("uses the shared large primary Button for Log in", () => {
+    render(<LoginPage />);
+    const button = screen.getByRole("button", { name: "Log in" });
+    expect(button).toHaveAttribute("data-variant", "primary");
+    expect(button).toHaveAttribute("data-size", "lg");
+    expect(button).toHaveClass("h-11", "w-full");
+  });
+
   it("submits credentials and redirects on success", async () => {
     render(<LoginPage />);
     await userEvent.type(screen.getByLabelText("Email"), "you@company.com");

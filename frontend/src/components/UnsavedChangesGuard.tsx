@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 
 /** Leave warning for a form with unsaved edits. Nothing is stored in the
  * browser: the guard only asks before the work is lost. A reload, tab close
@@ -105,25 +106,24 @@ export function UnsavedChangesGuard({
           <DialogTitle>{labels.title}</DialogTitle>
           <DialogDescription>{labels.body}</DialogDescription>
           <div className="mt-4 flex justify-end gap-2">
-            <button
+            <Button
               ref={stayRef}
-              type="button"
               onClick={() => setPendingHref(null)}
-              className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill"
+              variant="secondary"
+              size="sm"
             >
               {labels.stay}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
               onClick={() => {
                 const href = pendingHref;
                 setPendingHref(null);
                 router.push(href);
               }}
-              className="inline-flex h-8 items-center rounded-md bg-inverse px-3.5 text-[13px] font-semibold text-inverse-foreground hover:brightness-[0.94]"
+              size="sm"
             >
               {labels.leave}
-            </button>
+            </Button>
           </div>
         </DialogContent>
       ) : null}
