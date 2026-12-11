@@ -41,6 +41,7 @@ import {
   type TimelineMark,
 } from "@/lib/integrity-events";
 import { describeFlag, flagQuestions } from "@/lib/integrity-flags";
+import { attemptStateLabel } from "@/lib/quiz-state";
 
 /** Integrity review, handoff screen 24. The flags lead, one sentence each
  * with the questions they point at; then a compact row of counters, the
@@ -259,11 +260,11 @@ export default function IntegrityReviewPage() {
   // nothing has been recorded that a human could review yet
   const stateLine =
     attempt === null
-      ? "No quiz on this application - nothing to review"
+      ? `${attemptStateLabel(null)} - nothing to review`
       : attempt.status === "pending"
-        ? "Quiz pending - nothing recorded yet"
+        ? `${attemptStateLabel("pending")} - nothing recorded yet`
         : attempt.status === "in_progress"
-          ? "Quiz in progress - nothing to review until it is finished"
+          ? `${attemptStateLabel("in_progress")} - nothing to review until it is finished`
           : null;
   const clean = completed && flags.length === 0;
   // a clean attempt has no decision to make; the row stays when there is

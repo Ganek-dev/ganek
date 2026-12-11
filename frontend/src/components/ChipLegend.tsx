@@ -5,6 +5,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { CircleHelp } from "lucide-react";
 import { createPortal } from "react-dom";
 
+import { QUIZ_STATE_COPY } from "@/lib/quiz-state";
+
 /** The "?" beside the applicant count: what the chips on a row mean. Plain
  * wording on purpose - every chip is evidence for the recruiter to weigh,
  * none of them is a verdict, and nothing filters or moves a stage on them. */
@@ -23,8 +25,8 @@ const ENTRIES: Array<{ term: string; text: string }> = [
     text: "A screening answer differs from the answer this job prefers. Information only.",
   },
   {
-    term: "Waiting (-)",
-    text: "No score yet: the quiz has not been finished.",
+    term: QUIZ_STATE_COPY.legend.term,
+    text: QUIZ_STATE_COPY.legend.text,
   },
 ];
 

@@ -2866,7 +2866,7 @@ describe("ApplicantsPage: the panel says what is actually happening", () => {
   it("no warning while the invite went out, or once a later reminder did", async () => {
     mockedApps.emails.mockResolvedValue([makeDelivery({ kind: "quiz_invite", status: "sent" })]);
     const first = render(<ApplicantsPage />);
-    await screen.findByText("Quiz pending.");
+    await screen.findByText("Quiz not started.");
     await settled(mockedApps.emails);
     expect(screen.queryByRole("group", { name: "Assessment invite not delivered" })).toBeNull();
     first.unmount();
@@ -2876,7 +2876,7 @@ describe("ApplicantsPage: the panel says what is actually happening", () => {
       makeDelivery({ kind: "quiz_invite", status: "failed", created_at: OLDER }),
     ]);
     render(<ApplicantsPage />);
-    await screen.findByText("Quiz pending.");
+    await screen.findByText("Quiz not started.");
     await settled(mockedApps.emails);
     expect(screen.queryByRole("group", { name: "Assessment invite not delivered" })).toBeNull();
   });

@@ -480,7 +480,29 @@ describe("JobOverviewPage", () => {
     render(<JobOverviewPage />);
     expect(await screen.findByText("Closed after 41 days")).toBeInTheDocument();
     const quizTile = screen.getByText("Quiz completion").closest("div")!;
-    expect(within(quizTile).getByText("assessment off")).toBeInTheDocument();
+    expect(within(quizTile).getByText("quiz off")).toBeInTheDocument();
+    expect(screen.queryByText("assessment off")).not.toBeInTheDocument();
+  });
+
+  it("an open job without a quiz reads one state on the card and the tile", async () => {
+    mockedJobs.get.mockResolvedValue(
+      makeJob({
+        status: "published",
+        quiz_config: { ...makeJob().quiz_config, enabled: false },
+      }),
+    );
+    mockedJobs.stats.mockResolvedValue(
+      makeStats({
+        quiz: { ...makeStats().quiz, attempts_total: 0, attempts_started: 0, attempts_completed: 0, completion_rate: null, median_score: null },
+      }),
+    );
+    render(<JobOverviewPage />);
+    const card = (await screen.findByRole("heading", { name: "Assessment" })).closest("div.card")!;
+    expect(within(card as HTMLElement).getByText("no quiz yet")).toBeInTheDocument();
+    const quizTile = screen.getByText("Quiz completion").closest("div")!;
+    expect(within(quizTile).getByText("no quiz yet")).toBeInTheDocument();
+    expect(screen.queryByText("quiz off")).not.toBeInTheDocument();
+    expect(screen.queryByText("assessment off")).not.toBeInTheDocument();
   });
 
   it("lists candidates with stage, score, flags and source, linking into the review", async () => {

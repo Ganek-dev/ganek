@@ -48,6 +48,7 @@ import {
   type SortKey,
 } from "@/lib/applicant-filters";
 import { describeFlag } from "@/lib/integrity-flags";
+import { attemptStateLabel } from "@/lib/quiz-state";
 import { STAGE_LABELS } from "@/lib/stages";
 import { relativeTime } from "@/lib/time";
 import {
@@ -1716,7 +1717,7 @@ function DetailPanel({
       ) : app.quiz_attempt ? (
         <>
           <p className="mt-5 text-sm text-g500">
-            Quiz {app.quiz_attempt.status.replace("_", " ")}.
+            {attemptStateLabel(app.quiz_attempt.status)}.
           </p>
           {inviteFailure !== null ? (
             <div

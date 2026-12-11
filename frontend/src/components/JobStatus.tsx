@@ -1,6 +1,7 @@
 import { Lock } from "lucide-react";
 
 import type { JobOut, JobStatus } from "@/lib/api";
+import { jobQuizState, QUIZ_STATE_COPY } from "@/lib/quiz-state";
 
 /** Status pill and the quiz chip shared by the jobs table (screen 07), the job
  * overview and the editor. */
@@ -51,16 +52,16 @@ export function AssessmentChip({ job }: { job: JobOut }) {
       </span>
     );
   }
-  if (job.status === "published") {
+  if (jobQuizState(job) === "missing") {
     return (
       <span className="inline-flex h-[21px] items-center rounded-full border border-warn/20 bg-warn-soft px-2 font-mono text-[11px] text-warn">
-        no quiz yet
+        {QUIZ_STATE_COPY.job.missing}
       </span>
     );
   }
   return (
     <span className="inline-flex h-[21px] items-center rounded-full border border-edge px-2 font-mono text-[11px] text-g500">
-      quiz off
+      {QUIZ_STATE_COPY.job.off}
     </span>
   );
 }
