@@ -80,6 +80,8 @@ Tokens in these paths are capability links sent by email. Treat them as secrets.
 
 The admin UI talks to the same backend under `/api/v1/` with a session cookie and the tenancy of the signed-in user. The interactive OpenAPI reference is served by your own instance at `/api/docs` (schema at `/api/openapi.json`).
 
+Breaking changes to public endpoints carry a deprecation note in the release notes.
+
 ### API keys
 
 Admins create keys under Settings, Developers. The secret (`gk_...`) is shown once; the list keeps only a prefix. Send it as a bearer token:
@@ -103,7 +105,7 @@ curl -H "Authorization: Bearer gk_..." https://your-instance/api/v1/applications
 
 ### Candidate emails: send later
 
-A rejection email can be held back instead of going out at once, so a rejection does not land minutes after the interview. Pass `send_after` (ISO 8601 with an offset, for example `2026-11-03T09:00:00+01:00`, between one minute and 14 days ahead) together with `stage=rejected` and `notify_candidate` on `PATCH /api/v1/applications/{id}/stage`, or with `notify_candidates` on `POST /api/v1/applications/bulk-reject` and on `POST /api/v1/applications/bulk-stage` with `stage=rejected`. Without `send_after` the mail goes out as before.
+What a held rejection does for the candidate and the team is on [Jobs and applicants](/jobs-and-applicants/#rejection-emails-send-later). Pass `send_after` (ISO 8601 with an offset, for example `2026-11-03T09:00:00+01:00`, between one minute and 14 days ahead) together with `stage=rejected` and `notify_candidate` on `PATCH /api/v1/applications/{id}/stage`, or with `notify_candidates` on `POST /api/v1/applications/bulk-reject` and on `POST /api/v1/applications/bulk-stage` with `stage=rejected`. Without `send_after` the mail goes out as before.
 
 The held mail sits as `scheduled` in `GET /api/v1/applications/{id}/emails`, with its `send_after`. `POST /api/v1/applications/{id}/emails/{email_id}/cancel` (session only, not API keys) marks it `cancelled`; once it is no longer scheduled the route answers 409. Moving the candidate out of rejected cancels it too. While the mail is scheduled the candidate's status page keeps showing the previous stage, and if the candidate withdraws in that window the mail is cancelled. The stage itself changes immediately for the team; only the mail waits.
 
@@ -111,9 +113,7 @@ A rejected row can be mailed again by sending `stage=rejected` plus `notify_cand
 
 ### Screening questions
 
-A job can ask a few plain questions on the apply form, below the CV: yes/no, single choice, short text, or an acknowledgment the candidate has to tick. Yes/no and single choice questions may carry a preferred answer. The recruiter sees every answer on the applicant with a mark where it differs from the preferred one, the list shows an "N mismatches" chip and offers a Screening filter.
-
-Nothing else happens: no answer ever moves a stage, sends an email or touches the quiz score. Admins keep a default set under Settings, Hiring; every new job starts with a copy of it and edits it freely.
+How screening questions behave for recruiters and candidates is on [Jobs and applicants](/jobs-and-applicants/#screening-questions).
 
 ```json
 "screening_questions": [
@@ -126,8 +126,6 @@ Nothing else happens: no answer ever moves a stage, sends an email or touches th
 The field lives on `POST`/`PATCH`/`GET /api/v1/jobs` and, for the company default set, on `PATCH /api/v1/company/settings` (admins) and `GET /api/v1/company/summary` (every role). At most 20 questions; ids are generated when omitted; an acknowledgment is always required and has no preferred answer.
 
 The public job detail carries the questions without `preferred`, and the apply payload takes `screening_answers: [{"question_id": "sq_...", "answer": "no"}]` (a string for choices and text, `true` for an acknowledgment, `null` or omitted for a skipped optional question); the server answers 422 with the offending question ids when a required one is missing or a value does not fit.
-
-The stored answers keep a snapshot of the question as it was asked, so editing a question later applies to future applicants only.
 
 `GET /api/v1/applications` and the export accept `screening=match` (every preferred answer matched, none missed), `screening=mismatch` (any missed) or `screening=unanswered` (any skipped). Each application in the admin payload carries `screening_answers` with `preferred` and `match`; the candidate status page and the data-copy bundle show prompt and answer only.
 
@@ -273,18 +271,12 @@ No internal ids and nothing from inside the quiz (answers, keys) are included; t
 
 ### Extra time on the quiz
 
-A timed quiz measures reading speed as well as knowledge. When a candidate asks for extended time as an accommodation (a screen reader, dyslexia, a motor impairment), an admin opens the applicant's integrity review page and sets Extra time to 1.5x or 2x per question.
-
-If the candidate has not started yet, the same quiz and link stay valid and the invite is sent again with the new timing. If they already started, finished or let the link expire, a fresh quiz is issued with the multiplier and the previous attempt is kept as history, exactly like the integrity re-invite. Later re-issues keep the grant.
-
-The grant is recorded on the attempt with who set it and when, shows as a chip on the review page and as a column in the export, and never changes scoring or integrity flags. The candidate simply sees the longer limit on the intro screen and in the email. Setting Extra time back to None removes it.
+Who grants extra time, and what happens to a started or finished quiz, is on [Jobs and applicants](/jobs-and-applicants/#extra-time-on-the-quiz).
 
 ```text
 POST /api/v1/applications/{id}/quiz/extra-time
 {"time_multiplier": 2}        # 1, 1.5 or 2; admins only
 ```
-
-Breaking changes to public endpoints carry a deprecation note in the release notes.
 
 ## Google Jobs markup
 
