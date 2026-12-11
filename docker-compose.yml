@@ -27,6 +27,9 @@ services:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
       minio: { condition: service_healthy }
+      # never run new code against the old schema: an upgrade starts this
+      # only after alembic reached head (a failed migrate keeps it down)
+      migrate: { condition: service_completed_successfully }
     # the image has no curl; the venv's python is always there
     healthcheck:
       test:
@@ -64,6 +67,9 @@ services:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
       minio: { condition: service_healthy }
+      # never run new code against the old schema: an upgrade starts this
+      # only after alembic reached head (a failed migrate keeps it down)
+      migrate: { condition: service_completed_successfully }
     # arq writes a health key to redis every 60s; --check reads it back
     healthcheck:
       test: ["CMD", "/srv/.venv/bin/arq", "--check", "app.worker.WorkerSettings"]
