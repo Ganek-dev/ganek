@@ -822,3 +822,59 @@ describe("QueuePanel stalled role item", () => {
     expect(screen.getByTestId("queue-icon-role-stalled")).toBeInTheDocument();
   });
 });
+
+describe("panels hold their last height while loading", () => {
+  const pending = () => new Promise<never>(() => {});
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.localStorage.clear();
+  });
+
+  it("the queue keeps the height of its last visit until its rows arrive", () => {
+    window.localStorage.setItem("ganek.reserve.dashboard-queue.l", "320");
+    mocked.tasks.list.mockReturnValue(pending());
+    mocked.queue.list.mockReturnValue(pending());
+    render(<QueuePanel />);
+    const panel = screen.getByRole("status", { name: "Loading your queue" }).closest("section");
+    expect(panel).toHaveStyle({ minHeight: "320px" });
+  });
+
+  it("the queue records its height once loaded and lets go of the reservation", async () => {
+    window.localStorage.setItem("ganek.reserve.dashboard-queue.l", "320");
+    mocked.tasks.list.mockResolvedValue([]);
+    mocked.queue.list.mockResolvedValue({ items: [] });
+    render(<QueuePanel />);
+    await waitFor(() =>
+      expect(screen.queryByRole("status", { name: "Loading your queue" })).not.toBeInTheDocument(),
+    );
+    const panel = screen.getByRole("heading", { name: /Your queue/ }).closest("section");
+    expect(panel?.style.minHeight).toBe("");
+    // jsdom lays nothing out, so the measured height is 0
+    expect(window.localStorage.getItem("ganek.reserve.dashboard-queue.l")).toBe("0");
+  });
+
+  it("a first visit reserves nothing beyond the panel's own minimum", () => {
+    mocked.tasks.list.mockReturnValue(pending());
+    mocked.queue.list.mockReturnValue(pending());
+    render(<QueuePanel />);
+    const panel = screen.getByRole("status", { name: "Loading your queue" }).closest("section");
+    expect(panel?.style.minHeight).toBe("");
+  });
+
+  it("Today keeps the height of its last visit until the interviews arrive", () => {
+    window.localStorage.setItem("ganek.reserve.dashboard-today.l", "212");
+    mocked.today.mockReturnValue(pending());
+    render(<TodayPanel />);
+    const panel = screen.getByRole("status", { name: "Loading today" }).closest("section");
+    expect(panel).toHaveStyle({ minHeight: "212px" });
+  });
+
+  it("Activity keeps the height of its last visit until the feed arrives", () => {
+    window.localStorage.setItem("ganek.reserve.dashboard-activity.l", "240");
+    mocked.activity.mockReturnValue(pending());
+    render(<ActivityPanel />);
+    const body = screen.getByRole("status", { name: "Loading activity" }).parentElement;
+    expect(body).toHaveStyle({ minHeight: "240px" });
+  });
+});

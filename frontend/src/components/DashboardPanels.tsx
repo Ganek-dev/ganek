@@ -34,6 +34,7 @@ import {
 } from "@/lib/api";
 import { activityCopy } from "@/lib/activity-copy";
 import { formatAge, useLocale } from "@/lib/i18n/locale";
+import { useReservedHeight } from "@/lib/reservedHeight";
 import { relativeTime } from "@/lib/time";
 import { useLoad } from "@/lib/useLoad";
 
@@ -92,9 +93,20 @@ export function TodayPanel({ onCount }: { onCount?: (count: number | null) => vo
   useEffect(() => {
     onCount?.(count);
   }, [onCount, count]);
+  // while the read is in flight the panel holds the height it had last time,
+  // so the panels around it do not move when the list arrives
+  const { ref, reserved } = useReservedHeight<HTMLElement>(
+    "dashboard-today",
+    state.status !== "loading",
+    count,
+  );
 
   return (
-    <section className={panelCls}>
+    <section
+      ref={ref}
+      className={panelCls}
+      style={state.status === "loading" && reserved > 0 ? { minHeight: reserved } : undefined}
+    >
       <h2 className={headCls}>
         <CalendarDays aria-hidden className="h-3.5 w-3.5" />
         Today
@@ -326,9 +338,20 @@ export function QueuePanel() {
   const openCount = entries.length;
   const hiddenCount = Math.max(0, openCount - QUEUE_PREVIEW);
   const shown = showAll ? entries : entries.slice(0, QUEUE_PREVIEW);
+  // the queue is as tall as its rows: while they load it holds the height it
+  // had last time, so Today and the signals below do not move when they arrive
+  const { ref, reserved } = useReservedHeight<HTMLElement>(
+    "dashboard-queue",
+    !loading,
+    openCount,
+  );
 
   return (
-    <section className={panelCls}>
+    <section
+      ref={ref}
+      className={panelCls}
+      style={loading && reserved > 0 ? { minHeight: reserved } : undefined}
+    >
       <h2 className={headCls}>
         <ListTodo aria-hidden className="h-3.5 w-3.5" />
         Your queue
@@ -492,6 +515,13 @@ export function ActivityPanel() {
       clearTimeout(timer);
     };
   }, [attempt]);
+  // the body holds its last height while the feed loads; on a phone it is
+  // hidden until opened and measures 0, so nothing is reserved there
+  const { ref: bodyRef, reserved } = useReservedHeight<HTMLDivElement>(
+    "dashboard-activity",
+    state.status !== "loading",
+    state.status === "ready" ? state.items.length : state.status,
+  );
 
   return (
     <section className={`${panelCls} ${open ? "" : "max-lg:min-h-0"}`}>
@@ -514,7 +544,12 @@ export function ActivityPanel() {
           />
         </button>
       </div>
-      <div id={bodyId} className={open ? undefined : "max-lg:hidden"}>
+      <div
+        ref={bodyRef}
+        id={bodyId}
+        className={open ? undefined : "max-lg:hidden"}
+        style={state.status === "loading" && reserved > 0 ? { minHeight: reserved } : undefined}
+      >
         {state.status === "loading" ? (
           <div
             role="status"

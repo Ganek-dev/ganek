@@ -24,6 +24,7 @@ import {
 } from "@/lib/api";
 import { richText, useLocale } from "@/lib/i18n/locale";
 import { INTL_LOCALES, type MessageKey } from "@/lib/i18n/messages";
+import { useReservedHeight } from "@/lib/reservedHeight";
 import { EMBED_DOCS_URL } from "@/lib/share-links";
 
 /** Developers page card (card D4 part B): register HTTPS endpoints for
@@ -55,6 +56,8 @@ const inputCls =
 
 /** Row and secondary buttons: 36px tall on phones, compact from `sm` up. */
 const rowBtn = "inline-flex h-9 items-center rounded-md text-[12px] sm:h-7";
+/** The empty state is one 18px line: what a first visit reserves. */
+const EMPTY_LINE_HEIGHT = 18;
 
 /** After "Send test" the worker posts within seconds; one quiet re-read
  * then refreshes the last-delivery line and retires the queued notice. */
@@ -234,6 +237,13 @@ function failedField(body: unknown): string | null {
 export function WebhooksCard() {
   const { t } = useLocale();
   const [items, setItems] = useState<WebhookEndpoint[] | null>(null);
+  // the list holds its height from the last visit while it loads (a first
+  // visit reserves the one-line empty state), so the cards below stay put
+  const { ref: listRef, reserved: listHeight } = useReservedHeight<HTMLDivElement>(
+    "developers-webhooks",
+    items !== null,
+    items,
+  );
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [events, setEvents] = useState<WebhookEvent[]>([...EVENTS]);
@@ -610,12 +620,17 @@ export function WebhooksCard() {
         </p>
       ) : null}
 
+      <div ref={listRef} className="mt-3">
       {items === null ? (
-        <div aria-busy="true" className="mt-3 h-8 animate-pulse rounded-md bg-muted-fill" />
+        <div
+          aria-busy="true"
+          className="animate-pulse rounded-md bg-muted-fill"
+          style={{ height: listHeight || EMPTY_LINE_HEIGHT }}
+        />
       ) : items.length === 0 ? (
-        <p className="mt-3 text-[12.5px] text-g500">{t("webhooks.empty")}</p>
+        <p className="text-[12.5px] leading-[18px] text-g500">{t("webhooks.empty")}</p>
       ) : (
-        <ul className="mt-3 divide-y divide-divider">
+        <ul className="divide-y divide-divider">
           {items.map((hook) => (
             <li key={hook.id} className="flex flex-col gap-1 py-2.5">
               <div className="flex flex-col gap-x-3 gap-y-1 sm:flex-row sm:flex-wrap sm:items-center">
@@ -756,6 +771,7 @@ export function WebhooksCard() {
           ))}
         </ul>
       )}
+      </div>
     </div>
   );
 }

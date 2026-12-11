@@ -360,6 +360,34 @@ describe("JobsPage", () => {
     expect(screen.queryByRole("button", { name: "Show all" })).not.toBeInTheDocument();
   });
 
+  it("keeps the skeleton until the applicant counts arrive, then shows rows and summary together", async () => {
+    let resolveCounts: (value: StatsOverview) => void = () => {};
+    mockedStats.overview.mockReturnValue(
+      new Promise<StatsOverview>((resolve) => {
+        resolveCounts = resolve;
+      }),
+    );
+    mockedJobs.list.mockResolvedValue([makeJob({ id: LIVE_ID, title: "Live role" })]);
+    render(<JobsPage />);
+    // the pills count the jobs already, the rows and the summary wait
+    expect(await screen.findByRole("button", { name: "All · 1" })).toBeInTheDocument();
+    expect(screen.queryByText("Live role")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /no quiz/ })).not.toBeInTheDocument();
+    expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
+
+    resolveCounts(makeOverview([]));
+    expect(await screen.findByText("Live role")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "1 live role has no quiz" })).toBeInTheDocument();
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+  });
+
+  it("shows the rows without counts when the counts fail", async () => {
+    mockedStats.overview.mockRejectedValue(new Error("down"));
+    render(<JobsPage />);
+    expect(await screen.findByText("Live role")).toBeInTheDocument();
+    expect(screen.getByText(/Counts unavailable/)).toBeInTheDocument();
+  });
+
   it("has no summary line when nothing needs saying", async () => {
     render(<JobsPage />);
     await screen.findByText("Live role");

@@ -8,6 +8,7 @@ import { SecretRevealBanner } from "@/components/SecretRevealBanner";
 import { ApiError, apiKeys, type ApiKey, type ApiKeyCreated, type ApiKeyScope } from "@/lib/api";
 import { richText, useLocale } from "@/lib/i18n/locale";
 import { INTL_LOCALES } from "@/lib/i18n/messages";
+import { useReservedHeight } from "@/lib/reservedHeight";
 import { EMBED_DOCS_URL } from "@/lib/share-links";
 
 /** Developers page card (card D4 part A): mint, list and revoke the
@@ -25,10 +26,19 @@ const inputCls =
 
 /** Row and secondary buttons: 36px tall on phones, compact from `sm` up. */
 const rowBtn = "inline-flex h-9 items-center rounded-md text-[12px] sm:h-7";
+/** The empty state is one 18px line: what a first visit reserves. */
+const EMPTY_LINE_HEIGHT = 18;
 
 export function ApiKeysCard() {
   const { locale, t } = useLocale();
   const [keys, setKeys] = useState<ApiKey[] | null>(null);
+  // the list holds its height from the last visit while it loads (a first
+  // visit reserves the one-line empty state), so the cards below stay put
+  const { ref: listRef, reserved: listHeight } = useReservedHeight<HTMLDivElement>(
+    "developers-api-keys",
+    keys !== null,
+    keys,
+  );
   // the clock reading of the last load, so render stays pure
   const [loadedAt, setLoadedAt] = useState(0);
   const [name, setName] = useState("");
@@ -273,12 +283,17 @@ export function ApiKeysCard() {
         </p>
       ) : null}
 
+      <div ref={listRef} className="mt-3">
       {keys === null ? (
-        <div aria-busy="true" className="mt-3 h-8 animate-pulse rounded-md bg-muted-fill" />
+        <div
+          aria-busy="true"
+          className="animate-pulse rounded-md bg-muted-fill"
+          style={{ height: listHeight || EMPTY_LINE_HEIGHT }}
+        />
       ) : keys.length === 0 ? (
-        <p className="mt-3 text-[12.5px] text-g500">{t("apiKeys.empty")}</p>
+        <p className="text-[12.5px] leading-[18px] text-g500">{t("apiKeys.empty")}</p>
       ) : (
-        <ul className="mt-3 divide-y divide-divider">
+        <ul className="divide-y divide-divider">
           {keys.map((key) => {
             const overlap = inOverlap(key);
             const revoked = key.revoked_at !== null && !overlap;
@@ -362,6 +377,7 @@ export function ApiKeysCard() {
           })}
         </ul>
       )}
+      </div>
     </div>
   );
 }
