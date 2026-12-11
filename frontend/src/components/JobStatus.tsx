@@ -24,7 +24,7 @@ export const STATUS_PILL: Record<JobStatus, string> = {
 export function StatusPill({ status }: { status: JobStatus }) {
   return (
     <span
-      className={`inline-flex h-[21px] items-center gap-1 rounded-full border px-[9px] text-[11.5px] font-medium ${STATUS_PILL[status]}`}
+      className={`inline-flex h-[21px] items-center gap-1 rounded-full border px-[9px] text-12 font-medium ${STATUS_PILL[status]}`}
     >
       {status === "closed" ? <Lock aria-hidden="true" className="size-[11px]" /> : null}
       {STATUS_LABEL[status]}
@@ -47,20 +47,20 @@ export function AssessmentChip({ job }: { job: JobOut }) {
   const config = job.quiz_config;
   if (config.enabled) {
     return (
-      <span className="inline-flex h-[21px] items-center gap-1 rounded-full border border-accent/25 bg-accent/10 px-2 font-mono text-[11px] text-accent-text">
+      <span className="inline-flex h-[21px] items-center gap-1 rounded-full border border-accent/25 bg-accent/10 px-2 font-mono text-11 text-accent-text">
         {quizSummary(config)}
       </span>
     );
   }
   if (jobQuizState(job) === "missing") {
     return (
-      <span className="inline-flex h-[21px] items-center rounded-full border border-warn/20 bg-warn-soft px-2 font-mono text-[11px] text-warn">
+      <span className="inline-flex h-[21px] items-center rounded-full border border-warn/20 bg-warn-soft px-2 font-mono text-11 text-warn">
         {QUIZ_STATE_COPY.job.missing}
       </span>
     );
   }
   return (
-    <span className="inline-flex h-[21px] items-center rounded-full border border-edge px-2 font-mono text-[11px] text-g500">
+    <span className="inline-flex h-[21px] items-center rounded-full border border-edge px-2 font-mono text-11 text-g500">
       {QUIZ_STATE_COPY.job.off}
     </span>
   );

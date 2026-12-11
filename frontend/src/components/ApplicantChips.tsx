@@ -108,7 +108,7 @@ export function ScoreChip({
       {scoreLine === null ? null : (
         <span
           data-testid="score-line-marker"
-          className="ml-1.5 border-l border-g500 pl-1.5 text-[11px] font-normal text-g600"
+          className="ml-1.5 border-l border-g500 pl-1.5 text-11 font-normal text-g600"
         >
           line {scoreLine}%
         </span>
@@ -183,7 +183,7 @@ export function StagePill({ stage }: { stage: ApplicationStage }) {
           : "border-edge bg-muted-fill text-g600";
   return (
     <span
-      className={`inline-flex h-5 items-center rounded-full border px-2 text-[11px] font-medium ${cls}`}
+      className={`inline-flex h-5 items-center rounded-full border px-2 text-11 font-medium ${cls}`}
     >
       {STAGE_LABELS[stage]}
     </span>
