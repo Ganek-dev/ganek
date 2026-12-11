@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { Plus } from "lucide-react";
 
+import { ScoreChip, StagePill } from "@/components/ApplicantChips";
 import { ActivityPanel, QueuePanel, TodayPanel } from "@/components/DashboardPanels";
 import { CHECKLIST_RESERVE_KEY, OnboardingChecklist } from "@/components/OnboardingChecklist";
 import { USAGE_RESERVE_KEY, UsageCard } from "@/components/UsageCard";
@@ -19,7 +20,6 @@ import {
 } from "@/lib/dashboard-links";
 import { dateLocale, formatAge, useLocale } from "@/lib/i18n/locale";
 import { hasReservedHeight, useReservedHeight } from "@/lib/reservedHeight";
-import { STAGE_LABELS } from "@/lib/stages";
 import { relativeAge, shortDay } from "@/lib/time";
 import { useLoad } from "@/lib/useLoad";
 
@@ -405,12 +405,8 @@ export default function AdminDashboard() {
                           </p>
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
-                          {app.quiz_score !== null ? (
-                            <span className="rounded-full bg-muted-fill px-2 py-0.5 font-mono text-[11px] font-medium text-g600">
-                              quiz {Math.round(app.quiz_score * 100)}%
-                            </span>
-                          ) : null}
-                          <span className="font-mono text-[11px] text-g600">{STAGE_LABELS[app.stage]}</span>
+                          {app.quiz_score !== null ? <ScoreChip score={app.quiz_score} /> : null}
+                          <StagePill stage={app.stage} />
                         </div>
                       </Link>
                     </li>

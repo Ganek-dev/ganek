@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Eye, Pencil } from "lucide-react";
 
 import { FlagChip, ScoreChip, StagePill } from "@/components/ApplicantChips";
+import { ChipLegend } from "@/components/ChipLegend";
 import { DailyChart } from "@/components/DailyChart";
 import { GoogleJobsCard } from "@/components/GoogleJobsCard";
 import { ImportCandidatesCard } from "@/components/ImportCandidatesCard";
@@ -416,7 +417,10 @@ export default function JobOverviewPage() {
         <div className="min-w-0 space-y-5 self-start">
           <div className="card overflow-visible">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-divider px-4 py-3">
-              <h2 className="card-title">Pipeline</h2>
+              <span className="flex items-center gap-1">
+                <h2 className="card-title">Pipeline</h2>
+                {emptyDraft ? null : <ChipLegend />}
+              </span>
               {/* a draft has no applicants: no filter row to show */}
               {emptyDraft ? null : (
                 <div className="flex flex-wrap gap-1.5">

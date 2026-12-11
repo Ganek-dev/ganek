@@ -263,10 +263,11 @@ describe("AdminDashboard", () => {
     );
     expect(within(table).getByText("Closed")).toBeInTheDocument();
 
-    // recent applicant with quiz badge, stage text neutral
+    // recent applicant with the shared score chip and stage pill
     expect(screen.getByText("Ada Lovelace")).toBeInTheDocument();
-    expect(screen.getByText("quiz 75%")).toBeInTheDocument();
     const row = screen.getByText("Ada Lovelace").closest("li") as HTMLElement;
+    expect(within(row).getByRole("img", { name: "Quiz score 75%" })).toHaveTextContent("75%");
+    expect(within(row).queryByText("quiz 75%")).toBeNull();
     // the row opens that applicant
     expect(within(row).getByRole("link", { name: /Ada Lovelace/ })).toHaveAttribute(
       "href",
@@ -274,7 +275,8 @@ describe("AdminDashboard", () => {
     );
     const stage = within(row).getByText("New");
     expect(stage.getAttribute("style")).toBeNull();
-    expect(stage.className).toContain("text-g600");
+    // the StagePill from the applicant list, not mono text
+    expect(stage).toHaveClass("rounded-full", "text-accent-text");
 
     // charts and the positions list left the dashboard
     expect(screen.queryByRole("img", { name: "Score distribution" })).toBeNull();

@@ -999,7 +999,6 @@ function AnswerRow({
 function IntegrityCard({ result, applicationId }: { result: QuizResult; applicationId: string }) {
   const searchParams = useSearchParams();
   const flags = result.integrity.flags ?? [];
-  const tone = flags.length === 0 ? CHIP_TONE.muted.chip : CHIP_TONE.caution.chip;
 
   return (
     <section
@@ -1012,9 +1011,7 @@ function IntegrityCard({ result, applicationId }: { result: QuizResult; applicat
           Integrity
         </h3>
         <span className="flex items-center gap-2">
-          <span className={`inline-flex h-5 items-center rounded-full border px-2 text-[11px] font-medium ${tone}`}>
-            {flags.length === 0 ? "No flags" : `${flags.length} flag${flags.length > 1 ? "s" : ""}`}
-          </span>
+          <FlagChip count={flags.length} showZero />
           <Link
             href={integrityReviewHref(applicationId, searchParams)}
             className="text-[11.5px] font-medium text-accent-text hover:underline"

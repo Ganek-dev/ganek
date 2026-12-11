@@ -1,5 +1,6 @@
 import { Check, CircleAlert } from "lucide-react";
 
+import { ScreeningChip } from "@/components/ApplicantChips";
 import type { ScreeningAnswer } from "@/lib/api";
 
 /** The applicant's answers to the job's screening questions, as asked (the
@@ -25,9 +26,12 @@ export function ScreeningAnswers({ answers }: { answers: ScreeningAnswer[] }) {
   if (answers.length === 0) return null;
   return (
     <section id="panel-screening" aria-label="Screening answers" className="mt-5 scroll-mt-4 border-t border-divider pt-5">
-      <h3 className="font-mono text-[11px] tracking-[0.08em] text-g500 uppercase">
-        Screening answers
-      </h3>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-mono text-[11px] tracking-[0.08em] text-g500 uppercase">
+          Screening answers
+        </h3>
+        <ScreeningChip answers={answers} showZero />
+      </div>
       <ul className="mt-1 divide-y divide-divider">
         {answers.map((answer) => {
           const skipped = answer.answer === null || answer.answer === "";

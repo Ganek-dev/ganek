@@ -415,7 +415,8 @@ describe("ApplicantsPage", () => {
     render(<ApplicantsPage />);
     await screen.findByRole("heading", { name: "Kenji Sato" });
     const integrity = screen.getByRole("region", { name: "Integrity" });
-    expect(within(integrity).getByText("No flags")).toBeInTheDocument();
+    // the shared FlagChip zero variant, in the list's chip geometry
+    expect(within(integrity).getByText("No flags")).toHaveClass("h-[22px]", "rounded-full", "font-mono");
     expect(within(integrity).queryByText(/risk/i)).not.toBeInTheDocument();
     const kenjiButton = screen.getByRole("button", { name: /Kenji Sato/ });
     expect(within(kenjiButton).queryByText(/flag/)).not.toBeInTheDocument();
