@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "sync": "node scripts/sync-compliance.mjs",
+    "sync": "node scripts/sync-compliance.mjs && node scripts/sync-config.mjs",
     "dev": "pnpm sync && astro dev",
     "build": "pnpm sync && astro build",
     "preview": "astro preview"
