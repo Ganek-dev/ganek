@@ -33,7 +33,10 @@ export default defineConfig({
         },
       ],
       customCss: ["./src/styles/custom.css"],
-      lastUpdated: false,
+      components: { SocialIcons: "./src/components/SocialIcons.astro" },
+      // Git dates. The docs image is built from docs/ without git history,
+      // where Starlight leaves the date out instead of guessing.
+      lastUpdated: true,
       credits: false,
     }),
   ],

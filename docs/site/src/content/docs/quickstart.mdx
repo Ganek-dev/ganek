@@ -4,6 +4,11 @@ description: Run Ganek on your own machine or server with Docker Compose.
 sidebar: { order: 1 }
 ---
 
+import { Code } from "@astrojs/starlight/components";
+import release from "../../release.json";
+
+export const v = release.version;
+
 Ganek ships as a Docker Compose stack: a FastAPI backend, a Next.js frontend, a background worker, Postgres, Redis and MinIO for CV storage. Everything runs on your machine; nothing phones home.
 
 ## Requirements
@@ -24,7 +29,7 @@ docker compose up
 
 The `sed` line replaces the placeholder `GANEK_SECRET_KEY` in `.env` with a random one. Ganek will not start while that key is empty or still the `change-me` placeholder: the backend and worker exit with an error that names the variable. Generate a secret with `openssl rand -hex 32` and paste it in by hand if you prefer.
 
-On the first start the `migrate` service applies the database migrations and seeds the open question bank, then the app comes up. Open <http://localhost:3000> and follow the setup wizard: it creates your company and the first admin account.
+On the first start the `migrate` service applies the database migrations and seeds the open question bank, then the app comes up. Open [http://localhost:3000](http://localhost:3000) and follow the setup wizard: it creates your company and the first admin account.
 
 ## Check it
 
@@ -56,21 +61,20 @@ Postgres and Redis are not published on the host.
 
 ## Pre-built images
 
-Every release publishes `ghcr.io/ganek-dev/ganek-backend` and `ghcr.io/ganek-dev/ganek-frontend` tagged with the version (`0.6.0`) and `latest`. Pin a version tag in production and read the [upgrade notes](/self-hosting/#upgrades) before moving.
+Every release publishes `ghcr.io/ganek-dev/ganek-backend` and `ghcr.io/ganek-dev/ganek-frontend` tagged with the version (<code>{v}</code>) and `latest`. Pin a version tag in production and read the [upgrade notes](/self-hosting/#upgrades) before moving.
 
 To run them instead of building, check out the release tag that matches the image, so the compose file and the images agree, and add a `docker-compose.override.yml` next to `docker-compose.yml` (compose reads it automatically):
 
-```bash
-git checkout v0.6.0
-```
+<Code lang="bash" code={`git checkout v${v}`} />
 
-```yaml
-services:
-  backend: { image: "ghcr.io/ganek-dev/ganek-backend:0.6.0" }
-  worker: { image: "ghcr.io/ganek-dev/ganek-backend:0.6.0" }
-  migrate: { image: "ghcr.io/ganek-dev/ganek-backend:0.6.0" }
-  frontend: { image: "ghcr.io/ganek-dev/ganek-frontend:0.6.0" }
-```
+<Code
+  lang="yaml"
+  code={`services:
+  backend: { image: "ghcr.io/ganek-dev/ganek-backend:${v}" }
+  worker: { image: "ghcr.io/ganek-dev/ganek-backend:${v}" }
+  migrate: { image: "ghcr.io/ganek-dev/ganek-backend:${v}" }
+  frontend: { image: "ghcr.io/ganek-dev/ganek-frontend:${v}" }`}
+/>
 
 ```bash
 docker compose pull
@@ -114,7 +118,7 @@ The other services still wait for the bundled `postgres` container on start, but
       ports: !override ["3001:3000"]
   ```
 
-  Then open <http://localhost:3001> and set `GANEK_PUBLIC_BASE_URL=http://localhost:3001` in `.env` so links in emails and the sitemap match.
+  Then open [http://localhost:3001](http://localhost:3001) and set `GANEK_PUBLIC_BASE_URL=http://localhost:3001` in `.env` so links in emails and the sitemap match.
 - **CV upload fails from a phone or another computer.** The candidate's browser uploads straight to object storage at `GANEK_S3_PUBLIC_ENDPOINT_URL`, which defaults to `http://localhost:9000`. On any other device `localhost` is that device, and the bundled MinIO only listens on `127.0.0.1` anyway. Uploads from the machine running the stack work; for anything else, route a hostname the other device can reach to MinIO on port 9000 (see [reverse proxy](/self-hosting/#reverse-proxy)), set `GANEK_S3_PUBLIC_ENDPOINT_URL` to it in `.env` and run `docker compose up -d --build`. The rebuild matters: the address is baked into the frontend's Content Security Policy at build time.
 - **Emails are not sent.** No email provider is set by default, so Ganek skips every email and marks it failed with `Email not configured`. Set the `GANEK_SMTP_*` variables (or `GANEK_EMAIL_PROVIDER=mailjet` and its keys) and `GANEK_EMAIL_FROM` in `.env`, see [Configuration](/configuration/), then run `docker compose up -d` so the backend and the worker pick them up.
 

@@ -2,6 +2,7 @@
 // README, CONTRIBUTING and .env.example) into the Starlight content tree with
 // the frontmatter Starlight needs. Sibling links become site routes; the edit
 // link points at the original file. Output is gitignored.
+import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,6 +36,18 @@ function route(file) {
   return file === "README.md" ? "/compliance/" : `/compliance/${basename(file, ".md")}/`;
 }
 
+// The copies are gitignored, so Starlight finds no history for them: carry
+// the source file's last commit date instead. Without git (the docs image)
+// the page shows no date rather than a wrong one.
+function lastCommit(file) {
+  const result = spawnSync("git", ["log", "-1", "--format=%cI", "--", file], {
+    cwd: source,
+    encoding: "utf8",
+  });
+  const date = result.error || result.status !== 0 ? "" : result.stdout.trim();
+  return date === "" ? null : date;
+}
+
 rmSync(target, { recursive: true, force: true });
 mkdirSync(target, { recursive: true });
 
@@ -49,11 +62,13 @@ for (const file of files) {
     .join("\n")
     .replace(/\]\((?:\.\/)?([A-Za-z0-9-]+\.md)(#[^)]*)?\)/g, (_m, name, hash) => `](${route(name)}${hash ?? ""})`);
   const order = ORDER.indexOf(file);
+  const updated = lastCommit(file);
   const front = [
     "---",
     `title: ${JSON.stringify(title)}`,
     `editUrl: https://github.com/Ganek-dev/ganek/edit/main/docs/compliance/${file}`,
     `sidebar: { order: ${order === -1 ? 99 : order}${LABELS[file] ? `, label: ${JSON.stringify(LABELS[file])}` : ""} }`,
+    ...(updated ? [`lastUpdated: ${updated}`] : []),
     "---",
     "",
   ].join("\n");
