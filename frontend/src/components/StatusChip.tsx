@@ -17,7 +17,7 @@ export function StatusChip({ status, reason }: { status: BoardStatus; reason: st
   return (
     <span
       title={reason}
-      className={`inline-flex h-[22px] items-center gap-1 rounded-full pr-2 pl-1.5 text-[11.5px] font-medium whitespace-nowrap ${tone}`}
+      className={`inline-flex h-[22px] items-center gap-1 rounded-full pr-2 pl-1.5 text-12 font-medium whitespace-nowrap ${tone}`}
     >
       <Icon aria-hidden className="h-3 w-3 shrink-0" />
       {label}

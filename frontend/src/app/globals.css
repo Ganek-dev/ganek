@@ -247,6 +247,22 @@
    (ApplyCta, sidebar scrim), 40 toast and the mobile sidebar, 50 overlays:
    dialog overlay + content, menus, user/company switchers, skip link. Anything
    portaled to <body> that must cover the page goes on 50. */
+/* type scale (decided 2026-12-10): 11 is the floor, 12.5 and 13.5 are the
+   dense admin sizes. Named by pixel size so text-[12.5px] becomes text-12.5.
+   No --text-*--line-height: the arbitrary sizes set no line height either,
+   so a swap keeps each line where it was. 11.5, 14.5 and other one-offs
+   retire and snap to the nearest step as each surface migrates. */
+@theme {
+  --text-11: 11px;
+  --text-12: 12px;
+  --text-12\.5: 12.5px;
+  --text-13: 13px;
+  --text-13\.5: 13.5px;
+  --text-15: 15px;
+  --text-22: 22px;
+  --text-26: 26px;
+}
+
 @theme {
   --radius-sm: 8px;
   --radius-md: 10px;
