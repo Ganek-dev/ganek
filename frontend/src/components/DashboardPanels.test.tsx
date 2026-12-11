@@ -5,12 +5,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { dashboard, type TaskItem } from "@/lib/api";
 import { shortTime } from "@/lib/time";
 
+import { TOAST_MS } from "./Toast";
+
 import {
   ACTIVITY_PREVIEW,
   ACTIVITY_TIMEOUT_MS,
   ActivityPanel,
   QUEUE_PREVIEW,
-  QUEUE_UNDO_MS,
   QueuePanel,
   TodayPanel,
 } from "./DashboardPanels";
@@ -240,8 +241,8 @@ describe("QueuePanel", () => {
     expect(screen.queryByText("Add a quiz to SRE")).not.toBeInTheDocument();
   });
 
-  it("takes the Undo offer away after about five seconds", async () => {
-    expect(QUEUE_UNDO_MS).toBe(5000);
+  it("takes the Undo offer away after the shared undo window", async () => {
+    expect(TOAST_MS).toBe(8000);
     mocked.queue.list.mockResolvedValue({ items: [QUEUE_ITEMS[0]] });
     mocked.queue.dismiss.mockResolvedValue(undefined);
     render(<QueuePanel />);
@@ -252,7 +253,7 @@ describe("QueuePanel", () => {
       await user.click(screen.getByRole("button", { name: "Dismiss: Add a quiz to SRE" }));
       expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(QUEUE_UNDO_MS + 50);
+        await vi.advanceTimersByTimeAsync(TOAST_MS + 50);
       });
       expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
     } finally {

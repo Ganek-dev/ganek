@@ -7,6 +7,7 @@ import { Check, ExternalLink, Loader2, TriangleAlert } from "lucide-react";
 import { BrandingPreview, BrandingPreviewCompact } from "@/components/BrandingPreview";
 import { CopyButton } from "@/components/CopyButton";
 import { CustomDomainCard } from "@/components/CustomDomainCard";
+import { TOAST_MS } from "@/components/Toast";
 import { UnsavedChangesGuard } from "@/components/UnsavedChangesGuard";
 import { HERO_STATEMENT_CHAR_LIMIT } from "@/components/careers";
 import { companyApi, type CompanyAdmin } from "@/lib/api";
@@ -65,7 +66,7 @@ const SWATCHES: { hex: string; label: MessageKey }[] = [
 ];
 
 /** How long "Logo removed - Undo" stays up before the server hears of it. */
-const LOGO_UNDO_MS = 8000;
+const LOGO_UNDO_MS = TOAST_MS;
 
 const hintCls = "text-[12.5px] leading-[18px] text-g500";
 
