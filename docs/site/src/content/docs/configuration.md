@@ -14,7 +14,7 @@ Ganek reads its settings from environment variables, in the compose stack via th
 | `GANEK_SECRET_KEY` | none, required | Signs session tokens and the capability links in candidate emails. `openssl rand -hex 32`. Ganek will not start while it is empty or still the `change-me` placeholder from `.env.example`. Rotating it signs everyone out. |
 | `GANEK_ENCRYPTION_KEY` | derived from the secret key | Encrypts stored 2FA secrets and webhook signing secrets. Set it separately (`openssl rand -hex 32`) so the two keys rotate independently; rotating this one means recruiters re-enrol their authenticator. |
 | `POSTGRES_PASSWORD` | `ganek` | Password of the bundled Postgres. Change it before exposing anything. |
-| `GANEK_DATABASE_URL` | bundled Postgres | `postgresql+asyncpg://user:pass@host:5432/ganek` for an external server. Use a database dedicated to Ganek. |
+| `GANEK_DATABASE_URL` | bundled Postgres | `postgresql+asyncpg://user:pass@host:5432/ganek` for an external server. Set it in `.env`; compose passes it to the backend, the worker and the migrate job. Use a database dedicated to Ganek. See [Your own database](/quickstart/#your-own-database). |
 | `GANEK_REDIS_URL` | `redis://localhost:6379/0` (compose: `redis://redis:6379/0`) | Redis for rate limits, quotas and the worker queue. |
 | `GANEK_QUESTIONS_DIR` | auto-detected | Explicit path of the question bank. Unset finds the repo's `questions/` directory or `/srv/questions` in the image. |
 
