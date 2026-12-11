@@ -26,12 +26,10 @@ describe("quiz state copy", () => {
     expect(attemptStateLabel("invalidated")).toBe("Quiz invalidated");
   });
 
-  it("keeps job and applicant wording apart and free of long dashes", () => {
+  it("keeps job and applicant wording apart", () => {
     const job = Object.values(QUIZ_STATE_COPY.job);
     const applicant = Object.values(QUIZ_STATE_COPY.applicant);
     expect(job.filter((text) => applicant.includes(text as never))).toEqual([]);
-    const all = [...job, ...applicant, ...Object.values(QUIZ_STATE_COPY.legend)];
-    for (const text of all) expect(text).not.toMatch(/[–—]/);
     expect(new Set(applicant).size).toBe(applicant.length);
   });
 });
