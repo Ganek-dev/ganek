@@ -40,7 +40,7 @@ Set `GANEK_DEMO_MODE=true` on the same stack. Applying still works end to end, b
 
 1. Read the release notes on GitHub. A release that adds a migration says so.
 2. Back up first (below).
-3. `git pull` (or bump the pinned image tag in your compose file), then `docker compose up --build -d`. The `migrate` service applies pending migrations before the app starts; nothing runs migrations by hand.
+3. `git pull` (or bump the pinned image tag in your compose file), then `docker compose up --build -d`. The `migrate` service applies pending migrations and seeds the question bank; the backend and the worker start only after it finished successfully, so new code never runs against the old schema. Nothing runs migrations by hand. If a migration fails, the backend and the worker stay down: read `docker compose logs migrate`, fix the cause (or restore the backup) and run `docker compose up -d` again.
 4. Do not downgrade across a migration. Restore the backup instead.
 
 The backend exposes `GET /api/health` for your uptime checks.
