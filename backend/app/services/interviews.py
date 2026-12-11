@@ -381,6 +381,43 @@ async def cancel_interview(
     await db.commit()
 
 
+async def cancel_for_withdrawal(
+    db: AsyncSession, application: Application
+) -> list[tuple[Interview, dict[str, object]]]:
+    """The candidate withdrew: cancel every round that has not started yet
+    (pending or booked), in the caller's transaction (no commit). A round
+    already under way or over stays as it is, like a candidate cancel.
+    Returns the booked rounds with their METHOD:CANCEL fields, for the
+    interviewer's cancel mail the caller queues after its commit."""
+    rows = (
+        await db.execute(
+            select(Interview).where(
+                Interview.application_id == application.id,
+                Interview.status != InterviewStatus.CANCELLED,
+            )
+        )
+    ).scalars()
+    notices: list[tuple[Interview, dict[str, object]]] = []
+    for interview in list(rows):
+        if interview.has_started():
+            continue
+        notice = cancel_notice_fields(interview)  # before the status flips
+        interview.status = InterviewStatus.CANCELLED
+        activity.record(
+            db,
+            company_id=interview.company_id,
+            type=activity.INTERVIEW_CANCELLED,
+            application_id=interview.application_id,
+            payload={"interview_id": str(interview.id), "by": "candidate", "reason": "withdrew"},
+        )
+        await scorecards_service.dismiss_for_interview(
+            db, interview, actor_user_id=None, reason="interview_cancelled"
+        )
+        if notice:
+            notices.append((interview, notice))
+    return notices
+
+
 async def cancelled_by(db: AsyncSession, interview: Interview) -> str | None:
     """Who cancelled a cancelled interview: "candidate" or "team" (None
     while it is not cancelled). Read from the cancel's activity row; a row

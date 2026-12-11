@@ -501,6 +501,68 @@ describe("StatusPage", () => {
     expect(screen.getByText("Marta Vidal")).toBeInTheDocument();
   });
 
+  it("the withdraw confirm names a booked interview still to come", async () => {
+    const start = new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString();
+    mocked.status.mockResolvedValue(
+      makeStatus({
+        stage: "interview",
+        interviews: [
+          {
+            round_number: 1,
+            status: "booked",
+            completed: false,
+            title: "Hiring manager interview",
+            scheduled_start: start,
+            duration_minutes: 30,
+          },
+        ],
+      }),
+    );
+    render(<StatusPage />);
+    await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
+    await userEvent.click(screen.getByRole("button", { name: "Withdraw application" }));
+    const panel = screen.getByRole("group", { name: "Withdraw your application?" });
+    const day = new Date(start).toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    });
+    expect(panel).toHaveTextContent("You can't undo this. ACME Ganek will see that you withdrew.");
+    expect(panel).toHaveTextContent(`Your interview on ${day},`);
+    expect(panel).toHaveTextContent("will be cancelled.");
+  });
+
+  it("the withdraw confirm leaves out a finished or unbooked round", async () => {
+    mocked.status.mockResolvedValue(
+      makeStatus({
+        stage: "interview",
+        interviews: [
+          {
+            round_number: 1,
+            status: "booked",
+            completed: true,
+            title: "Hiring manager interview",
+            scheduled_start: "2026-07-28T09:00:00Z",
+            duration_minutes: 30,
+          },
+          {
+            round_number: 2,
+            status: "pending",
+            completed: false,
+            title: "Team interview",
+            scheduled_start: null,
+            duration_minutes: 45,
+          },
+        ],
+      }),
+    );
+    render(<StatusPage />);
+    await screen.findByRole("heading", { name: "Senior Frontend Engineer" });
+    await userEvent.click(screen.getByRole("button", { name: "Withdraw application" }));
+    const panel = screen.getByRole("group", { name: "Withdraw your application?" });
+    expect(panel).not.toHaveTextContent(/interview/i);
+  });
+
   it("withdraws after an explicit confirm and shows the withdrawn state", async () => {
     render(<StatusPage />);
     await screen.findByRole("heading", { name: "Senior Frontend Engineer" });

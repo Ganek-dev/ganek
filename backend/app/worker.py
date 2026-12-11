@@ -40,6 +40,7 @@ from app.models import (
     QuizAttempt,
     User,
 )
+from app.models.application import CLOSED_STAGES
 from app.models.quiz import AttemptStatus
 from app.models.scorecard import Scorecard
 from app.models.webhook import DeliveryStatus, WebhookDelivery
@@ -140,6 +141,8 @@ async def send_interview_reminder(
         ).scalar_one_or_none()
         if interview is None or interview.status is not InterviewStatus.BOOKED:
             return
+        if interview.application.stage in CLOSED_STAGES:
+            return  # withdrawn, rejected or hired: no call to remind anyone of
         start = interview.scheduled_start
         if start is None or start.isoformat() != expected_start_iso:
             return  # rescheduled - the new booking queued its own reminder
