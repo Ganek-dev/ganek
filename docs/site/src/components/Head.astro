@@ -1,0 +1,15 @@
+---
+// Starlight's head plus preloads for the latin files of the three Ganek
+// fonts, so text paints in its own face on the first frame instead of
+// swapping in later (no layout shift). The files are bundled from the
+// @fontsource-variable packages; nothing is fetched from a third party.
+import Default from "@astrojs/starlight/components/Head.astro";
+import geist from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
+import mono from "@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2?url";
+import grotesk from "@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2?url";
+
+const fonts = [geist, grotesk, mono];
+---
+
+<Default />
+{fonts.map((href) => <link rel="preload" href={href} as="font" type="font/woff2" crossorigin />)}
