@@ -3,6 +3,7 @@
 import { useRef } from "react";
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 
 /** Confirm step for the two job actions that cost something: Close takes a
  * live role off the careers page and Google Jobs at once, Delete removes a
@@ -64,25 +65,17 @@ export function JobConfirmDialog({
               : "This cannot be undone."}
           </DialogDescription>
           <div className="mt-4 flex justify-end gap-2">
-            <button
+            <Button
               ref={cancelRef}
-              type="button"
               onClick={onCancel}
-              className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill"
+              variant="secondary"
+              size="sm"
             >
               Cancel
-            </button>
-            <button
-              type="button"
-              onClick={onConfirm}
-              className={
-                closing
-                  ? "inline-flex h-8 items-center rounded-md bg-inverse px-3.5 text-[13px] font-semibold text-inverse-foreground hover:brightness-[0.94]"
-                  : "inline-flex h-8 items-center rounded-md border border-danger px-3.5 text-[13px] font-semibold text-danger hover:bg-danger-soft"
-              }
-            >
+            </Button>
+            <Button onClick={onConfirm} variant={closing ? "primary" : "danger"} size="sm">
               {closing ? "Close job" : "Delete draft"}
-            </button>
+            </Button>
           </div>
         </DialogContent>
       ) : null}

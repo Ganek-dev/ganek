@@ -6,12 +6,12 @@ import { FlaskConical } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
 
 import { AuthShell } from "@/components/AuthShell";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { GoogleButton } from "@/components/GoogleButton";
 import { SsoButton } from "@/components/SsoButton";
 import { api, publicInvites, type PublicInvite } from "@/lib/api";
 import { homePath, isReviewNext, safeNext } from "@/lib/home";
-import { BusyLabel } from "@/components/BusyLabel";
 
 /** Login, handoff screen 13a. Google and single sign-on (OpenID Connect)
  * appear when the instance has them configured (providers flags); the
@@ -190,14 +190,9 @@ function LoginForm() {
               {error}
             </p>
           ) : null}
-          <button
-            aria-busy={busy || undefined}
-            type="submit"
-            disabled={busy}
-            className="mt-1 inline-flex h-[42px] w-full items-center justify-center rounded-md bg-inverse text-[14.5px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
-          >
-            <BusyLabel busy={busy}>Continue</BusyLabel>
-          </button>
+          <Button type="submit" size="lg" busy={busy} className="mt-1 w-full">
+            Continue
+          </Button>
         </form>
       </AuthShell>
     );
@@ -243,15 +238,13 @@ function LoginForm() {
             Shared login, fictional data, resets nightly. Sign in as the demo admin{" "}
             <span className="font-mono text-[12px] text-g600">{demoLogin.email}</span>.
           </p>
-          <button
-            aria-busy={busy || undefined}
-            type="button"
-            disabled={busy}
+          <Button
+            busy={busy}
             onClick={() => signIn(demoLogin.email, demoLogin.password)}
-            className="mt-3 inline-flex h-9 w-full items-center justify-center rounded-md bg-inverse text-[13.5px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
+            className="mt-3 w-full"
           >
-            <BusyLabel busy={busy}>Sign in to the demo</BusyLabel>
-          </button>
+            Sign in to the demo
+          </Button>
         </div>
       ) : null}
 
@@ -324,14 +317,9 @@ function LoginForm() {
             {error}
           </p>
         ) : null}
-        <button
-          aria-busy={busy || undefined}
-          type="submit"
-          disabled={busy}
-          className="mt-1 inline-flex h-[42px] w-full items-center justify-center rounded-md bg-inverse text-[14.5px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
-        >
-          <BusyLabel busy={busy}>Log in</BusyLabel>
-        </button>
+        <Button type="submit" size="lg" busy={busy} className="mt-1 w-full">
+          Log in
+        </Button>
       </form>
     </AuthShell>
   );

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 import { applications, type EmailPreview, type MessageInput } from "@/lib/api";
 import { BusyLabel } from "@/components/BusyLabel";
 
@@ -144,13 +145,13 @@ export function MessageDialog({
           ) : null}
         </div>
         <div className="mt-4 flex justify-end gap-2">
-          <button
-            type="button"
+          <Button
             onClick={onCancel}
-            className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill"
+            variant="secondary"
+            size="sm"
           >
             Cancel
-          </button>
+          </Button>
           <button
             aria-busy={sending || undefined}
             type="button"

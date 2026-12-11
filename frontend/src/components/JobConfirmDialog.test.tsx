@@ -55,6 +55,34 @@ describe("JobConfirmDialog", () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
+  it("uses the shared small Buttons: secondary Cancel, primary Close, danger Delete", () => {
+    const { rerender } = render(
+      <JobConfirmDialog
+        request={{ kind: "close", title: "Backend Engineer", applicants: 0 }}
+        onCancel={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    expect(cancel).toHaveAttribute("data-variant", "secondary");
+    expect(cancel).toHaveAttribute("data-size", "sm");
+    expect(screen.getByRole("button", { name: "Close job" })).toHaveAttribute(
+      "data-variant",
+      "primary",
+    );
+    rerender(
+      <JobConfirmDialog
+        request={{ kind: "delete", title: "Backend Engineer", applicants: 0 }}
+        onCancel={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Delete draft" })).toHaveAttribute(
+      "data-variant",
+      "danger",
+    );
+  });
+
   it("words the applicants line by count", () => {
     expect(applicantsLine(null)).toBe("Applicants stay in your pipeline.");
     expect(applicantsLine(undefined)).toBe("Applicants stay in your pipeline.");

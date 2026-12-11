@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 
 import { AuthShell } from "@/components/AuthShell";
+import { buttonClass } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { GoogleButton } from "@/components/GoogleButton";
 import { SsoButton } from "@/components/SsoButton";
@@ -41,10 +42,9 @@ import { useHeldTitle } from "@/lib/use-held-title";
 const MIN_PASSWORD = 10;
 const MAX_PASSWORD = 128;
 
-const primaryCls =
-  "inline-flex h-[42px] w-full items-center justify-center rounded-md bg-inverse text-[14.5px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50";
-const secondaryCls =
-  "inline-flex h-[42px] w-full items-center justify-center rounded-md border-[1.5px] border-edge text-[14.5px] font-semibold hover:bg-muted-fill disabled:opacity-50";
+// buttons and button-styled links share the Button classes (ui/button)
+const primaryCls = buttonClass({ size: "lg", className: "w-full" });
+const secondaryCls = buttonClass({ variant: "secondary", size: "lg", className: "w-full" });
 
 
 const ROLE_LABELS: Record<PublicInvite["role"], MessageKey> = {
@@ -373,7 +373,7 @@ function InviteAcceptForm() {
         {me === undefined ? (
           <div
             aria-busy="true"
-            className="h-[42px] animate-pulse rounded-md bg-muted-fill"
+            className="h-11 animate-pulse rounded-md bg-muted-fill"
           />
         ) : me ? (
           <Link href={homePath(me)} className={primaryCls}>
@@ -448,7 +448,7 @@ function InviteAcceptForm() {
         {me === undefined ? (
           <div
             aria-busy="true"
-            className="h-[42px] animate-pulse rounded-md bg-muted-fill"
+            className="h-11 animate-pulse rounded-md bg-muted-fill"
           />
         ) : signedInAsInvitee ? (
           <button
@@ -508,7 +508,7 @@ function InviteAcceptForm() {
         {me === undefined ? (
           <div
             aria-busy="true"
-            className="h-[42px] animate-pulse rounded-md bg-muted-fill"
+            className="h-11 animate-pulse rounded-md bg-muted-fill"
           />
         ) : signedInAsInvitee ? (
           <>
@@ -527,7 +527,7 @@ function InviteAcceptForm() {
               disabled={busy}
               aria-busy={busy || undefined}
               autoFocus
-              className="inline-flex h-[42px] w-full items-center justify-center rounded-md bg-inverse text-[14.5px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
+              className={primaryCls}
             >
               {busy
                 ? t("invite.joining")
@@ -562,7 +562,7 @@ function InviteAcceptForm() {
         ) : (
           <Link
             href={signInHref(token, invite.email)}
-            className="inline-flex h-[42px] w-full items-center justify-center rounded-md bg-inverse text-[14.5px] font-semibold text-inverse-foreground hover:brightness-[0.94]"
+            className={primaryCls}
           >
             {t("invite.signInToJoin")}
           </Link>
@@ -685,7 +685,7 @@ function InviteAcceptForm() {
         <button
           type="submit"
           disabled={busy}
-          className="mt-1 inline-flex h-[42px] w-full items-center justify-center rounded-md bg-inverse text-[14.5px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
+          className={`mt-1 ${primaryCls}`}
         >
           {busy ? t("invite.creating") : t("invite.accept")}
         </button>

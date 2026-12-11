@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 
-import { Check, Eye, EyeOff, Loader2 } from "lucide-react";
+import { Check, Eye, EyeOff } from "lucide-react";
 
 import { AuthShell } from "@/components/AuthShell";
+import { Button, buttonClass } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Captcha, isCaptchaError } from "@/components/Captcha";
 import { GoogleButton } from "@/components/GoogleButton";
@@ -298,7 +299,7 @@ function SetupForm() {
       >
         <Link
           href="/login"
-          className="inline-flex h-[42px] w-full items-center justify-center rounded-md bg-inverse text-[14.5px] font-semibold text-inverse-foreground hover:brightness-[0.94]"
+          className={buttonClass({ size: "lg", className: "w-full" })}
         >
           Log in
         </Link>
@@ -321,8 +322,8 @@ function SetupForm() {
           Unverified signups are removed after a week. Nothing arriving? Check spam, or
           resend the link.
         </p>
-        <button
-          type="button"
+        <Button
+          variant="secondary"
           disabled={resent}
           onClick={() => {
             setResent(true);
@@ -330,10 +331,9 @@ function SetupForm() {
               /* quiet by design - reveals nothing about which signups exist */
             });
           }}
-          className="inline-flex h-9 items-center justify-center rounded-md border-[1.5px] border-edge px-4 text-[13.5px] font-semibold hover:border-accent hover:text-accent-text disabled:opacity-50"
         >
           {resent ? "Link resent" : "Resend the link"}
-        </button>
+        </Button>
       </AuthShell>
     );
   }
@@ -507,20 +507,15 @@ function SetupForm() {
         <p role="status" className="sr-only">
           {busy ? "Creating your workspace" : ""}
         </p>
-        <button
+        <Button
           type="submit"
-          disabled={busy || expired}
-          className="mt-1 inline-flex h-[42px] w-full items-center justify-center rounded-md bg-inverse text-[14.5px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
+          size="lg"
+          busy={busy}
+          disabled={expired}
+          className="mt-1 w-full"
         >
-          {busy ? (
-            <span className="inline-flex items-center gap-2">
-              <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
-              Creating...
-            </span>
-          ) : (
-            "Create workspace"
-          )}
-        </button>
+          Create workspace
+        </Button>
       </form>
       {limits ? <WhatYouGet limits={limits} /> : null}
       <p className="text-center font-mono text-[11px] leading-4 text-g500">

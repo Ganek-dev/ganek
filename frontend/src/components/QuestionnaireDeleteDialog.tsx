@@ -6,6 +6,7 @@ import Link from "next/link";
 
 import { STATUS_LABEL } from "@/components/JobStatus";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 import { ApiError, type QuestionnaireJobRef } from "@/lib/api";
 
 /** Confirm step for deleting a questionnaire. A set no job uses asks once and
@@ -92,23 +93,23 @@ export function QuestionnaireDeleteDialog({
             </ul>
           ) : null}
           <div className="mt-4 flex justify-end gap-2">
-            <button
+            <Button
               ref={safeRef}
-              type="button"
               onClick={onCancel}
-              className="inline-flex h-8 items-center rounded-md border border-edge bg-surface px-3 text-[13px] font-medium text-g700 hover:bg-muted-fill"
+              variant="secondary"
+              size="sm"
             >
               {blocked ? "Close" : "Cancel"}
-            </button>
+            </Button>
             {blocked ? null : (
-              <button
-                type="button"
+              <Button
                 onClick={onConfirm}
                 disabled={busy}
-                className="inline-flex h-8 items-center rounded-md border border-danger px-3.5 text-[13px] font-semibold text-danger hover:bg-danger-soft disabled:opacity-50"
+                variant="danger"
+                size="sm"
               >
                 Delete questionnaire
-              </button>
+              </Button>
             )}
           </div>
         </DialogContent>

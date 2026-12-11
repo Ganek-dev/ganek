@@ -5,19 +5,16 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
 import { AuthShell } from "@/components/AuthShell";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { homePath, safeNext } from "@/lib/home";
-import { BusyLabel } from "@/components/BusyLabel";
 
 /** Reset password, handoff screen 13c (M5.7 H4 - the real flow at last).
  * Without ?token= this asks for an email and always claims success (the
  * backend never reveals whether an account exists); with ?token= it sets
  * the new password and the backend logs the user straight in. A `?next=`
  * from login (a team invite, say) rides along on the way back to log in. */
-
-const buttonCls =
-  "mt-1 inline-flex h-[42px] w-full items-center justify-center rounded-md bg-inverse text-[14.5px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50";
 
 function BackToLogin({ next = null }: { next?: string | null }) {
   return (
@@ -80,9 +77,9 @@ function RequestForm({ next }: { next: string | null }) {
             placeholder="you@company.com"
           />
         </label>
-        <button aria-busy={busy || undefined} type="submit" disabled={busy} className={buttonCls}>
-          <BusyLabel busy={busy}>Send reset link</BusyLabel>
-        </button>
+        <Button type="submit" size="lg" busy={busy} className="mt-1 w-full">
+          Send reset link
+        </Button>
       </form>
     </AuthShell>
   );
@@ -150,9 +147,9 @@ function NewPasswordForm({ token }: { token: string }) {
             </Link>
           </p>
         ) : null}
-        <button aria-busy={busy || undefined} type="submit" disabled={busy} className={buttonCls}>
-          <BusyLabel busy={busy}>Set password</BusyLabel>
-        </button>
+        <Button type="submit" size="lg" busy={busy} className="mt-1 w-full">
+          Set password
+        </Button>
       </form>
     </AuthShell>
   );
