@@ -419,9 +419,10 @@ describe("ApplyForm", () => {
     );
     await user.click(screen.getByRole("button", { name: "Submit application" }));
 
-    await user.click(await screen.findByRole("button", { name: "Copy assessment link" }));
+    const copy = await screen.findByRole("button", { name: "Copy assessment link" });
+    await user.click(copy);
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining("/quiz/tok123"));
-    expect(await screen.findByText("Copied")).toBeInTheDocument();
+    expect(await within(copy).findByText("Copied")).toBeInTheDocument();
     expect(screen.getByText("question - set aside about 1 minute")).toBeInTheDocument();
   });
 

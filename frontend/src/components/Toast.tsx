@@ -29,7 +29,10 @@ export function Toast({
   /** How long the toast stays up when nothing holds it. */
   ms?: number;
 }) {
-  const [held, setHeld] = useState(false);
+  // held per message: a new message (an Undo turning into "Restored")
+  // starts its own timer even though focus left with the old button
+  const [heldFor, setHeldFor] = useState<number | null>(null);
+  const held = message !== null && heldFor === message.id;
   const [busy, setBusy] = useState(false);
   // latest onDismiss without restarting the timer on every parent render
   const dismiss = useRef(onDismiss);
@@ -62,10 +65,10 @@ export function Toast({
       {message !== null ? (
         <div
           key={message.id}
-          onMouseEnter={() => setHeld(true)}
-          onMouseLeave={() => setHeld(false)}
-          onFocus={() => setHeld(true)}
-          onBlur={() => setHeld(false)}
+          onMouseEnter={() => setHeldFor(message.id)}
+          onMouseLeave={() => setHeldFor(null)}
+          onFocus={() => setHeldFor(message.id)}
+          onBlur={() => setHeldFor(null)}
           className="pointer-events-auto flex max-w-full items-center gap-3 rounded-md border border-edge bg-surface px-3.5 py-2.5 text-[13px] text-g700 shadow-lg"
         >
           <span>{message.text}</span>
