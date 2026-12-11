@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { CircleHelp } from "lucide-react";
+import { createPortal } from "react-dom";
 
 /** The "?" beside the applicant count: what the chips on a row mean. Plain
  * wording on purpose - every chip is evidence for the recruiter to weigh,
@@ -27,11 +28,57 @@ const ENTRIES: Array<{ term: string; text: string }> = [
   },
 ];
 
+/** Panel width and the gap kept to the viewport edge. */
+const PANEL_WIDTH = 288;
+const EDGE = 16;
+
+/** Where the panel sits: just under the trigger, left-aligned with it, but
+ * pulled back so it never runs past the viewport edge (a phone at 390). */
+export function legendPosition(
+  trigger: Pick<DOMRect, "left" | "bottom">,
+  viewportWidth: number,
+): { top: number; left: number; width: number } {
+  const width = Math.min(PANEL_WIDTH, viewportWidth - EDGE * 2);
+  const left = Math.max(
+    EDGE,
+    Math.min(trigger.left, viewportWidth - EDGE - width),
+  );
+  return { top: trigger.bottom + 4, left, width };
+}
+
 export function ChipLegend() {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLSpanElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const panelId = useId();
+  const [position, setPosition] = useState<{
+    top: number;
+    left: number;
+    width: number;
+  } | null>(null);
+
+  // The applicant list card clips its overflow, so the panel lives in a
+  // portal on <body> and is placed against the trigger instead.
+  useLayoutEffect(() => {
+    if (!open) return;
+    function place() {
+      if (!trigger.current) return;
+      setPosition(
+        legendPosition(
+          trigger.current.getBoundingClientRect(),
+          window.innerWidth,
+        ),
+      );
+    }
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -42,7 +89,10 @@ export function ChipLegend() {
       }
     }
     function onPointer(event: PointerEvent) {
-      if (root.current && !root.current.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (root.current?.contains(target) || panel.current?.contains(target))
+        return;
+      setOpen(false);
     }
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onPointer);
@@ -65,23 +115,34 @@ export function ChipLegend() {
       >
         <CircleHelp aria-hidden className="h-3.5 w-3.5" />
       </button>
-      {open ? (
-        <div
-          id={panelId}
-          role="group"
-          aria-label="What the chips mean"
-          className="absolute top-full left-0 z-10 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-md border border-edge bg-surface p-3 text-left shadow-lg"
-        >
-          <dl className="space-y-2 text-[12.5px] leading-[18px]">
-            {ENTRIES.map((entry) => (
-              <div key={entry.term}>
-                <dt className="font-medium text-foreground">{entry.term}</dt>
-                <dd className="text-g600">{entry.text}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      ) : null}
+      {open && position
+        ? createPortal(
+            <div
+              ref={panel}
+              id={panelId}
+              role="group"
+              aria-label="What the chips mean"
+              style={{
+                top: position.top,
+                left: position.left,
+                width: position.width,
+              }}
+              className="fixed z-50 rounded-md border border-edge bg-surface p-3 text-left shadow-lg"
+            >
+              <dl className="space-y-2 text-[12.5px] leading-[18px]">
+                {ENTRIES.map((entry) => (
+                  <div key={entry.term}>
+                    <dt className="font-medium text-foreground">
+                      {entry.term}
+                    </dt>
+                    <dd className="text-g600">{entry.text}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>,
+            document.body,
+          )
+        : null}
     </span>
   );
 }
