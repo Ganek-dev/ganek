@@ -243,6 +243,13 @@ stage_backend() {
 }
 
 stage_e2e() {
+  # the stack reads the checkout's .env, and the app refuses to boot on the
+  # .env.example placeholder secret: fail fast instead of a stack timeout
+  if ! grep -Eq '^GANEK_SECRET_KEY=[^[:space:]#]' .env 2>/dev/null \
+     || grep -Eq '^GANEK_SECRET_KEY=change-me' .env; then
+    echo "e2e: .env needs a real GANEK_SECRET_KEY (openssl rand -hex 32)"
+    return 1
+  fi
   if [ -n "$(docker compose ps --status running -q 2>/dev/null)" ]; then
     echo "stopping dev stack (will restore afterwards)..."
     docker compose stop >/dev/null 2>&1

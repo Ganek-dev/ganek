@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     # Without the package installed it changes nothing; self-hosters keep
     # "community" and are never metered.
     edition: Literal["community", "hosted"] = "community"
-    secret_key: str = "change-me"  # noqa: S105 - default triggers a critical startup warning
+    secret_key: str = "change-me"  # noqa: S105 - placeholder; the app refuses to boot on it
     # Separate key for encrypting stored secrets (TOTP secrets, webhook signing
     # secrets; core/crypto.py). Unset -> derived from secret_key, so rotating
     # the signing secret also invalidates them; set it to decouple the two.
@@ -141,6 +141,34 @@ class Settings(BaseSettings):
     # Operator plane (api/ops.py): comma-separated user ids allowed on
     # /api/v1/ops. Empty = the ops routes do not exist (every caller gets 404).
     superadmin_user_ids: str = ""
+
+
+# Anything that starts with this is a placeholder (the code default and the
+# .env.example value "change-me-openssl-rand-hex-32"), never a real secret.
+PLACEHOLDER_SECRET_PREFIX = "change-me"  # noqa: S105 - a marker, not a secret
+
+
+def placeholder_secret_error(secret_key: str) -> str | None:
+    """Why ``secret_key`` must not sign anything, or None when it is usable.
+
+    A placeholder is publicly known: sessions, quiz tokens and every
+    capability link signed with it are forgeable."""
+    value = secret_key.strip()
+    if value and not value.startswith(PLACEHOLDER_SECRET_PREFIX):
+        return None
+    state = "empty" if not value else "a placeholder"
+    return (
+        f"GANEK_SECRET_KEY is {state}, so sessions and quiz tokens would be "
+        "forgeable. Ganek will not start until you set a real secret in .env: "
+        "openssl rand -hex 32"
+    )
+
+
+def require_real_secret_key(secret_key: str) -> None:
+    """Refuse to boot (backend and worker, every mode) on a placeholder secret."""
+    error = placeholder_secret_error(secret_key)
+    if error is not None:
+        raise RuntimeError(error)
 
 
 settings = Settings()

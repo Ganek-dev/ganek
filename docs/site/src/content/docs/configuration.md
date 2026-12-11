@@ -11,7 +11,7 @@ Ganek reads its settings from environment variables, in the compose stack via th
 | Variable | Default | What it does |
 |---|---|---|
 | `GANEK_MODE` | `single` | `single` for a self-hosted instance with one company; `multi` for the hosted product (public signup, quotas, captcha). |
-| `GANEK_SECRET_KEY` | change it | Signs session tokens and the capability links in candidate emails. `openssl rand -hex 32`. Rotating it signs everyone out. |
+| `GANEK_SECRET_KEY` | none, required | Signs session tokens and the capability links in candidate emails. `openssl rand -hex 32`. Ganek will not start while it is empty or still the `change-me` placeholder from `.env.example`. Rotating it signs everyone out. |
 | `GANEK_ENCRYPTION_KEY` | derived from the secret key | Encrypts stored 2FA secrets and webhook signing secrets. Set it separately (`openssl rand -hex 32`) so the two keys rotate independently; rotating this one means recruiters re-enrol their authenticator. |
 | `POSTGRES_PASSWORD` | `ganek` | Password of the bundled Postgres. Change it before exposing anything. |
 | `GANEK_DATABASE_URL` | bundled Postgres | `postgresql+asyncpg://user:pass@host:5432/ganek` for an external server. Use a database dedicated to Ganek. |

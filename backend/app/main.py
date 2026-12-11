@@ -29,7 +29,7 @@ from app.api import (
 from app.api import (
     health as health_api,
 )
-from app.core.config import settings
+from app.core.config import require_real_secret_key, settings
 from app.core.logcfg import configure_logging
 from app.core.observability import init_sentry
 from app.core.plans import get_plan_policy
@@ -46,15 +46,8 @@ init_sentry(dsn=settings.sentry_dsn, component="backend")
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    if settings.secret_key == "change-me":  # noqa: S105
-        message = (
-            "GANEK_SECRET_KEY is the default value - sessions and quiz tokens are "
-            "forgeable. Set a real secret: openssl rand -hex 32"
-        )
-        if settings.mode == "multi":
-            # a hosted (multi-tenant) instance must never boot forgeable
-            raise RuntimeError(message)
-        logger.critical(message)
+    # a placeholder secret makes every signed token forgeable: never boot on it
+    require_real_secret_key(settings.secret_key)
     get_plan_policy()  # resolve at boot so a missing ee/ package warns now
     try:
         await ensure_bucket_async()
