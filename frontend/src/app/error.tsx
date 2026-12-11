@@ -14,7 +14,9 @@ export default function ErrorPage({ reset }: { error: Error; reset: () => void }
   const candidate = isCandidatePath(pathname);
   const careersHref = careersHrefFor(pathname);
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-6 text-foreground">
+    <main
+      className={`${candidate ? "candidate-focus" : "admin-focus"} flex min-h-screen items-center justify-center bg-background px-6 text-foreground`}
+    >
       <div className="max-w-[380px] text-center">
         {candidate ? null : <Wordmark className="text-[20px]" />}
         <h1
