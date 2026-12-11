@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -548,6 +550,27 @@ describe("QuizPage", () => {
     // no radius set: the default globals.css scale stays
     const main = header.closest("main") as HTMLElement;
     expect(main.style.getPropertyValue("--radius-md")).toBe("");
+  });
+
+  it("a sharp-radius company gets square option letters", async () => {
+    mocked.state.mockResolvedValue(makeState({ brand_radius: "sharp" }));
+    mocked.next.mockResolvedValueOnce({ done: false, question });
+    render(<QuizPage />);
+    await startRealAssessment();
+    await screen.findByText(/Question 1/, { selector: "header span" });
+    const main = screen.getByRole("main");
+    expect(main.style.getPropertyValue("--radius-sm")).toBe("2px");
+    // the letter chip uses the radius token, so the company scale reaches it
+    const letter = within(
+      screen.getByRole("button", { name: /Any use of threads/ }),
+    ).getByText("A");
+    expect(letter).toHaveClass("rounded-sm");
+    expect(letter.className).not.toMatch(/rounded-\[/);
+  });
+
+  it("uses only radius tokens, never fixed radii (company radius holds)", () => {
+    const src = readFileSync(join(process.cwd(), "src/app/quiz/[token]/page.tsx"), "utf8");
+    expect(src).not.toMatch(/rounded-\[/);
   });
 
   it("supports A-D selection and Enter to lock", async () => {

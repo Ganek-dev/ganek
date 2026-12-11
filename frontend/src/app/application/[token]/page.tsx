@@ -501,7 +501,7 @@ export default function StatusPage() {
           // placeholders that read as still loading
           loadError ? null : (
             <div className="flex items-center gap-2.5">
-              <span className="h-[26px] w-[26px] rounded-[7px] bg-muted-fill" />
+              <span className="h-[26px] w-[26px] rounded-sm bg-muted-fill" />
               <span className="h-4 w-28 rounded-sm bg-muted-fill" />
             </div>
           )

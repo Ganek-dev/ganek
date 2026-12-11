@@ -20,7 +20,7 @@ export function CandidateCompanyMark({
         alt=""
         data-testid="company-logo"
         style={box}
-        className="shrink-0 rounded-[7px] bg-white object-contain"
+        className="shrink-0 rounded-sm bg-white object-contain"
       />
     );
   }
@@ -29,7 +29,7 @@ export function CandidateCompanyMark({
       aria-hidden
       data-testid="company-letter"
       style={{ ...box, fontSize: Math.round(size * 0.54) }}
-      className="flex shrink-0 items-center justify-center rounded-[7px] bg-brand font-heading font-bold text-brand-foreground"
+      className="flex shrink-0 items-center justify-center rounded-sm bg-brand font-heading font-bold text-brand-foreground"
     >
       {name[0]?.toUpperCase()}
     </span>

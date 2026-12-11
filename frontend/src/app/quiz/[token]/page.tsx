@@ -44,14 +44,14 @@ function CompanyMark({ state }: { state: QuizState }) {
         src={state.logo_url}
         alt=""
         data-testid="quiz-company-logo"
-        className="h-6 w-6 shrink-0 rounded-[7px] bg-white object-contain"
+        className="h-6 w-6 shrink-0 rounded-sm bg-white object-contain"
       />
     );
   }
   return (
     <span
       aria-hidden
-      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] bg-brand font-heading text-[13px] font-bold text-brand-foreground"
+      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm bg-brand font-heading text-[13px] font-bold text-brand-foreground"
     >
       {state.company_name[0]?.toUpperCase()}
     </span>
@@ -528,7 +528,7 @@ export default function QuizPage() {
       >
         <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-divider px-4 sm:h-[60px] sm:px-7">
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="h-6 w-6 shrink-0 animate-pulse rounded-[7px] bg-muted-fill" />
+            <div className="h-6 w-6 shrink-0 animate-pulse rounded-sm bg-muted-fill" />
             <div className={`h-3.5 w-32 ${bar}`} />
           </div>
         </header>
@@ -542,7 +542,7 @@ export default function QuizPage() {
                   card's four rows, stacked or side-by-side buttons, two notes */}
               <div className={`mx-auto h-[29px] w-60 max-w-full sm:h-[34px] sm:w-72 ${bar}`} />
               <div className={`mx-auto mt-2.5 h-[46px] max-w-[460px] ${bar}`} />
-              <div className="mt-6 rounded-[14px] border border-edge px-5 py-1">
+              <div className="mt-6 rounded-xl border border-edge px-5 py-1">
                 {["h-[67px] sm:h-[47px]", "h-[87px] sm:h-[67px]", "h-[67px] sm:h-[47px]"].map(
                   (height, row) => (
                     <div
@@ -560,8 +560,8 @@ export default function QuizPage() {
                 </div>
               </div>
               <div className="mt-5 flex h-[108px] flex-col items-center justify-center gap-3 sm:h-12 sm:flex-row">
-                <div className="h-12 w-full animate-pulse rounded-[10px] bg-muted-fill sm:w-48" />
-                <div className="h-12 w-full animate-pulse rounded-[10px] bg-muted-fill sm:w-56" />
+                <div className="h-12 w-full animate-pulse rounded-md bg-muted-fill sm:w-48" />
+                <div className="h-12 w-full animate-pulse rounded-md bg-muted-fill sm:w-56" />
               </div>
               <div className={`mx-auto mt-3 h-12 w-80 max-w-full sm:h-8 ${bar}`} />
               <div className={`mx-auto mt-4 h-[39px] w-72 max-w-full sm:h-5 ${bar}`} />
@@ -879,7 +879,7 @@ export default function QuizPage() {
             <p className="mx-auto mt-2.5 max-w-[460px] text-center text-[15px] leading-[23px] text-g600 [text-wrap:pretty]">
               This is a timed assessment. Read the rules once - there&apos;s no pause button.
             </p>
-            <div className="mt-6 rounded-[14px] border border-edge px-5 py-1">
+            <div className="mt-6 rounded-xl border border-edge px-5 py-1">
               {rules.map(([marker, rule], index) => (
                 <div
                   key={index}
@@ -938,7 +938,7 @@ export default function QuizPage() {
                   type="button"
                   onClick={gated(startPractice)}
                   disabled={busy}
-                  className="flex h-12 w-full items-center justify-center rounded-[10px] border-[1.5px] border-edge px-5 text-[15px] font-semibold hover:border-brand hover:text-brand-text disabled:text-g500 disabled:hover:border-edge disabled:hover:text-g500 sm:w-auto"
+                  className="flex h-12 w-full items-center justify-center rounded-md border-[1.5px] border-edge px-5 text-[15px] font-semibold hover:border-brand hover:text-brand-text disabled:text-g500 disabled:hover:border-edge disabled:hover:text-g500 sm:w-auto"
                 >
                   Try a practice run first
                 </button>
@@ -948,7 +948,7 @@ export default function QuizPage() {
                 type="button"
                 onClick={gated(advance)}
                 disabled={busy}
-                className="flex h-12 w-full items-center justify-center rounded-[10px] bg-brand px-6 text-[15px] font-semibold text-brand-foreground hover:brightness-[0.94] disabled:bg-muted-fill disabled:text-g500 disabled:hover:brightness-100 sm:w-auto"
+                className="flex h-12 w-full items-center justify-center rounded-md bg-brand px-6 text-[15px] font-semibold text-brand-foreground hover:brightness-[0.94] disabled:bg-muted-fill disabled:text-g500 disabled:hover:brightness-100 sm:w-auto"
               >
                 <BusyLabel busy={busy}>Start the real assessment</BusyLabel>
               </button>
@@ -1007,7 +1007,7 @@ export default function QuizPage() {
               <div
                 role="group"
                 aria-label="Skip the assessment?"
-                className="mx-auto mt-3 max-w-[460px] rounded-[10px] border border-edge px-4 py-3 text-center text-[13px] text-g600"
+                className="mx-auto mt-3 max-w-[460px] rounded-md border border-edge px-4 py-3 text-center text-[13px] text-g600"
               >
                 <p>
                   Your application still stands. The hiring team sees the quiz as not started,
@@ -1209,7 +1209,7 @@ export default function QuizPage() {
                   >
                     <span
                       className={
-                        "flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] font-mono text-xs font-semibold sm:h-[26px] sm:w-[26px] sm:text-[12.5px] " +
+                        "flex h-6 w-6 shrink-0 items-center justify-center rounded-sm font-mono text-xs font-semibold sm:h-[26px] sm:w-[26px] sm:text-[12.5px] " +
                         (isSelected
                           ? "bg-brand text-brand-foreground"
                           : "border border-edge text-g500")
@@ -1248,7 +1248,7 @@ export default function QuizPage() {
 
             {practice ? (
               <>
-                <div className="mt-5 flex w-full items-center gap-2.5 rounded-[10px] border border-dashed border-g400 px-3.5 py-3 text-[13px] leading-[19px] text-g600">
+                <div className="mt-5 flex w-full items-center gap-2.5 rounded-md border border-dashed border-g400 px-3.5 py-3 text-[13px] leading-[19px] text-g600">
                   <span>
                     Practice works exactly like the real thing - pick an answer, then lock
                     it. Correct answers are never revealed, in practice or in the real run.
@@ -1259,7 +1259,7 @@ export default function QuizPage() {
                     type="button"
                     onClick={startPractice}
                     disabled={busy}
-                    className="flex h-11 items-center justify-center rounded-[10px] border-[1.5px] border-edge px-4 text-[14.5px] font-semibold hover:border-g400 disabled:text-g500"
+                    className="flex h-11 items-center justify-center rounded-md border-[1.5px] border-edge px-4 text-[14.5px] font-semibold hover:border-g400 disabled:text-g500"
                   >
                     Another practice question
                   </button>
@@ -1268,7 +1268,7 @@ export default function QuizPage() {
                     type="button"
                     onClick={advance}
                     disabled={busy}
-                    className="flex h-11 items-center justify-center rounded-[10px] bg-brand px-5 text-[15px] font-semibold text-brand-foreground hover:brightness-[0.94] disabled:bg-muted-fill disabled:text-g500"
+                    className="flex h-11 items-center justify-center rounded-md bg-brand px-5 text-[15px] font-semibold text-brand-foreground hover:brightness-[0.94] disabled:bg-muted-fill disabled:text-g500"
                   >
                     <BusyLabel busy={busy}>{"I'm ready - start the real assessment"}</BusyLabel>
                   </button>

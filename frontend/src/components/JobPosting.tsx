@@ -198,7 +198,7 @@ export function JobGone({
           ) : (
             <div
               aria-hidden
-              className="flex h-6 w-6 items-center justify-center rounded-[7px] bg-brand font-heading text-[13px] font-bold text-brand-foreground"
+              className="flex h-6 w-6 items-center justify-center rounded-sm bg-brand font-heading text-[13px] font-bold text-brand-foreground"
             >
               {company.name.charAt(0).toUpperCase()}
             </div>
