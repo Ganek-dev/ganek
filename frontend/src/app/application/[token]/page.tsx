@@ -63,6 +63,22 @@ function formatInterviewTime(iso: string): string {
   return `${day}, ${localClock(iso)}${zone ? ` ${zone}` : ""}`;
 }
 
+/** The withdraw ask names a booked interview still to come: withdrawing
+ * cancels it, and the candidate should know before confirming. */
+function withdrawConfirmBody(company: string, rounds: StatusInterview[]): string {
+  const base = `You can't undo this. ${company} will see that you withdrew.`;
+  const upcoming = rounds.find(
+    (round) =>
+      round.status === "booked" &&
+      round.scheduled_start !== null &&
+      !round.completed &&
+      new Date(round.scheduled_start).getTime() > Date.now(),
+  );
+  return upcoming?.scheduled_start
+    ? `${base} Your interview on ${formatInterviewTime(upcoming.scheduled_start)} will be cancelled.`
+    : base;
+}
+
 /** The location when it is a single web link (a video call), else null: a
  * room or an address stays plain text. Mirrors the reminder mail. */
 function joinUrl(location: string | null | undefined): string | null {
@@ -885,7 +901,7 @@ export default function StatusPage() {
           <ConfirmPanel
             id="withdraw-confirm"
             title="Withdraw your application?"
-            body={`You can't undo this. ${status.company_name} will see that you withdrew.`}
+            body={withdrawConfirmBody(status.company_name, status.interviews ?? [])}
             keepLabel="Keep my application"
             confirmLabel="Yes, withdraw"
             busyLabel="Withdrawing..."

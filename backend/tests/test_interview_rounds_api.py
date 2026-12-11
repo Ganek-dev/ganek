@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.security import create_status_token, read_interview_token
-from app.models import Interview, InterviewStatus
+from app.models import EmailOutbox, Interview, InterviewStatus
 from tests.db import database_reachable, s3_reachable
 from tests.helpers import upload_pdf
 
@@ -264,3 +264,110 @@ async def test_round_index_allows_one_active_row_per_round(
     db_session.add(clone(1))
     with pytest.raises(IntegrityError):
         await db_session.commit()
+
+
+async def _book(
+    db_session: AsyncSession, interview_id: str, *, start: datetime, location: str = ""
+) -> None:
+    row = (
+        await db_session.execute(select(Interview).where(Interview.id == uuid.UUID(interview_id)))
+    ).scalar_one()
+    row.status = InterviewStatus.BOOKED
+    row.scheduled_start = start
+    row.location = location
+    await db_session.commit()
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_withdraw_cancels_a_booked_round_and_tells_the_interviewer(
+    client: AsyncClient, db_session: AsyncSession, captured: list[dict[str, object]]
+) -> None:
+    application_id, admin_id = await _company_with_applicant(client)
+    url = f"/api/v1/applications/{application_id}/interview"
+    created = (await client.post(url, json=_payload(admin_id))).json()
+    await _book(db_session, created["id"], start=datetime.now(UTC) + timedelta(days=2))
+
+    await client.post("/api/v1/auth/logout")
+    token = create_status_token(uuid.UUID(application_id))
+    assert (await client.post(f"/api/v1/public/applications/{token}/withdraw")).status_code == 200
+
+    db_session.expire_all()
+    row = (
+        await db_session.execute(select(Interview).where(Interview.id == uuid.UUID(created["id"])))
+    ).scalar_one()
+    assert row.status is InterviewStatus.CANCELLED
+    mails = (
+        (
+            await db_session.execute(
+                select(EmailOutbox).where(
+                    EmailOutbox.application_id == uuid.UUID(application_id),
+                    EmailOutbox.kind.like("interview_cancelled%"),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    # one interviewer notice, carrying the METHOD:CANCEL fields; the
+    # candidate gets no extra mail beyond the withdraw itself
+    assert [mail.kind for mail in mails] == ["interview_cancelled_interviewer"]
+    assert mails[0].payload["uid"]
+    assert mails[0].payload["sequence"] == 1
+    assert mails[0].payload["cancelled_by"] == "The candidate"
+    # the status page no longer lists the call
+    status = (await client.get(f"/api/v1/public/applications/{token}")).json()
+    assert status["interviews"] == []
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_withdraw_cancels_a_pending_round_without_mail(
+    client: AsyncClient, db_session: AsyncSession, captured: list[dict[str, object]]
+) -> None:
+    application_id, admin_id = await _company_with_applicant(client)
+    url = f"/api/v1/applications/{application_id}/interview"
+    created = (await client.post(url, json=_payload(admin_id))).json()
+
+    await client.post("/api/v1/auth/logout")
+    token = create_status_token(uuid.UUID(application_id))
+    assert (await client.post(f"/api/v1/public/applications/{token}/withdraw")).status_code == 200
+
+    db_session.expire_all()
+    row = (
+        await db_session.execute(select(Interview).where(Interview.id == uuid.UUID(created["id"])))
+    ).scalar_one()
+    assert row.status is InterviewStatus.CANCELLED
+    kinds = (
+        (
+            await db_session.execute(
+                select(EmailOutbox.kind).where(
+                    EmailOutbox.application_id == uuid.UUID(application_id),
+                    EmailOutbox.kind.like("interview_cancelled%"),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert kinds == []  # nothing was in a calendar
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_status_page_drops_the_booking_link_once_a_round_starts(
+    client: AsyncClient, db_session: AsyncSession, captured: list[dict[str, object]]
+) -> None:
+    application_id, admin_id = await _company_with_applicant(client)
+    url = f"/api/v1/applications/{application_id}/interview"
+    created = (await client.post(url, json=_payload(admin_id))).json()
+    await _book(
+        db_session,
+        created["id"],
+        start=datetime.now(UTC) - timedelta(minutes=10),  # 30 min call, under way
+        location="https://meet.example.com/abc",
+    )
+
+    token = create_status_token(uuid.UUID(application_id))
+    rounds = (await client.get(f"/api/v1/public/applications/{token}")).json()["interviews"]
+    assert len(rounds) == 1
+    assert rounds[0]["completed"] is False
+    assert rounds[0]["url"] is None  # the booking page would refuse a move now
+    assert rounds[0]["location"] == "https://meet.example.com/abc"  # Join stays

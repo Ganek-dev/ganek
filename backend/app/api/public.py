@@ -885,12 +885,15 @@ async def _application_by_status_token_or_404(db: DbSession, token: str) -> Appl
 def _status_interview(
     interview: Interview, company: Company, *, open_round: bool
 ) -> StatusInterviewOut:
-    """One round for the status page. The booking link and the calendar file
-    stay while the round is not over and the application is open; where to
-    meet shows once a time is booked."""
+    """One round for the status page. The calendar file stays while the
+    round is not over and the application is open, the booking link only
+    until it starts; where to meet shows once a time is booked."""
     booked = interview.status is InterviewStatus.BOOKED
     live = open_round and not interview.is_completed()
     token = create_interview_token(interview.id) if live else None
+    # under way: the booking page refuses a move or cancel, so no link to it
+    # (the meeting link in location stays for Join)
+    booking_token = None if interview.has_started() else token
     return StatusInterviewOut(
         round_number=interview.round_number,
         status="booked" if booked else "pending",
@@ -898,7 +901,7 @@ def _status_interview(
         title=interview.title,
         scheduled_start=interview.scheduled_start,
         duration_minutes=interview.duration_minutes,
-        url=urls.interview_url(company, token) if token else None,
+        url=urls.interview_url(company, booking_token) if booking_token else None,
         location=(interview.location or None) if booked else None,
         calendar_url=(
             f"/api/v1/public/interviews/{token}/invite.ics" if token and booked else None
@@ -1006,7 +1009,11 @@ async def withdraw_application(token: str, db: DbSession) -> dict[str, bool]:
             status_code=status.HTTP_409_CONFLICT,
             detail="This application already has a decision",
         )
+    cancelled_rounds: list[tuple[Interview, dict[str, object]]] = []
     if application.stage is not ApplicationStage.WITHDRAWN:
+        # same transaction as the stage move: a withdrawn candidate keeps no
+        # booked call (the reminder job and the interviewer's calendar)
+        cancelled_rounds = await interviews_service.cancel_for_withdrawal(db, application)
         previous = applications_service.move_stage(
             application, ApplicationStage.WITHDRAWN, reason=rejection_reasons.WITHDREW
         )
@@ -1037,7 +1044,42 @@ async def withdraw_application(token: str, db: DbSession) -> dict[str, bool]:
                 )
         else:
             await db.commit()
+    if cancelled_rounds:
+        company = await _company_of(db, application)
+        for interview, notice in cancelled_rounds:
+            await _queue_interviewer_cancel(db, interview, company, application, notice)
     return {"withdrawn": True}
+
+
+async def _queue_interviewer_cancel(
+    db: DbSession,
+    interview: Interview,
+    company: Company,
+    application: Application,
+    notice: dict[str, object],
+) -> None:
+    """The interviewer's cancel notice after a candidate-side cancel (the
+    interview link, or a withdrawal), with METHOD:CANCEL fields so the event
+    leaves their calendar."""
+    candidate = application.candidate
+    interviewer = interview.interviewer
+    await outbox_service.queue_email(
+        db,
+        kind="interview_cancelled_interviewer",
+        company_id=company.id,
+        application_id=application.id,
+        to=interviewer.email,
+        ref=str(application.id),
+        candidate_name=candidate.name,
+        candidate_email=candidate.email,
+        interviewer_name=interviewer.display_label,
+        job_title=application.job.title,
+        company_name=company.name,
+        cancelled_by="The candidate",
+        controller_name=company_service.controller_name(company),
+        privacy_url=urls.privacy_notice_url(company),
+        **notice,
+    )
 
 
 _NO_REUPLOAD = "This application does not need a new CV"
@@ -1454,23 +1496,7 @@ async def interview_cancel(token: str, db: DbSession) -> InterviewPublicOut:
     if was_active and notice:
         candidate = interview.application.candidate
         interviewer = interview.interviewer
-        await outbox_service.queue_email(
-            db,
-            kind="interview_cancelled_interviewer",
-            company_id=company.id,
-            application_id=interview.application_id,
-            to=interviewer.email,
-            ref=str(interview.application_id),
-            candidate_name=candidate.name,
-            candidate_email=candidate.email,
-            interviewer_name=interviewer.display_label,
-            job_title=interview.application.job.title,
-            company_name=company.name,
-            cancelled_by="The candidate",
-            controller_name=company_service.controller_name(company),
-            privacy_url=urls.privacy_notice_url(company),
-            **notice,
-        )
+        await _queue_interviewer_cancel(db, interview, company, interview.application, notice)
         # the candidate's own confirmation, with METHOD:CANCEL so the event
         # leaves their calendar too
         await outbox_service.queue_email(

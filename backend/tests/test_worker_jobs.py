@@ -13,6 +13,7 @@ from sqlalchemy.pool import NullPool
 from app.core.config import settings
 from app.models import (
     Application,
+    ApplicationStage,
     AttemptStatus,
     Candidate,
     Company,
@@ -144,6 +145,23 @@ async def test_reminder_noops_when_cancelled(db_session: AsyncSession, ctx: Any)
     start = datetime.now(UTC) + timedelta(hours=20)
     interview = await _booked_interview(db_session, start=start)
     interview.status = InterviewStatus.CANCELLED
+    await db_session.commit()
+    await send_interview_reminder(ctx, str(interview.id), start.isoformat())
+    assert FakeSMTP.sent == []
+
+
+@pytest.mark.usefixtures("migrated_db")
+@pytest.mark.parametrize(
+    "stage", [ApplicationStage.WITHDRAWN, ApplicationStage.REJECTED, ApplicationStage.HIRED]
+)
+async def test_reminder_noops_for_a_closed_application(
+    db_session: AsyncSession, ctx: Any, stage: ApplicationStage
+) -> None:
+    start = datetime.now(UTC) + timedelta(hours=20)
+    interview = await _booked_interview(db_session, start=start)
+    application = await db_session.get(Application, interview.application_id)
+    assert application is not None
+    application.stage = stage  # the round is still BOOKED: only the stage says no
     await db_session.commit()
     await send_interview_reminder(ctx, str(interview.id), start.isoformat())
     assert FakeSMTP.sent == []
