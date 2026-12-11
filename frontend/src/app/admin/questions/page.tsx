@@ -36,6 +36,7 @@ import {
 import { inlineMd } from "@/lib/inline-md";
 import { PromptPreview, promptPreviewText } from "@/lib/prompt-preview";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { BusyLabel } from "@/components/BusyLabel";
 
 /** Question library, handoff screen 09: card table with the 5-dot difficulty
  * scale, Source pill, handoff-styled search + filters, and the D4 bulk-select
@@ -1980,15 +1981,16 @@ function QuestionForm({
         <button
           type="submit"
           disabled={busy}
+          aria-busy={busy || undefined}
           className="inline-flex h-8 items-center justify-center rounded-md bg-inverse px-3 text-[13.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
         >
-          {busy
-            ? "…"
-            : editing?.answered
+          <BusyLabel busy={busy}>
+            {editing?.answered
               ? "Save as a new question"
               : editing
                 ? "Save changes"
                 : "Create question"}
+          </BusyLabel>
         </button>
         <button
           type="button"

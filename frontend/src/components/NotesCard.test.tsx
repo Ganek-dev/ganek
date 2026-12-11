@@ -69,6 +69,17 @@ describe("NotesCard", () => {
     expect(await screen.findByText(/former teammate/)).toBeInTheDocument();
   });
 
+  it("keeps the Add name while saving, marked busy", async () => {
+    mockedNotes.add.mockReturnValue(new Promise(() => {}));
+    render(<NotesCard applicationId="app1" />);
+    await userEvent.type(await screen.findByPlaceholderText("Add a note for the team…"), "x");
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Add" })).toHaveAttribute("aria-busy", "true"),
+    );
+    expect(screen.getByRole("button", { name: "Add" })).not.toHaveTextContent("…");
+  });
+
   it("adds a note via the input (Enter and button) and clears it", async () => {
     mockedNotes.add.mockResolvedValueOnce(note({ id: "n1", body: "typed text" }));
     render(<NotesCard applicationId="app1" />);

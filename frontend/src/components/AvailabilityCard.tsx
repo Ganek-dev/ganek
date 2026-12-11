@@ -7,6 +7,7 @@ import { Clock } from "lucide-react";
 import { UnsavedChangesGuard } from "@/components/UnsavedChangesGuard";
 import { api, type Availability, type DayKey, type DayWindow } from "@/lib/api";
 import { useLocale } from "@/lib/i18n/locale";
+import { BusyLabel } from "@/components/BusyLabel";
 
 /** Account settings card: the recruiter's weekly interview-availability
  * window, used by the slot engine to offer times to candidates, plus the
@@ -338,13 +339,14 @@ export function AvailabilityCard({ headingLevel = 2 }: { headingLevel?: 2 | 3 } 
           <p className="mb-2 text-sm text-emerald-700 dark:text-emerald-400">{t("availability.saved")}</p>
         ) : null}
         <button
+          aria-busy={saving || undefined}
           type="button"
           onClick={handleSave}
           disabled={saving || Boolean(invalidDay)}
           aria-describedby={invalidDay ? invalidId : undefined}
           className="inline-flex h-8 items-center rounded-md bg-inverse px-3.5 text-[13.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
         >
-          {saving ? "…" : t("availability.save")}
+          <BusyLabel busy={saving}>{t("availability.save")}</BusyLabel>
         </button>
       </div>
     </div>

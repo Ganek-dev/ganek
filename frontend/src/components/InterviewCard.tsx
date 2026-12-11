@@ -14,6 +14,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { BusyLabel } from "@/components/BusyLabel";
 
 /** Interview scheduling card for the applicant detail panel (screen 11 -> 23).
 
@@ -249,12 +250,13 @@ function ScheduleDialogBody({
 
       <div className="flex items-center gap-3">
         <button
+          aria-busy={busy || undefined}
           type="button"
           disabled={busy || preview === null || preview.open_slot_count === 0}
           onClick={send}
           className="inline-flex h-8 items-center rounded-md bg-inverse px-3.5 text-[13px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
         >
-          {busy ? "…" : "Send invite"}
+          <BusyLabel busy={busy}>Send invite</BusyLabel>
         </button>
         <DialogClose asChild>
           <button type="button" className="text-[12.5px] text-g500 hover:underline">

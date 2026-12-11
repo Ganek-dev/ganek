@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 
 import { api, notes, type Note, type UserOut } from "@/lib/api";
 import { relativeTime } from "@/lib/time";
+import { BusyLabel } from "@/components/BusyLabel";
 
 /** Internal recruiter notes on an applicant (screen 11 detail panel, below
  * the Integrity card). Self-contained: fetches its own note list + the
@@ -192,12 +193,13 @@ export function NotesCard({ applicationId }: { applicationId: string }) {
           className="h-8 flex-1 rounded-md border border-edge bg-surface px-2.5 text-[13px] outline-none focus:border-accent disabled:opacity-60"
         />
         <button
+          aria-busy={busy || undefined}
           type="button"
           disabled={busy || draft.trim() === ""}
           onClick={() => void addNote()}
           className="inline-flex h-8 shrink-0 items-center rounded-md bg-inverse px-3 text-[12.5px] font-medium text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50"
         >
-          {busy ? "…" : "Add"}
+          <BusyLabel busy={busy}>Add</BusyLabel>
         </button>
       </div>
 

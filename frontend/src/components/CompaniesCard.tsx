@@ -6,6 +6,7 @@ import { homeFor } from "@/components/CompanySwitcher";
 import { api, ApiError, type CompanySeat } from "@/lib/api";
 import { useLocale } from "@/lib/i18n/locale";
 import type { MessageKey } from "@/lib/i18n/messages";
+import { BusyLabel } from "@/components/BusyLabel";
 
 const ROLE_LABEL: Record<CompanySeat["role"], MessageKey> = {
   admin: "companies.roleAdmin",
@@ -116,12 +117,13 @@ export function CompaniesCard({
                 ) : null}
                 <div className="mt-2 flex gap-2">
                   <button
+                    aria-busy={busy || undefined}
                     type="button"
                     disabled={busy}
                     onClick={() => void leave(seat)}
                     className="inline-flex h-8 items-center rounded-md bg-red-600 px-3 text-[13px] font-medium text-white hover:brightness-[0.94] disabled:opacity-50"
                   >
-                    {busy ? "…" : t("companies.leaveCompany", { name: seat.name })}
+                    <BusyLabel busy={busy}>{t("companies.leaveCompany", { name: seat.name })}</BusyLabel>
                   </button>
                   <button
                     type="button"

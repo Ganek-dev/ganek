@@ -27,6 +27,7 @@ import {
   readableOn,
   type BrandRadius,
 } from "@/lib/brand";
+import { SaveStatus } from "@/components/SaveStatus";
 
 /** Branding settings, handoff screen 10. Two kinds of card: the Theme card
  * (brand color with a contrast readout that tests what candidates see,
@@ -612,16 +613,7 @@ export default function BrandingPage() {
                   </button>
                 </>
               ) : null}
-              {themeNotice ? (
-                <span role="status" className="text-[12.5px] text-emerald-700 dark:text-emerald-400">
-                  {themeNotice}
-                </span>
-              ) : null}
-              {themeError ? (
-                <span role="alert" className="text-[12.5px] text-danger">
-                  {themeError}
-                </span>
-              ) : null}
+              <SaveStatus saved={themeNotice} error={themeError} />
             </div>
           </div>
 

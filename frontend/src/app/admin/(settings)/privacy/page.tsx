@@ -8,6 +8,7 @@ import { AccessLogSection } from "@/components/AccessLogSection";
 import { UnsavedChangesGuard } from "@/components/UnsavedChangesGuard";
 import { api, companyApi, healthApi, type CompanyAdmin } from "@/lib/api";
 import { formatAge, useLocale } from "@/lib/i18n/locale";
+import { SaveStatus } from "@/components/SaveStatus";
 
 /** Privacy settings (M5.6 G1): the per-company variables the candidate
  * privacy notice renders - controller identity, rights contact, retention
@@ -307,15 +308,7 @@ export default function PrivacySettingsPage() {
           <ExternalLink aria-hidden className="h-3.5 w-3.5 shrink-0" />
           {t("privacy.viewNotice")}
         </a>
-        {error ? (
-          <p role="alert" className="text-[12.5px] text-danger">
-            {error}
-          </p>
-        ) : notice && !dirty ? (
-          <p role="status" className="text-[12.5px] text-emerald-700 dark:text-emerald-400">
-            {notice}
-          </p>
-        ) : null}
+        <SaveStatus saved={!error && !dirty ? notice : null} error={error} />
       </div>
 
       <div className="card space-y-3 p-4">

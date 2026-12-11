@@ -77,6 +77,12 @@ describe("PrivacySettingsPage", () => {
     vi.mocked(api.jobs.list).mockResolvedValue([]);
   });
 
+  it("confirms saves on the shared save row", async () => {
+    render(<PrivacySettingsPage />);
+    await screen.findByLabelText("Legal entity name");
+    expect(screen.getByTestId("save-status")).toBeInTheDocument();
+  });
+
   it("shows empty fields with the display-name fallback hint", async () => {
     render(<PrivacySettingsPage />);
     expect(await screen.findByLabelText("Legal entity name")).toHaveValue("");
@@ -259,11 +265,11 @@ describe("Save, unsaved edits and the contact warning", () => {
     await user.click(save);
     const status = await screen.findByRole("status");
     expect(status).toHaveTextContent("Privacy settings saved");
-    expect(status.parentElement).toBe(save.parentElement);
+    expect(status.closest('[data-testid="save-status"]')?.parentElement).toBe(save.parentElement);
     expect(save).toBeDisabled();
     // a new edit hides the stale confirmation
     await user.type(screen.getByLabelText("Legal entity name"), "!");
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
   it("says Saving... with aria-busy while the save runs", async () => {

@@ -49,6 +49,12 @@ describe("HiringSettingsPage", () => {
     mocked.updateSettings.mockResolvedValue(makeCompany({ quiz_expired_reissue: "auto" }));
   });
 
+  it("confirms saves on the shared save row, one per card", async () => {
+    render(<HiringSettingsPage />);
+    await screen.findByRole("radio", { name: /Ask the team first/ });
+    expect(screen.getAllByTestId("save-status").length).toBeGreaterThan(1);
+  });
+
   it("defaults to manual when no setting is stored", async () => {
     render(<HiringSettingsPage />);
     expect(await screen.findByRole("radio", { name: /Ask the team first/ })).toBeChecked();
