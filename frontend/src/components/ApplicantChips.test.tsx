@@ -46,6 +46,13 @@ describe("ScreeningChip", () => {
     const empty = render(<ScreeningChip answers={[]} />);
     expect(empty.container).toBeEmptyDOMElement();
   });
+
+  it("shows the muted zero variant on request, only when a preferred answer was compared", () => {
+    render(<ScreeningChip answers={[answer(true), answer(null)]} showZero />);
+    expect(screen.getByText("No mismatches")).toHaveClass(...CHIP_TONE.muted.chip.split(" "));
+    const unset = render(<ScreeningChip answers={[answer(null)]} showZero />);
+    expect(unset.container).toBeEmptyDOMElement();
+  });
 });
 
 describe("ScoreChip", () => {
@@ -53,6 +60,11 @@ describe("ScoreChip", () => {
     render(<ScoreChip result={quiz(0.38)} />);
     const chip = screen.getByRole("img", { name: "Quiz score 38%" });
     expect(chip).toHaveTextContent("38%");
+  });
+
+  it("takes a bare score where only the number is known", () => {
+    render(<ScoreChip score={0.75} />);
+    expect(screen.getByRole("img", { name: "Quiz score 75%" })).toHaveTextContent("75%");
   });
 
   it("paints every score from the same neutral ramp, with no band colours", () => {
@@ -152,6 +164,11 @@ describe("FlagChip", () => {
   it("renders nothing without flags", () => {
     const { container } = render(<FlagChip count={0} />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("shows the muted 'No flags' when asked to show zero", () => {
+    render(<FlagChip count={0} showZero />);
+    expect(screen.getByText("No flags")).toHaveClass(...CHIP_TONE.muted.chip.split(" "));
   });
 });
 

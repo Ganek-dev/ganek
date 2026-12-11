@@ -64,13 +64,23 @@ export function scoreLineLabel(percent: number, line: number): string {
  * neutral tone whichever side the score is on, and it is display only:
  * nothing filters, sorts or moves a stage on it. */
 export function ScoreChip({
-  result,
+  result = null,
+  score,
   scoreLine = null,
 }: {
-  result: QuizResult | null;
+  result?: QuizResult | null;
+  /** A bare 0-1 score where only the number is known (the dashboard's
+   * recent list); wins over `result` when given. */
+  score?: number | null;
   scoreLine?: number | null;
 }) {
-  if (!result || result.status !== "completed" || result.score === null) {
+  const value =
+    score !== undefined
+      ? score
+      : result && result.status === "completed"
+        ? result.score
+        : null;
+  if (value === null) {
     return (
       <span
         role="img"
@@ -81,7 +91,7 @@ export function ScoreChip({
       </span>
     );
   }
-  const percent = Math.round(result.score * 100);
+  const percent = Math.round(value * 100);
   const label =
     scoreLine === null
       ? `Quiz score ${percent}%`
@@ -107,10 +117,23 @@ export function ScoreChip({
   );
 }
 
+/** The muted "No flags" / "No mismatches" chip for places that always show
+ * the figure (the applicant detail panel), in the same geometry. */
+function ZeroChip({ label }: { label: string }) {
+  return (
+    <span
+      className={`inline-flex h-[22px] items-center rounded-full border px-2 font-mono text-xs ${CHIP_TONE.muted.chip}`}
+    >
+      {label}
+    </span>
+  );
+}
+
 /** "N flag(s)": quiz integrity events worth a look. Same family as the
- * mismatch chip and just as neutral: something to check, never a verdict. */
-export function FlagChip({ count }: { count: number }) {
-  if (count <= 0) return null;
+ * mismatch chip and just as neutral: something to check, never a verdict.
+ * Nothing at zero, unless `showZero` asks for the muted "No flags". */
+export function FlagChip({ count, showZero = false }: { count: number; showZero?: boolean }) {
+  if (count <= 0) return showZero ? <ZeroChip label="No flags" /> : null;
   return (
     <span
       className={`inline-flex h-[22px] items-center rounded-full border px-2 font-mono text-xs ${CHIP_TONE.caution.chip}`}
@@ -123,9 +146,20 @@ export function FlagChip({ count }: { count: number }) {
 /** "N mismatch(es)" against the job's preferred screening answers; nothing
  * when every preferred answer matched or none was set. Information for the
  * recruiter, never a verdict: the stage does not move on it. */
-export function ScreeningChip({ answers }: { answers: ScreeningAnswer[] }) {
+export function ScreeningChip({
+  answers,
+  showZero = false,
+}: {
+  answers: ScreeningAnswer[];
+  /** Show the muted "No mismatches" when a preferred answer was set and
+   * every one matched. Still nothing when no preferred answer was set. */
+  showZero?: boolean;
+}) {
   const misses = answers.filter((answer) => answer.match === false).length;
-  if (misses === 0) return null;
+  if (misses === 0) {
+    const compared = answers.some((answer) => answer.match === true);
+    return showZero && compared ? <ZeroChip label="No mismatches" /> : null;
+  }
   return (
     <span
       className={`inline-flex h-[22px] items-center rounded-full border px-2 font-mono text-xs ${CHIP_TONE.caution.chip}`}

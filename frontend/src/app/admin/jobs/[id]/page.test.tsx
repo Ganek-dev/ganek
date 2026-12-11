@@ -362,6 +362,12 @@ describe("JobOverviewPage", () => {
     expect(within(grid).getByText("Pipeline")).toBeInTheDocument();
   });
 
+  it("explains the pipeline chips with the shared legend beside its header", async () => {
+    render(<JobOverviewPage />);
+    const header = (await screen.findByText("Pipeline")).parentElement!;
+    expect(within(header).getByRole("button", { name: "What the chips mean" })).toBeInTheDocument();
+  });
+
   it("offers tracked share links on a live job and asks a draft to publish first", async () => {
     render(<JobOverviewPage />);
     const card = (await screen.findByText("Share this job")).closest("div")!;

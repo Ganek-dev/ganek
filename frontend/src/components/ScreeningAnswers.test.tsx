@@ -53,6 +53,8 @@ describe("ScreeningAnswers", () => {
   it("lists every question with its answer and marks the mismatch with the preferred answer", () => {
     render(<ScreeningAnswers answers={ANSWERS} />);
     expect(screen.getByText("Screening answers")).toBeInTheDocument();
+    // the header carries the same mismatch chip as the applicant list
+    expect(screen.getByText("1 mismatch")).toBeInTheDocument();
     const permit = screen.getByText("Can you work in Germany?").closest("li")!;
     expect(permit).toHaveTextContent("No");
     expect(permit).toHaveTextContent("Preferred: Yes");
