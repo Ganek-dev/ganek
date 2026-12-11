@@ -19,7 +19,64 @@ Candidate personal data lives in your Ganek instance, so the production checklis
 
 ## Reverse proxy
 
-Route the public hostname to the frontend on port 3000. The frontend proxies `/api/*` to the backend, so a single upstream is enough. Pass `X-Forwarded-For` and `X-Forwarded-Proto` through. If candidates upload to a separate hostname, route that to MinIO (port 9000) and set `GANEK_S3_PUBLIC_ENDPOINT_URL` to it, then rebuild the frontend image so its Content Security Policy allows the origin.
+Route the public hostname to the frontend on port 3000. The frontend proxies `/api/*` to the backend, so one upstream is enough. Two rules:
+
+- **Overwrite `X-Forwarded-For`, never append to it.** The backend rate-limits on the first address in that header, so a proxy that appends lets a client pick its own address. Caddy overwrites it by default; in nginx set it to `$remote_addr`.
+- **Keep port 3000 away from the internet.** The default compose publishes the frontend on all interfaces, so a client could skip the proxy and send any header. Firewall the port, or bind it to `127.0.0.1` in a compose override.
+
+Candidates upload CVs straight to object storage with presigned URLs. Give that its own hostname, route it to MinIO on port 9000, set `GANEK_S3_PUBLIC_ENDPOINT_URL` to it (for example `https://uploads.example.com`), then rebuild the frontend image (`docker compose up --build -d`) so its Content Security Policy allows the origin. The proxy must keep the `Host` header as the browser sent it: the upload URL is signed against it.
+
+### Caddy
+
+Caddy on the same host as the compose stack. It gets the certificates, overwrites `X-Forwarded-For`, sets `X-Forwarded-Proto` and keeps `Host`.
+
+```text title="Caddyfile"
+careers.example.com {
+	reverse_proxy localhost:3000
+}
+
+# optional: CV uploads, GANEK_S3_PUBLIC_ENDPOINT_URL=https://uploads.example.com
+uploads.example.com {
+	reverse_proxy localhost:9000
+}
+```
+
+If Caddy runs as a container on the compose network instead, use `frontend:3000` and `minio:9000` as upstreams.
+
+### nginx
+
+Bring your own certificates (certbot or similar). nginx refuses bodies over 1 MB by default; logos go up to 2 MB through the frontend and CVs up to `GANEK_CV_MAX_SIZE_MB` (10 by default) to the uploads host.
+
+```nginx title="/etc/nginx/conf.d/ganek.conf"
+server {
+    listen 443 ssl;
+    server_name careers.example.com;
+    ssl_certificate     /etc/ssl/careers.example.com/fullchain.pem;
+    ssl_certificate_key /etc/ssl/careers.example.com/privkey.pem;
+    client_max_body_size 4m;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+
+server {
+    listen 443 ssl;
+    server_name uploads.example.com;
+    ssl_certificate     /etc/ssl/uploads.example.com/fullchain.pem;
+    ssl_certificate_key /etc/ssl/uploads.example.com/privkey.pem;
+    client_max_body_size 12m;
+
+    location / {
+        proxy_pass http://127.0.0.1:9000;
+        proxy_set_header Host $http_host;  # with the port, as signed
+        proxy_request_buffering off;
+    }
+}
+```
 
 ## Demo data
 
@@ -32,9 +89,20 @@ scripts/dev_seed.sh --reset    # delete and rebuild
 
 Log in as `erika@acme.example` with `ganek-demo-1` (set `GANEK_DEMO_PASSWORD` before seeding to choose another); `jonas@acme.example` is a member and `max@acme.example` a reviewer, both with the same password. The careers page is at `/c/acme`. In single mode `/` serves the oldest company, which is ACME Ganek on a fresh database. The seed is deterministic and idempotent: running it again leaves an existing ACME Ganek alone unless you pass `--reset`.
 
-**Public demo instance.** The project runs one at [demo.ganek.dev](https://demo.ganek.dev); the recipe below is how it is built. Run a separate stack with SMTP unset (the demo's candidates cannot receive mail anyway), seed it, and set `GANEK_DEMO_RESET_SLUG=acme` in its `.env`: the worker then deletes and rebuilds that company every night at 04:07 UTC, so visitors always find the same workspace whatever yesterday's visitors did to it. Set `GANEK_DEMO_PASSWORD` to something other than the default for anything reachable from the internet; the seed and the nightly reset both read it.
+**Public demo instance.** The project runs one at [demo.ganek.dev](https://demo.ganek.dev). This is how it is built:
 
-Set `GANEK_DEMO_MODE=true` on the same stack. Applying still works end to end, but nothing a visitor types or uploads is kept: the name, email and links are replaced with fictional values before they are stored, the message is dropped, CV upload is refused and one sample PDF is attached to every application instead. No email leaves the box. Changing the password, two-factor settings, signing out everywhere, inviting or editing users and connecting Google are refused, so the shared login keeps working for the next visitor; branding, company settings, jobs, quizzes, API keys and webhooks stay open and the nightly reset puts everything back. The sign-in options endpoint reports `demo: true` and the shared demo login, so the frontend shows the banner and the login page offers one-click sign-in as the demo admin. Never set this on a real workspace.
+1. Run a separate stack with SMTP unset. The demo's candidates cannot receive mail anyway.
+2. Set `GANEK_DEMO_PASSWORD` to something other than the default. The seed and the nightly reset both read it.
+3. Seed it with `scripts/dev_seed.sh`.
+4. Set `GANEK_DEMO_RESET_SLUG=acme` in its `.env`. The worker then deletes and rebuilds that company every night at 04:07 UTC, so visitors always find the same workspace.
+5. Set `GANEK_DEMO_MODE=true`. Never set this on a real workspace.
+
+What demo mode changes:
+
+- **Applying works end to end, but nothing a visitor enters is kept.** Name, email and links are replaced with fictional values before they are stored, the message is dropped, and CV upload is refused: every application gets one sample PDF instead. No email leaves the box.
+- **The shared login stays usable.** Changing the password or two-factor settings, signing out everywhere, inviting or editing users and connecting Google are refused.
+- **Everything else stays open.** Branding, company settings, jobs, quizzes, API keys and webhooks can be changed; the nightly reset puts them back.
+- **The frontend knows.** The sign-in options endpoint reports `demo: true` and the shared login, so the app shows a demo banner and the login page offers one-click sign-in as the demo admin.
 
 ## Upgrades
 

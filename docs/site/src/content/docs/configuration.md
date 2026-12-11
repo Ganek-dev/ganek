@@ -186,7 +186,10 @@ How the public demo is built: [Demo data](/self-hosting/#demo-data).
 |---|---|---|
 | `GANEK_SUPERADMIN_USER_IDS` | unset | Comma-separated user ids allowed on /api/v1/ops (tenant list, suspend, unsuspend, export, plan override, delete). Every call is logged. Empty = the ops routes answer 404 for everyone. A suspended tenant's careers pages answer 503 and its users, sessions and API keys are refused with the suspension reason. |
 
-Export returns one tenant as JSON: users, jobs and one DSAR-shaped bundle per candidate, CV links presigned. Delete takes `DELETE /api/v1/ops/tenants/{id}` with `{"confirm_slug": "<slug>"}`; the tenant must be suspended first and cannot be the operator's own workspace. CVs and the logo are removed first, and blind erasure tombstones make `scripts/restore.sh` delete it again after restoring an older backup. The tenant's activity feed records suspensions and exports, without naming the operator.
+- **Export** returns one tenant as JSON: users, jobs and one DSAR-shaped bundle per candidate, CV links presigned.
+- **Delete** takes `DELETE /api/v1/ops/tenants/{id}` with `{"confirm_slug": "<slug>"}`. The tenant must be suspended first and cannot be the operator's own workspace.
+- **Delete is final across restores.** CVs and the logo are removed first, and blind erasure tombstones make `scripts/restore.sh` delete the tenant again after restoring an older backup.
+- **The tenant sees suspensions and exports** in its activity feed, without the operator's name.
 
 ## Production hardening checklist
 
