@@ -163,9 +163,6 @@ function QueueIcon({ kind }: { kind: QueueItemKind }) {
   );
 }
 
-/** How long "Item dismissed - Undo" stays up. Hover or focus holds it. */
-export const QUEUE_UNDO_MS = 5000;
-
 function loadTasks(): Promise<TaskItem[]> {
   return dashboard.tasks.list();
 }
@@ -253,8 +250,8 @@ export function QueuePanel() {
           }
           // said, not silent: the toast turns into a short confirmation
           toastSeq.current += 1;
-          const restored = { id: toastSeq.current, text: "Restored" };
-          setToast((current) => (current?.id === id ? restored : current));
+          // even when a newer toast took its place: Undo was still on screen
+          setToast({ id: toastSeq.current, text: "Restored" });
         },
       },
     });
@@ -439,7 +436,7 @@ export function QueuePanel() {
           <Plus aria-hidden className="h-4 w-4" />
         </button>
       </form>
-      <Toast message={toast} onDismiss={() => setToast(null)} ms={QUEUE_UNDO_MS} />
+      <Toast message={toast} onDismiss={() => setToast(null)} />
     </section>
   );
 }

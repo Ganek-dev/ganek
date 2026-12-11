@@ -543,6 +543,7 @@ function BulkActionBar({
           });
         } catch (err) {
           onToast({
+            tone: "error",
             text: `Undo failed: ${err instanceof Error ? err.message : "try again"}`,
           });
         } finally {
@@ -2212,6 +2213,7 @@ function ApplicantsContent() {
           } catch (err) {
             setToast({
               id: Date.now(),
+              tone: "error",
               text: err instanceof Error ? err.message : "Undo failed",
             });
           }
