@@ -7,6 +7,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { Check, Eye, EyeOff, Loader2 } from "lucide-react";
 
 import { AuthShell } from "@/components/AuthShell";
+import { Input } from "@/components/ui/input";
 import { Captcha, isCaptchaError } from "@/components/Captcha";
 import { GoogleButton } from "@/components/GoogleButton";
 import { ApiError, api, type InstanceLimits } from "@/lib/api";
@@ -21,8 +22,6 @@ import { homePath } from "@/lib/home";
  * backend refuses a second company, so once the instance is set up the page
  * says so instead of offering a form; a signed-in visitor goes home. */
 
-const inputCls =
-  "h-10 w-full rounded-md border-[1.5px] border-edge bg-surface px-3.5 text-sm outline-none focus:border-accent";
 
 type Field = "display_name" | "email" | "password" | "company_name";
 type FieldErrors = Partial<Record<Field, string>>;
@@ -398,7 +397,7 @@ function SetupForm() {
               <label htmlFor="display_name" className="text-[13.5px] font-medium">
                 Your name
               </label>
-              <input
+              <Input
                 ref={nameRef}
                 id="display_name"
                 name="display_name"
@@ -413,7 +412,6 @@ function SetupForm() {
                     : "display_name-hint"
                 }
                 onChange={() => clearFieldError("display_name")}
-                className={inputCls}
               />
               <p id="display_name-hint" className="text-[12.5px] leading-[18px] text-g600">
                 Optional. Your team and reviewers see this name
@@ -424,7 +422,7 @@ function SetupForm() {
               <label htmlFor="email" className="text-[13.5px] font-medium">
                 Work email
               </label>
-              <input
+              <Input
                 ref={emailRef}
                 id="email"
                 name="email"
@@ -435,7 +433,6 @@ function SetupForm() {
                 aria-invalid={fieldErrors.email ? true : undefined}
                 aria-describedby={fieldErrors.email ? "email-error" : undefined}
                 onChange={() => clearFieldError("email")}
-                className={inputCls}
               />
               <FieldError id="email-error" message={fieldErrors.email} />
             </div>
@@ -444,7 +441,7 @@ function SetupForm() {
                 Password
               </label>
               <div className="relative">
-                <input
+                <Input
                   ref={passwordRef}
                   id="password"
                   name="password"
@@ -457,7 +454,7 @@ function SetupForm() {
                     fieldErrors.password ? "password-hint password-error" : "password-hint"
                   }
                   onChange={() => clearFieldError("password")}
-                  className={`${inputCls} pr-11`}
+                  className="pr-11"
                 />
                 <button
                   type="button"
@@ -483,7 +480,7 @@ function SetupForm() {
           <label htmlFor="company_name" className="text-[13.5px] font-medium">
             Company name
           </label>
-          <input
+          <Input
             ref={companyRef}
             id="company_name"
             name="company_name"
@@ -497,7 +494,6 @@ function SetupForm() {
               setCompanyName(event.target.value);
               clearFieldError("company_name");
             }}
-            className={inputCls}
           />
           <FieldError id="company_name-error" message={fieldErrors.company_name} />
           <SlugPreview slug={slug} single={single} />

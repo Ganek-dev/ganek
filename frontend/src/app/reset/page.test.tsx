@@ -54,6 +54,13 @@ describe("ResetPasswordPage", () => {
     expect(screen.getByRole("link", { name: /Back to log in/ })).toHaveAttribute("href", "/login");
   });
 
+  it("renders the email field with the shared large Input", () => {
+    render(<ResetPasswordPage />);
+    const input = screen.getByLabelText("Email");
+    expect(input).toHaveAttribute("data-size", "lg");
+    expect(input).toHaveClass("h-11", "border-[1.5px]");
+  });
+
   it("requests a link and claims success without revealing accounts", async () => {
     render(<ResetPasswordPage />);
     await userEvent.type(screen.getByLabelText("Email"), "you@company.com");

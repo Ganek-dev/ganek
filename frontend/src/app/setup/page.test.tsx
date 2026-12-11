@@ -58,6 +58,17 @@ describe("SetupPage", () => {
     });
   });
 
+  it("renders its fields with the shared large Input, invalid ones on the danger border", async () => {
+    render(<SetupPage />);
+    await waitFor(() => expect(mocked.providers).toHaveBeenCalled());
+    for (const label of ["Work email", "Password", "Company name"]) {
+      const input = screen.getByLabelText(label);
+      expect(input).toHaveAttribute("data-size", "lg");
+      expect(input).toHaveClass("h-11", "aria-invalid:border-danger");
+    }
+    expect(screen.getByLabelText("Password")).toHaveClass("pr-11");
+  });
+
   it("previews the slug live as the company name is typed (multi mode)", async () => {
     mocked.providers.mockResolvedValue({ google: false, mode: "multi" });
     render(<SetupPage />);

@@ -53,6 +53,13 @@ describe("InviteAcceptPage", () => {
     });
   });
 
+  it("renders the password field with the shared large Input", async () => {
+    render(<InviteAcceptPage />);
+    const input = await screen.findByLabelText("Password");
+    expect(input).toHaveAttribute("data-size", "lg");
+    expect(input).toHaveClass("h-11", "pr-11", "aria-invalid:border-danger");
+  });
+
   it("shows the invite context and accepts with a password", async () => {
     render(<InviteAcceptPage />);
     expect(

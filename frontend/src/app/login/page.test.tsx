@@ -70,6 +70,15 @@ describe("LoginPage", () => {
     }
   });
 
+  it("renders its fields with the shared large Input", async () => {
+    render(<LoginPage />);
+    await waitFor(() => expect(mocked.providers).toHaveBeenCalled());
+    for (const input of [screen.getByLabelText("Email"), screen.getByLabelText("Password")]) {
+      expect(input).toHaveAttribute("data-size", "lg");
+      expect(input).toHaveClass("h-11", "border-[1.5px]");
+    }
+  });
+
   it("paints input placeholders with the --placeholder token (4.5:1), not the browser default", async () => {
     render(<LoginPage />);
     await waitFor(() => expect(mocked.providers).toHaveBeenCalled());

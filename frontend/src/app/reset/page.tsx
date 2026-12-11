@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
 import { AuthShell } from "@/components/AuthShell";
+import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { homePath, safeNext } from "@/lib/home";
 import { BusyLabel } from "@/components/BusyLabel";
@@ -15,8 +16,6 @@ import { BusyLabel } from "@/components/BusyLabel";
  * the new password and the backend logs the user straight in. A `?next=`
  * from login (a team invite, say) rides along on the way back to log in. */
 
-const inputCls =
-  "h-10 w-full rounded-md border-[1.5px] border-edge bg-surface px-3.5 text-sm outline-none focus:border-accent";
 const buttonCls =
   "mt-1 inline-flex h-[42px] w-full items-center justify-center rounded-md bg-inverse text-[14.5px] font-semibold text-inverse-foreground hover:brightness-[0.94] disabled:opacity-50";
 
@@ -73,13 +72,12 @@ function RequestForm({ next }: { next: string | null }) {
       <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
         <label className="flex flex-col gap-2">
           <span className="text-[13.5px] font-medium">Email</span>
-          <input
+          <Input
             name="email"
             type="email"
             autoComplete="email"
             required
             placeholder="you@company.com"
-            className={inputCls}
           />
         </label>
         <button aria-busy={busy || undefined} type="submit" disabled={busy} className={buttonCls}>
@@ -124,26 +122,24 @@ function NewPasswordForm({ token }: { token: string }) {
         <div className="flex flex-col gap-2">
           <label className="flex flex-col gap-2">
             <span className="text-[13.5px] font-medium">New password</span>
-            <input
+            <Input
               name="password"
               type="password"
               autoComplete="new-password"
               required
               minLength={10}
-              className={inputCls}
             />
           </label>
           <span className="font-mono text-[11px] text-g500">at least 10 characters</span>
         </div>
         <label className="flex flex-col gap-2">
           <span className="text-[13.5px] font-medium">Repeat password</span>
-          <input
+          <Input
             name="confirm"
             type="password"
             autoComplete="new-password"
             required
             minLength={10}
-            className={inputCls}
           />
         </label>
         {error ? (

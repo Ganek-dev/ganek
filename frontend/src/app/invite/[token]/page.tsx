@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 
 import { AuthShell } from "@/components/AuthShell";
+import { Input } from "@/components/ui/input";
 import { GoogleButton } from "@/components/GoogleButton";
 import { SsoButton } from "@/components/SsoButton";
 import Link from "next/link";
@@ -45,8 +46,6 @@ const primaryCls =
 const secondaryCls =
   "inline-flex h-[42px] w-full items-center justify-center rounded-md border-[1.5px] border-edge text-[14.5px] font-semibold hover:bg-muted-fill disabled:opacity-50";
 
-const inputCls =
-  "h-10 w-full rounded-md border-[1.5px] border-edge bg-surface px-3.5 text-sm outline-none focus:border-accent";
 
 const ROLE_LABELS: Record<PublicInvite["role"], MessageKey> = {
   admin: "invite.roleAdmin",
@@ -631,7 +630,7 @@ function InviteAcceptForm() {
             {t("invite.password")}
           </label>
           <div className="relative">
-            <input
+            <Input
               ref={passwordRef}
               id="password"
               name="password"
@@ -645,7 +644,7 @@ function InviteAcceptForm() {
                 passwordError ? "password-hint password-error" : "password-hint"
               }
               onChange={() => setPasswordError(null)}
-              className={`${inputCls} pr-11`}
+              className="pr-11"
             />
             <button
               type="button"
