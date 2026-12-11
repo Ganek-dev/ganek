@@ -1,0 +1,25 @@
+---
+// Header: which release these docs describe, linked to the release notes,
+// before Starlight's own social links. The version comes from
+// src/release.json (scripts/sync-release.mjs), never typed by hand.
+import Default from "@astrojs/starlight/components/SocialIcons.astro";
+import release from "../release.json";
+---
+
+<a class="release" href="https://github.com/Ganek-dev/ganek/releases">
+  Docs for Ganek v{release.version}
+</a>
+<Default />
+
+<style>
+  .release {
+    color: var(--sl-color-gray-2);
+    font-size: var(--sl-text-sm);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .release:hover {
+    color: var(--sl-color-white);
+    text-decoration: underline;
+  }
+</style>
