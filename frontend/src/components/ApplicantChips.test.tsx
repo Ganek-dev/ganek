@@ -3,7 +3,15 @@ import { describe, expect, it } from "vitest";
 
 import type { QuizResult, ScreeningAnswer } from "@/lib/api";
 
-import { FlagChip, ScoreChip, ScreeningChip, scoreFill, scoreLineLabel } from "./ApplicantChips";
+import {
+  CHIP_TONE,
+  FlagChip,
+  ScoreChip,
+  ScreeningChip,
+  StagePill,
+  scoreFill,
+  scoreLineLabel,
+} from "./ApplicantChips";
 
 function quiz(score: number | null, status = "completed"): QuizResult {
   return { status, score } as unknown as QuizResult;
@@ -144,5 +152,28 @@ describe("FlagChip", () => {
   it("renders nothing without flags", () => {
     const { container } = render(<FlagChip count={0} />);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("StagePill", () => {
+  it("shows rejected in the muted tone, never the red negative one", () => {
+    render(<StagePill stage="rejected" />);
+    const pill = screen.getByText("Rejected");
+    expect(pill.className).toContain(CHIP_TONE.muted.chip);
+    expect(pill.className).not.toContain("red");
+  });
+
+  it.each([
+    ["new", "New"],
+    ["screening", "Screening"],
+    ["interview", "Interview"],
+    ["offer", "Offer"],
+    ["hired", "Hired"],
+    ["rejected", "Rejected"],
+    ["withdrawn", "Withdrawn"],
+  ] as const)("labels %s as %s, like the tabs and the Stage menu", (stage, label) => {
+    render(<StagePill stage={stage} />);
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.queryByText(stage)).toBeNull();
   });
 });

@@ -1,4 +1,5 @@
 import type { ActivityItem } from "@/lib/api";
+import { stageLabel } from "@/lib/stages";
 import { shortTime } from "@/lib/time";
 
 /** Words for the dashboard Activity feed: one sentence per backend event
@@ -7,16 +8,6 @@ import { shortTime } from "@/lib/time";
  * does not know reads "Workspace update", never the raw key. */
 
 export const ACTIVITY_FALLBACK = "Workspace update";
-
-const STAGE_LABELS: Record<string, string> = {
-  new: "New",
-  screening: "Screening",
-  interview: "Interview",
-  offer: "Offer",
-  hired: "Hired",
-  rejected: "Rejected",
-  withdrawn: "Withdrawn",
-};
 
 function text(value: unknown): string | null {
   if (typeof value === "number" && Number.isFinite(value)) return String(value);
@@ -33,7 +24,7 @@ function count(value: unknown, noun: string): string {
 function stageName(value: unknown): string | null {
   const key = text(value);
   if (!key) return null;
-  return STAGE_LABELS[key] ?? key.replace(/_/g, " ");
+  return stageLabel(key);
 }
 
 /** " Name" when there is one, "" when not: for an optional trailing name. */

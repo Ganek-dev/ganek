@@ -490,7 +490,7 @@ describe("JobOverviewPage", () => {
     const martaRow = marta.closest("tr")!;
     const jonasRowOf = () => screen.getByRole("link", { name: "Jonas Berg" }).closest("tr")!;
     expect(within(martaRow).getByText("75%")).toBeInTheDocument();
-    expect(within(martaRow).getByText("new")).toBeInTheDocument();
+    expect(within(martaRow).getByText("New")).toBeInTheDocument();
     expect(within(martaRow).getByText("linkedin")).toBeInTheDocument();
     // the labelled chip the applicants list uses, not a bare dot
     expect(within(martaRow).getByText("1 flag")).toBeInTheDocument();
@@ -499,7 +499,7 @@ describe("JobOverviewPage", () => {
     expect(screen.queryByText(/Showing \d+ of/)).not.toBeInTheDocument();
 
     const jonasRow = jonasRowOf();
-    expect(within(jonasRow).getByText("screening")).toBeInTheDocument();
+    expect(within(jonasRow).getByText("Screening")).toBeInTheDocument();
     expect(within(jonasRow).queryByText("75")).not.toBeInTheDocument();
     expect(within(jonasRow).getAllByText("-")).toHaveLength(2);
     expect(within(jonasRow).queryByText("\u2014")).not.toBeInTheDocument();

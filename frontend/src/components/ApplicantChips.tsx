@@ -1,4 +1,5 @@
 import type { ApplicationStage, QuizResult, ScreeningAnswer } from "@/lib/api";
+import { STAGE_LABELS } from "@/lib/stages";
 
 /** Chip tones, the score chip and the stage pill shared by the applicant
  * review list (screen 11) and the job overview's candidate table. */
@@ -132,11 +133,12 @@ export function ScreeningChip({ answers }: { answers: ScreeningAnswer[] }) {
 }
 
 export function StagePill({ stage }: { stage: ApplicationStage }) {
+  // rejected and withdrawn are both ends, not verdicts on the person: the
+  // muted tone, like Reports and the neutral Closed job state. Red stays for
+  // errors (decision: the tool never auto-rejects).
   const cls =
-    stage === "rejected"
-      ? CHIP_TONE.negative.chip
-      : stage === "withdrawn"
-        ? CHIP_TONE.muted.chip
+    stage === "rejected" || stage === "withdrawn"
+      ? CHIP_TONE.muted.chip
       : stage === "hired" || stage === "offer"
         ? CHIP_TONE.positive.chip
         : stage === "new"
@@ -146,7 +148,7 @@ export function StagePill({ stage }: { stage: ApplicationStage }) {
     <span
       className={`inline-flex h-5 items-center rounded-full border px-2 text-[11px] font-medium ${cls}`}
     >
-      {stage}
+      {STAGE_LABELS[stage]}
     </span>
   );
 }

@@ -272,7 +272,7 @@ describe("AdminDashboard", () => {
       "href",
       "/admin/applicants?selected=22222222-2222-2222-2222-222222222222",
     );
-    const stage = within(row).getByText("new");
+    const stage = within(row).getByText("New");
     expect(stage.getAttribute("style")).toBeNull();
     expect(stage.className).toContain("text-g600");
 

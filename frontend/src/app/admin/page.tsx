@@ -19,6 +19,7 @@ import {
 } from "@/lib/dashboard-links";
 import { dateLocale, formatAge, useLocale } from "@/lib/i18n/locale";
 import { hasReservedHeight, useReservedHeight } from "@/lib/reservedHeight";
+import { STAGE_LABELS } from "@/lib/stages";
 import { relativeAge, shortDay } from "@/lib/time";
 import { useLoad } from "@/lib/useLoad";
 
@@ -409,7 +410,7 @@ export default function AdminDashboard() {
                               quiz {Math.round(app.quiz_score * 100)}%
                             </span>
                           ) : null}
-                          <span className="font-mono text-[11px] text-g600">{app.stage}</span>
+                          <span className="font-mono text-[11px] text-g600">{STAGE_LABELS[app.stage]}</span>
                         </div>
                       </Link>
                     </li>
