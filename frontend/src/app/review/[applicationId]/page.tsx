@@ -146,7 +146,7 @@ function NotAvailable() {
       <p className="mt-2 text-[14px] leading-[21px] text-g600">{t("review.notAvailableBody")}</p>
       <Link
         href="/review"
-        className="mt-5 inline-flex items-center gap-1.5 text-[13.5px] font-semibold hover:text-accent"
+        className="mt-5 inline-flex items-center gap-1.5 text-[13.5px] font-semibold hover:text-accent-text"
       >
         <ArrowLeft aria-hidden className="h-4 w-4" />
         {t("review.backToYourCandidates")}
@@ -344,7 +344,7 @@ export default function ReviewDetailPage() {
             setError(null);
             setAttempt((n) => n + 1);
           }}
-          className="mt-3 inline-flex h-9 items-center rounded-md border-[1.5px] border-edge px-4 text-[13.5px] font-semibold hover:border-accent hover:text-accent"
+          className="mt-3 inline-flex h-9 items-center rounded-md border-[1.5px] border-edge px-4 text-[13.5px] font-semibold hover:border-accent hover:text-accent-text"
         >
           {t("review.retry")}
         </button>
@@ -373,7 +373,7 @@ export default function ReviewDetailPage() {
     <div>
       <Link
         href="/review"
-        className="inline-flex items-center gap-1.5 text-[12.5px] text-g600 hover:text-accent"
+        className="inline-flex items-center gap-1.5 text-[12.5px] text-g600 hover:text-accent-text"
       >
         <ArrowLeft aria-hidden className="h-3.5 w-3.5" />
         {t("review.yourCandidates")}
@@ -385,7 +385,7 @@ export default function ReviewDetailPage() {
             href={data.job_url}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 hover:text-accent hover:underline"
+            className="inline-flex items-center gap-1 hover:text-accent-text hover:underline"
           >
             {data.job_title}
             <ExternalLink aria-hidden className="h-3.5 w-3.5" />
@@ -410,7 +410,7 @@ export default function ReviewDetailPage() {
           <button
             type="button"
             onClick={() => void openCv()}
-            className="inline-flex h-9 items-center gap-1.5 rounded-md border-[1.5px] border-edge px-3.5 text-[13.5px] font-semibold hover:border-accent hover:text-accent"
+            className="inline-flex h-9 items-center gap-1.5 rounded-md border-[1.5px] border-edge px-3.5 text-[13.5px] font-semibold hover:border-accent hover:text-accent-text"
           >
             <ExternalLink aria-hidden className="h-4 w-4" />
             {t("review.openCv")}

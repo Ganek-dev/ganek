@@ -50,7 +50,7 @@ function VerifyInner() {
         title="This link didn't work"
         subtitle="Verification links expire after a few days, and unverified signups are removed after a week."
         footer={
-          <Link href="/setup" className="font-medium text-accent hover:underline">
+          <Link href="/setup" className="font-medium text-accent-text hover:underline">
             Start a new signup
           </Link>
         }

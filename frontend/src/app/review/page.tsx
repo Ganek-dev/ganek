@@ -146,7 +146,7 @@ export default function ReviewListPage() {
               setItems(null);
               setAttempt((n) => n + 1);
             }}
-            className="mt-3 inline-flex h-9 items-center rounded-md border-[1.5px] border-edge px-4 text-[13.5px] font-semibold hover:border-accent hover:text-accent"
+            className="mt-3 inline-flex h-9 items-center rounded-md border-[1.5px] border-edge px-4 text-[13.5px] font-semibold hover:border-accent hover:text-accent-text"
           >
             {t("review.retry")}
           </button>

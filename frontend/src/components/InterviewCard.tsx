@@ -235,7 +235,7 @@ function ScheduleDialogBody({
       ) : null}
 
       {noOpenTimes ? (
-        <p className="text-[12.5px] text-amber-600 dark:text-amber-400">
+        <p className="text-[12.5px] text-warn">
           No open times in the next 2 weeks - ask them to widen their availability on the
           Account page.
         </p>

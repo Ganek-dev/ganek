@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // Admin text has an AA floor: the tokens it uses reach 4.5:1 on --surface
@@ -104,74 +104,101 @@ describe("admin text tokens reach AA (4.5:1)", () => {
   });
 });
 
-// Every non-test source file reachable from src/app/admin, the admin surface.
-// The wordmark is the logo (exempt from contrast, and shared with candidate
-// pages), so it is left out.
-function adminSources(): string[] {
-  const resolve = (from: string, spec: string): string | null => {
-    const base = spec.startsWith("@/")
-      ? join(SRC, spec.slice(2))
-      : spec.startsWith(".")
-        ? join(dirname(from), spec)
-        : null;
-    if (base === null) return null;
-    for (const candidate of [`${base}.tsx`, `${base}.ts`, join(base, "index.tsx"), join(base, "index.ts")]) {
-      if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
-    }
-    return null;
-  };
+// Every non-test .tsx under src. The scan started at src/app/admin and the
+// files it imports, so the same failures survived on the sign-in, review and
+// error pages (2026-12-10 audit). The wordmark is the logo (exempt from
+// contrast), so it is left out.
+function sourceFiles(): string[] {
   const walk = (dir: string): string[] =>
     readdirSync(dir).flatMap((entry) => {
       const full = join(dir, entry);
       if (statSync(full).isDirectory()) return walk(full);
-      return /\.tsx?$/.test(entry) && !/\.test\./.test(entry) ? [full] : [];
+      return /\.tsx$/.test(entry) && !/\.test\./.test(entry) ? [full] : [];
     });
-  const seen = new Set<string>();
-  const queue = walk(join(SRC, "app", "admin"));
-  while (queue.length > 0) {
-    const file = queue.pop()!;
-    if (seen.has(file)) continue;
-    seen.add(file);
-    for (const match of readFileSync(file, "utf8").matchAll(/from\s+["']([^"']+)["']/g)) {
-      const target = resolve(file, match[1]);
-      if (target !== null) queue.push(target);
-    }
-  }
-  return [...seen].filter((file) => file.endsWith(".tsx") && !file.endsWith("Wordmark.tsx"));
+  return walk(SRC).filter((file) => !file.endsWith("Wordmark.tsx"));
 }
 
-describe("admin sources keep the floor", () => {
-  const files = adminSources().map((file) => ({
+// Each rule returns the offending snippets in one file's text.
+const RULES: { name: string; fix: string; find: (text: string) => string[] }[] = [
+  {
+    // 2.6:1 on white, 3.5:1 on dark. Decorative glyphs (aria-hidden on the
+    // same line) carry no text and stay allowed.
+    name: "text-g400",
+    fix: "use text-g500",
+    find: (text) =>
+      text
+        .split("\n")
+        .filter((line) => /text-g400(?![\w-])/.test(line) && !/aria-hidden/.test(line)),
+  },
+  {
+    // the raw fill colour is 2.8:1 as text on dark; hover: included
+    name: "text-accent",
+    fix: "use text-accent-text",
+    find: (text) => [...text.matchAll(/\S*text-accent(?![\w/-])/g)].map((m) => m[0]),
+  },
+  {
+    name: "text below 11px",
+    fix: "use 11px or more",
+    find: (text) =>
+      [...text.matchAll(/text-\[(\d+(?:\.\d+)?)px\]/g)]
+        .filter((m) => Number(m[1]) < 11)
+        .map((m) => m[0]),
+  },
+  {
+    // amber-600 is 3.2:1 and emerald-600 3.8:1 on white: enough for an icon
+    // (3:1, one sized with h-/w-), not for text.
+    name: "amber-600 or emerald-600 text",
+    fix: "use text-warn or text-ok",
+    find: (text) =>
+      [...text.matchAll(/className="([^"]*)"/g)]
+        .map((m) => m[1])
+        .filter(
+          (cls) =>
+            /(^|\s)text-(amber|emerald)-600(?![\w-])/.test(cls) && !/(^|\s)h-\S+ w-\S+/.test(cls),
+        ),
+  },
+];
+
+describe("app sources keep the AA floor", () => {
+  const files = sourceFiles().map((file) => ({
     name: relative(SRC, file),
     text: readFileSync(file, "utf8"),
   }));
 
-  it("the scan reaches the applicants page and its components", () => {
+  it("the scan reaches admin, sign-in, review and shared components", () => {
     const names = files.map((file) => file.name);
     expect(names).toContain(join("app", "admin", "applicants", "page.tsx"));
-    expect(names).toContain(join("components", "ApplicantFilterBar.tsx"));
-    expect(names).toContain(join("components", "CvFileLink.tsx"));
+    expect(names).toContain(join("app", "reset", "page.tsx"));
+    expect(names).toContain(join("app", "review", "[applicationId]", "page.tsx"));
+    expect(names).toContain(join("components", "InterviewCard.tsx"));
+    expect(names).not.toContain(join("components", "Wordmark.tsx"));
   });
 
-  it("no text or placeholder in g400 (2.6:1 on white, 3.5:1 on dark)", () => {
-    for (const { name, text } of files) {
-      expect(text, `${name} uses text-g400; use text-g500`).not.toMatch(/text-g400(?![\w-])/);
-    }
-  });
-
-  it("the accent is used as text only through text-accent-text", () => {
-    for (const { name, text } of files) {
-      expect(text, `${name} uses text-accent; use text-accent-text`).not.toMatch(
-        /text-accent(?![\w/-])/,
-      );
-    }
-  });
-
-  it("no text below 11px", () => {
-    for (const { name, text } of files) {
-      for (const match of text.matchAll(/text-\[(\d+(?:\.\d+)?)px\]/g)) {
-        expect(Number(match[1]), `${name} sets ${match[0]}`).toBeGreaterThanOrEqual(11);
+  for (const rule of RULES) {
+    it(`no ${rule.name}`, () => {
+      for (const { name, text } of files) {
+        expect(rule.find(text), `${name}: ${rule.fix}`).toEqual([]);
       }
+    });
+  }
+
+  it("each rule catches a planted violation outside the admin", () => {
+    const planted: Record<string, string> = {
+      "text-g400": '<span className="text-g400">hint</span>',
+      "text-accent": '<Link className="font-medium text-accent hover:underline">x</Link>',
+      "text below 11px": '<span className="text-[10.5px] text-g500">x</span>',
+      "amber-600 or emerald-600 text": '<p className="text-[12.5px] text-amber-600">x</p>',
+    };
+    for (const rule of RULES) {
+      expect(rule.find(planted[rule.name]), rule.name).not.toEqual([]);
+    }
+    const allowed = [
+      '<span aria-hidden className="text-g400">·</span>',
+      '<a className="text-accent-text hover:text-accent-text">x</a>',
+      '<Check aria-hidden className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />',
+    ];
+    for (const text of allowed) {
+      for (const rule of RULES) expect(rule.find(text), `${rule.name}: ${text}`).toEqual([]);
     }
   });
 });
