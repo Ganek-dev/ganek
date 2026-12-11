@@ -1,14 +1,62 @@
-/* Ganek accent (the product's --brand-primary default) on Starlight's tokens;
-   system font stack, nothing fetched. */
+/* ganek.dev in the product's look: the Ganek fonts, the zinc neutrals and
+   one violet, the product's --accent (#7e14ff, frontend/src/app/globals.css).
+   Fonts are bundled from @fontsource-variable packages (astro.config.mjs),
+   nothing is fetched from a third party. Text pairs checked for AA in both
+   themes: body on page, muted on page and sidebar, accent text on page, nav
+   and accent-low, and the text on accent fills. */
 :root {
+  --sl-font: "Geist Variable";
+  --sl-font-mono: "JetBrains Mono Variable";
+  --ganek-font-heading: "Space Grotesk Variable", var(--__sl-font);
+
+  /* About 77 characters of 16px Geist body text per line (92 at
+     Starlight's 45rem). */
+  --sl-content-width: 35rem;
+
+  /* dark: the product's dark ramp (#131316 page, #1b1b1f surface) */
+  --sl-color-white: #f4f4f5;
+  --sl-color-gray-1: #e4e4e7;
+  --sl-color-gray-2: #d4d4d8; /* body, 12.6:1 on the page */
+  --sl-color-gray-3: #94949e; /* muted, 6.2:1 on the page, 5.7:1 on the sidebar */
+  --sl-color-gray-4: #52525b;
+  --sl-color-gray-5: #3f3f46;
+  --sl-color-gray-6: #1b1b1f;
+  --sl-color-black: #131316;
+
+  /* --accent lifted for dark like the product's --accent-soft:
+     #c682ff is 7.1:1 on the page and 6.3:1 on accent-low */
   --sl-color-accent-low: #2a0a55;
   --sl-color-accent: #7e14ff;
-  --sl-color-accent-high: #d4b8ff;
+  --sl-color-accent-high: #c682ff;
 }
 :root[data-theme="light"] {
+  --sl-color-white: #18181b;
+  --sl-color-gray-1: #27272a;
+  --sl-color-gray-2: #3f3f46; /* body, 10.4:1 on white */
+  --sl-color-gray-3: #52525c; /* muted, 7.7:1 on white */
+  --sl-color-gray-4: #71717a;
+  --sl-color-gray-5: #d4d4d8;
+  --sl-color-gray-6: #f4f4f5;
+  --sl-color-gray-7: #fafafa;
+  --sl-color-black: #ffffff;
+
+  /* #7e14ff is 6.1:1 on white, 5.9:1 on the nav and 4.7:1 on accent-low;
+     white on #7e14ff is 6.1:1 */
   --sl-color-accent-low: #ecdcff;
-  --sl-color-accent: #6a0fd9;
+  --sl-color-accent: #7e14ff;
   --sl-color-accent-high: #2a0a55;
+}
+
+:is(h1, h2, h3, h4, h5, h6),
+.sl-markdown-content :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--ganek-font-heading);
+  letter-spacing: -0.01em;
+}
+
+/* The wordmark at the size of the product's header, not the full 2rem
+   Starlight gives a logo image. */
+.site-title img {
+  height: 1.5rem;
 }
 
 /* Home cards: every icon in the one accent instead of Starlight's rotating
