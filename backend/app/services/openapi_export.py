@@ -36,7 +36,24 @@ def build_schema() -> dict[str, Any]:
 
     schema = copy.deepcopy(app.openapi())
     schema["info"]["version"] = Settings.model_fields["version"].default
+    _sort_enums(schema)
     return schema
+
+
+def _sort_enums(node: Any) -> None:
+    """Enum order means nothing in JSON Schema but is not stable across
+    Python versions: 3.12's typing cache hands back Literal["team", "candidate"]
+    for Literal["candidate", "team"], 3.14's does not. Sorted, the file is the
+    same on every interpreter CI runs."""
+    if isinstance(node, dict):
+        enum = node.get("enum")
+        if isinstance(enum, list):
+            node["enum"] = sorted(enum, key=lambda value: (type(value).__name__, str(value)))
+        for value in node.values():
+            _sort_enums(value)
+    elif isinstance(node, list):
+        for value in node:
+            _sort_enums(value)
 
 
 def render(schema: dict[str, Any]) -> str:

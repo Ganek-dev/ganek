@@ -571,11 +571,11 @@
               "anyOf": [
                 {
                   "enum": [
-                    "none",
-                    "pending",
-                    "in_progress",
                     "completed",
-                    "expired"
+                    "expired",
+                    "in_progress",
+                    "none",
+                    "pending"
                   ],
                   "type": "string"
                 },
@@ -666,8 +666,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "team",
-                    "candidate"
+                    "candidate",
+                    "team"
                   ],
                   "type": "string"
                 },
@@ -684,13 +684,13 @@
             "required": false,
             "schema": {
               "enum": [
-                "applied_desc",
                 "applied_asc",
-                "score_desc",
-                "score_asc",
+                "applied_desc",
                 "name_asc",
-                "stage_age_desc",
-                "stage_age_asc"
+                "score_asc",
+                "score_desc",
+                "stage_age_asc",
+                "stage_age_desc"
               ],
               "type": "string",
               "default": "applied_desc",
@@ -844,11 +844,11 @@
               "anyOf": [
                 {
                   "enum": [
-                    "none",
-                    "pending",
-                    "in_progress",
                     "completed",
-                    "expired"
+                    "expired",
+                    "in_progress",
+                    "none",
+                    "pending"
                   ],
                   "type": "string"
                 },
@@ -955,8 +955,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "team",
-                    "candidate"
+                    "candidate",
+                    "team"
                   ],
                   "type": "string"
                 },
@@ -2227,8 +2227,8 @@
               "enum": [
                 "quiz_invite",
                 "quiz_reminder",
-                "stage_advance",
-                "rejection"
+                "rejection",
+                "stage_advance"
               ],
               "type": "string",
               "title": "Kind"
@@ -7120,8 +7120,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "open",
-                "all"
+                "all",
+                "open"
               ],
               "type": "string",
               "default": "open",
@@ -8293,9 +8293,9 @@
             "required": false,
             "schema": {
               "enum": [
+                "12m",
                 "30d",
                 "90d",
-                "12m",
                 "all"
               ],
               "type": "string",
@@ -9977,12 +9977,12 @@
       "ApplicationStage": {
         "type": "string",
         "enum": [
-          "new",
-          "screening",
-          "interview",
-          "offer",
           "hired",
+          "interview",
+          "new",
+          "offer",
           "rejected",
+          "screening",
           "withdrawn"
         ],
         "title": "ApplicationStage"
@@ -10020,9 +10020,9 @@
               {
                 "type": "string",
                 "enum": [
-                  "sharp",
                   "default",
-                  "round"
+                  "round",
+                  "sharp"
                 ]
               },
               {
@@ -10270,11 +10270,11 @@
       "AttemptStatus": {
         "type": "string",
         "enum": [
-          "pending",
-          "in_progress",
           "completed",
           "expired",
-          "invalidated"
+          "in_progress",
+          "invalidated",
+          "pending"
         ],
         "title": "AttemptStatus"
       },
@@ -10292,13 +10292,13 @@
             },
             "propertyNames": {
               "enum": [
-                "mon",
-                "tue",
-                "wed",
-                "thu",
                 "fri",
+                "mon",
                 "sat",
-                "sun"
+                "sun",
+                "thu",
+                "tue",
+                "wed"
               ]
             },
             "type": "object",
@@ -10330,13 +10330,13 @@
             },
             "propertyNames": {
               "enum": [
-                "mon",
-                "tue",
-                "wed",
-                "thu",
                 "fri",
+                "mon",
                 "sat",
-                "sun"
+                "sun",
+                "thu",
+                "tue",
+                "wed"
               ]
             },
             "type": "object",
@@ -10479,10 +10479,10 @@
           "status": {
             "type": "string",
             "enum": [
-              "empty",
-              "stalled",
               "attention",
-              "on_track"
+              "empty",
+              "on_track",
+              "stalled"
             ],
             "title": "Status"
           },
@@ -10654,9 +10654,9 @@
               {
                 "type": "string",
                 "enum": [
-                  "sharp",
                   "default",
-                  "round"
+                  "round",
+                  "sharp"
                 ]
               },
               {
@@ -10708,12 +10708,12 @@
                 "type": "string",
                 "enum": [
                   "another_candidate",
-                  "skills_gap",
-                  "salary_mismatch",
                   "location_or_permit",
                   "no_response",
-                  "withdrew",
-                  "other"
+                  "other",
+                  "salary_mismatch",
+                  "skills_gap",
+                  "withdrew"
                 ]
               },
               {
@@ -10810,12 +10810,12 @@
                 "type": "string",
                 "enum": [
                   "another_candidate",
-                  "skills_gap",
-                  "salary_mismatch",
                   "location_or_permit",
                   "no_response",
-                  "withdrew",
-                  "other"
+                  "other",
+                  "salary_mismatch",
+                  "skills_gap",
+                  "withdrew"
                 ]
               },
               {
@@ -11167,8 +11167,8 @@
           "mode": {
             "type": "string",
             "enum": [
-              "single",
-              "multi"
+              "multi",
+              "single"
             ],
             "title": "Mode"
           },
@@ -11236,8 +11236,8 @@
               {
                 "type": "string",
                 "enum": [
-                  "manual",
-                  "auto"
+                  "auto",
+                  "manual"
                 ]
               },
               {
@@ -11392,8 +11392,8 @@
           "mode": {
             "type": "string",
             "enum": [
-              "single",
-              "multi"
+              "multi",
+              "single"
             ],
             "title": "Mode"
           },
@@ -11567,10 +11567,10 @@
       "CvScanStatus": {
         "type": "string",
         "enum": [
-          "pending",
           "clean",
+          "error",
           "infected",
-          "error"
+          "pending"
         ],
         "title": "CvScanStatus",
         "description": "Virus scan state of an application's CV (0055). NULL on the row means\nnot scanned: no CV, scanning not configured, or uploaded before 0055."
@@ -11765,9 +11765,9 @@
       "DeliveryStatus": {
         "type": "string",
         "enum": [
-          "queued",
           "delivered",
-          "failed"
+          "failed",
+          "queued"
         ],
         "title": "DeliveryStatus"
       },
@@ -12467,8 +12467,8 @@
                 "enum": [
                   "quiz_invite",
                   "quiz_reminder",
-                  "stage_advance",
-                  "rejection"
+                  "rejection",
+                  "stage_advance"
                 ]
               },
               {
@@ -12628,8 +12628,8 @@
                 "enum": [
                   "quiz_invite",
                   "quiz_reminder",
-                  "stage_advance",
-                  "rejection"
+                  "rejection",
+                  "stage_advance"
                 ]
               },
               {
@@ -12740,10 +12740,10 @@
       "EmploymentType": {
         "type": "string",
         "enum": [
-          "full_time",
-          "part_time",
           "contract",
-          "internship"
+          "full_time",
+          "internship",
+          "part_time"
         ],
         "title": "EmploymentType"
       },
@@ -13132,9 +13132,9 @@
               {
                 "type": "string",
                 "enum": [
-                  "sharp",
                   "default",
-                  "round"
+                  "round",
+                  "sharp"
                 ]
               },
               {
@@ -13289,9 +13289,9 @@
       "InterviewStatus": {
         "type": "string",
         "enum": [
-          "pending",
           "booked",
-          "cancelled"
+          "cancelled",
+          "pending"
         ],
         "title": "InterviewStatus"
       },
@@ -13909,9 +13909,9 @@
       "JobStatus": {
         "type": "string",
         "enum": [
+          "closed",
           "draft",
-          "published",
-          "closed"
+          "published"
         ],
         "title": "JobStatus"
       },
@@ -14497,10 +14497,10 @@
           "state": {
             "type": "string",
             "enum": [
-              "open",
-              "submitted",
+              "declined",
               "dismissed",
-              "declined"
+              "open",
+              "submitted"
             ],
             "title": "State"
           },
@@ -15693,9 +15693,9 @@
               {
                 "type": "string",
                 "enum": [
-                  "sharp",
                   "default",
-                  "round"
+                  "round",
+                  "sharp"
                 ]
               },
               {
@@ -15738,10 +15738,10 @@
           "type": {
             "type": "string",
             "enum": [
-              "yes_no",
-              "single_choice",
+              "acknowledgment",
               "short_text",
-              "acknowledgment"
+              "single_choice",
+              "yes_no"
             ],
             "title": "Type"
           },
@@ -15910,8 +15910,8 @@
       "QuestionSource": {
         "type": "string",
         "enum": [
-          "seed",
-          "company"
+          "company",
+          "seed"
         ],
         "title": "QuestionSource"
       },
@@ -17222,9 +17222,9 @@
               {
                 "type": "string",
                 "enum": [
-                  "sharp",
                   "default",
-                  "round"
+                  "round",
+                  "sharp"
                 ]
               },
               {
@@ -17358,10 +17358,10 @@
       "Recommendation": {
         "type": "string",
         "enum": [
-          "strong_no",
           "no",
-          "yes",
-          "strong_yes"
+          "strong_no",
+          "strong_yes",
+          "yes"
         ],
         "title": "Recommendation"
       },
@@ -17486,8 +17486,8 @@
       "RemotePolicy": {
         "type": "string",
         "enum": [
-          "onsite",
           "hybrid",
+          "onsite",
           "remote"
         ],
         "title": "RemotePolicy"
@@ -17497,9 +17497,9 @@
           "period": {
             "type": "string",
             "enum": [
+              "12m",
               "30d",
               "90d",
-              "12m",
               "all"
             ],
             "title": "Period"
@@ -17691,10 +17691,10 @@
               {
                 "type": "string",
                 "enum": [
-                  "open",
-                  "submitted",
+                  "declined",
                   "dismissed",
-                  "declined"
+                  "open",
+                  "submitted"
                 ]
               },
               {
@@ -17996,9 +17996,9 @@
             "type": "string",
             "enum": [
               "correct",
-              "wrong",
               "timed_out",
-              "unanswered"
+              "unanswered",
+              "wrong"
             ],
             "title": "Outcome"
           }
@@ -18059,10 +18059,10 @@
       "SalaryPeriod": {
         "type": "string",
         "enum": [
-          "hour",
           "day",
-          "week",
+          "hour",
           "month",
+          "week",
           "year"
         ],
         "title": "SalaryPeriod"
@@ -18194,10 +18194,10 @@
           "state": {
             "type": "string",
             "enum": [
-              "open",
-              "submitted",
+              "declined",
               "dismissed",
-              "declined"
+              "open",
+              "submitted"
             ],
             "title": "State"
           },
@@ -18359,10 +18359,10 @@
           "type": {
             "type": "string",
             "enum": [
-              "yes_no",
-              "single_choice",
+              "acknowledgment",
               "short_text",
-              "acknowledgment"
+              "single_choice",
+              "yes_no"
             ],
             "title": "Type"
           },
@@ -18417,10 +18417,10 @@
         "enum": [
           "intern",
           "junior",
-          "mid",
-          "senior",
           "lead",
-          "principal"
+          "mid",
+          "principal",
+          "senior"
         ],
         "title": "Seniority"
       },
@@ -18626,12 +18626,12 @@
                 "type": "string",
                 "enum": [
                   "another_candidate",
-                  "skills_gap",
-                  "salary_mismatch",
                   "location_or_permit",
                   "no_response",
-                  "withdrew",
-                  "other"
+                  "other",
+                  "salary_mismatch",
+                  "skills_gap",
+                  "withdrew"
                 ]
               },
               {
@@ -18736,8 +18736,8 @@
           "status": {
             "type": "string",
             "enum": [
-              "pending",
-              "booked"
+              "booked",
+              "pending"
             ],
             "title": "Status"
           },
@@ -19695,8 +19695,8 @@
               "type": "string",
               "enum": [
                 "application.created",
-                "stage.changed",
-                "quiz.completed"
+                "quiz.completed",
+                "stage.changed"
               ]
             },
             "type": "array",
