@@ -13,7 +13,8 @@
     "@fontsource-variable/geist": "5.3.1",
     "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@fontsource-variable/space-grotesk": "5.3.1",
-    "astro": "7.4.14"
+    "astro": "7.4.14",
+    "starlight-openapi": "0.27.2"
   },
   "packageManager": "pnpm@9.15.9",
   "engines": {
@@ -22,7 +23,8 @@
   "pnpm": {
     "overrides": {
       "postcss-selector-parser@<7.1.6": "^7.1.7",
-      "css-what@<8.1.0": "^8.1.0"
+      "css-what@<8.1.0": "^8.1.0",
+      "form-data@>=4.0.0 <4.0.6": "^4.0.6"
     }
   }
 }
