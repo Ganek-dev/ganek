@@ -32,4 +32,26 @@ describe("focus ring scope", () => {
     );
     expect(screen.getByRole("main")).toHaveClass("admin-focus");
   });
+
+  // The sign-in pages are admin chrome: links and accents read in the
+  // dark-safe text-accent-text (raw text-accent is 2.81:1 on dark), and no
+  // control paints its own focus outline over the scoped ring.
+  const AUTH_PAGES = [
+    "app/login/page.tsx",
+    "app/setup/page.tsx",
+    "app/reset/page.tsx",
+    "app/verify/page.tsx",
+  ];
+
+  it.each(AUTH_PAGES)("%s renders in the auth shell", (file) => {
+    const src = read(file);
+    expect(src).toContain("<AuthShell");
+    expect(src).not.toMatch(/<main[\s>]/);
+  });
+
+  it.each(AUTH_PAGES)("%s has no raw text-accent and no own focus outline", (file) => {
+    const src = read(file);
+    expect(src).not.toMatch(/(?:^|[\s":])text-accent(?![-\w])/m);
+    expect(src).not.toMatch(/focus(?:-visible)?:outline-accent/);
+  });
 });
