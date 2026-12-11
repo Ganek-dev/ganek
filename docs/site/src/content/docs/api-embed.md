@@ -10,7 +10,7 @@ Careers pages on Ganek are server-rendered with Google Jobs structured data, so 
 
 No authentication, CORS open, cached for 60 seconds:
 
-```
+```http
 GET {origin}/api/v1/public/companies/{slug}/jobs-feed
 ```
 
@@ -84,11 +84,22 @@ The admin UI talks to the same backend under `/api/v1/` with a session cookie an
 
 Admins create keys under Settings, Developers. The secret (`gk_...`) is shown once; the list keeps only a prefix. Send it as a bearer token:
 
-```
+```sh
 curl -H "Authorization: Bearer gk_..." https://your-instance/api/v1/applications
 ```
 
-Scope `read` covers `GET /api/v1/applications`, `GET /api/v1/applications/{id}`, the export above, `GET /api/v1/applications/{id}/cv` (a 302 to a download link that works for ten minutes; fetches land in the applicant's read-access trail under the key's name, and repeats by the same key inside ten minutes count once) and `GET /api/v1/applications/{id}/cv-url` (the same link as `{"download_url": "..."}` for clients that cannot follow a redirect, or that would forward the `Authorization` header to the storage host). Scope `write` adds `PATCH /api/v1/applications/{id}/stage`; stage changes made with a key show in the activity log without a person as actor, and a `GET /api/v1/applications/{id}` with a key lands in that applicant's read-access trail under the key's name. Keys never reach the key-management endpoints themselves, and revoking one cuts it off immediately. **Rotate** (`POST /api/v1/api-keys/{id}/rotate`, session only) returns a new key with the same name and scope, shown once; the old key keeps working for 24 hours so you can switch without downtime, then stops. During that overlap both keys are listed, the old one marked with the time it stops, and you can still revoke it early. Payloads are the same as the admin UI sees: quiz results stay at the summary level, never answers or keys.
+| Scope | Endpoints |
+|---|---|
+| `read` | `GET /api/v1/applications`, `GET /api/v1/applications/{id}`, `GET /api/v1/applications/export` (the [applicant export](#applicant-export)), `GET /api/v1/applications/{id}/cv`, `GET /api/v1/applications/{id}/cv-url` |
+| `write` | everything in `read`, plus `PATCH /api/v1/applications/{id}/stage` |
+
+- `/cv` answers with a 302 to a download link that works for ten minutes. `/cv-url` returns the same link as `{"download_url": "..."}`, for clients that cannot follow a redirect or that would forward the `Authorization` header to the storage host.
+- A CV fetch or a `GET /api/v1/applications/{id}` with a key lands in the applicant's read-access trail under the key's name. Repeated CV fetches by the same key inside ten minutes count once.
+- Stage changes made with a key show in the activity log without a person as actor.
+- Payloads are the same as the admin UI sees: quiz results stay at the summary level, never answers or keys.
+- Keys never reach the key-management endpoints themselves, and revoking one cuts it off immediately.
+
+**Rotate a key.** `POST /api/v1/api-keys/{id}/rotate` (session only) returns a new key with the same name and scope, shown once. The old key keeps working for 24 hours so you can switch without downtime, then stops. During that overlap both keys are listed, the old one marked with the time it stops, and you can still revoke it early.
 
 ### Candidate emails: send later
 
@@ -100,7 +111,9 @@ A rejected row can be mailed again by sending `stage=rejected` plus `notify_cand
 
 ### Screening questions
 
-A job can ask a few plain questions on the apply form, below the CV: yes/no, single choice, short text, or an acknowledgment the candidate has to tick. Yes/no and single choice questions may carry a preferred answer. The recruiter sees every answer on the applicant with a mark where it differs from the preferred one, the list shows an "N mismatches" chip and offers a Screening filter. Nothing else happens: no answer ever moves a stage, sends an email or touches the quiz score. Admins keep a default set under Settings, Hiring; every new job starts with a copy of it and edits it freely.
+A job can ask a few plain questions on the apply form, below the CV: yes/no, single choice, short text, or an acknowledgment the candidate has to tick. Yes/no and single choice questions may carry a preferred answer. The recruiter sees every answer on the applicant with a mark where it differs from the preferred one, the list shows an "N mismatches" chip and offers a Screening filter.
+
+Nothing else happens: no answer ever moves a stage, sends an email or touches the quiz score. Admins keep a default set under Settings, Hiring; every new job starts with a copy of it and edits it freely.
 
 ```json
 "screening_questions": [
@@ -110,7 +123,11 @@ A job can ask a few plain questions on the apply form, below the CV: yes/no, sin
 ]
 ```
 
-The field lives on `POST`/`PATCH`/`GET /api/v1/jobs` and, for the company default set, on `PATCH /api/v1/company/settings` (admins) and `GET /api/v1/company/summary` (every role). At most 20 questions; ids are generated when omitted; an acknowledgment is always required and has no preferred answer. The public job detail carries the questions without `preferred`, and the apply payload takes `screening_answers: [{"question_id": "sq_...", "answer": "no"}]` (a string for choices and text, `true` for an acknowledgment, `null` or omitted for a skipped optional question); the server answers 422 with the offending question ids when a required one is missing or a value does not fit. The stored answers keep a snapshot of the question as it was asked, so editing a question later applies to future applicants only.
+The field lives on `POST`/`PATCH`/`GET /api/v1/jobs` and, for the company default set, on `PATCH /api/v1/company/settings` (admins) and `GET /api/v1/company/summary` (every role). At most 20 questions; ids are generated when omitted; an acknowledgment is always required and has no preferred answer.
+
+The public job detail carries the questions without `preferred`, and the apply payload takes `screening_answers: [{"question_id": "sq_...", "answer": "no"}]` (a string for choices and text, `true` for an acknowledgment, `null` or omitted for a skipped optional question); the server answers 422 with the offending question ids when a required one is missing or a value does not fit.
+
+The stored answers keep a snapshot of the question as it was asked, so editing a question later applies to future applicants only.
 
 `GET /api/v1/applications` and the export accept `screening=match` (every preferred answer matched, none missed), `screening=mismatch` (any missed) or `screening=unanswered` (any skipped). Each application in the admin payload carries `screening_answers` with `preferred` and `match`; the candidate status page and the data-copy bundle show prompt and answer only.
 
@@ -161,31 +178,83 @@ Admins register HTTPS endpoints under Settings, Developers and pick events: `app
 }
 ```
 
-`first_name` and `last_name` split the name (everything before the last space, then the last token), so an ATS that wants them separately needs no extra step, except that a single-word name has an empty `first_name`, which Greenhouse and Personio refuse, so fix those by hand; `quiz.summary` is one sentence for an ATS note field. `quiz` is `null` until an assessment exists and only ever carries the summary: no answers, no keys, no raw integrity events. `cv.url` is not the file, it is the key-protected `GET /api/v1/applications/{id}/cv` route above, because a delivery can be retried for over an hour and a download link inside it would have expired by then. Failed deliveries retry with backoff (1 min, 5 min, 15 min, 1 h) and park as `failed` after five attempts; the Developers page shows the last delivery per endpoint, and **History** opens its last 20 deliveries (`GET /api/v1/webhooks/{id}/deliveries`, newest first) with the status, the HTTP code your receiver answered, the event, the time and the error. **Redeliver** (`POST /api/v1/webhooks/{id}/deliveries/{delivery_id}/redeliver`, limited to 10 a minute per admin) queues a finished delivery again as a new delivery with the same event and `data`: it gets its own `id` and `X-Ganek-Delivery`, so de-duplicate on `data.id` plus `event` if a receiver may already have handled the first one. "Send test" posts a realistic sample of the first event the endpoint subscribes to, with `"test": true` in `data`; receivers should ignore deliveries with `test: true`. The sample application does not exist, so its admin link opens no applicant and its CV link answers 404 when fetched with a key.
+#### Payload notes
 
-**Verify the signature.** Every request carries `X-Ganek-Timestamp` (unix seconds), `X-Ganek-Delivery` (the id, for de-duplication) and `X-Ganek-Signature: sha256=<hex>`, an HMAC-SHA256 of `"<timestamp>.<raw body>"` with the endpoint secret shown once at creation. **Edit** changes an endpoint's name, URL (same https and public-address check) and events in place (`PUT /api/v1/webhooks/{id}`); the secret and the delivery log stay. **Rotate secret** (`POST /api/v1/webhooks/{id}/rotate-secret`) returns a new secret, shown once, and it takes effect at once: every attempt from then on, retries of earlier deliveries included, is signed with the new secret only, so update your receiver right after rotating (or accept both secrets there for a short while before you rotate). Reject stale timestamps to block replays:
+- `first_name` and `last_name` split the name: everything before the last space, then the last token, so an ATS that wants them separately needs no extra step. A single-word name has an empty `first_name`, which Greenhouse and Personio refuse, so fix those by hand.
+- `quiz.summary` is one sentence for an ATS note field. `quiz` is `null` until an assessment exists and only ever carries the summary: no answers, no keys, no raw integrity events.
+- `cv.url` is not the file. It is the key-protected `GET /api/v1/applications/{id}/cv` route [above](#api-keys), because a delivery can be retried for over an hour and a download link inside it would have expired by then.
+
+#### Retries
+
+Failed deliveries retry with backoff (1 min, 5 min, 15 min, 1 h) and park as `failed` after five attempts. The Developers page shows the last delivery per endpoint.
+
+#### History and redeliver
+
+**History** opens the endpoint's last 20 deliveries (`GET /api/v1/webhooks/{id}/deliveries`, newest first) with the status, the HTTP code your receiver answered, the event, the time and the error.
+
+**Redeliver** (`POST /api/v1/webhooks/{id}/deliveries/{delivery_id}/redeliver`, limited to 10 a minute per admin) queues a finished delivery again as a new delivery with the same event and `data`. It gets its own `id` and `X-Ganek-Delivery`, so de-duplicate on `data.id` plus `event` if a receiver may already have handled the first one.
+
+#### Test deliveries
+
+"Send test" posts a realistic sample of the first event the endpoint subscribes to, with `"test": true` in `data`. Receivers should ignore deliveries with `test: true`. The sample application does not exist, so its admin link opens no applicant and its CV link answers 404 when fetched with a key.
+
+#### Verify the signature
+
+Every request carries three headers:
+
+| Header | Value |
+|---|---|
+| `X-Ganek-Timestamp` | unix seconds |
+| `X-Ganek-Delivery` | the delivery id, for de-duplication |
+| `X-Ganek-Signature` | `sha256=<hex>`, an HMAC-SHA256 of `"<timestamp>.<raw body>"` with the endpoint secret shown once at creation |
+
+Compute the HMAC over the raw request bytes, before any JSON parsing, and reject stale timestamps to block replays. Both samples return `false` instead of throwing when a header is missing or malformed.
+
+HTTP header names are case-insensitive, and frameworks hand them over differently: Node lowercases them, a plain Python `dict` keeps whatever the client or proxy sent. The Python sample lowercases the keys first, so it works with any mapping:
 
 ```python
-import hmac, hashlib, time
+import hashlib
+import hmac
+import time
+from collections.abc import Mapping
 
-def verify(secret: str, headers: dict[str, str], raw_body: bytes) -> bool:
-    ts = headers["X-Ganek-Timestamp"]
-    if abs(time.time() - int(ts)) > 300:
+
+def verify(secret: str, headers: Mapping[str, str], raw_body: bytes) -> bool:
+    h = {k.lower(): v for k, v in headers.items()}
+    ts = h.get("x-ganek-timestamp", "")
+    signature = h.get("x-ganek-signature", "")
+    if not ts.isdigit() or abs(time.time() - int(ts)) > 300:
         return False
-    expected = "sha256=" + hmac.new(secret.encode(), f"{ts}.".encode() + raw_body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, headers["X-Ganek-Signature"])
+    mac = hmac.new(secret.encode(), f"{ts}.".encode() + raw_body, hashlib.sha256)
+    expected = "sha256=" + mac.hexdigest()
+    return hmac.compare_digest(expected.encode(), signature.encode())
 ```
+
+`timingSafeEqual` throws a `RangeError` when the two buffers differ in length, so the Node sample checks the length first. `rawBody` is the body as a `Buffer` (for example from `express.raw({ type: "application/json" })`), and `headers` is `req.headers`:
 
 ```js
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 export function verify(secret, headers, rawBody) {
   const ts = headers["x-ganek-timestamp"];
-  if (Math.abs(Date.now() / 1000 - Number(ts)) > 300) return false;
-  const expected = "sha256=" + createHmac("sha256", secret).update(`${ts}.`).update(rawBody).digest("hex");
-  return timingSafeEqual(Buffer.from(expected), Buffer.from(headers["x-ganek-signature"]));
+  const signature = headers["x-ganek-signature"];
+  if (typeof ts !== "string" || typeof signature !== "string") return false;
+  if (!/^\d+$/.test(ts) || Math.abs(Date.now() / 1000 - Number(ts)) > 300) return false;
+  const expected = Buffer.from(
+    "sha256=" + createHmac("sha256", secret).update(`${ts}.`).update(rawBody).digest("hex"),
+  );
+  const received = Buffer.from(signature);
+  return received.length === expected.length && timingSafeEqual(received, expected);
 }
 ```
+
+#### Edit and rotate the secret
+
+**Edit** changes an endpoint's name, URL (same https and public-address check) and events in place (`PUT /api/v1/webhooks/{id}`); the secret and the delivery log stay.
+
+**Rotate secret** (`POST /api/v1/webhooks/{id}/rotate-secret`) returns a new secret, shown once, and it takes effect at once. Every attempt from then on, retries of earlier deliveries included, is signed with the new secret only. Update your receiver right after rotating, or accept both secrets there for a short while before you rotate.
+
+#### Endpoint rules
 
 Endpoint URLs must be public `https://` addresses; localhost and private ranges are refused. Deliveries carry the candidate's name and email, so the service behind an endpoint is a processor you list in your own records of processing.
 
@@ -193,20 +262,24 @@ Endpoint URLs must be public `https://` addresses; localhost and private ranges 
 
 Staff (admins and members, not reviewers) can pull the current applicant list as a file from the Applicants page (Export CSV / Export JSON), or directly:
 
-```
+```text
 GET /api/v1/applications/export?format=csv        # or format=json
 GET /api/v1/applications/export?format=csv&job_id=<uuid>&stage=screening
 ```
 
-Rows are flat and spreadsheet-shaped: candidate name, plus first and last name split for ATS imports (everything before the last space, then the last token; a single-word name leaves first name empty), email, job, stage, applied and decided timestamps, source, quiz status, score in percent, completion time, a one-line integrity summary, the extra-time multiplier when one was granted, CV filename, the candidate's message, `screening_mismatches` (how many preferred screening answers were missed; blank when the job asked none) and, for rejected applications, `rejection_reason` and `rejection_note`. No internal ids and nothing from inside the quiz (answers, keys) are included; the candidate email is the join key for your ATS. Every export is written to the activity log with who pulled it and how many rows.
+Rows are flat and spreadsheet-shaped: candidate name, plus first and last name split for ATS imports (everything before the last space, then the last token; a single-word name leaves first name empty), email, job, stage, applied and decided timestamps, source, quiz status, score in percent, completion time, a one-line integrity summary, the extra-time multiplier when one was granted, CV filename, the candidate's message, `screening_mismatches` (how many preferred screening answers were missed; blank when the job asked none) and, for rejected applications, `rejection_reason` and `rejection_note`.
+
+No internal ids and nothing from inside the quiz (answers, keys) are included; the candidate email is the join key for your ATS. Every export is written to the activity log with who pulled it and how many rows.
 
 ### Extra time on the quiz
 
-A timed quiz measures reading speed as well as knowledge. When a candidate asks for extended time as an accommodation (a screen reader, dyslexia, a motor impairment), an admin opens the applicant's integrity review page and sets Extra time to 1.5x or 2x per question. If the candidate has not started yet, the same quiz and link stay valid and the invite is sent again with the new timing. If they already started, finished or let the link expire, a fresh quiz is issued with the multiplier and the previous attempt is kept as history, exactly like the integrity re-invite. Later re-issues keep the grant.
+A timed quiz measures reading speed as well as knowledge. When a candidate asks for extended time as an accommodation (a screen reader, dyslexia, a motor impairment), an admin opens the applicant's integrity review page and sets Extra time to 1.5x or 2x per question.
+
+If the candidate has not started yet, the same quiz and link stay valid and the invite is sent again with the new timing. If they already started, finished or let the link expire, a fresh quiz is issued with the multiplier and the previous attempt is kept as history, exactly like the integrity re-invite. Later re-issues keep the grant.
 
 The grant is recorded on the attempt with who set it and when, shows as a chip on the review page and as a column in the export, and never changes scoring or integrity flags. The candidate simply sees the longer limit on the intro screen and in the email. Setting Extra time back to None removes it.
 
-```
+```text
 POST /api/v1/applications/{id}/quiz/extra-time
 {"time_multiplier": 2}        # 1, 1.5 or 2; admins only
 ```
