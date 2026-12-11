@@ -105,3 +105,82 @@ describe("candidate focus ring", () => {
     expect(props).not.toContain("outline");
   });
 });
+
+// The light and dark tokens are written three times: the dark media block,
+// .theme-light and .theme-dark (the Branding preview forces one theme on a
+// subtree). A token missing from a theme class inherits the :root value of
+// the other theme; for --focus-ring that was a 2.81:1 ring inside a forced
+// dark subtree, because var() resolves where the token is declared.
+describe("theme token lists", () => {
+  const css = readFileSync(join(SRC, "app", "globals.css"), "utf8").replace(
+    /\/\*[\s\S]*?\*\//g,
+    "",
+  );
+  const darkStart = css.indexOf("@media (prefers-color-scheme: dark)");
+
+  function block(source: string, selector: RegExp): Map<string, string> {
+    const body = selector.exec(source)?.[1];
+    expect(body, `no block for ${selector}`).toBeDefined();
+    const decls = new Map<string, string>();
+    for (const m of body!.matchAll(/([\w-]+)\s*:\s*([^;]+);/g)) {
+      decls.set(m[1], m[2].trim().replace(/\s+/g, " "));
+    }
+    return decls;
+  }
+
+  const root = block(css.slice(0, darkStart), /:root\s*\{([^}]*)\}/);
+  const dark = block(css.slice(darkStart), /^@media[^{]*\{\s*:root\s*\{([^}]*)\}/);
+  const themeLight = block(css, /\.theme-light\s*\{([^}]*)\}/);
+  const themeDark = block(css, /\.theme-dark\s*\{([^}]*)\}/);
+
+  // tokens built from another token (var(--...) on :root); the dark media
+  // block is :root itself, so it resolves them there and needs no copy
+  const derived = [...root].filter(([, value]) => /var\(--/.test(value)).map(([n]) => n);
+
+  it("hold the same token names", () => {
+    expect(derived).toContain("--focus-ring"); // the parse itself must find something
+    const names = [...new Set([...dark.keys(), ...derived])].sort();
+    expect([...themeLight.keys()].sort()).toEqual(names);
+    expect([...themeDark.keys()].sort()).toEqual(names);
+  });
+
+  it(".theme-dark repeats the dark media block value for value", () => {
+    for (const [name, value] of themeDark) {
+      const expected = dark.get(name) ?? root.get(name);
+      expect(value, `${name} in .theme-dark`).toBe(expected);
+    }
+  });
+
+  it(".theme-light repeats the :root value for value", () => {
+    for (const [name, value] of themeLight) {
+      expect(root.get(name), `${name} in .theme-light`).toBe(value);
+    }
+  });
+
+  it("re-declare every derived token in both theme classes", () => {
+    for (const name of derived) {
+      expect(themeLight.has(name), `${name} missing from .theme-light`).toBe(true);
+      expect(themeDark.has(name), `${name} missing from .theme-dark`).toBe(true);
+    }
+  });
+});
+
+// The reduced-motion block collapses every animation to 0.01ms; a spinner
+// frozen on its first frame no longer says "busy", so spin stays exempt.
+describe("reduced motion", () => {
+  const css = readFileSync(join(SRC, "app", "globals.css"), "utf8");
+  const start = css.indexOf("@media (prefers-reduced-motion: reduce)");
+  const media = css.slice(start, css.indexOf("\n}\n", start));
+
+  it("collapses animations and transitions", () => {
+    expect(start).toBeGreaterThan(0);
+    expect(media).toMatch(/animation-duration:\s*0\.01ms !important/);
+  });
+
+  it("keeps spinners turning, slower than the default 1s", () => {
+    const rule = /\.animate-spin\s*\{([^}]*)\}/.exec(media)?.[1] ?? "";
+    expect(rule).toMatch(/animation-iteration-count:\s*infinite !important/);
+    const seconds = Number(/animation-duration:\s*([\d.]+)s !important/.exec(rule)?.[1]);
+    expect(seconds).toBeGreaterThan(1);
+  });
+});

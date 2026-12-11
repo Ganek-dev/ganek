@@ -110,7 +110,11 @@
 /* One theme for a subtree whatever the device prefers: the Branding preview
    shows candidate pieces in light and in dark next to the admin's own theme.
    The lists repeat the tokens the dark block above swaps (CSS has no way to
-   reuse a declaration block); keep all three in step. */
+   reuse a declaration block); keep all three in step. Tokens built from
+   another token (--focus-ring, --placeholder, --split-*) are listed too: a
+   var() resolves where it is declared, so the :root copy would hand a forced
+   .theme-dark subtree the light ring (the dark block above needs no copy: it
+   is :root itself). globals-tokens.test.ts holds the lists in step. */
 .theme-light {
   color-scheme: light;
 
@@ -141,6 +145,11 @@
 
   --chart-accent: #7e14ff;
   --accent-text: #7e14ff;
+  --focus-ring: var(--accent-text);
+  --placeholder: var(--gray-500);
+  --split-rejected: var(--gray-600);
+  --split-withdrawn: var(--gray-400);
+  --split-still: var(--gray-300);
 
   --brand-primary-text: #18181b;
   --theme-dark-mix: 0%;
@@ -176,6 +185,11 @@
 
   --chart-accent: #9a4dff;
   --accent-text: var(--accent-soft);
+  --focus-ring: var(--accent-text);
+  --placeholder: var(--gray-500);
+  --split-rejected: var(--gray-600);
+  --split-withdrawn: var(--gray-400);
+  --split-still: var(--gray-300);
 
   --brand-primary-text: #858586;
   --theme-dark-mix: 100%;
@@ -437,7 +451,9 @@ h4 {
 }
 
 /* honor the OS motion preference everywhere - skeleton pulses, transitions,
-   the quiz timer ring all collapse to their final state */
+   the quiz timer ring all collapse to their final state. Spinners are the
+   exception: frozen on their first frame they no longer say "busy", so they
+   keep turning, slower. */
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
@@ -446,6 +462,10 @@ h4 {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+  .animate-spin {
+    animation-duration: 2s !important;
+    animation-iteration-count: infinite !important;
   }
 }
 
