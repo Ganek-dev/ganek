@@ -108,6 +108,29 @@ def test_client_ip_honors_forwarded_header() -> None:
 
 
 @pytest.mark.usefixtures("limited", "migrated_db")
+async def test_public_bucket_is_per_forwarded_client(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Card "Careers pages: server-side calls carry the visitor's address":
+    the frontend forwards each visitor's X-Forwarded-For, so two visitors
+    behind the same frontend container land in different public buckets."""
+    monkeypatch.setattr(settings, "rate_limit_public_per_minute", 2)
+
+    async def status(ip: str) -> int:
+        resp = await client.post(
+            "/api/v1/public/applications/not-a-token/links",
+            json={"email": "rl-xff@ganek-ci.dev"},
+            headers={"x-forwarded-for": ip},
+        )
+        return resp.status_code
+
+    first = [await status("203.0.113.10") for _ in range(3)]
+    second = [await status("203.0.113.20") for _ in range(2)]
+    assert first == [202, 202, 429]
+    assert second == [202, 202]
+
+
+@pytest.mark.usefixtures("limited", "migrated_db")
 async def test_status_link_recovery_is_rate_limited(
     client: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

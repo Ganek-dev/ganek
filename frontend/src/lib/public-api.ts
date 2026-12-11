@@ -2,7 +2,16 @@
 
 import "server-only";
 
-import type { EmploymentType, RemotePolicy, SalaryPeriod, Seniority } from "@/lib/api";
+import { headers as requestHeaders } from "next/headers";
+import { unstable_rethrow } from "next/navigation";
+
+import type {
+  EmploymentType,
+  RemotePolicy,
+  SalaryPeriod,
+  Seniority,
+} from "@/lib/api";
+import { forwardedClientHeaders } from "@/lib/client-address";
 
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:8000";
 
@@ -89,14 +98,103 @@ export interface PublicPrivacyNotice {
   logo_url: string | null;
 }
 
-async function get<T>(path: string, headers?: Record<string, string>): Promise<T | null> {
+/** The backend answered 429 or 5xx: the page renders its calm "busy" state
+ * (components/BusyScreen) instead of the generic error frame. */
+export class BackendBusyError extends Error {
+  constructor(
+    readonly status: number,
+    path: string,
+  ) {
+    super(`Backend responded ${status} for ${path}`);
+    this.name = "BackendBusyError";
+  }
+}
+
+export function isBackendBusy(error: unknown): error is BackendBusyError {
+  return error instanceof BackendBusyError;
+}
+
+/** The visitor's address for the backend's per-client rate limit. Without
+ * it every server-side call is keyed on the frontend container, so all
+ * candidate traffic (every tenant's, on the hosted edition) shares one
+ * bucket. Outside a request (build, tests) there is nothing to forward. */
+async function visitorHeaders(): Promise<Record<string, string>> {
+  try {
+    return forwardedClientHeaders(await requestHeaders());
+  } catch (error) {
+    // Next's own control-flow errors (dynamic rendering bail-out) must pass
+    unstable_rethrow(error);
+    return {};
+  }
+}
+
+async function get<T>(
+  path: string,
+  headers?: Record<string, string>,
+): Promise<T | null> {
+  const merged = { ...(await visitorHeaders()), ...headers };
   const resp = await fetch(`${BACKEND_URL}${path}`, {
     cache: "no-store",
-    ...(headers ? { headers } : {}),
+    ...(Object.keys(merged).length > 0 ? { headers: merged } : {}),
   });
   if (resp.status === 404) return null;
+  if (resp.status === 429 || resp.status >= 500)
+    throw new BackendBusyError(resp.status, path);
   if (!resp.ok) throw new Error(`Backend responded ${resp.status} for ${path}`);
-  return (await resp.json()) as T;
+  const body = (await resp.json()) as T;
+  rememberCompany(body);
+  return body;
+}
+
+const KNOWN_COMPANY_TTL_MS = 10 * 60_000;
+const KNOWN_COMPANY_MAX = 500;
+const knownCompanies = new Map<
+  string,
+  { company: PublicCompany; expires: number }
+>();
+
+/** Keep the last company a careers page fetch returned, so a busy backend
+ * can still show the company's header instead of a blank frame. */
+function rememberCompany(body: unknown): void {
+  const company = (body as { company?: PublicCompany } | null)?.company;
+  if (!company || typeof company.slug !== "string") return;
+  if (knownCompanies.size >= KNOWN_COMPANY_MAX) knownCompanies.clear();
+  knownCompanies.set(company.slug, {
+    company,
+    expires: Date.now() + KNOWN_COMPANY_TTL_MS,
+  });
+}
+
+/** The company `slug` last rendered as (ten minutes), or null. With no
+ * slug (single-company instance) the one remembered company, if any. */
+export function knownCompany(slug?: string): PublicCompany | null {
+  const now = Date.now();
+  if (slug === undefined) {
+    if (knownCompanies.size !== 1) return null;
+    const [only] = knownCompanies.values();
+    return only.expires > now ? only.company : null;
+  }
+  const hit = knownCompanies.get(slug);
+  return hit && hit.expires > now ? hit.company : null;
+}
+
+/** Run a page render (or its metadata); a busy backend yields `fallback`
+ * instead. Every other error, notFound() included, propagates. */
+export async function orBusy<T>(
+  work: () => Promise<T>,
+  fallback: () => T,
+): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (isBackendBusy(error)) return fallback();
+    throw error;
+  }
+}
+
+/** Test hook: forget remembered companies. */
+export function clearKnownCompanies(): void {
+  knownCompanies.clear();
 }
 
 export interface InstanceInfo {
@@ -129,7 +227,9 @@ export async function fetchInstanceInfo(): Promise<InstanceInfo> {
 }
 
 /** Metadata fragment for a demo instance: fake vacancies must never be indexed. */
-export function demoRobots(demo: boolean): { robots?: { index: false; follow: false } } {
+export function demoRobots(demo: boolean): {
+  robots?: { index: false; follow: false };
+} {
   return demo ? { robots: { index: false, follow: false } } : {};
 }
 
@@ -168,19 +268,30 @@ export async function resolveJobView(
 /** `headers` carries the view headers (`lib/views.ts`) on the one page-render
  * fetch that counts; metadata and preview lookups never pass them. */
 export const publicApi = {
-  companyPage: (slug: string) => get<PublicCompanyPage>(`/api/v1/public/companies/${slug}`),
-  companyJob: (slug: string, jobSlug: string, preview?: string, headers?: Record<string, string>) =>
+  companyPage: (slug: string) =>
+    get<PublicCompanyPage>(`/api/v1/public/companies/${slug}`),
+  companyJob: (
+    slug: string,
+    jobSlug: string,
+    preview?: string,
+    headers?: Record<string, string>,
+  ) =>
     get<PublicJobDetail>(
       `/api/v1/public/companies/${slug}/jobs/${jobSlug}${previewQuery(preview)}`,
       headers,
     ),
   singleCompanyPage: () => get<PublicCompanyPage>("/api/v1/public/company"),
-  singleCompanyJob: (jobSlug: string, preview?: string, headers?: Record<string, string>) =>
+  singleCompanyJob: (
+    jobSlug: string,
+    preview?: string,
+    headers?: Record<string, string>,
+  ) =>
     get<PublicJobDetail>(
       `/api/v1/public/company/jobs/${jobSlug}${previewQuery(preview)}`,
       headers,
     ),
   companyPrivacy: (slug: string) =>
     get<PublicPrivacyNotice>(`/api/v1/public/companies/${slug}/privacy`),
-  singlePrivacy: () => get<PublicPrivacyNotice>("/api/v1/public/company/privacy"),
+  singlePrivacy: () =>
+    get<PublicPrivacyNotice>("/api/v1/public/company/privacy"),
 };

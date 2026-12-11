@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { singleCompanyPage, singleCompanyJob, resolveJobView, fetchInstanceInfo } = vi.hoisted(() => ({
+const {
+  singleCompanyPage,
+  singleCompanyJob,
+  resolveJobView,
+  fetchInstanceInfo,
+} = vi.hoisted(() => ({
   singleCompanyPage: vi.fn(),
   singleCompanyJob: vi.fn(),
   resolveJobView: vi.fn(),
@@ -8,10 +13,14 @@ const { singleCompanyPage, singleCompanyJob, resolveJobView, fetchInstanceInfo }
 }));
 
 vi.mock("@/lib/public-api", () => ({
+  // the busy fallback is covered in busy-state.test.tsx
+  orBusy: (work: () => Promise<unknown>) => work(),
+  knownCompany: () => null,
   publicApi: { singleCompanyPage, singleCompanyJob },
   resolveJobView,
   fetchInstanceInfo,
-  demoRobots: (demo: boolean) => (demo ? { robots: { index: false, follow: false } } : {}),
+  demoRobots: (demo: boolean) =>
+    demo ? { robots: { index: false, follow: false } } : {},
 }));
 vi.mock("next/headers", () => ({ headers: vi.fn(), cookies: vi.fn() }));
 vi.mock("next/navigation", () => ({ notFound: vi.fn() }));
@@ -22,7 +31,11 @@ describe("single-mode job page metadata", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     singleCompanyPage.mockResolvedValue({
-      company: { slug: "acme", name: "ACME Ganek", description: "Fictional demo company." },
+      company: {
+        slug: "acme",
+        name: "ACME Ganek",
+        description: "Fictional demo company.",
+      },
       jobs: [],
     });
     resolveJobView.mockResolvedValue({
@@ -52,7 +65,9 @@ describe("single-mode job page metadata", () => {
       searchParams: Promise.resolve({}),
     });
     expect(meta.title).toBe("Site Reliability Engineer - ACME Ganek");
-    expect(meta.description).toBe("Keep the fleet up. Berlin or remote (EU) · Remote · Full-time");
+    expect(meta.description).toBe(
+      "Keep the fleet up. Berlin or remote (EU) · Remote · Full-time",
+    );
   });
 
   it("names the company in the tab when the job is gone", async () => {

@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { singlePrivacy } = vi.hoisted(() => ({ singlePrivacy: vi.fn() }));
 
-vi.mock("@/lib/public-api", () => ({ publicApi: { singlePrivacy } }));
+vi.mock("@/lib/public-api", () => ({
+  publicApi: { singlePrivacy },
+  // the busy fallback is covered in busy-state.test.tsx
+  orBusy: (work: () => Promise<unknown>) => work(),
+  knownCompany: () => null,
+}));
 vi.mock("next/navigation", () => ({ notFound: vi.fn() }));
 
 import { generateMetadata } from "./page";

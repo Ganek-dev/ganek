@@ -2,16 +2,30 @@ import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 
+import { BusyScreen, busyMetadata } from "@/components/BusyScreen";
 import { ApplyCta, HeroApplyCta, StickyApplyBar } from "@/components/ApplyCta";
 import { ApplyForm } from "@/components/ApplyForm";
-import { ApplyNote, HowWeHire, JobGone, JobHero, JobPosting } from "@/components/JobPosting";
+import {
+  ApplyNote,
+  HowWeHire,
+  JobGone,
+  JobHero,
+  JobPosting,
+} from "@/components/JobPosting";
 import { themeStyle } from "@/components/careers";
 import { DemoBanner } from "@/components/DemoBanner";
 import { PreviewBar } from "@/components/PreviewBar";
 import { applyEffort, applyMinutes } from "@/lib/apply-duration";
 import { canonicalMetadata } from "@/lib/careers";
 import { jobMetaDescription } from "@/lib/job-meta";
-import { demoRobots, fetchInstanceInfo, publicApi, resolveJobView } from "@/lib/public-api";
+import {
+  demoRobots,
+  fetchInstanceInfo,
+  knownCompany,
+  orBusy,
+  publicApi,
+  resolveJobView,
+} from "@/lib/public-api";
 import { resolveSource, websiteHostOf } from "@/lib/source";
 import { isPrefetch, shouldCountView, viewHeaders } from "@/lib/views";
 
@@ -26,11 +40,17 @@ interface Props {
 
 const NOINDEX = { robots: { index: false, follow: false } } as const;
 
-export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+async function pageMetadata({
+  params,
+  searchParams,
+}: Props): Promise<Metadata> {
   const [{ jobSlug }, { preview }] = await Promise.all([params, searchParams]);
   const [page, { job, previewing }, { demo }] = await Promise.all([
     publicApi.singleCompanyPage(),
-    resolveJobView((token) => publicApi.singleCompanyJob(jobSlug, token), preview),
+    resolveJobView(
+      (token) => publicApi.singleCompanyJob(jobSlug, token),
+      preview,
+    ),
     fetchInstanceInfo(),
   ]);
   if (!page) return {};
@@ -41,11 +61,13 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     // share cards and search snippets describe the role, not the platform
     description: jobMetaDescription(job, page.company),
     // a preview is noindex and has no public URL yet
-    ...(previewing ? NOINDEX : { ...canonicalMetadata(page.company, job.slug), ...demoRobots(demo) }),
+    ...(previewing
+      ? NOINDEX
+      : { ...canonicalMetadata(page.company, job.slug), ...demoRobots(demo) }),
   };
 }
 
-export default async function SingleModeJobPage({ params, searchParams }: Props) {
+async function SingleModeJobPageBody({ params, searchParams }: Props) {
   const [{ jobSlug }, query, requestHeaders, cookieStore] = await Promise.all([
     params,
     searchParams,
@@ -75,14 +97,21 @@ export default async function SingleModeJobPage({ params, searchParams }: Props)
     ? viewHeaders(source)
     : undefined;
   const [{ job, previewing }, { demo, cvMaxSizeMb }] = await Promise.all([
-    resolveJobView((token) => publicApi.singleCompanyJob(jobSlug, token, view), preview),
+    resolveJobView(
+      (token) => publicApi.singleCompanyJob(jobSlug, token, view),
+      preview,
+    ),
     fetchInstanceInfo(),
   ]);
   if (!job) {
     // screen 27a: job gone, company still live - themed, with a way back
     return (
       <main className="candidate-focus" style={themeStyle(page.company)}>
-        <JobGone company={page.company} jobsHref="/" jobCount={page.jobs.length} />
+        <JobGone
+          company={page.company}
+          jobsHref="/"
+          jobCount={page.jobs.length}
+        />
       </main>
     );
   }
@@ -98,7 +127,9 @@ export default async function SingleModeJobPage({ params, searchParams }: Props)
         company={page.company}
         job={job}
         backHref="/"
-        cta={previewing ? null : <HeroApplyCta effort={applyEffort(applyShape)} />}
+        cta={
+          previewing ? null : <HeroApplyCta effort={applyEffort(applyShape)} />
+        }
       />
       {/* phones: bottom padding keeps the last line clear of the sticky bar */}
       <div
@@ -106,7 +137,11 @@ export default async function SingleModeJobPage({ params, searchParams }: Props)
           previewing ? "pb-10" : "pb-24"
         }`}
       >
-        <JobPosting company={page.company} job={job} jsonLd={!demo && !previewing} />
+        <JobPosting
+          company={page.company}
+          job={job}
+          jsonLd={!demo && !previewing}
+        />
         <HowWeHire
           demo={demo}
           screeningQuestions={job.screening_questions}
@@ -135,7 +170,25 @@ export default async function SingleModeJobPage({ params, searchParams }: Props)
           </>
         )}
       </div>
-      {previewing ? null : <StickyApplyBar minutes={applyMinutes(applyShape)} />}
+      {previewing ? null : (
+        <StickyApplyBar minutes={applyMinutes(applyShape)} />
+      )}
     </main>
+  );
+}
+
+/** A busy backend (429 or 5xx) renders the calm busy state, not the error
+ * frame; the middleware already answered 503 with Retry-After. */
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  return orBusy(
+    () => pageMetadata(props),
+    () => busyMetadata(knownCompany()),
+  );
+}
+
+export default async function SingleModeJobPage(props: Props) {
+  return orBusy(
+    () => SingleModeJobPageBody(props),
+    () => <BusyScreen company={knownCompany()} />,
   );
 }

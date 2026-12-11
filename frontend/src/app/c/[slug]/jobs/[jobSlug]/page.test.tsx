@@ -1,17 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { companyPage, companyJob, resolveJobView, fetchInstanceInfo } = vi.hoisted(() => ({
-  companyPage: vi.fn(),
-  companyJob: vi.fn(),
-  resolveJobView: vi.fn(),
-  fetchInstanceInfo: vi.fn(),
-}));
+const { companyPage, companyJob, resolveJobView, fetchInstanceInfo } =
+  vi.hoisted(() => ({
+    companyPage: vi.fn(),
+    companyJob: vi.fn(),
+    resolveJobView: vi.fn(),
+    fetchInstanceInfo: vi.fn(),
+  }));
 
 vi.mock("@/lib/public-api", () => ({
+  // the busy fallback is covered in busy-state.test.tsx
+  orBusy: (work: () => Promise<unknown>) => work(),
+  knownCompany: () => null,
   publicApi: { companyPage, companyJob },
   resolveJobView,
   fetchInstanceInfo,
-  demoRobots: (demo: boolean) => (demo ? { robots: { index: false, follow: false } } : {}),
+  demoRobots: (demo: boolean) =>
+    demo ? { robots: { index: false, follow: false } } : {},
 }));
 vi.mock("next/headers", () => ({ headers: vi.fn(), cookies: vi.fn() }));
 vi.mock("next/navigation", () => ({ notFound: vi.fn() }));
@@ -31,14 +36,19 @@ const job = {
   tags: [],
   published_at: null,
   closes_at: null,
-  description_md: "## About the role\n\nYou own the services behind our fleet telemetry.\n",
+  description_md:
+    "## About the role\n\nYou own the services behind our fleet telemetry.\n",
 };
 
 describe("company job page metadata", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     companyPage.mockResolvedValue({
-      company: { slug: "acme", name: "ACME Ganek", description: "Fictional demo company." },
+      company: {
+        slug: "acme",
+        name: "ACME Ganek",
+        description: "Fictional demo company.",
+      },
       jobs: [],
     });
     resolveJobView.mockResolvedValue({ job, previewing: false });
@@ -47,7 +57,10 @@ describe("company job page metadata", () => {
 
   it("describes the job, not the platform, for search and share previews", async () => {
     const meta = await generateMetadata({
-      params: Promise.resolve({ slug: "acme", jobSlug: "backend-engineer-python" }),
+      params: Promise.resolve({
+        slug: "acme",
+        jobSlug: "backend-engineer-python",
+      }),
       searchParams: Promise.resolve({}),
     });
     expect(meta.title).toBe("Backend Engineer (Python) - ACME Ganek");
@@ -58,11 +71,18 @@ describe("company job page metadata", () => {
 
   it("names the custom domain as the canonical URL once verified", async () => {
     companyPage.mockResolvedValue({
-      company: { slug: "acme", name: "ACME Ganek", careers_url: "https://careers.acme.com" },
+      company: {
+        slug: "acme",
+        name: "ACME Ganek",
+        careers_url: "https://careers.acme.com",
+      },
       jobs: [],
     });
     const meta = await generateMetadata({
-      params: Promise.resolve({ slug: "acme", jobSlug: "backend-engineer-python" }),
+      params: Promise.resolve({
+        slug: "acme",
+        jobSlug: "backend-engineer-python",
+      }),
       searchParams: Promise.resolve({}),
     });
     expect(meta.alternates?.canonical).toBe(
@@ -72,12 +92,19 @@ describe("company job page metadata", () => {
 
   it("gives a preview no canonical URL", async () => {
     companyPage.mockResolvedValue({
-      company: { slug: "acme", name: "ACME Ganek", careers_url: "https://careers.acme.com" },
+      company: {
+        slug: "acme",
+        name: "ACME Ganek",
+        careers_url: "https://careers.acme.com",
+      },
       jobs: [],
     });
     resolveJobView.mockResolvedValue({ job, previewing: true });
     const meta = await generateMetadata({
-      params: Promise.resolve({ slug: "acme", jobSlug: "backend-engineer-python" }),
+      params: Promise.resolve({
+        slug: "acme",
+        jobSlug: "backend-engineer-python",
+      }),
       searchParams: Promise.resolve({ preview: "tok" }),
     });
     expect(meta.alternates).toBeUndefined();
