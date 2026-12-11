@@ -11,6 +11,13 @@
   --sl-color-accent-high: #2a0a55;
 }
 
+/* Home cards: every icon in the one accent instead of Starlight's rotating
+   orange, purple, green, red and blue. */
+.card {
+  --sl-card-border: var(--sl-color-accent);
+  --sl-card-bg: var(--sl-color-accent-low);
+}
+
 /* Tables: long code values (env var names, URLs) may break anywhere, so a
    table fits its column instead of hiding text behind a horizontal scroll.
    A first column that names things in code (GANEK_SECRET_KEY) keeps room

@@ -20,6 +20,17 @@ const ORDER = [
   "ai-act-statement.md",
 ];
 
+// Sidebar labels: the H1s are long and wrap to two lines in the sidebar.
+const LABELS = {
+  "README.md": "Overview",
+  "self-hosting-gdpr-guide.md": "GDPR guide",
+  "dpia-template.md": "DPIA template",
+  "records-of-processing-template.md": "Art. 30 records",
+  "breach-runbook.md": "Breach runbook",
+  "telemetry-legitimate-interests.md": "Telemetry LIA",
+  "ai-act-statement.md": "AI Act statement",
+};
+
 function route(file) {
   return file === "README.md" ? "/compliance/" : `/compliance/${basename(file, ".md")}/`;
 }
@@ -42,7 +53,7 @@ for (const file of files) {
     "---",
     `title: ${JSON.stringify(title)}`,
     `editUrl: https://github.com/Ganek-dev/ganek/edit/main/docs/compliance/${file}`,
-    `sidebar: { order: ${order === -1 ? 99 : order}${file === "README.md" ? ', label: "Overview"' : ""} }`,
+    `sidebar: { order: ${order === -1 ? 99 : order}${LABELS[file] ? `, label: ${JSON.stringify(LABELS[file])}` : ""} }`,
     "---",
     "",
   ].join("\n");

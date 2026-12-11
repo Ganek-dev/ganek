@@ -1,7 +1,7 @@
 # AI Act statement
 
 > For vendor-assessment and procurement questionnaires. Describes upstream
-> Ganek as shipped; not legal advice - see the [pack README](README.md).
+> Ganek as shipped; not legal advice - see the [pack overview](README.md).
 
 **Ganek does not contain an AI system.** Employment and recruitment tools
 are a headline category of the EU AI Act (Annex III high-risk), so the
