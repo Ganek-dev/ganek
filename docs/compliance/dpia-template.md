@@ -115,16 +115,29 @@ hosting/email choices.}`
 Assess likelihood and severity (`low / medium / high`) for your deployment;
 the mitigation column states what Ganek already does - add your own.
 
-| # | Risk to candidates | Mitigations in place | L | S | Residual |
-|---|---|---|---|---|---|
-| 1 | Unfair inference from integrity telemetry (a flagged event read as cheating) | Flags are informational only, reviewed by humans seeing the full context; complete prior disclosure at the gate; no auto-consequences; [LIA](telemetry-legitimate-interests.md) | `{}` | `{}` | `{}` |
-| 2 | Assessment reduced to the score (de-facto automated rejection) | No auto-reject/filter/sort-cutoff in product; full application always displayed; pass-lines are visualization only; staff training `{yours}` | `{}` | `{}` | `{}` |
-| 3 | Leaked candidate link (quiz/status/interview token) | Links are single-purpose signed tokens; status links expire in 30 days; no bulk PII behind any candidate link (DSAR is admin-mediated); tokens scrubbed from access logs; HTTPS `{confirm}` | `{}` | `{}` | `{}` |
-| 4 | Breach of hiring data (DB, CV bucket, backups) | Tenancy isolation, RBAC, argon2 password hashing, encrypted 2FA secrets, rate limiting, hardening checklist applied `{confirm}`, storage-layer encryption `{confirm}`, [breach runbook](breach-runbook.md) | `{}` | `{}` | `{}` |
-| 5 | Sensitive data volunteered in CV/message being used | Form guidance asks candidates to omit it; not copied into notes (policy `{confirm}`); weighed for nothing; erased with the application | `{}` | `{}` | `{}` |
-| 6 | Interview invite by email (name, email, time) to the candidate and the interviewer | No third-country leg; a cancel notice goes to the interviewer on erasure of a booked future interview; disclosed at booking | `{}` | `{}` | `{}` |
-| 7 | Data kept longer than justified | Automatic decision-anchored purge, notice states the window, no silent off switch; backups rotation ≤ window `{confirm}` | `{}` | `{}` | `{}` |
-| 8 | Candidate unable to exercise rights | Status page carries request routes with 14-day task deadline; export/erase/rectify are one-click admin actions; one-month response tracked `{your process}` | `{}` | `{}` | `{}` |
+| # | Risk to candidates | Mitigations in place |
+|---|---|---|
+| 1 | Unfair inference from integrity telemetry (a flagged event read as cheating) | Flags are informational only, reviewed by humans seeing the full context; complete prior disclosure at the gate; no auto-consequences; [LIA](telemetry-legitimate-interests.md) |
+| 2 | Assessment reduced to the score (de-facto automated rejection) | No auto-reject/filter/sort-cutoff in product; full application always displayed; pass-lines are visualization only; staff training `{yours}` |
+| 3 | Leaked candidate link (quiz/status/interview token) | Links are single-purpose signed tokens; status links expire in 30 days; no bulk PII behind any candidate link (DSAR is admin-mediated); tokens scrubbed from access logs; HTTPS `{confirm}` |
+| 4 | Breach of hiring data (DB, CV bucket, backups) | Tenancy isolation, RBAC, argon2 password hashing, encrypted 2FA secrets, rate limiting, hardening checklist applied `{confirm}`, storage-layer encryption `{confirm}`, [breach runbook](breach-runbook.md) |
+| 5 | Sensitive data volunteered in CV/message being used | Form guidance asks candidates to omit it; not copied into notes (policy `{confirm}`); weighed for nothing; erased with the application |
+| 6 | Interview invite by email (name, email, time) to the candidate and the interviewer | No third-country leg; a cancel notice goes to the interviewer on erasure of a booked future interview; disclosed at booking |
+| 7 | Data kept longer than justified | Automatic decision-anchored purge, notice states the window, no silent off switch; backups rotation ≤ window `{confirm}` |
+| 8 | Candidate unable to exercise rights | Status page carries request routes with 14-day task deadline; export/erase/rectify are one-click admin actions; one-month response tracked `{your process}` |
+
+Your assessment of each risk above, by number:
+
+| # | Risk | Likelihood | Severity | Residual |
+|---|---|---|---|---|
+| 1 | Telemetry inference | `{}` | `{}` | `{}` |
+| 2 | Score as rejection | `{}` | `{}` | `{}` |
+| 3 | Leaked link | `{}` | `{}` | `{}` |
+| 4 | Data breach | `{}` | `{}` | `{}` |
+| 5 | Volunteered sensitive data | `{}` | `{}` | `{}` |
+| 6 | Interview invite email | `{}` | `{}` | `{}` |
+| 7 | Over-retention | `{}` | `{}` | `{}` |
+| 8 | Rights not exercised | `{}` | `{}` | `{}` |
 
 `{Add deployment-specific risks: your hosting jurisdiction, additional
 integrations, staff access from outside the EU, …}`

@@ -10,3 +10,31 @@
   --sl-color-accent: #6a0fd9;
   --sl-color-accent-high: #2a0a55;
 }
+
+/* Tables: long code values (env var names, URLs) may break anywhere, so a
+   table fits its column instead of hiding text behind a horizontal scroll.
+   A first column that names things in code (GANEK_SECRET_KEY) keeps room
+   for a whole name. Starlight already makes tables display:block and
+   overflow:auto; when one is still wider than the column, an edge shadow
+   says there is more to scroll. The cover layers scroll with the content
+   (local) and hide the shadow at each end. */
+.sl-markdown-content td code {
+  overflow-wrap: anywhere;
+}
+.sl-markdown-content td:first-child:has(code) {
+  min-width: 9rem;
+}
+.sl-markdown-content table:not(:where(.not-content *)) {
+  --table-cue: color-mix(in srgb, var(--sl-color-white) 45%, transparent);
+  background:
+    linear-gradient(var(--sl-color-bg), var(--sl-color-bg)) left / 1.5rem 100% no-repeat local,
+    linear-gradient(var(--sl-color-bg), var(--sl-color-bg)) right / 1.5rem 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, var(--table-cue), transparent) left / 1rem 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--table-cue), transparent) right / 1rem 100% no-repeat scroll;
+  background-color: var(--sl-color-bg);
+}
+@media (max-width: 50rem) {
+  .sl-markdown-content :is(th, td):not(:where(.not-content *)) {
+    padding-inline: 0.5rem;
+  }
+}
