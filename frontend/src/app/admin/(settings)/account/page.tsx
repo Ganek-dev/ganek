@@ -299,7 +299,7 @@ function AccountContent() {
                   </p>
                 ) : null}
                 {done ? (
-                  <p className="mb-2 text-sm text-emerald-700 dark:text-emerald-400">
+                  <p className="mb-2 text-sm text-ok">
                     {t("account.passwordChanged")}
                   </p>
                 ) : null}

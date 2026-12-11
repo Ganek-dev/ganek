@@ -215,8 +215,8 @@ describe("score strip marks", () => {
     const chips = readFileSync(join(SRC, "components", "ApplicantChips.tsx"), "utf8");
     const block = chips.match(/export const SCORE_SEGMENT = \{([^}]*)\}/);
     expect(block).not.toBeNull();
-    expect(block![1]).toMatch(/correct:\s*"bg-emerald-600 dark:bg-emerald-400"/);
-    expect(block![1]).toMatch(/wrong:\s*"score-hatch bg-red-800 dark:bg-red-600"/);
+    expect(block![1]).toMatch(/correct:\s*"bg-ok"/);
+    expect(block![1]).toMatch(/wrong:\s*"score-hatch bg-danger"/);
     expect(block![1]).toMatch(/timeout:\s*"border border-g500"/);
   });
 });

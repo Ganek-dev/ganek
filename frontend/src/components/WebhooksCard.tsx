@@ -91,7 +91,7 @@ function formatWhen(value: string, intlLocale: string): string {
 
 const STATUS_TONE: Record<DeliveryStatus, string> = {
   queued: "text-g500",
-  delivered: "text-emerald-700 dark:text-emerald-300",
+  delivered: "text-ok",
   failed: "text-danger",
 };
 
@@ -723,7 +723,7 @@ export function WebhooksCard() {
                         ref={confirmRef}
                         type="button"
                         onClick={() => void handleRemove(hook.id)}
-                        className={`${rowBtn} bg-red-600 px-2.5 font-semibold text-white hover:bg-red-700`}
+                        className={`${rowBtn} bg-danger px-2.5 font-semibold text-surface hover:brightness-[0.94]`}
                       >
                         {t("webhooks.removeConfirm")}
                       </button>
@@ -744,7 +744,7 @@ export function WebhooksCard() {
                       type="button"
                       aria-label={t("webhooks.removeName", { name: hook.name })}
                       onClick={() => openConfirm(hook.id, "remove")}
-                      className={`${rowBtn} border border-edge px-2.5 text-g700 hover:border-red-400 hover:text-red-600`}
+                      className={`${rowBtn} border border-edge px-2.5 text-g700 hover:border-danger hover:text-danger`}
                     >
                       {t("webhooks.remove")}
                     </button>

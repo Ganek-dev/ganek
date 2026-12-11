@@ -39,9 +39,9 @@ export function ScreeningAnswers({ answers }: { answers: ScreeningAnswer[] }) {
             <li key={answer.question_id} className="flex items-start gap-3 py-2.5">
               <span className="mt-0.5 shrink-0" aria-hidden>
                 {answer.match === false ? (
-                  <CircleAlert className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                  <CircleAlert className="h-4 w-4 text-warn" />
                 ) : answer.match === true ? (
-                  <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                  <Check className="h-4 w-4 text-ok" />
                 ) : (
                   <span className="block h-4 w-4" />
                 )}
@@ -52,7 +52,7 @@ export function ScreeningAnswers({ answers }: { answers: ScreeningAnswer[] }) {
                   {describe(answer)}
                 </p>
                 {answer.match === false ? (
-                  <p className="mt-0.5 text-[12.5px] text-amber-700 dark:text-amber-400">
+                  <p className="mt-0.5 text-[12.5px] text-warn">
                     <span className="font-medium">Mismatch</span>
                     {" · "}Preferred: {preferredLabel(answer)}
                   </p>

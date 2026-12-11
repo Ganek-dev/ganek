@@ -95,11 +95,11 @@ function ReadoutRow({ ok, children }: { ok: boolean; children: ReactNode }) {
   return (
     <li
       className={`flex items-start gap-1.5 ${
-        ok ? "text-g700" : "text-amber-700 dark:text-amber-300"
+        ok ? "text-g700" : "text-warn"
       }`}
     >
       {ok ? (
-        <Check aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
+        <Check aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ok" />
       ) : (
         <TriangleAlert aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
       )}
@@ -371,7 +371,7 @@ export default function BrandingPage() {
         </p>
       ) : null}
       {notice ? (
-        <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">
+        <p role="status" className="text-sm text-ok">
           {notice}
         </p>
       ) : null}
@@ -406,7 +406,7 @@ export default function BrandingPage() {
                   type="button"
                   disabled={logoBusy}
                   onClick={removeLogo}
-                  className="inline-flex h-8 items-center rounded-md px-2 text-[13px] font-medium text-red-600 hover:bg-muted-fill disabled:opacity-50 dark:text-red-400"
+                  className="inline-flex h-8 items-center rounded-md px-2 text-[13px] font-medium text-danger hover:bg-muted-fill disabled:opacity-50"
                 >
                   {t("branding.remove")}
                 </button>
@@ -601,7 +601,7 @@ export default function BrandingPage() {
               ) : null}
               {dirty ? (
                 <>
-                  <span className="text-[12.5px] font-medium text-amber-700 dark:text-amber-300">
+                  <span className="text-[12.5px] font-medium text-warn">
                     {t("branding.unsaved")}
                   </span>
                   <button

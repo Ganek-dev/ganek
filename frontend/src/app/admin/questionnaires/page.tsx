@@ -68,15 +68,15 @@ function MixBar({ item }: { item: QuestionnaireListOut }) {
       className="flex h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-muted-fill"
     >
       <span
-        className="block bg-emerald-200 dark:bg-emerald-900"
+        className="block bg-ok/40"
         style={{ width: `${(item.easy_count / total) * 100}%` }}
       />
       <span
-        className="block bg-amber-200 dark:bg-amber-900"
+        className="block bg-warn/40"
         style={{ width: `${(item.medium_count / total) * 100}%` }}
       />
       <span
-        className="block bg-red-200 dark:bg-red-900"
+        className="block bg-danger/40"
         style={{ width: `${(item.hard_count / total) * 100}%` }}
       />
     </span>
@@ -90,7 +90,7 @@ function ContentsLine({ item }: { item: QuestionnaireListOut }) {
   const active = item.active_count;
   if (active === 0) {
     return (
-      <span className="font-mono text-[11.5px] text-amber-700 dark:text-amber-400">
+      <span className="font-mono text-[11.5px] text-warn">
         Empty - add questions
       </span>
     );

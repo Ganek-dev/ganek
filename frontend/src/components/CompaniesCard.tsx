@@ -121,7 +121,7 @@ export function CompaniesCard({
                     type="button"
                     disabled={busy}
                     onClick={() => void leave(seat)}
-                    className="inline-flex h-8 items-center rounded-md bg-red-600 px-3 text-[13px] font-medium text-white hover:brightness-[0.94] disabled:opacity-50"
+                    className="inline-flex h-8 items-center rounded-md bg-danger px-3 text-[13px] font-medium text-surface hover:brightness-[0.94] disabled:opacity-50"
                   >
                     <BusyLabel busy={busy}>{t("companies.leaveCompany", { name: seat.name })}</BusyLabel>
                   </button>

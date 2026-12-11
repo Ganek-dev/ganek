@@ -100,7 +100,7 @@ function MatchLine({
         {shape.easy} easy · {shape.medium} medium · {shape.hard} hard
       </p>
       {match.total < wanted ? (
-        <p className="text-xs leading-[18px] text-amber-700 dark:text-amber-400">
+        <p className="text-xs leading-[18px] text-warn">
           Only {match.total} match, fewer than the {wanted} asked for: every candidate gets the
           same {match.total}. Add tags or allow more levels for a bigger pool.
         </p>
@@ -713,7 +713,7 @@ export function JobForm({
           <p
             id="location-policy-hint"
             role="status"
-            className="-mt-2 text-[12.5px] leading-[18px] text-amber-700 dark:text-amber-300"
+            className="-mt-2 text-[12.5px] leading-[18px] text-warn"
           >
             {policyHint}
           </p>
@@ -900,7 +900,7 @@ export function JobForm({
                 <span
                   id="closes-past-hint"
                   role="status"
-                  className="text-xs leading-[18px] text-amber-700 dark:text-amber-300"
+                  className="text-xs leading-[18px] text-warn"
                 >
                   This day has already passed. Search engines treat the posting as expired, and
                   with automatic close on the job closes within the hour.
@@ -1083,15 +1083,15 @@ export function JobForm({
                     <>
                       <div className="mt-2 flex h-1.5 overflow-hidden rounded-full">
                         <span
-                          className="block bg-emerald-200 dark:bg-emerald-900"
+                          className="block bg-ok/40"
                           style={{ width: `${(attachedMix.easy / attachedMix.total) * 100}%` }}
                         />
                         <span
-                          className="block bg-amber-200 dark:bg-amber-900"
+                          className="block bg-warn/40"
                           style={{ width: `${(attachedMix.medium / attachedMix.total) * 100}%` }}
                         />
                         <span
-                          className="block bg-red-200 dark:bg-red-900"
+                          className="block bg-danger/40"
                           style={{ width: `${(attachedMix.hard / attachedMix.total) * 100}%` }}
                         />
                       </div>
@@ -1101,7 +1101,7 @@ export function JobForm({
                       </p>
                     </>
                   ) : (
-                    <p className="mt-2 font-mono text-[11px] text-amber-700 dark:text-amber-400">
+                    <p className="mt-2 font-mono text-[11px] text-warn">
                       empty questionnaire - no quiz will be served until it has questions
                     </p>
                   )}
@@ -1124,7 +1124,7 @@ export function JobForm({
                     <button
                       type="button"
                       onClick={() => setQuestionnaireId(null)}
-                      className="inline-flex h-7 items-center rounded-sm px-2.5 text-[12.5px] font-medium text-g500 hover:bg-muted-fill hover:text-red-600 dark:hover:text-red-400"
+                      className="inline-flex h-7 items-center rounded-sm px-2.5 text-[12.5px] font-medium text-g500 hover:bg-muted-fill hover:text-danger"
                     >
                       Detach
                     </button>
@@ -1275,7 +1275,7 @@ export function JobForm({
                         Could not count matching questions right now.
                       </p>
                     ) : match.total === 0 ? (
-                      <p className="text-xs leading-[18px] text-amber-700 dark:text-amber-400">
+                      <p className="text-xs leading-[18px] text-warn">
                         No questions match these tags and levels - no quiz would be served. Add
                         tags or allow more levels.
                       </p>

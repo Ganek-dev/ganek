@@ -37,8 +37,8 @@ export const CHIP_TONE = {
  * globals.css), timed out is a hollow outline. Fills and the outline clear
  * 3:1 on --surface in both themes, and correct and wrong differ in lightness. */
 export const SCORE_SEGMENT = {
-  correct: "bg-emerald-600 dark:bg-emerald-400",
-  wrong: "score-hatch bg-red-800 dark:bg-red-600",
+  correct: "bg-ok",
+  wrong: "score-hatch bg-danger",
   timeout: "border border-g500",
 } as const;
 

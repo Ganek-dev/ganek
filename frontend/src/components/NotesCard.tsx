@@ -53,7 +53,7 @@ function NoteRow({
             type="button"
             aria-label="Delete note"
             onClick={() => setConfirming(true)}
-            className="shrink-0 text-[oklch(0.40_0.090_250)]/60 hover:text-red-600 dark:text-[oklch(0.88_0.04_250)]/60 dark:hover:text-red-400"
+            className="shrink-0 text-[oklch(0.40_0.090_250)]/60 hover:text-danger dark:text-[oklch(0.88_0.04_250)]/60"
           >
             <X aria-hidden className="h-3.5 w-3.5" />
           </button>
@@ -70,7 +70,7 @@ function NoteRow({
               type="button"
               disabled={busy}
               onClick={confirmDelete}
-              className="font-semibold text-red-600 hover:underline disabled:opacity-50 dark:text-red-400"
+              className="font-semibold text-danger hover:underline disabled:opacity-50"
             >
               Yes
             </button>

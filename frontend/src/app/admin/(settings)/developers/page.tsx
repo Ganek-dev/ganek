@@ -143,7 +143,7 @@ export default function DevelopersPage() {
           {t("developers.apiDescription")}
         </p>
         <div className="mt-3 flex items-center gap-2">
-          <span className="inline-flex h-6 items-center rounded-md bg-emerald-100 px-2 font-mono text-[11px] font-bold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+          <span className="inline-flex h-6 items-center rounded-md bg-ok-soft px-2 font-mono text-[11px] font-bold text-ok">
             GET
           </span>
           <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-g700">

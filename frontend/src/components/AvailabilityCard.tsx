@@ -336,7 +336,7 @@ export function AvailabilityCard({ headingLevel = 2 }: { headingLevel?: 2 | 3 } 
           </p>
         ) : null}
         {saved ? (
-          <p className="mb-2 text-sm text-emerald-700 dark:text-emerald-400">{t("availability.saved")}</p>
+          <p className="mb-2 text-sm text-ok">{t("availability.saved")}</p>
         ) : null}
         <button
           aria-busy={saving || undefined}

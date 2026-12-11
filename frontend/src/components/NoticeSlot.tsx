@@ -41,7 +41,7 @@ function writeDismissed(ids: string[]): void {
 
 const TONE = {
   strong:
-    "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200",
+    "border-warn/30 bg-warn-soft text-warn",
   quiet: "border-edge bg-surface text-g700",
 } as const;
 

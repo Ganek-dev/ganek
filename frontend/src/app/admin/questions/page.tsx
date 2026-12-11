@@ -701,7 +701,7 @@ function BulkActionBar({
       {flash ? (
         <span
           role="status"
-          className="inline-flex items-center gap-1.5 text-[12.5px] text-emerald-700 dark:text-emerald-400"
+          className="inline-flex items-center gap-1.5 text-[12.5px] text-ok"
         >
           <Check aria-hidden className="h-3.5 w-3.5" />
           {flash.text}
@@ -831,7 +831,7 @@ function CalibrationNote({ stats, difficulty }: { stats?: QuestionStats; difficu
       {stats.hint ? (
         <span
           title={title}
-          className="inline-flex h-4 items-center rounded-full border border-amber-200 bg-amber-50 px-1.5 font-sans text-[11px] font-medium text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300"
+          className="inline-flex h-4 items-center rounded-full border border-warn/30 bg-warn-soft px-1.5 font-sans text-[11px] font-medium text-warn"
         >
           looks {stats.hint}
         </span>
@@ -944,7 +944,7 @@ function QuestionDetail({
               key={key}
               className={`flex items-start gap-2.5 rounded-md border px-3 py-2 ${
                 correct
-                  ? "border-emerald-300 bg-emerald-50 dark:border-emerald-500/40 dark:bg-emerald-500/10"
+                  ? "border-ok/30 bg-ok-soft"
                   : "border-edge"
               }`}
             >
@@ -955,7 +955,7 @@ function QuestionDetail({
                 <ReactMarkdown components={inlineMd}>{question.options[key]}</ReactMarkdown>
               </span>
               {correct ? (
-                <span className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-emerald-700 dark:text-emerald-300">
+                <span className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-ok">
                   <Check aria-hidden className="h-3.5 w-3.5" />
                   Correct
                 </span>

@@ -201,7 +201,7 @@ function BillingSettings() {
         <div
           role="status"
           data-testid="billing-past-due"
-          className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300"
+          className="flex items-start gap-3 rounded-lg border border-warn/30 bg-warn-soft p-4 text-warn"
         >
           <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
           <div className="space-y-2">

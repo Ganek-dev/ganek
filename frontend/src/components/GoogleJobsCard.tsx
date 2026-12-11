@@ -157,9 +157,9 @@ function Markup({ jsonLd, checks }: { jsonLd: JobPostingJsonLd; checks: JobPosti
     <div className="space-y-3">
       <div className="flex items-start gap-2">
         {complete ? (
-          <Check aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <Check aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-ok" />
         ) : (
-          <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+          <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-warn" />
         )}
         <p className="text-[13.5px] font-medium">
           {requiredOk} of {required.length} required, {recommendedOk} of {recommended.length}{" "}

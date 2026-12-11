@@ -484,7 +484,7 @@ export function EmailTemplateEditor({
                 setConfirmingDiscard(false);
                 onCancel();
               }}
-              className="inline-flex h-8 items-center rounded-md bg-red-600 px-3.5 text-[13px] font-semibold text-white hover:brightness-[0.94]"
+              className="inline-flex h-8 items-center rounded-md bg-danger px-3.5 text-[13px] font-semibold text-surface hover:brightness-[0.94]"
             >
               {t("emails.discard")}
             </button>

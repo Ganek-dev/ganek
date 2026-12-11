@@ -70,7 +70,7 @@ export function EmailDeliveryCard() {
             role="status"
             className={`text-[12.5px] ${
               testResult.ok
-                ? "text-emerald-700 dark:text-emerald-400"
+                ? "text-ok"
                 : "text-danger"
             }`}
           >

@@ -376,7 +376,7 @@ export default function IntegrityReviewPage() {
             </span>
           ) : null}
           {integrity.reissue_requested ? (
-            <span className="inline-flex h-6 items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 text-[11.5px] font-medium text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
+            <span className="inline-flex h-6 items-center rounded-full border border-warn/30 bg-warn-soft px-2.5 text-[11.5px] font-medium text-warn">
               candidate requested a new link
             </span>
           ) : null}
@@ -418,7 +418,7 @@ export default function IntegrityReviewPage() {
       {notice ? (
         <p
           role="status"
-          className="text-sm text-emerald-700 dark:text-emerald-400"
+          className="text-sm text-ok"
         >
           {notice}
         </p>

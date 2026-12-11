@@ -215,7 +215,7 @@ export default function PrivacySettingsPage() {
           {contactMissing ? (
             <p
               id="privacy-contact-missing"
-              className="mt-1.5 flex items-start gap-1.5 text-[12.5px] leading-[18px] text-amber-700 dark:text-amber-400"
+              className="mt-1.5 flex items-start gap-1.5 text-[12.5px] leading-[18px] text-warn"
             >
               <AlertTriangle aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               {t("privacy.contactMissing")}

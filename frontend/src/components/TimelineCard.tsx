@@ -37,9 +37,9 @@ const DOT: Record<Tone, string> = {
   stage: "bg-accent",
   quiz: "bg-g500",
   note: "bg-blue-500",
-  sent: "bg-emerald-500",
-  waiting: "bg-amber-500",
-  failed: "bg-red-500",
+  sent: "bg-ok",
+  waiting: "bg-warn",
+  failed: "bg-danger",
   neutral: "bg-g300",
 };
 

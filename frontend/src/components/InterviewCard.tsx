@@ -410,7 +410,7 @@ export function InterviewCard({
               <button
                 type="button"
                 onClick={cancel}
-                className="font-semibold text-red-600 hover:underline dark:text-red-400"
+                className="font-semibold text-danger hover:underline"
               >
                 Yes, cancel
               </button>
@@ -426,7 +426,7 @@ export function InterviewCard({
             <button
               type="button"
               onClick={() => setConfirmingCancel(true)}
-              className="text-[12px] text-g500 hover:text-red-600 hover:underline dark:hover:text-red-400"
+              className="text-[12px] text-g500 hover:text-danger hover:underline"
             >
               Cancel interview
             </button>
