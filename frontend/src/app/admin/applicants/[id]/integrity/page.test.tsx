@@ -509,7 +509,7 @@ describe("IntegrityReviewPage", () => {
     );
     render(<IntegrityReviewPage />);
     expect(
-      await screen.findByText("Quiz pending - nothing recorded yet"),
+      await screen.findByText("Quiz not started - nothing recorded yet"),
     ).toBeInTheDocument();
     expect(
       screen.queryByLabelText("Recorded in this attempt"),

@@ -43,6 +43,7 @@ import {
   viewsEmptyState,
 } from "@/lib/job-metrics";
 import { type PlanLimit } from "@/lib/plan-limit";
+import { jobQuizStateLabel, QUIZ_STATE_COPY } from "@/lib/quiz-state";
 import { sourceLabel, sourceRawKey } from "@/lib/source";
 import { relativeTime } from "@/lib/time";
 
@@ -118,7 +119,8 @@ function Tile({
 function quizTile(job: JobOut, stats: JobStats): { value: string; hint: string } {
   const { attempts_started: started, attempts_completed: completed, median_score } = stats.quiz;
   if (started === 0) {
-    return { value: "-", hint: job.quiz_config.enabled ? "no attempts yet" : "assessment off" };
+    // the same words as the Assessment card's chip, so one job reads one state
+    return { value: "-", hint: jobQuizStateLabel(job) ?? QUIZ_STATE_COPY.job.noAttempts };
   }
   const median = median_score === null ? "" : ` · median ${Math.round(median_score * 100)}%`;
   return {

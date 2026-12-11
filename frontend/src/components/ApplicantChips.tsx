@@ -1,4 +1,5 @@
 import type { ApplicationStage, QuizResult, ScreeningAnswer } from "@/lib/api";
+import { QUIZ_STATE_COPY } from "@/lib/quiz-state";
 import { STAGE_LABELS } from "@/lib/stages";
 
 /** Chip tones, the score chip and the stage pill shared by the applicant
@@ -73,7 +74,7 @@ export function ScoreChip({
     return (
       <span
         role="img"
-        aria-label="Quiz not finished"
+        aria-label={QUIZ_STATE_COPY.applicant.unscored}
         className={`inline-flex h-[22px] items-center rounded-full px-2 font-mono text-xs ${CHIP_TONE.muted.chip}`}
       >
         -

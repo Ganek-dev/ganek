@@ -17,7 +17,7 @@ describe("ChipLegend", () => {
     await user.click(trigger);
     expect(trigger).toHaveAttribute("aria-expanded", "true");
     const panel = screen.getByRole("group", { name: "What the chips mean" });
-    for (const term of ["Score", "Flag", "Mismatch", "Waiting (-)"]) {
+    for (const term of ["Score", "Flag", "Mismatch", "Not finished (-)"]) {
       expect(panel).toHaveTextContent(term);
     }
     expect(panel).toHaveTextContent("there is no pass line");
