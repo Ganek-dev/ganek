@@ -17,8 +17,11 @@ Ganek ships as a Docker Compose stack: a FastAPI backend, a Next.js frontend, a 
 ```bash
 git clone https://github.com/ganek-dev/ganek && cd ganek
 cp .env.example .env        # edit as needed, see Configuration
+sed -i.bak "s/^GANEK_SECRET_KEY=.*/GANEK_SECRET_KEY=$(openssl rand -hex 32)/" .env && rm .env.bak
 docker compose up
 ```
+
+The `sed` line replaces the placeholder `GANEK_SECRET_KEY` in `.env` with a random one. Ganek will not start while that key is empty or still the `change-me` placeholder: the backend and worker exit with an error that names the variable. Generate a secret with `openssl rand -hex 32` and paste it in by hand if you prefer.
 
 On the first start the `migrate` service applies the database migrations and seeds the open question bank, then the app comes up. Open <http://localhost:3000> and follow the setup wizard: it creates your company and the first admin account.
 

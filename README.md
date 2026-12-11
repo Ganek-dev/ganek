@@ -40,6 +40,8 @@ The company deploying Ganek is the data controller for its candidates. Ganek shi
 ```bash
 git clone https://github.com/ganek-dev/ganek && cd ganek
 cp .env.example .env        # edit as needed
+# a real signing secret: Ganek will not start on the placeholder
+sed -i.bak "s/^GANEK_SECRET_KEY=.*/GANEK_SECRET_KEY=$(openssl rand -hex 32)/" .env && rm .env.bak
 docker compose up
 # open http://localhost:3000 and follow the setup wizard
 ```

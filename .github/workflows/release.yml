@@ -81,6 +81,8 @@ jobs:
       - name: Boot the built images
         run: |
           cp .env.example .env
+          # the app refuses to boot on the .env.example placeholder secret
+          sed -i "s/^GANEK_SECRET_KEY=.*/GANEK_SECRET_KEY=$(openssl rand -hex 32)/" .env
           # migrate gets NO ./questions mount here: the smoke proves the image
           # seeds the bank on its own (image-only deployments have no checkout)
           cat > compose.release-smoke.yml <<EOF

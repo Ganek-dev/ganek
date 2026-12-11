@@ -22,7 +22,7 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy.pool import NullPool
 
 from app.core import urls
-from app.core.config import settings
+from app.core.config import require_real_secret_key, settings
 from app.core.logcfg import configure_logging
 from app.core.observability import init_sentry
 from app.core.security import create_interview_token, create_quiz_token
@@ -66,6 +66,8 @@ async def startup(ctx: dict[str, Any]) -> None:
     # after arq applied its own logging config: same format and handler as the API
     configure_logging(json_logs=settings.log_format == "json", level=settings.log_level)
     init_sentry(dsn=settings.sentry_dsn, component="worker")
+    # same rule as the API: a placeholder secret never runs anything
+    require_real_secret_key(settings.secret_key)
     engine = create_async_engine(settings.database_url, poolclass=NullPool)
     ctx["engine"] = engine
     ctx["session_factory"] = async_sessionmaker(engine, expire_on_commit=False)
