@@ -314,7 +314,7 @@ export function ApiKeysCard() {
                   {key.scope}
                 </span>
                 <span
-                  className={`ml-auto font-mono text-[11px] ${overlap ? "text-amber-700 dark:text-amber-300" : "text-g500"}`}
+                  className={`ml-auto font-mono text-[11px] ${overlap ? "text-warn" : "text-g500"}`}
                 >
                   {overlap && key.revoked_at
                     ? t("apiKeys.stopsOn", { date: formatWhen(key.revoked_at) })
@@ -346,7 +346,7 @@ export function ApiKeysCard() {
                       ref={confirmRef}
                       type="button"
                       onClick={() => void handleRevoke(key.id)}
-                      className={`${rowBtn} bg-red-600 px-2.5 font-semibold text-white hover:bg-red-700`}
+                      className={`${rowBtn} bg-danger px-2.5 font-semibold text-surface hover:brightness-[0.94]`}
                     >
                       {t("apiKeys.revokeConfirm")}
                     </button>
@@ -367,7 +367,7 @@ export function ApiKeysCard() {
                     type="button"
                     aria-label={t("apiKeys.revokeName", { name: key.name })}
                     onClick={() => openConfirm(key.id)}
-                    className={`${rowBtn} border border-edge px-2.5 text-g700 hover:border-red-400 hover:text-red-600`}
+                    className={`${rowBtn} border border-edge px-2.5 text-g700 hover:border-danger hover:text-danger`}
                   >
                     {t("apiKeys.revoke")}
                   </button>

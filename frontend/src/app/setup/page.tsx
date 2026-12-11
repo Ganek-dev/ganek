@@ -112,7 +112,7 @@ function WhatYouGet({ limits }: { limits: InstanceLimits }) {
           <li key={item} className="flex gap-2 text-[12.5px] leading-[18px] text-g600">
             <Check
               aria-hidden
-              className="mt-[3px] h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-400"
+              className="mt-[3px] h-3 w-3 shrink-0 text-ok"
             />
             <span>{item}</span>
           </li>
@@ -129,7 +129,7 @@ function SlugPreview({ slug, single }: { slug: string; single: boolean }) {
   if (single) {
     return (
       <p className="mt-0.5 flex items-center gap-1.5 font-mono text-[11.5px] text-g600">
-        <Check aria-hidden className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+        <Check aria-hidden className="h-3 w-3 text-ok" />
         <span>{careersDisplay("single", slug)} - your careers page</span>
       </p>
     );
@@ -143,7 +143,7 @@ function SlugPreview({ slug, single }: { slug: string; single: boolean }) {
   }
   return (
     <p className="mt-0.5 flex items-center gap-1.5 font-mono text-[11.5px] text-g600">
-      <Check aria-hidden className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+      <Check aria-hidden className="h-3 w-3 text-ok" />
       <span>{careersSlugPreview(slug)} - your careers page</span>
     </p>
   );

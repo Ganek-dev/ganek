@@ -165,7 +165,7 @@ export function CompanySwitcher({
         </MenuPrimitive.Portal>
       </MenuPrimitive.Root>
       {error ? (
-        <p role="alert" className={`mt-1 text-[12px] ${dark ? "text-red-300" : "text-red-700"}`}>
+        <p role="alert" className={`mt-1 text-[12px] ${dark ? "text-red-300" : "text-danger"}`}>
           {t(error)}
         </p>
       ) : null}

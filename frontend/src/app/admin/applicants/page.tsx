@@ -724,7 +724,7 @@ function BulkActionBar({
               type="button"
               disabled={busy}
               onClick={() => void confirmReject()}
-              className="inline-flex h-7 items-center rounded-sm bg-red-600 px-2.5 text-[12.5px] font-medium text-white hover:brightness-[0.94] disabled:opacity-50"
+              className="inline-flex h-7 items-center rounded-sm bg-danger px-2.5 text-[12.5px] font-medium text-surface hover:brightness-[0.94] disabled:opacity-50"
             >
               <BusyLabel busy={busy}>Yes, reject</BusyLabel>
             </button>
@@ -978,7 +978,7 @@ function AnswerRow({
           </p>
         )}
         {review.integrity_events.length > 0 ? (
-          <p className="mt-1 flex flex-wrap gap-2 font-mono text-[11px] text-amber-700 dark:text-amber-400">
+          <p className="mt-1 flex flex-wrap gap-2 font-mono text-[11px] text-warn">
             {review.integrity_events.map((event, i) => (
               <span key={i} className="inline-flex items-center gap-1">
                 <AlertTriangle aria-hidden className="h-3 w-3" />
@@ -1025,7 +1025,7 @@ function IntegrityCard({ result, applicationId }: { result: QuizResult; applicat
         </span>
       </div>
       {result.integrity.reissue_requested ? (
-        <p className="mt-2.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[12px] font-medium text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
+        <p className="mt-2.5 rounded-md border border-warn/30 bg-warn-soft px-2.5 py-1.5 text-[12px] font-medium text-warn">
           Candidate&apos;s link expired - they requested a new one
           {result.integrity.reissue_requested.count > 1
             ? ` (×${result.integrity.reissue_requested.count})`
@@ -1537,7 +1537,7 @@ function DetailPanel({
         <p
           ref={actionAlert}
           role="alert"
-          className="mt-3 scroll-mt-4 rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-[12.5px] font-medium text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300"
+          className="mt-3 scroll-mt-4 rounded-md border border-danger/30 bg-danger-soft px-2.5 py-1.5 text-[12.5px] font-medium text-danger"
         >
           {actionError}
         </p>
@@ -1569,7 +1569,7 @@ function DetailPanel({
             type="button"
             disabled={eraseBusy}
             onClick={() => void confirmErase()}
-            className="inline-flex h-7 items-center rounded-sm bg-red-600 px-2.5 text-[12.5px] font-medium text-white hover:brightness-[0.94] disabled:opacity-50"
+            className="inline-flex h-7 items-center rounded-sm bg-danger px-2.5 text-[12.5px] font-medium text-surface hover:brightness-[0.94] disabled:opacity-50"
           >
             <BusyLabel busy={eraseBusy}>Yes, erase</BusyLabel>
           </button>
@@ -1725,7 +1725,7 @@ function DetailPanel({
             <div
               role="group"
               aria-label="Assessment invite not delivered"
-              className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-[12.5px] text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300"
+              className="mt-2 rounded-md border border-warn/30 bg-warn-soft px-2.5 py-2 text-[12.5px] text-warn"
             >
               <p className="flex items-start gap-1.5 font-medium">
                 <AlertTriangle aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -1761,7 +1761,7 @@ function DetailPanel({
           {app.quiz_attempt.integrity.extra_time_requested &&
           app.quiz_attempt.status === "pending" &&
           (app.quiz_attempt.time_multiplier ?? 1) <= 1 ? (
-            <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[12px] font-medium text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
+            <p className="mt-2 rounded-md border border-warn/30 bg-warn-soft px-2.5 py-1.5 text-[12px] font-medium text-warn">
               The candidate asked for extra time before starting.{" "}
               <Link
                 href={integrityReviewHref(app.id, searchParams)}
@@ -2574,7 +2574,7 @@ function ApplicantsContent() {
       {notice ? (
         <p
           role="status"
-          className="text-sm font-medium text-emerald-700 dark:text-emerald-400"
+          className="text-sm font-medium text-ok"
         >
           {notice}
         </p>

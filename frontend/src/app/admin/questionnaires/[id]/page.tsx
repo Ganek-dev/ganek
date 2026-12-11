@@ -245,7 +245,7 @@ function LibraryRow({
         onClick={added ? undefined : onAdd}
         className={`inline-flex h-10 shrink-0 items-center gap-1 rounded-md border px-3 text-[11.5px] font-semibold lg:h-[26px] lg:px-2.5 ${
           added
-            ? "cursor-default border-transparent text-emerald-700 dark:text-emerald-400"
+            ? "cursor-default border-transparent text-ok"
             : "border-edge bg-surface text-accent-text hover:border-accent"
         }`}
       >
@@ -356,7 +356,7 @@ function BuilderRow({
               {skip ? (
                 <span
                   title={`Skipped at quiz time - ${skip}`}
-                  className="min-w-0 truncate text-amber-700 dark:text-amber-400"
+                  className="min-w-0 truncate text-warn"
                 >
                   Skipped at quiz time - {skip}
                 </span>
@@ -368,7 +368,7 @@ function BuilderRow({
           ) : (
             <p
               title="Skipped at quiz time - not visible to this workspace. Remove to clean up."
-              className="mt-1 truncate font-mono text-[11px] leading-4 text-amber-700 dark:text-amber-400"
+              className="mt-1 truncate font-mono text-[11px] leading-4 text-warn"
             >
               Skipped at quiz time - not visible to this workspace
             </p>
@@ -406,7 +406,7 @@ function BuilderRow({
           data-action="remove"
           aria-label={`Remove ${question ? promptPreviewText(question.prompt_md) : `missing question ${refId}`}`}
           onClick={onRemove}
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-sm text-g500 hover:bg-muted-fill hover:text-red-600 lg:h-7 lg:w-7 dark:hover:text-red-400"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-sm text-g500 hover:bg-muted-fill hover:text-danger lg:h-7 lg:w-7"
         >
           <X aria-hidden className="h-3.5 w-3.5" />
         </button>
@@ -988,7 +988,7 @@ export default function QuestionnaireBuilderPage() {
             ? {
                 label: `Saved ${savedAt}`,
                 icon: <Check aria-hidden className="h-3 w-3" />,
-                tone: "text-emerald-700 dark:text-emerald-400",
+                tone: "text-ok",
               }
             : { label: "", icon: null, tone: "text-g500" };
 
@@ -1099,7 +1099,7 @@ export default function QuestionnaireBuilderPage() {
             type="button"
             onClick={askDelete}
             disabled={loading}
-            className="inline-flex h-10 items-center gap-1.5 rounded-md border border-red-200 bg-surface px-3 text-[13px] font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 lg:h-8 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/40"
+            className="inline-flex h-10 items-center gap-1.5 rounded-md border border-danger/30 bg-surface px-3 text-[13px] font-medium text-danger hover:bg-danger-soft disabled:opacity-50 lg:h-8"
           >
             <Trash2 aria-hidden className="h-3.5 w-3.5" />
             Delete

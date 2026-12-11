@@ -12,7 +12,7 @@ export function SaveStatus({
 }) {
   return (
     <span data-testid="save-status" className="inline-flex flex-wrap items-center gap-3">
-      <span role="status" className="text-[12.5px] text-emerald-700 dark:text-emerald-400">
+      <span role="status" className="text-[12.5px] text-ok">
         {saving || saved || ""}
       </span>
       {error ? (

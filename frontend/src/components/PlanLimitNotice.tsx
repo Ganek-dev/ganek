@@ -30,7 +30,7 @@ export function PlanLimitNotice({ limit }: { limit: PlanLimit }) {
     <p
       role="alert"
       data-testid="plan-limit-notice"
-      className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
+      className="rounded-md border border-warn/30 bg-warn-soft px-3 py-2 text-[13px] text-warn"
     >
       {planLimitMessage(limit, isAdmin)}
       {isAdmin && limit.upgradeUrl ? (

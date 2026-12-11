@@ -481,9 +481,9 @@ describe("AdminLayout", () => {
         </AdminLayout>,
       );
       await userEvent.click(await screen.findByRole("button", { name: "2 more notices" }));
-      expect(screen.getByTestId("notice-smtp").className).toMatch(/amber/);
-      expect(screen.getByTestId("notice-usage").className).not.toMatch(/amber/);
-      expect(screen.getByTestId("plan-trial").className).not.toMatch(/amber/);
+      expect(screen.getByTestId("notice-smtp").className).toMatch(/warn-soft/);
+      expect(screen.getByTestId("notice-usage").className).not.toMatch(/warn-soft/);
+      expect(screen.getByTestId("plan-trial").className).not.toMatch(/warn-soft/);
     });
 
     it("lets a lower notice be dismissed for the session, and remembers it", async () => {

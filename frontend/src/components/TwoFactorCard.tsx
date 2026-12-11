@@ -130,7 +130,7 @@ export function TwoFactorCard({ user, onUserChange, locked = false, headingLevel
       ) : null}
 
       {enabled && (user.recovery_codes_left ?? 0) < 3 && phase.kind === "idle" ? (
-        <p className="mt-3 rounded-md border border-amber-300/50 bg-amber-500/10 px-3 py-2 text-[12.5px] text-amber-700 dark:text-amber-400">
+        <p className="mt-3 rounded-md border border-warn/30 bg-warn-soft px-3 py-2 text-[12.5px] text-warn">
           {t("mfa.fewCodes")}
         </p>
       ) : null}

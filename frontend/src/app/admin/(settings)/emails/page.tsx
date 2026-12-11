@@ -136,7 +136,7 @@ export default function EmailsSettingsPage() {
         </p>
       ) : null}
       {flash ? (
-        <p role="status" className="text-[12.5px] text-emerald-700 dark:text-emerald-400">
+        <p role="status" className="text-[12.5px] text-ok">
           {flash}
         </p>
       ) : null}
@@ -256,7 +256,7 @@ export default function EmailsSettingsPage() {
                             onClick={() =>
                               void run(() => emailTemplates.remove(template.id), t("emails.deleted"))
                             }
-                            className="inline-flex h-7 items-center rounded-sm bg-red-600 px-2.5 text-[12.5px] font-medium text-white hover:brightness-[0.94] disabled:opacity-50"
+                            className="inline-flex h-7 items-center rounded-sm bg-danger px-2.5 text-[12.5px] font-medium text-surface hover:brightness-[0.94] disabled:opacity-50"
                           >
                             {t("emails.yesDelete")}
                           </button>

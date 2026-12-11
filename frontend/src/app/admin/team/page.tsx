@@ -113,7 +113,7 @@ type Notice = { text: string; undo?: () => void };
 const confirmBox =
   "flex w-full flex-wrap items-center gap-3 rounded-md border border-edge bg-muted-fill p-2.5";
 const confirmYes =
-  "inline-flex h-7 items-center rounded-sm bg-red-600 px-2.5 text-[12.5px] font-medium text-white hover:brightness-[0.94]";
+  "inline-flex h-7 items-center rounded-sm bg-danger px-2.5 text-[12.5px] font-medium text-surface hover:brightness-[0.94]";
 const confirmKeep =
   "inline-flex h-7 items-center rounded-sm border border-edge bg-surface px-2.5 text-[12.5px] font-medium text-g700 hover:bg-muted-fill";
 
@@ -296,7 +296,7 @@ export default function TeamPage() {
           {error}
         </p>
       ) : null}
-      <div role="status" className="text-sm text-emerald-700 dark:text-emerald-400">
+      <div role="status" className="text-sm text-ok">
         {notice ? (
           <span className="inline-flex flex-wrap items-center gap-2">
             {notice.text}
@@ -559,7 +559,7 @@ export default function TeamPage() {
                       <span title={invite.email} className="min-w-0 truncate font-mono text-[13px]">
                         {invite.email}
                       </span>
-                      <span className="inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2 text-[11px] font-medium text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
+                      <span className="inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded-full border border-warn/30 bg-warn-soft px-2 text-[11px] font-medium text-warn">
                         {t("team.invitePending")}
                       </span>
                     </div>
@@ -586,7 +586,7 @@ export default function TeamPage() {
                   <button
                     type="button"
                     onClick={() => setConfirm({ kind: "revoke", id: invite.id })}
-                    className="inline-flex h-[30px] items-center rounded-sm px-2.5 text-[12.5px] font-medium text-red-600 hover:bg-muted-fill dark:text-red-400"
+                    className="inline-flex h-[30px] items-center rounded-sm px-2.5 text-[12.5px] font-medium text-danger hover:bg-muted-fill"
                   >
                     {t("team.revoke")}
                   </button>

@@ -346,7 +346,7 @@ export function ImportCandidatesCard({
           {done ? (
             <p
               role="status"
-              className="mt-3 rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2.5 text-[12.5px] text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-200"
+              className="mt-3 rounded-md border border-ok/30 bg-ok-soft px-3 py-2.5 text-[12.5px] text-ok"
             >
               Imported {plural(done.imported, "candidate")}
               {done.duplicates + done.invalid > 0

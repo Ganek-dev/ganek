@@ -489,7 +489,7 @@ function BookedView({
                 <button
                   type="button"
                   onClick={onAskCancel}
-                  className="inline-flex h-10 items-center rounded-md px-3 text-[13.5px] font-medium text-g500 hover:bg-muted-fill/50 hover:text-red-600 dark:hover:text-red-400"
+                  className="inline-flex h-10 items-center rounded-md px-3 text-[13.5px] font-medium text-g500 hover:bg-muted-fill/50 hover:text-danger"
                 >
                   Cancel interview
                 </button>
@@ -523,7 +523,7 @@ function BookedView({
                 type="button"
                 disabled={busy}
                 onClick={onCancel}
-                className="inline-flex h-10 items-center rounded-md border border-red-300 px-4 text-[13.5px] font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40"
+                className="inline-flex h-10 items-center rounded-md border border-danger/30 px-4 text-[13.5px] font-semibold text-danger hover:bg-danger-soft disabled:opacity-50"
               >
                 Yes, cancel
               </button>

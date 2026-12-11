@@ -61,7 +61,7 @@ function CardHeader({ id, title, dirty }: { id: string; title: string; dirty: bo
         {title}
       </h2>
       {dirty ? (
-        <span className="text-[12.5px] font-medium text-amber-700 dark:text-amber-300">
+        <span className="text-[12.5px] font-medium text-warn">
           Unsaved changes
         </span>
       ) : null}
@@ -403,7 +403,7 @@ export default function HiringSettingsPage() {
           >
             Save
           </button>
-          <span role="status" className="text-[12.5px] text-emerald-700 dark:text-emerald-400">
+          <span role="status" className="text-[12.5px] text-ok">
             {windowStatus?.kind === "saving"
               ? "Saving..."
               : windowStatus?.kind === "saved"

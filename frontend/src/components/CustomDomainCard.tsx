@@ -100,12 +100,12 @@ export function CustomDomainCard() {
           <p className={hintCls}>{t("customDomain.hint")}</p>
         </div>
         {state.status === "verified" ? (
-          <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 text-[11.5px] font-medium text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">
+          <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-ok/30 bg-ok-soft px-2 text-[11.5px] font-medium text-ok">
             <Check aria-hidden className="h-3 w-3" />
             {t("customDomain.verified")}
           </span>
         ) : state.status === "pending" ? (
-          <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 text-[11.5px] font-medium text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
+          <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-warn/30 bg-warn-soft px-2 text-[11.5px] font-medium text-warn">
             <Clock aria-hidden className="h-3 w-3" />
             {t("customDomain.pending")}
           </span>
@@ -118,7 +118,7 @@ export function CustomDomainCard() {
         </p>
       ) : null}
       {notice ? (
-        <p role="status" className="text-[13px] text-emerald-700 dark:text-emerald-400">
+        <p role="status" className="text-[13px] text-ok">
           {notice}
         </p>
       ) : null}
@@ -195,7 +195,7 @@ export function CustomDomainCard() {
               type="button"
               disabled={busy}
               onClick={() => setConfirmingRemove(true)}
-              className="inline-flex h-8 items-center rounded-md px-2 text-[13px] font-medium text-red-600 hover:bg-muted-fill disabled:opacity-50 dark:text-red-400"
+              className="inline-flex h-8 items-center rounded-md px-2 text-[13px] font-medium text-danger hover:bg-muted-fill disabled:opacity-50"
             >
               {t("customDomain.remove")}
             </button>
