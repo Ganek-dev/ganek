@@ -48,6 +48,7 @@ import {
   type SortKey,
 } from "@/lib/applicant-filters";
 import { describeFlag } from "@/lib/integrity-flags";
+import { STAGE_LABELS } from "@/lib/stages";
 import { relativeTime } from "@/lib/time";
 import {
   CHIP_TONE,
@@ -120,21 +121,11 @@ const SORT_OPTIONS: Array<{ value: SortKey; label: string }> = [
   { value: "stage_age_asc", label: "Shortest in stage" },
 ];
 
-const STAGE_LABELS: Record<ApplicationStage, string> = {
-  new: "New",
-  screening: "Screening",
-  interview: "Interview",
-  offer: "Offer",
-  hired: "Hired",
-  rejected: "Rejected",
-  withdrawn: "Withdrawn",
-};
-
 /** "in screening for 4d": how long the row has sat in its current stage. */
 function stageAge(app: ApplicationOut, now: Date): string {
   const age = relativeTime(app.stage_changed_at, now);
-  if (age === "just now") return `moved to ${app.stage} just now`;
-  return `in ${app.stage} for ${age.replace(" ago", "")}`;
+  if (age === "just now") return `moved to ${STAGE_LABELS[app.stage]} just now`;
+  return `in ${STAGE_LABELS[app.stage]} for ${age.replace(" ago", "")}`;
 }
 
 
@@ -760,7 +751,7 @@ function BulkActionBar({
                   <option value="">Move to…</option>
                   {STAGE_ORDER.map((stage) => (
                     <option key={stage} value={stage}>
-                      {stage}
+                      {STAGE_LABELS[stage]}
                     </option>
                   ))}
                 </select>
@@ -2764,7 +2755,7 @@ function ApplicantsContent() {
                           </p>
                         ) : null}
                         <p className="mt-0.5 font-mono text-[11px] text-g500">
-                          applied {relativeTime(app.created_at, now)} · {app.stage}
+                          applied {relativeTime(app.created_at, now)} · {STAGE_LABELS[app.stage]}
                         </p>
                       </div>
                       <span className="flex shrink-0 items-center gap-1.5">

@@ -304,7 +304,7 @@ describe("ApplicantsPage", () => {
     const janeButton = (await screen.findByRole("button", { name: /Jane Applicant/ }))!;
     expect(within(janeButton).getByRole("img", { name: "Quiz score 75%" })).toHaveTextContent("75%");
     expect(within(janeButton).getByText("1 flag")).toBeVisible();
-    expect(within(janeButton).getByText(/applied .* · new/)).toBeInTheDocument();
+    expect(within(janeButton).getByText(/applied .* · New/)).toBeInTheDocument();
 
     const kenjiButton = screen.getByRole("button", { name: /Kenji Sato/ });
     expect(within(kenjiButton).getByText("35%")).toBeInTheDocument();
@@ -953,7 +953,7 @@ describe("ApplicantsPage", () => {
     );
     render(<ApplicantsPage />);
     await screen.findByRole("heading", { name: "Jane Applicant" });
-    expect(screen.getByText(/in screening for 4d/)).toBeInTheDocument();
+    expect(screen.getByText(/in Screening for 4d/)).toBeInTheDocument();
   });
 
   const PENDING_ATTEMPT: ApplicationOut["quiz_attempt"] = {
@@ -2261,7 +2261,7 @@ describe("filters, sort and URL state", () => {
     render(<ApplicantsPage />);
     const jane = await screen.findByRole("button", { name: /Jane Applicant/ });
     await waitFor(() => expect(within(jane).getByText("Backend Engineer")).toBeInTheDocument());
-    expect(within(jane).getByText(/applied .* · new/)).toBeInTheDocument();
+    expect(within(jane).getByText(/applied .* · New/)).toBeInTheDocument();
 
     await userEvent.selectOptions(screen.getByLabelText("Filter by job"), "job-1");
     const janeAgain = await screen.findByRole("button", { name: /Jane Applicant/ });

@@ -6,21 +6,12 @@ import { ApiError, applications, type TimelineEvent } from "@/lib/api";
 import { formatSendAfter } from "@/lib/send-after";
 import { relativeTime } from "@/lib/time";
 import { reasonLabel } from "@/lib/rejection-reasons";
+import { stageLabel } from "@/lib/stages";
 
 /** What happened to this application and who did it (board card
  * "Candidate timeline"): stage moves with the actor, every email with its
  * delivery state, quiz milestones, notes, interviews. Newest first. The
  * backend merges the sources; this card only puts words on the rows. */
-
-const STAGE_LABELS: Record<string, string> = {
-  new: "New",
-  screening: "Screening",
-  interview: "Interview",
-  offer: "Offer",
-  hired: "Hired",
-  rejected: "Rejected",
-  withdrawn: "Withdrawn",
-};
 
 const EMAIL_LABELS: Record<string, string> = {
   application_received: "Application confirmation",
@@ -82,7 +73,7 @@ function reviewerName(payload: Record<string, unknown>): string {
 }
 
 function stageName(value: unknown): string {
-  return STAGE_LABELS[String(value)] ?? String(value);
+  return stageLabel(String(value));
 }
 
 function nonEmpty(value: unknown): string | undefined {
