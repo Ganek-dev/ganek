@@ -45,6 +45,25 @@ The images are self-contained: the backend image carries the open question bank,
 
 Ganek expects a database of its own. The bundled Postgres has an isolated volume and no published port. If you point Ganek at an existing server instead, create a dedicated database for it and set `GANEK_DATABASE_URL`; do not share a database with another application.
 
+To use your own server:
+
+1. Create an empty database and a user that owns it.
+2. Add the URL to `.env`, using the `postgresql+asyncpg://` scheme:
+
+   ```bash
+   GANEK_DATABASE_URL=postgresql+asyncpg://ganek:secret@db.example.com:5432/ganek
+   ```
+
+3. Check that compose picked it up for the backend, the worker and the migrate job:
+
+   ```bash
+   docker compose config | grep GANEK_DATABASE_URL
+   ```
+
+4. Run `docker compose up -d`. The migrate job creates the tables and seeds the question bank in your database.
+
+The other services still wait for the bundled `postgres` container on start, but it holds no Ganek data. Once the stack is up you can stop it with `docker compose stop postgres`; the next `docker compose up` starts it again.
+
 ## Next
 
 - [Configuration](/configuration/): every environment variable with its default.

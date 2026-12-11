@@ -17,7 +17,8 @@ services:
     logging: *default-logging
     env_file: .env
     environment:
-      GANEK_DATABASE_URL: postgresql+asyncpg://ganek:${POSTGRES_PASSWORD:-ganek}@postgres:5432/ganek
+      # .env wins: set GANEK_DATABASE_URL there to use your own postgres
+      GANEK_DATABASE_URL: ${GANEK_DATABASE_URL:-postgresql+asyncpg://ganek:${POSTGRES_PASSWORD:-ganek}@postgres:5432/ganek}
       GANEK_REDIS_URL: redis://redis:6379/0
       GANEK_S3_ENDPOINT_URL: http://minio:9000
       # Presigned upload URLs must be reachable from candidates' browsers
@@ -52,7 +53,8 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      GANEK_DATABASE_URL: postgresql+asyncpg://ganek:${POSTGRES_PASSWORD:-ganek}@postgres:5432/ganek
+      # .env wins: set GANEK_DATABASE_URL there to use your own postgres
+      GANEK_DATABASE_URL: ${GANEK_DATABASE_URL:-postgresql+asyncpg://ganek:${POSTGRES_PASSWORD:-ganek}@postgres:5432/ganek}
       GANEK_REDIS_URL: redis://redis:6379/0
       # the retention purge, the demo reset and erasure delete CVs from here;
       # without it the worker falls back to localhost:9000 and every S3 call fails
@@ -108,7 +110,8 @@ services:
       dockerfile: backend/Dockerfile
     env_file: .env
     environment:
-      GANEK_DATABASE_URL: postgresql+asyncpg://ganek:${POSTGRES_PASSWORD:-ganek}@postgres:5432/ganek
+      # .env wins: set GANEK_DATABASE_URL there to use your own postgres
+      GANEK_DATABASE_URL: ${GANEK_DATABASE_URL:-postgresql+asyncpg://ganek:${POSTGRES_PASSWORD:-ganek}@postgres:5432/ganek}
     # The image already carries questions/; this mount only lets a checkout
     # seed locally edited YAML. Image-only deployments drop it.
     volumes:
