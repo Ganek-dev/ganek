@@ -9,9 +9,10 @@ feature is off and every call is 401.
 
 import base64
 import secrets
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, Request, Security, status
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 from app.api.deps import DbSession
 from app.core.config import settings
@@ -19,6 +20,15 @@ from app.core.ratelimit import rate_limit
 from app.services import suppression
 
 router = APIRouter(prefix="/email/webhooks", tags=["email-webhooks"])
+
+# declared for the API schema; _require_secret reads the header itself
+WEBHOOK_SECRET_SCHEME = HTTPBasic(
+    scheme_name="webhookSecret",
+    auto_error=False,
+    description=(
+        "HTTP Basic with GANEK_EMAIL_WEBHOOK_SECRET as the password; the user part is free."
+    ),
+)
 
 _CHALLENGE = {"WWW-Authenticate": 'Basic realm="ganek-email-webhooks"'}
 
@@ -48,7 +58,11 @@ def _require_secret(request: Request) -> None:
     "/mailjet",
     dependencies=[rate_limit("public", lambda: settings.rate_limit_public_per_minute)],
 )
-async def mailjet_events(request: Request, db: DbSession) -> dict[str, int]:
+async def mailjet_events(
+    request: Request,
+    db: DbSession,
+    _secret: Annotated[HTTPBasicCredentials | None, Security(WEBHOOK_SECRET_SCHEME)] = None,
+) -> dict[str, int]:
     """Mailjet Event API callback (bounce, spam, blocked, unsub)."""
     _require_secret(request)
     try:

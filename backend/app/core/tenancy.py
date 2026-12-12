@@ -6,7 +6,8 @@ Hard rule: routers never hand-write ``WHERE company_id = ...``; they take a
 
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, Request, Security, status
+from fastapi.security import APIKeyCookie, HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,6 +27,33 @@ DbSession = Annotated[AsyncSession, Depends(get_db)]
 _UNAUTHENTICATED = HTTPException(
     status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated"
 )
+
+# How a request authenticates, declared for the API schema only: with
+# auto_error off these never reject anything; the dependencies below still
+# read the cookie and the Authorization header themselves.
+SESSION_SCHEME = APIKeyCookie(
+    name=SESSION_COOKIE_NAME,
+    scheme_name="session",
+    auto_error=False,
+    description=(
+        "The dashboard session cookie, set by signing in. Browser use only: "
+        "integrations send an API key instead."
+    ),
+)
+API_KEY_SCHEME = HTTPBearer(
+    scheme_name="apiKey",
+    auto_error=False,
+    description=(
+        "A gk_ API key, created by an admin under Settings > Developers, sent as "
+        "`Authorization: Bearer gk_...`. A read key reaches the routes marked "
+        "read; a write key reaches those and the routes marked write."
+    ),
+)
+Session = Annotated[str | None, Security(SESSION_SCHEME)]
+ReadKey = Annotated[HTTPAuthorizationCredentials | None, Security(API_KEY_SCHEME, scopes=["read"])]
+WriteKey = Annotated[
+    HTTPAuthorizationCredentials | None, Security(API_KEY_SCHEME, scopes=["write"])
+]
 
 # what a candidate sees on a suspended tenant's careers page: nothing about why
 PUBLIC_UNAVAILABLE_DETAIL = "This careers page is temporarily unavailable"
@@ -54,7 +82,7 @@ def _reject_suspended_public(company: Company) -> None:
         )
 
 
-async def get_current_user(request: Request, db: DbSession) -> User:
+async def get_current_user(request: Request, db: DbSession, _session: Session = None) -> User:
     token = request.cookies.get(SESSION_COOKIE_NAME)
     parsed = read_session_token(token) if token else None
     if parsed is None:
@@ -212,7 +240,9 @@ async def _staff_session_company(request: Request, db: DbSession) -> Company:
     return await get_current_company(await _staff_session_user(request, db), db)
 
 
-async def get_api_company(request: Request, db: DbSession) -> Company:
+async def get_api_company(
+    request: Request, db: DbSession, _key: ReadKey = None, _session: Session = None
+) -> Company:
     """Read access for integrations (card D4): a bearer API key OR the
     session cookie. Routers use this only on read endpoints."""
     token = _bearer(request)
@@ -234,7 +264,9 @@ class ReadPrincipal:
         self.api_key = api_key
 
 
-async def get_read_principal(request: Request, db: DbSession) -> ReadPrincipal:
+async def get_read_principal(
+    request: Request, db: DbSession, _key: ReadKey = None, _session: Session = None
+) -> ReadPrincipal:
     token = _bearer(request)
     if token is not None:
         key, company = await _key_and_company(db, token, write=False)
@@ -255,7 +287,9 @@ class WritePrincipal:
         self.user = user
 
 
-async def get_write_principal(request: Request, db: DbSession) -> WritePrincipal:
+async def get_write_principal(
+    request: Request, db: DbSession, _key: WriteKey = None, _session: Session = None
+) -> WritePrincipal:
     token = _bearer(request)
     if token is not None:
         return WritePrincipal(await _company_for_key(db, token, write=True), None)

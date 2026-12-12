@@ -10,7 +10,14 @@ from typing import Any
 
 import pytest
 
-from app.services.openapi_export import TARGET, build_schema, render
+from app.services.openapi_export import (
+    SERVERS,
+    TARGET,
+    RouteTraits,
+    annotate_errors,
+    build_schema,
+    render,
+)
 
 pytestmark = pytest.mark.skipif(not TARGET.exists(), reason="runs from a repo checkout only")
 
@@ -108,3 +115,97 @@ def test_correct_key_guard_sees_a_leak() -> None:
 
 def test_no_em_or_en_dashes() -> None:
     assert not DASH.search(_committed())
+
+
+# Routes outside /api/v1/public/ that take no credentials. A new route that
+# is not public must declare its auth (CurrentUser, ApiCompany, ... carry the
+# Security markers from app.core.tenancy), or it lands here on purpose.
+NO_AUTH = {
+    ("get", "/api/health"),
+    ("get", "/api/v1/auth/providers"),
+    ("post", "/api/v1/auth/register"),
+    ("post", "/api/v1/auth/login"),
+    ("post", "/api/v1/auth/mfa"),
+    ("post", "/api/v1/auth/logout"),
+    ("post", "/api/v1/auth/verify-email"),
+    ("post", "/api/v1/auth/resend-verification"),
+    ("post", "/api/v1/auth/forgot-password"),
+    ("post", "/api/v1/auth/reset-password"),
+    ("get", "/api/v1/auth/google/start"),
+    ("get", "/api/v1/auth/google/callback"),
+    ("get", "/api/v1/auth/google/signup/pending"),
+    ("post", "/api/v1/auth/google/signup"),
+    ("get", "/api/v1/auth/oidc/start"),
+    ("get", "/api/v1/auth/oidc/callback"),
+}
+
+
+def _operations(schema: dict[str, Any]) -> list[tuple[str, str, dict[str, Any]]]:
+    return [
+        (method, path, operation)
+        for path, item in schema["paths"].items()
+        for method, operation in item.items()
+    ]
+
+
+def test_samples_call_a_placeholder_instance() -> None:
+    assert json.loads(_committed())["servers"] == SERVERS
+
+
+def test_every_route_declares_its_auth() -> None:
+    schema = json.loads(_committed())
+    schemes = schema["components"]["securitySchemes"]
+    assert set(schemes) == {"session", "apiKey", "webhookSecret"}
+    unexpected = []
+    for method, path, operation in _operations(schema):
+        security = operation["security"]
+        assert security, f"{method} {path} has no security entry"
+        if security == [{}]:
+            if not path.startswith("/api/v1/public/") and (method, path) not in NO_AUTH:
+                unexpected.append(f"{method} {path}")
+            continue
+        assert {name for requirement in security for name in requirement} <= set(schemes)
+    assert unexpected == [], "authenticated routes without security: " + ", ".join(unexpected)
+
+
+def test_routes_a_key_reaches_name_its_scope() -> None:
+    keyed = []
+    for method, path, operation in _operations(json.loads(_committed())):
+        for requirement in operation["security"]:
+            if "apiKey" in requirement:
+                assert requirement["apiKey"] in (["read"], ["write"]), (method, path)
+                assert {"session": []} in operation["security"], (method, path)
+                keyed.append((method, path, requirement["apiKey"]))
+    assert ("get", "/api/v1/applications", ["read"]) in keyed
+    assert ("patch", "/api/v1/applications/{application_id}/stage", ["write"]) in keyed
+
+
+def test_errors_are_listed_where_a_route_can_give_them() -> None:
+    paths = json.loads(_committed())["paths"]
+    note = paths["/api/v1/applications/{application_id}/notes"]["post"]
+    assert {"401", "403", "404"} <= set(note["responses"])
+    apply = paths["/api/v1/public/companies/{slug}/jobs/{job_slug}/apply"]["post"]
+    assert {"404", "429"} <= set(apply["responses"])
+    assert "401" not in apply["responses"]
+    assert "Retry-After" in apply["responses"]["429"]["headers"]
+    ops = paths["/api/v1/ops/tenants/{company_id}/plan"]["put"]
+    assert "404" in ops["responses"] and "401" not in ops["responses"]
+    error = note["responses"]["401"]["content"]["application/json"]["schema"]
+    assert error == {"$ref": REF + "HTTPError"}
+
+
+def test_annotate_errors_marks_public_routes_and_keeps_existing_answers() -> None:
+    schema: dict[str, Any] = {
+        "paths": {
+            "/api/v1/public/x/{token}": {"get": {"responses": {"404": {"description": "own"}}}},
+            "/api/v1/things": {"post": {"security": [{"session": []}], "responses": {}}},
+        }
+    }
+    annotate_errors(schema, {("get", "/api/v1/public/x/{token}"): RouteTraits(rate_limited=True)})
+    public = schema["paths"]["/api/v1/public/x/{token}"]["get"]
+    assert public["security"] == [{}]
+    assert public["responses"]["404"] == {"description": "own"}
+    assert list(public["responses"]) == ["404", "429"]
+    things = schema["paths"]["/api/v1/things"]["post"]
+    assert list(things["responses"]) == ["401", "403"]
+    assert "HTTPError" in schema["components"]["schemas"]

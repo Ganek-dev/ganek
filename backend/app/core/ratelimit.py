@@ -122,6 +122,10 @@ async def check_rate_limit(request: Request, scope: str, per_minute: int) -> Non
         )
 
 
+# set on every rate_limit() dependency; the API schema export lists 429 there
+RATE_LIMITED_MARK = "ganek_rate_limited"
+
+
 def rate_limit(scope: str, limit_from_settings: Callable[[], int]) -> fastapi_params.Depends:
     """Dependency factory: `dependencies=[rate_limit("auth", lambda: settings.x)]`.
 
@@ -131,6 +135,7 @@ def rate_limit(scope: str, limit_from_settings: Callable[[], int]) -> fastapi_pa
     async def dependency(request: Request) -> None:
         await check_rate_limit(request, scope, limit_from_settings())
 
+    setattr(dependency, RATE_LIMITED_MARK, True)
     return fastapi_params.Depends(dependency=dependency, use_cache=True)
 
 

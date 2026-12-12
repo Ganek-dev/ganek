@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
 from app.api.deps import DbSession
 from app.core.security import SESSION_COOKIE_NAME, read_session_token
+from app.core.tenancy import Session
 from app.services import health as health_service
 
 router = APIRouter(tags=["health"])
@@ -15,7 +16,7 @@ router = APIRouter(tags=["health"])
 _LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 
 
-def _allow_deep_health(request: Request) -> None:
+def _allow_deep_health(request: Request, _session: Session = None) -> None:
     """Loopback peers (compose healthchecks, an operator on the box) and
     holders of a validly signed session cookie.
 

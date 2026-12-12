@@ -14,7 +14,7 @@ from fastapi import Depends, HTTPException, Request, status
 
 from app.core.config import settings
 from app.core.security import SESSION_COOKIE_NAME, read_session_token
-from app.core.tenancy import DbSession
+from app.core.tenancy import DbSession, Session
 from app.models import User
 
 logger = logging.getLogger("app.ops")
@@ -36,7 +36,7 @@ def superadmin_ids() -> frozenset[uuid.UUID]:
     return frozenset(ids)
 
 
-async def require_superadmin(request: Request, db: DbSession) -> User:
+async def require_superadmin(request: Request, db: DbSession, _session: Session = None) -> User:
     allowed = superadmin_ids()
     token = request.cookies.get(SESSION_COOKIE_NAME)
     parsed = read_session_token(token) if token and allowed else None
