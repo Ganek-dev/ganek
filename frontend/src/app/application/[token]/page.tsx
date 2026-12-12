@@ -307,6 +307,16 @@ function ExpiredLink({ token, expired }: { token: string; expired: boolean }) {
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [addressError, setAddressError] = useState(false);
+  // the form unmounts once sent: focus moves to the line that says what
+  // happened, and back to the field when the candidate tries again
+  const sentNoticeRef = useRef<HTMLParagraphElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const [retried, setRetried] = useState(false);
+
+  useEffect(() => {
+    if (sent) sentNoticeRef.current?.focus();
+    else if (retried) emailRef.current?.focus();
+  }, [sent, retried]);
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -349,17 +359,35 @@ function ExpiredLink({ token, expired }: { token: string; expired: boolean }) {
           with and we&apos;ll send you fresh links.
         </p>
         {sent ? (
-          <p
-            role="status"
-            className="mt-6 rounded-md border border-edge px-4 py-3 body-reading text-foreground"
-          >
-            {SENT_NOTICE}
-          </p>
+          <div className="mt-6 text-left">
+            <p
+              ref={sentNoticeRef}
+              role="status"
+              tabIndex={-1}
+              className="rounded-md border border-edge px-4 py-3 body-reading text-foreground outline-none"
+            >
+              {SENT_NOTICE}
+            </p>
+            <p className="mt-3 text-13.5 leading-5 text-g600">
+              Not there in a few minutes? Check spam, or try another address you might have used.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setRetried(true);
+                setSent(false);
+              }}
+              className="mt-3 inline-flex min-h-11 items-center rounded-md border border-edge px-4 text-13.5 font-semibold text-foreground hover:bg-muted-fill/50"
+            >
+              Try another address
+            </button>
+          </div>
         ) : (
           <form onSubmit={submit} className="mt-6 flex flex-col gap-3 text-left">
             <label className="flex flex-col gap-2">
               <span className="text-13.5 font-medium">Email you applied with</span>
               <input
+                ref={emailRef}
                 name="email"
                 type="email"
                 autoComplete="email"
@@ -414,6 +442,7 @@ export default function StatusPage() {
   const copyTriggerRef = useRef<HTMLButtonElement>(null);
   const withdrawnNoticeRef = useRef<HTMLParagraphElement>(null);
   const requestNoticeRef = useRef<HTMLParagraphElement>(null);
+  const cvReceivedRef = useRef<HTMLParagraphElement>(null);
 
   // after a withdraw or a privacy request the buttons that were pressed are
   // gone: move focus to the line that says what happened, so it is announced
@@ -424,6 +453,12 @@ export default function StatusPage() {
   useEffect(() => {
     if (requestNotice) requestNoticeRef.current?.focus();
   }, [requestNotice]);
+  // the re-upload card unmounts once the reload confirms the new CV: the
+  // received line takes focus so the result is announced
+  const showCvReceived = cvReplaced && status !== null && !status.cv_reupload_requested;
+  useEffect(() => {
+    if (showCvReceived) cvReceivedRef.current?.focus();
+  }, [showCvReceived]);
 
   const load = useCallback(() => {
     publicApplications
@@ -858,7 +893,12 @@ export default function StatusPage() {
             }}
           />
         ) : cvReplaced ? (
-          <p role="status" className="mt-7 text-13.5 font-medium text-g700">
+          <p
+            ref={cvReceivedRef}
+            role="status"
+            tabIndex={-1}
+            className="mt-7 text-13.5 font-medium text-g700 outline-none"
+          >
             Thanks - we received your new CV and are checking it now.
           </p>
         ) : null}

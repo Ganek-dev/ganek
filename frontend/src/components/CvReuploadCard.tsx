@@ -1,10 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { ShieldAlert } from "lucide-react";
+import { FileUp } from "lucide-react";
 
-import { ApiError, publicApplications, publicApply } from "@/lib/api";
+import { ApiError, api, publicApplications, publicApply } from "@/lib/api";
 
 /** Status page ask for a new CV after the virus scanner flagged the upload
  * (board card "CV virus scanning (ClamAV container)"). The replacement goes
@@ -40,6 +40,23 @@ export function CvReuploadCard({
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // the instance's CV limit, the same number the apply form prints; null
+  // until known (or when the backend does not say), then only "PDF only"
+  const [limitMb, setLimitMb] = useState<number | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    Promise.resolve()
+      .then(() => api.providers())
+      .then((info) => {
+        const limit = info?.cv_max_size_mb;
+        if (live && typeof limit === "number" && limit > 0) setLimitMb(limit);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
 
   async function handleFile(event: React.ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
@@ -51,8 +68,13 @@ export function CvReuploadCard({
       setError("Your CV must be a PDF file.");
       return;
     }
+    // a known limit refuses an oversized file before any upload ticket
+    if (limitMb !== null && file.size > limitMb * 1024 * 1024) {
+      setError(reuploadErrorCopy(413, limitMb));
+      return;
+    }
     setBusy(0);
-    let maxSizeMb: number | null = null;
+    let maxSizeMb: number | null = limitMb;
     try {
       const ticket = await publicApplications.cvUploadTicket(token);
       maxSizeMb = ticket.max_size_mb;
@@ -75,24 +97,16 @@ export function CvReuploadCard({
   return (
     <section
       aria-labelledby="cv-reupload-title"
-      className="mt-7 rounded-lg border border-edge p-4"
-      style={{ background: "color-mix(in oklab, var(--danger) 6%, var(--surface))" }}
+      className="mt-7 rounded-lg border border-edge bg-warn-soft p-4"
     >
       <div className="flex items-start gap-3">
-        <ShieldAlert
-          aria-hidden
-          className="mt-0.5 h-[18px] w-[18px] shrink-0"
-          style={{ color: "var(--danger)" }}
-        />
+        <FileUp aria-hidden className="mt-0.5 h-[18px] w-[18px] shrink-0 text-warn" />
         <div className="min-w-0">
           <h2 id="cv-reupload-title" className="text-[15px] leading-6 font-semibold">
             Please upload your CV again
           </h2>
           <p className="mt-1 text-[13.5px] leading-5 text-g600">
-            {`We couldn't open your CV safely. Export it as a fresh PDF and upload it here - your application stays as it is.`}
-          </p>
-          <p className="mt-1 text-[13px] leading-5 text-g500">
-            {`Our virus scanner flagged the file, so ${companyName} cannot open it yet. This often happens with files from some editors or shared drives, not because of your computer.`}
+            {`Our virus scanner flagged the file, so ${companyName} cannot open it yet. Export your CV as a fresh PDF and upload it here - your application stays as it is.`}
           </p>
           <input
             ref={inputRef}
@@ -113,6 +127,9 @@ export function CvReuploadCard({
           >
             {busy === null ? "Choose a new PDF" : `Uploading - ${Math.round(busy * 100)}%`}
           </button>
+          <p data-testid="cv-reupload-hint" className="mt-1.5 text-12 text-g600">
+            {limitMb !== null ? `PDF, up to ${limitMb} MB` : "PDF only"}
+          </p>
           {error ? (
             <p role="alert" className="mt-2 text-[13px]" style={{ color: "var(--danger)" }}>
               {error}
