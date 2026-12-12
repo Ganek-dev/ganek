@@ -40,6 +40,6 @@ test("each downloaded file opens with the release label line", () => {
 
 test("no em or en dash in the generated copy", () => {
   for (const f of ["dpia-template.md", "ai-act-statement.md"]) {
-    assert.doesNotMatch(download(f), /[–—]/);
+    assert.doesNotMatch(download(f), /[\u2013\u2014]/);
   }
 });
