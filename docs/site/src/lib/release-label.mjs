@@ -14,3 +14,10 @@ export function releaseHref(release) {
     ? `${REPO}/commits/main`
     : `${REPO}/releases/tag/v${release.version}`;
 }
+
+// info.version of the API reference (public/openapi.json). The backend export
+// (app/services/openapi_export.py, api_version) writes the same text, and
+// scripts/check-openapi-version.mjs fails the build when the two drift.
+export function apiVersion(release) {
+  return release.channel === "main" ? `main after v${release.version}` : release.version;
+}

@@ -10,12 +10,14 @@ from typing import Any
 
 import pytest
 
+from app.core.config import Settings
 from app.services.openapi_export import (
     SERVERS,
     SUMMARIES,
     TARGET,
     RouteTraits,
     annotate_errors,
+    api_version,
     build_schema,
     collapse_nullable,
     render,
@@ -44,6 +46,13 @@ def _is_stale(committed: str, schema: dict[str, Any]) -> bool:
 
 def test_committed_schema_matches_the_app() -> None:
     assert not _is_stale(_committed(), build_schema()), REGENERATE
+
+
+def test_version_follows_the_docs_release() -> None:
+    # the docs header, the reference and the download stamps name one release
+    assert api_version({"version": "0.6.0", "channel": "main"}) == "main after v0.6.0"
+    assert api_version({"version": "0.6.1", "channel": "release"}) == "0.6.1"
+    assert api_version(None) == Settings.model_fields["version"].default
 
 
 def test_drift_check_catches_a_schema_change() -> None:
