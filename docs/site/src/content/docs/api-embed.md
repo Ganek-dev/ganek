@@ -131,7 +131,7 @@ The public job detail carries the questions without `preferred`, and the apply p
 
 ### Webhooks
 
-Admins register HTTPS endpoints under Settings, Developers and pick events: `application.created`, `stage.changed`, `quiz.completed`. Each event becomes one delivery per subscribed endpoint, posted by the worker as JSON:
+Admins register webhook endpoints (HTTPS URLs) under Settings, Developers and pick events: `application.created`, `stage.changed`, `quiz.completed`. Each event becomes one delivery per subscribed endpoint, posted by the worker as JSON:
 
 ```json
 {
@@ -184,7 +184,7 @@ Admins register HTTPS endpoints under Settings, Developers and pick events: `app
 
 #### Retries
 
-Failed deliveries retry with backoff (1 min, 5 min, 15 min, 1 h) and park as `failed` after five attempts. The Developers page shows the last delivery per endpoint.
+Failed webhook deliveries retry with backoff (1 min, 5 min, 15 min, 1 h) and park as `failed` after five attempts. The Developers page shows the last delivery per endpoint.
 
 #### History and redeliver
 

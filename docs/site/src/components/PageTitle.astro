@@ -1,0 +1,10 @@
+---
+// Starlight's page title. On a generated API operation page the title gets
+// a plain weight instead of the h1 boost, so "List Webhooks" does not outrank
+// the webhooks guide (src/lib/search-weight.mjs).
+import Default from "@astrojs/starlight/components/PageTitle.astro";
+import { titleWeight } from "../lib/search-weight.mjs";
+const weight = titleWeight(Astro.url.pathname);
+---
+
+{weight ? <div data-pagefind-weight={weight}><Default /></div> : <Default />}
