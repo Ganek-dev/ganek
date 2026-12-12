@@ -12,6 +12,9 @@ import pytest
 
 from app.core.config import Settings
 from app.services.openapi_export import (
+    PARAMETERS,
+    PARAMETERS_AT,
+    SCHEME_NAMES,
     SERVERS,
     SUMMARIES,
     TARGET,
@@ -20,6 +23,9 @@ from app.services.openapi_export import (
     api_version,
     build_schema,
     collapse_nullable,
+    model_title,
+    parameter_description,
+    readable_titles,
     render,
     summary_for,
 )
@@ -307,3 +313,144 @@ def test_collapse_nullable_keeps_the_outer_keys() -> None:
     assert props["b"] == {"$ref": REF + "X", "nullable": True}
     assert props["c"] == {"anyOf": [{"type": "string"}, {"type": "boolean"}], "nullable": True}
     assert props["d"] == {"anyOf": [{"type": "string"}, {"type": "integer"}]}
+
+
+def _titles(node: Any) -> list[str]:
+    if isinstance(node, dict):
+        own = [node["title"]] if isinstance(node.get("title"), str) else []
+        return own + [title for value in node.values() for title in _titles(value)]
+    if isinstance(node, list):
+        return [title for value in node for title in _titles(value)]
+    return []
+
+
+# FastAPI's inline response title: "Response " + the function name + the path
+AUTO_RESPONSE_TITLE = re.compile(r"^Response .* Api (V1|Health)\b")
+
+
+def test_no_schema_title_is_a_route_path() -> None:
+    titles = _titles(json.loads(_committed()))
+    assert [title for title in titles if title.startswith("Response ")] == []
+    assert [title for title in titles if " Api V1 " in title or "  " in title] == []
+
+
+def test_response_titles_take_the_summary() -> None:
+    paths = json.loads(_committed())["paths"]
+    body = paths["/api/v1/webhooks"]["get"]["responses"]["200"]["content"]["application/json"]
+    assert body["schema"]["title"] == "List webhooks"
+    assert AUTO_RESPONSE_TITLE.search("Response List Webhooks Api V1 Webhooks Get")
+
+
+def test_every_parameter_is_described() -> None:
+    schema = json.loads(_committed())
+    bare = [
+        (method, path, parameter["name"])
+        for method, path, operation in _operations(schema)
+        for parameter in operation.get("parameters", [])
+        if not parameter.get("description")
+    ]
+    assert bare == [], "add the parameter to PARAMETERS in openapi_export.py"
+    keyed = [
+        parameter
+        for _, _, operation in _operations(schema)
+        if any("apiKey" in requirement for requirement in operation["security"])
+        for parameter in operation.get("parameters", [])
+    ]
+    assert keyed and all(parameter["description"] for parameter in keyed)
+
+
+def test_parameters_do_not_repeat_their_name_as_a_title() -> None:
+    for method, path, operation in _operations(json.loads(_committed())):
+        for parameter in operation.get("parameters", []):
+            title = parameter["schema"].get("title")
+            assert title is None or title.lower() != parameter["name"].replace("_", " "), (
+                method,
+                path,
+                parameter["name"],
+            )
+
+
+def test_parameter_texts_all_match_a_route() -> None:
+    schema = json.loads(_committed())
+    used = {
+        (path, parameter["name"])
+        for _, path, operation in _operations(schema)
+        for parameter in operation.get("parameters", [])
+    }
+    names = {name for _, name in used}
+    assert sorted(set(PARAMETERS) - names) == []
+    stale = [
+        (prefix, name)
+        for prefix, name in PARAMETERS_AT
+        if not any(
+            n == name and (p == prefix or (prefix.endswith("/") and p.startswith(prefix)))
+            for p, n in used
+        )
+    ]
+    assert stale == []
+    assert parameter_description("/api/v1/public/quiz/{token}/next", "token") == (
+        "The token from the candidate's quiz link."
+    )
+    assert parameter_description("/api/v1/applications", "q") == PARAMETERS["q"]
+
+
+def test_security_schemes_lead_with_a_plain_name() -> None:
+    schemes = json.loads(_committed())["components"]["securitySchemes"]
+    assert set(SCHEME_NAMES) == set(schemes)
+    for key, scheme in schemes.items():
+        assert scheme["description"].startswith(f"**{SCHEME_NAMES[key]}.** "), key
+
+
+def test_model_titles_read_as_words() -> None:
+    assert model_title("WebhookEndpointOut") == "Webhook endpoint"
+    assert model_title("HTTPError") == "HTTP error"
+    assert model_title("ApiKeyScope") == "API key scope"
+    assert model_title("CvUploadTicket") == "CV upload ticket"
+    models = json.loads(_committed())["components"]["schemas"]
+    assert models["WebhookEndpointOut"]["title"] == "Webhook endpoint"
+    assert [name for name, model in models.items() if model.get("title") == name] == [
+        name for name in models if model_title(name) == name
+    ]
+
+
+def test_readable_titles_on_a_planted_schema() -> None:
+    schema: dict[str, Any] = {
+        "paths": {
+            "/api/v1/things": {
+                "get": {
+                    "summary": "List things",
+                    "parameters": [
+                        {"name": "since_days", "in": "query", "schema": {"title": "Since Days"}}
+                    ],
+                    "responses": {
+                        "200": {
+                            "content": {
+                                "application/json": {
+                                    "schema": {"title": "Response List Things Api V1 Things Get"}
+                                }
+                            }
+                        }
+                    },
+                }
+            }
+        },
+        "components": {
+            "schemas": {
+                "ThingOut": {
+                    "title": "ThingOut",
+                    "properties": {
+                        "api_key_id": {"title": "Api Key Id"},
+                        "payload": {"title": "Payload as sent"},
+                    },
+                }
+            }
+        },
+    }
+    readable_titles(schema)
+    operation = schema["paths"]["/api/v1/things"]["get"]
+    assert operation["parameters"][0]["schema"] == {}
+    body = operation["responses"]["200"]["content"]["application/json"]["schema"]
+    assert body == {"title": "List things"}
+    thing = schema["components"]["schemas"]["ThingOut"]
+    assert thing["title"] == "Thing"
+    assert thing["properties"] == {"api_key_id": {}, "payload": {"title": "Payload as sent"}}

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -191,6 +192,128 @@ SUMMARIES: dict[str, str] = {
 }
 
 
+# Query and path parameters as the reference describes them, by name; a
+# route's own description= wins. PARAMETERS_AT overrides a name under a path
+# prefix where the same name means something else. A parameter left without
+# a description fails test_openapi_export.
+PARAMETERS: dict[str, str] = {
+    "action": "Only entries of this action, for example `cv_download`.",
+    "actor_user_id": "Only entries made by this team member.",
+    "api_key_id": "Only entries made with this API key.",
+    "application_id": "The application's id.",
+    "blocked": (
+        "`true` lists only the questions this company blocked, `false` only the ones "
+        "still served; omitted, both."
+    ),
+    "candidate": "Only entries about candidates whose name or email contains this text.",
+    "company_id": "The company's id.",
+    "date_from": "Only entries on or after this day (UTC).",
+    "date_to": "Only entries on or before this day (UTC).",
+    "delivery_id": "The delivery's id, from the endpoint's delivery history.",
+    "difficulty": "Only questions at this difficulty, from 1 (easiest) to 5.",
+    "digest": "The logo's content digest, as the careers page links it.",
+    "domain": "The host name a TLS certificate is asked for.",
+    "email_id": "The scheduled email's id.",
+    "endpoint_id": "The webhook endpoint's id.",
+    "flagged": (
+        "`true` lists only applications whose latest quiz has integrity flags, "
+        "`false` only those without."
+    ),
+    "format": "The file format.",
+    "host": "The host name to look up, without scheme or port.",
+    "ids": "Comma-separated application ids: export only this selection.",
+    "include_done": "Also list the tasks already marked done.",
+    "invite": "A team invite token to accept once signed in.",
+    "invite_id": "The invite's id.",
+    "job_id": "Only applications for this job.",
+    "job_slug": "The job's slug, as in its careers page URL.",
+    "key_id": "The API key's id.",
+    "kind": "Which candidate email to preview.",
+    "limit": "The most rows to return.",
+    "method": "The sign-in method to unlink.",
+    "next": (
+        "Where to land after signing in: only a same-site `/invite/<token>` path, "
+        "anything else is dropped."
+    ),
+    "note_id": "The note's id.",
+    "offset": "Rows to skip, for paging.",
+    "period": "The window the report covers: the last 30 or 90 days, 12 months, or all time.",
+    "preview": (
+        "A recruiter preview token: shows the job before it is published. A view made "
+        "with it is not counted."
+    ),
+    "q": "Search candidate names and emails (contains, case-insensitive).",
+    "question_id": "The question's id.",
+    "questionnaire_id": "The questionnaire's id.",
+    "quiz": (
+        "Only applications whose latest quiz is in this state: `none` means no quiz was "
+        "sent, and a pending link past its expiry counts as `expired`."
+    ),
+    "score_min": "Only applications whose latest quiz scored at least this percent.",
+    "scorecard_id": "The scorecard's id.",
+    "screening": (
+        "Only applications whose screening answers all `match`, include a `mismatch`, "
+        "or left a question `unanswered`."
+    ),
+    "since_days": "Only applications received within this many days.",
+    "slug": "The company's slug, as in its careers page URL.",
+    "sort": "Row order: by date applied, name, quiz score or time in the current stage.",
+    "source": (
+        "Only applications from this source; `direct` also matches applications "
+        "without a recorded source."
+    ),
+    "stage": "Only applications in this stage.",
+    "state": (
+        "`open` lists the scorecards still waiting on you, `all` also the ones "
+        "submitted, declined or dismissed."
+    ),
+    "status_filter": "Only jobs with this status.",
+    "tag": "Only questions with this tag.",
+    "task_id": "The task's id.",
+    "template_id": "The email template's id.",
+    "token": "The token from the candidate's link.",
+    "tz": (
+        "The IANA time zone the day is counted in, for example `Europe/Berlin`; an "
+        "unknown zone falls back to UTC."
+    ),
+    "user_id": "The team member's id.",
+    "waiting": "Only applications waiting on the `team` or on the `candidate`.",
+}
+PARAMETERS_AT: dict[tuple[str, str], str] = {
+    ("/api/v1/access-log", "application_id"): "Only entries about this application.",
+    ("/api/v1/access-log", "limit"): "Rows per page, from 1 to 200.",
+    ("/api/v1/access-log/export", "format"): "The file format: CSV.",
+    ("/api/v1/activity", "limit"): "How many of the newest entries to return.",
+    ("/api/v1/applications/export", "format"): "The file format: CSV or JSON.",
+    ("/api/v1/applications/{application_id}/email-preview", "template_id"): (
+        "The template to render: omitted, the default for this kind; `builtin`, "
+        "the Ganek default; or a template id."
+    ),
+    ("/api/v1/applications", "limit"): "Rows per page, from 1 to 200.",
+    ("/api/v1/public/applications/", "token"): "The token from the candidate's status page link.",
+    ("/api/v1/public/interviews/", "token"): "The token from the candidate's interview link.",
+    ("/api/v1/public/invites/", "token"): "The team invite token from the invite email.",
+    ("/api/v1/public/quiz/", "token"): "The token from the candidate's quiz link.",
+    ("/api/v1/questions/bank", "limit"): "Rows per page, from 1 to 200.",
+    ("/api/v1/questions/bank", "q"): "Search the question text (contains, case-insensitive).",
+    ("/api/v1/stats/reports", "job_id"): "Report on this job only.",
+}
+
+# The reference names each security scheme by its key; the description leads
+# with the plain name.
+SCHEME_NAMES = {"apiKey": "API key", "session": "Session cookie", "webhookSecret": "Webhook secret"}
+
+# Model names as captions: "WebhookEndpointOut" reads "Webhook endpoint".
+# TITLES replaces the ones a plain split leaves unclear.
+TITLES: dict[str, str] = {
+    "Body_upload_logo_api_v1_company_logo_post": "Logo upload",
+    "CohortKpis": "Cohort KPIs",
+    "SignInMethod": "Sign-in method",
+}
+_TITLE_WORDS = {**_WORDS, "http": "HTTP"}
+_CAMEL = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
+
+
 def api_version(release: dict[str, Any] | None) -> str:
     """The reference's info.version for a docs release record.
 
@@ -231,6 +354,9 @@ def build_schema() -> dict[str, Any]:
     traits = _route_traits(app)
     annotate_errors(schema, traits)
     name_operations(schema, traits)
+    describe_parameters(schema)
+    name_schemes(schema)
+    readable_titles(schema)
     collapse_nullable(schema)
     _sort_enums(schema)
     return schema
@@ -410,6 +536,96 @@ def name_operations(schema: dict[str, Any], traits: dict[tuple[str, str], RouteT
         for name, description in sorted(TAGS.values(), key=lambda tag: tag[0].lower())
         if name in used
     ]
+
+
+def _operations(schema: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
+    for path, item in schema["paths"].items():
+        for method, operation in item.items():
+            if method in _METHODS:
+                yield path, operation
+
+
+def parameter_description(path: str, name: str) -> str | None:
+    """The reference text for a parameter without its own description=."""
+    for (prefix, at_name), description in PARAMETERS_AT.items():
+        if at_name == name and (
+            path == prefix or (prefix.endswith("/") and path.startswith(prefix))
+        ):
+            return description
+    return PARAMETERS.get(name)
+
+
+def describe_parameters(schema: dict[str, Any]) -> None:
+    """Gives every query and path parameter a sentence, from PARAMETERS."""
+    for path, operation in _operations(schema):
+        for parameter in operation.get("parameters", []):
+            if not parameter.get("description"):
+                description = parameter_description(path, parameter["name"])
+                if description:
+                    parameter["description"] = description
+
+
+def name_schemes(schema: dict[str, Any]) -> None:
+    """Leads each security scheme's description with its plain name."""
+    for key, scheme in schema.get("components", {}).get("securitySchemes", {}).items():
+        name = SCHEME_NAMES.get(key)
+        if name and not scheme.get("description", "").startswith(f"**{name}.**"):
+            scheme["description"] = f"**{name}.** {scheme.get('description', '')}".rstrip()
+
+
+def model_title(name: str) -> str:
+    """A caption for a model name: words split, an Out suffix dropped."""
+    if name in TITLES:
+        return TITLES[name]
+    words = _CAMEL.findall(name)
+    if len(words) > 1 and words[-1] == "Out":
+        words = words[:-1]
+    text = " ".join(_TITLE_WORDS.get(word.lower(), word.lower()) for word in words)
+    return text[:1].upper() + text[1:]
+
+
+def _auto_titles(name: str) -> set[str]:
+    # pydantic and FastAPI title a field or parameter from its name
+    return {name.title().replace("_", " "), " ".join(w.capitalize() for w in name.split("_"))}
+
+
+def _drop_auto_property_titles(node: Any) -> None:
+    if isinstance(node, dict):
+        properties = node.get("properties")
+        if isinstance(properties, dict):
+            for key, prop in properties.items():
+                if isinstance(prop, dict) and prop.get("title") in _auto_titles(key):
+                    del prop["title"]
+        for value in node.values():
+            _drop_auto_property_titles(value)
+    elif isinstance(node, list):
+        for value in node:
+            _drop_auto_property_titles(value)
+
+
+def readable_titles(schema: dict[str, Any]) -> None:
+    """The captions the reference prints next to a type read as English.
+
+    FastAPI titles an inline response "Response List Webhooks Api V1 Webhooks
+    Get" and every field and parameter with its own name in title case
+    ("Since Days"); models carry their class name. Responses take the
+    operation summary, name-only titles go, and model names are split."""
+    for _path, operation in _operations(schema):
+        for parameter in operation.get("parameters", []):
+            param_schema = parameter.get("schema", {})
+            if param_schema.get("title") in _auto_titles(parameter["name"]):
+                del param_schema["title"]
+        for response in operation.get("responses", {}).values():
+            for media in response.get("content", {}).values():
+                body = media.get("schema", {})
+                if str(body.get("title", "")).startswith("Response "):
+                    body["title"] = operation["summary"]
+    models = schema.get("components", {}).get("schemas", {})
+    for name, model in models.items():
+        if model.get("title") == name:
+            model["title"] = model_title(name)
+    _drop_auto_property_titles(models)
+    _drop_auto_property_titles(schema["paths"])
 
 
 def _is_null(node: Any) -> bool:
