@@ -120,6 +120,8 @@ To use your own server:
 
 The other services still wait for the bundled `postgres` container on start, but it holds no Ganek data. Once the stack is up you can stop it with `docker compose stop postgres`; the next `docker compose up` starts it again.
 
+`scripts/backup.sh` and `scripts/restore.sh` cover the bundled Postgres only and refuse to run with your own database. Back it up with `pg_dump` as shown in [Backups and restore](/self-hosting/#backups-and-restore).
+
 ## If something is off
 
 - **Port 3000 is taken.** `docker compose up` fails with `port is already allocated` or `address already in use`. Stop the other program (`lsof -i :3000` names it), or publish the frontend on another host port with a `docker-compose.override.yml` (needs Compose 2.24 or newer for `!override`):

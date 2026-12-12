@@ -12,6 +12,9 @@
 #      every restored row whose id hash has a tombstone is erased again,
 #      CV object first.
 #
+# Bundled Postgres only: when GANEK_DATABASE_URL points at your own database
+# it stops before step 1 and prints the commands to run by hand instead.
+#
 #   scripts/restore.sh backups/ganek-db-<ts>.dump [backups/ganek-cvs-<ts>.tgz]
 #   COMPOSE_CMD="docker compose -p other" scripts/restore.sh ...
 set -euo pipefail
@@ -21,6 +24,10 @@ DUMP="${1:?usage: restore.sh <db.dump> [cvs.tgz]}"
 CVS="${2:-}"
 [ -f "$DUMP" ] || { echo "no such dump: $DUMP"; exit 2; }
 [ -z "$CVS" ] || [ -f "$CVS" ] || { echo "no such bucket tarball: $CVS"; exit 2; }
+# shellcheck source=lib/bundled_db.sh
+. "$(dirname "$0")/lib/bundled_db.sh"
+# bundled Postgres only: with GANEK_DATABASE_URL elsewhere, stop before step 1
+require_bundled_db restore "$DUMP"
 TOMBSTONES="$(mktemp)"
 trap 'rm -f "$TOMBSTONES"' EXIT
 

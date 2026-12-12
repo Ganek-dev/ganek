@@ -15,7 +15,10 @@
 - `e2e_smoke.sh` - curl smoke suite against a running stack (used by
   CI and by `ci_local.sh`'s e2e stage).
 - `backup.sh [dir]` - Postgres custom-format dump + a tarball of the CV
-  bucket volume into one directory.
+  bucket volume into one directory. Bundled Postgres only: with
+  `GANEK_DATABASE_URL` pointing elsewhere, backup.sh and restore.sh stop
+  before touching anything and print the pg_dump / pg_restore commands to
+  run instead (`lib/bundled_db.sh`).
 - `restore.sh <db.dump> [cvs.tgz]` - erasure-aware restore: keeps the live
   erasure tombstones, restores, migrates, merges the tombstones back and
   replays them (`python -m app.services.tombstones`) so candidates erased
