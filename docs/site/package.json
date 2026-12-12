@@ -5,7 +5,8 @@
   "scripts": {
     "sync": "node scripts/sync-compliance.mjs && node scripts/sync-config.mjs && node scripts/sync-release.mjs",
     "dev": "pnpm sync && astro dev",
-    "build": "pnpm sync && astro build",
+    "test": "node --test scripts/*.test.mjs",
+    "build": "pnpm test && pnpm sync && astro build",
     "preview": "astro preview"
   },
   "dependencies": {

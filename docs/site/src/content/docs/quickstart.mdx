@@ -4,12 +4,24 @@ description: Run Ganek on your own machine or server with Docker Compose.
 sidebar: { order: 1 }
 ---
 
-import { Code } from "@astrojs/starlight/components";
+import { Aside, Code } from "@astrojs/starlight/components";
 import release from "../../release.json";
 
 export const v = release.version;
 
 Ganek ships as a Docker Compose stack: a FastAPI backend, a Next.js frontend, a background worker, Postgres, Redis and MinIO for CV storage. Everything runs on your machine; nothing phones home.
+
+{release.channel === "main" && (
+  <Aside type="caution" title={`Changed since v${v}`}>
+    <p>These docs follow main, which has moved on since the v{v} release. With a v{v} checkout and images:</p>
+    <ul>
+      <li>the backend starts on the <code>change-me</code> placeholder <code>GANEK_SECRET_KEY</code> and only logs a warning, where main refuses to start;</li>
+      <li>compose ignores <code>GANEK_DATABASE_URL</code> from <code>.env</code> and always uses the bundled Postgres, where main lets <code>.env</code> point at your own;</li>
+      <li>the backend and worker do not wait for <code>migrate</code> to finish, where main starts them only after the migrations reach head.</li>
+    </ul>
+    <p>Set a real secret either way. On v{v}, set your own database URL in the compose file, not in <code>.env</code>.</p>
+  </Aside>
+)}
 
 ## Requirements
 

@@ -1,13 +1,15 @@
 ---
-// Header: which release these docs describe, linked to the release notes,
-// before Starlight's own social links. The version comes from
-// src/release.json (scripts/sync-release.mjs), never typed by hand.
+// Header: which release these docs describe (or main after it), linked to
+// the release tag or main's commits, before Starlight's own social links.
+// The version and channel come from src/release.json
+// (scripts/sync-release.mjs), never typed by hand.
 import Default from "@astrojs/starlight/components/SocialIcons.astro";
 import release from "../release.json";
+import { releaseHref, releaseLabel } from "../lib/release-label.mjs";
 ---
 
-<a class="release" href="https://github.com/Ganek-dev/ganek/releases">
-  Docs for Ganek v{release.version}
+<a class="release" href={releaseHref(release)}>
+  {releaseLabel(release)}
 </a>
 <Default />
 
