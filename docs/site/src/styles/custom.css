@@ -93,3 +93,75 @@
     padding-inline: 0.5rem;
   }
 }
+
+/* Keyboard focus: one 2px violet ring with an offset on links, buttons,
+   inputs and the search field, in place of the browser's thin blue line.
+   The accent text colour is 6.1:1 on the light page and 7.1:1 on the dark
+   one. */
+:focus-visible,
+#starlight__search .pagefind-ui__search-input:focus-visible {
+  outline: 2px solid var(--sl-color-text-accent);
+  outline-offset: 2px;
+}
+
+/* API reference (starlight-openapi). The plugin's component styles are
+   scoped and unlayered, so these rules start at :root to win on
+   specificity rather than on load order (doubled :root where the
+   plugin's selector already ties). */
+
+/* Method badges: one outline style in the accent instead of a blue, green,
+   red, teal and amber fill per method. The method is read from the text. */
+:root .sl-openapi-operation-method .sl-openapi-operation-method-badge {
+  background-color: transparent;
+  border-color: var(--sl-color-gray-4);
+  color: var(--sl-color-text-accent);
+}
+:root .sidebar-content a .sl-badge[class*="sl-openapi-method-"] {
+  --sl-color-bg-badge: transparent;
+  --sl-color-border-badge: var(--sl-color-gray-5);
+  --sl-color-text-badge: var(--sl-color-text-accent);
+}
+
+/* "required" in the accent text colour: 5.5:1 on the light schema panel
+   (#f4f4f5) and 6.1:1 on white, where Starlight's red was 3.3:1. */
+:root .sl-openapi-key .sl-openapi-key-required,
+:root:root .sl-openapi-request-body-required {
+  color: var(--sl-color-text-accent);
+}
+
+/* Example payloads: the plugin paints them on gray-5 (#d4d4d8 light,
+   #3f3f46 dark), darker or lighter than the code background the sample
+   colours were tuned for, which left them near 4:1. On the zinc surface
+   (gray-6) every token is at least 5:1 in both themes. */
+:root:root .sl-openapi-example div.expressive-code .frame pre {
+  background-color: var(--sl-color-gray-6);
+  border-color: var(--sl-color-gray-5);
+}
+
+/* The operation path wraps instead of scrolling behind the sample picker.
+   Below 50rem the path takes its own line and the picker sits under it. */
+:root .sl-openapi-operation-method {
+  overflow-x: visible;
+}
+:root .sl-openapi-operation-method .sl-openapi-operation-method-path {
+  display: block;
+  align-self: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  overflow-x: visible;
+}
+@media (max-width: 50rem) {
+  :root .sl-openapi-operation-description .sl-openapi-operation-description-header {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.75rem;
+  }
+  :root
+    .sl-openapi-operation-description
+    .sl-openapi-operation-description-header:has(.sl-openapi-operation-description-button) {
+    grid-template-columns: min-content minmax(0, 1fr);
+  }
+  :root .sl-openapi-operation-description-header > sl-openapi-snippet-picker {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
