@@ -664,6 +664,22 @@ export default function StatusPage() {
     };
   };
   const rounds = status.interviews ?? [];
+  // an interview means the team already reviewed the application: the review
+  // reads done before the rounds, never as a step still ahead
+  const reviewedFirst = status.stage === "interview" || rounds.length > 0;
+  // "together" only with a finished assessment, never an expired or unstarted one
+  const reviewedStep: Step = {
+    key: "review",
+    state: "done",
+    title: "Reviewed",
+    detail: (
+      <span className="max-w-[380px] text-[13.5px] leading-5 text-g600">
+        Your application was reviewed
+        {quizDone ? " together with your assessment" : ""}.
+      </span>
+    ),
+  };
+  if (reviewedFirst) steps.push(reviewedStep);
   for (const round of rounds) {
     const label = rounds.length > 1 || round.round_number > 1
       ? `Interview round ${round.round_number}`
@@ -713,20 +729,10 @@ export default function StatusPage() {
       ),
     });
   } else {
-    const together = status.quiz !== null ? " and assessment together" : "";
-    steps.push(
+    const together = quizDone ? " and assessment together" : "";
+    if (!reviewedFirst) steps.push(
       decided || offer
-        ? {
-            key: "review",
-            state: "done",
-            title: "Reviewed",
-            detail: (
-              <span className="max-w-[380px] text-[13.5px] leading-5 text-g600">
-                Your application was reviewed
-                {status.quiz !== null ? " together with your assessment" : ""}.
-              </span>
-            ),
-          }
+        ? reviewedStep
         : status.cv_reupload_requested
           ? {
               key: "review",
@@ -785,7 +791,8 @@ export default function StatusPage() {
           }
         : {
             key: "decision",
-            state: "upcoming",
+            // after the last interview the decision is what the team is on now
+            state: reviewedFirst && !waiting ? "current" : "upcoming",
             title: "Decision",
             detail: (
               <span className="max-w-[380px] text-[13.5px] leading-5 text-g600">
