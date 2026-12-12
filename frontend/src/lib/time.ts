@@ -32,7 +32,10 @@ export function ageInWords(iso: string, now: Date = new Date()): string {
 /** "6 Dec": day and short month, no year, in `intlLocale` (day-first English
  * unless told otherwise). Local time of the viewer. */
 export function shortDay(value: string | Date, intlLocale = "en-GB"): string {
-  return new Date(value).toLocaleDateString(intlLocale, { day: "numeric", month: "short" });
+  return new Date(value).toLocaleDateString(intlLocale, {
+    day: "numeric",
+    month: "short",
+  });
 }
 
 /** "31 Oct 2026". Local time of the viewer. */
@@ -46,7 +49,11 @@ export function formatDay(iso: string, intlLocale = "en-GB"): string {
 
 /** "3 Nov 2026, 10:00", in `timeZone` when given (and valid), else the
  * viewer's local time. */
-export function formatDateTime(iso: string, timeZone?: string, intlLocale = "en-GB"): string {
+export function formatDateTime(
+  iso: string,
+  timeZone?: string,
+  intlLocale = "en-GB",
+): string {
   const opts: Intl.DateTimeFormatOptions = {
     day: "numeric",
     month: "short",
@@ -68,7 +75,10 @@ export function shortTime(value: unknown): string {
   if (typeof value !== "string") return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return date.toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 // ---- candidate-facing time zones (card "Interview times read right for a
@@ -80,9 +90,31 @@ export function shortTime(value: unknown): string {
 export function localClock(iso: string, timeZone?: string): string {
   const date = new Date(iso);
   try {
-    return date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", timeZone });
+    return date.toLocaleTimeString(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone,
+    });
   } catch {
-    return date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    return date.toLocaleTimeString(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  }
+}
+
+/** Whether the viewer's locale reads a 12-hour clock ("9:00 AM"); undefined
+ * when the browser does not say. Sent with a booking so the candidate's
+ * mails use the same clock as the page. */
+export function browserHour12(): boolean | undefined {
+  try {
+    const cycle = new Intl.DateTimeFormat(undefined, {
+      hour: "numeric",
+    }).resolvedOptions().hourCycle;
+    if (!cycle) return undefined;
+    return cycle === "h11" || cycle === "h12";
+  } catch {
+    return undefined;
   }
 }
 
@@ -93,7 +125,10 @@ export function zoneCity(timeZone: string): string {
 }
 
 /** "EST", "GMT+1": the short zone name the viewer's locale uses at `at`. */
-export function zoneShortName(timeZone: string, at: string | Date = new Date()): string {
+export function zoneShortName(
+  timeZone: string,
+  at: string | Date = new Date(),
+): string {
   try {
     const parts = new Intl.DateTimeFormat(undefined, {
       timeZone,
@@ -106,14 +141,20 @@ export function zoneShortName(timeZone: string, at: string | Date = new Date()):
 }
 
 /** "New York, EST": the one way a candidate page names a zone. */
-export function zoneLabel(timeZone: string, at: string | Date = new Date()): string {
+export function zoneLabel(
+  timeZone: string,
+  at: string | Date = new Date(),
+): string {
   const short = zoneShortName(timeZone, at);
   const city = zoneCity(timeZone);
   return short && short !== city ? `${city}, ${short}` : city;
 }
 
 /** Minutes `timeZone` is ahead of UTC at `at` (negative when behind). */
-export function zoneOffsetMinutes(timeZone: string, at: string | Date = new Date()): number {
+export function zoneOffsetMinutes(
+  timeZone: string,
+  at: string | Date = new Date(),
+): number {
   const date = new Date(at);
   try {
     const parts = new Intl.DateTimeFormat("en-US", {
@@ -126,7 +167,8 @@ export function zoneOffsetMinutes(timeZone: string, at: string | Date = new Date
       minute: "numeric",
       second: "numeric",
     }).formatToParts(date);
-    const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+    const get = (type: string) =>
+      Number(parts.find((p) => p.type === type)?.value ?? 0);
     const asUtc = Date.UTC(
       get("year"),
       get("month") - 1,
@@ -135,7 +177,9 @@ export function zoneOffsetMinutes(timeZone: string, at: string | Date = new Date
       get("minute"),
       get("second"),
     );
-    return Math.round((asUtc - Math.floor(date.getTime() / 1000) * 1000) / 60_000);
+    return Math.round(
+      (asUtc - Math.floor(date.getTime() / 1000) * 1000) / 60_000,
+    );
   } catch {
     return 0;
   }
@@ -147,12 +191,15 @@ export function zoneGap(
   yourZone: string,
   at: string | Date = new Date(),
 ): string {
-  const diff = zoneOffsetMinutes(theirZone, at) - zoneOffsetMinutes(yourZone, at);
+  const diff =
+    zoneOffsetMinutes(theirZone, at) - zoneOffsetMinutes(yourZone, at);
   if (diff === 0) return "";
   const abs = Math.abs(diff);
   const hours = Math.floor(abs / 60);
   const minutes = abs % 60;
-  const span = [hours ? `${hours}h` : "", minutes ? `${minutes}m` : ""].filter(Boolean).join(" ");
+  const span = [hours ? `${hours}h` : "", minutes ? `${minutes}m` : ""]
+    .filter(Boolean)
+    .join(" ");
   return `${span} ${diff > 0 ? "ahead" : "behind"}`;
 }
 
@@ -166,9 +213,11 @@ export function dayPart(iso: string, timeZone?: string): DayPart {
   let hour: number;
   try {
     hour = Number(
-      new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone }).format(
-        new Date(iso),
-      ),
+      new Intl.DateTimeFormat("en-US", {
+        hour: "numeric",
+        hourCycle: "h23",
+        timeZone,
+      }).format(new Date(iso)),
     );
   } catch {
     hour = new Date(iso).getHours();

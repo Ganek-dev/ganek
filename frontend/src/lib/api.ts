@@ -71,10 +71,12 @@ export interface Providers {
 }
 
 export type RemotePolicy = "onsite" | "hybrid" | "remote";
-export type EmploymentType = "full_time" | "part_time" | "contract" | "internship";
+export type EmploymentType =
+  "full_time" | "part_time" | "contract" | "internship";
 export type SalaryPeriod = "hour" | "day" | "week" | "month" | "year";
 export type JobStatus = "draft" | "published" | "closed";
-export type Seniority = "intern" | "junior" | "mid" | "senior" | "lead" | "principal";
+export type Seniority =
+  "intern" | "junior" | "mid" | "senior" | "lead" | "principal";
 
 export interface QuizConfig {
   enabled: boolean;
@@ -94,7 +96,8 @@ export interface QuizConfig {
 /** Per-job screening questions (board card "Per-job screening questions").
  * `preferred` is recruiter-internal: the public job detail never carries it
  * and an answer never moves, mails or scores a candidate. */
-export type ScreeningQuestionType = "yes_no" | "single_choice" | "short_text" | "acknowledgment";
+export type ScreeningQuestionType =
+  "yes_no" | "single_choice" | "short_text" | "acknowledgment";
 
 export interface ScreeningQuestion {
   /** `sq_` + 8 hex; the server keeps a client-made id. */
@@ -225,7 +228,10 @@ export function clearSharedGets(): void {
 function sharedGet<T>(path: string): Promise<T> {
   if (typeof window === "undefined") return request<T>(path);
   const hit = sharedGets.get(path);
-  if (hit && (hit.settledAt === null || Date.now() - hit.settledAt < SHARED_GET_TTL_MS)) {
+  if (
+    hit &&
+    (hit.settledAt === null || Date.now() - hit.settledAt < SHARED_GET_TTL_MS)
+  ) {
     return hit.promise as Promise<T>;
   }
   const promise = request<T>(path);
@@ -262,7 +268,10 @@ async function send<T>(path: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(path, {
     credentials: "same-origin",
     // FormData bodies must set their own multipart boundary header
-    headers: init?.body instanceof FormData ? undefined : { "Content-Type": "application/json" },
+    headers:
+      init?.body instanceof FormData
+        ? undefined
+        : { "Content-Type": "application/json" },
     ...init,
   });
   if (!resp.ok) {
@@ -345,15 +354,22 @@ export const api = {
     }),
   logout: () => request<void>("/api/v1/auth/logout", { method: "POST" }),
   /** Operator plane: leave a read-only impersonation, back to the operator's own account. */
-  endImpersonation: () => request<void>("/api/v1/ops/impersonation", { method: "DELETE" }),
+  endImpersonation: () =>
+    request<void>("/api/v1/ops/impersonation", { method: "DELETE" }),
   /** Login step two: the authenticator code or a recovery code. */
   mfaVerify: (payload: { mfa_token: string; code: string }) =>
-    request<UserOut>("/api/v1/auth/mfa", { method: "POST", body: JSON.stringify(payload) }),
+    request<UserOut>("/api/v1/auth/mfa", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   mfa: {
     enrol: () =>
-      request<{ secret: string; otpauth_uri: string }>("/api/v1/auth/mfa/enrol", {
-        method: "POST",
-      }),
+      request<{ secret: string; otpauth_uri: string }>(
+        "/api/v1/auth/mfa/enrol",
+        {
+          method: "POST",
+        },
+      ),
     confirm: (code: string) =>
       request<{ recovery_codes: string[] }>("/api/v1/auth/mfa/confirm", {
         method: "POST",
@@ -400,13 +416,18 @@ export const api = {
   /** Give up your own seat in a company; the user comes back with the
    * active company and role after leaving (another seat when it was this). */
   leaveCompany: (companyId: string) =>
-    request<UserOut>(`/api/v1/auth/companies/${encodeURIComponent(companyId)}`, {
-      method: "DELETE",
-    }),
+    request<UserOut>(
+      `/api/v1/auth/companies/${encodeURIComponent(companyId)}`,
+      {
+        method: "DELETE",
+      },
+    ),
   /** Forget the linked Google or SSO identity; 409 while it is the only
    * way to sign in. Returns the updated user. */
   unlinkSignInMethod: (method: SignInMethod) =>
-    request<UserOut>(`/api/v1/auth/sign-in-methods/${method}`, { method: "DELETE" }),
+    request<UserOut>(`/api/v1/auth/sign-in-methods/${method}`, {
+      method: "DELETE",
+    }),
   availability: {
     get: () => request<Availability>("/api/v1/users/me/availability"),
     set: (payload: AvailabilityIn) =>
@@ -431,28 +452,43 @@ export const api = {
   changePassword: (currentPassword: string, newPassword: string) =>
     request<void>("/api/v1/auth/change-password", {
       method: "POST",
-      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+      body: JSON.stringify({
+        current_password: currentPassword,
+        new_password: newPassword,
+      }),
     }),
 
   jobs: {
     list: () => request<JobOut[]>("/api/v1/jobs"),
     get: (id: string) => request<JobOut>(`/api/v1/jobs/${id}`),
     create: (payload: JobInput) =>
-      request<JobOut>("/api/v1/jobs", { method: "POST", body: JSON.stringify(payload) }),
+      request<JobOut>("/api/v1/jobs", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
     update: (id: string, payload: Partial<JobInput>) =>
-      request<JobOut>(`/api/v1/jobs/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
-    publish: (id: string) => request<JobOut>(`/api/v1/jobs/${id}/publish`, { method: "POST" }),
-    close: (id: string) => request<JobOut>(`/api/v1/jobs/${id}/close`, { method: "POST" }),
+      request<JobOut>(`/api/v1/jobs/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      }),
+    publish: (id: string) =>
+      request<JobOut>(`/api/v1/jobs/${id}/publish`, { method: "POST" }),
+    close: (id: string) =>
+      request<JobOut>(`/api/v1/jobs/${id}/close`, { method: "POST" }),
     /** A draft copy: posting, quiz, screening and scorecard; no closes-on date. */
     duplicate: (id: string) =>
       request<JobOut>(`/api/v1/jobs/${id}/duplicate`, { method: "POST" }),
-    delete: (id: string) => request<void>(`/api/v1/jobs/${id}`, { method: "DELETE" }),
-    quizPreview: (id: string) => request<QuizPreview>(`/api/v1/jobs/${id}/quiz-preview`),
+    delete: (id: string) =>
+      request<void>(`/api/v1/jobs/${id}`, { method: "DELETE" }),
+    quizPreview: (id: string) =>
+      request<QuizPreview>(`/api/v1/jobs/${id}/quiz-preview`),
     stats: (id: string) => request<JobStats>(`/api/v1/jobs/${id}/stats`),
     /** 7-day signed link that renders the job as candidates will see it,
      * published or not; shareable with someone who has no login */
     previewLink: (id: string) =>
-      request<PreviewLink>(`/api/v1/jobs/${id}/preview-link`, { method: "POST" }),
+      request<PreviewLink>(`/api/v1/jobs/${id}/preview-link`, {
+        method: "POST",
+      }),
     /** CSV import: rows mapped in the browser; `dry_run` is the preview
      * (counts only, nothing written or mailed) */
     importCandidates: (id: string, body: CandidateImportIn) =>
@@ -511,7 +547,10 @@ export interface ApplicationPayload {
   /** where the candidate came from (lib/source.ts grammar); null when unknown */
   source?: string | null;
   /** Answers to the job's screening questions; null = skipped optional. */
-  screening_answers?: { question_id: string; answer: string | boolean | null }[];
+  screening_answers?: {
+    question_id: string;
+    answer: string | boolean | null;
+  }[];
 }
 
 export const publicApply = {
@@ -527,13 +566,10 @@ export const publicApply = {
       seconds_per_question?: number | null;
       /** The day the status page promises a decision by ("2026-12-20"). */
       decision_expected_by?: string | null;
-    }>(
-      `${basePath}/apply`,
-      {
-        method: "POST",
-        body: JSON.stringify(payload),
-      },
-    ),
+    }>(`${basePath}/apply`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   /** POST the CV to the presigned URL as multipart/form-data (policy fields
    * first, file last; the signed policy caps the size). Uses XHR so callers
    * can observe upload progress (screen 03's mono % + progress bar); fetch
@@ -560,10 +596,21 @@ export const publicApply = {
       }
       xhr.addEventListener("load", () => {
         if (xhr.status >= 200 && xhr.status < 300) resolve();
-        else if (xhr.status === 400 && /EntityTooLarge/.test(xhr.responseText)) {
+        else if (
+          xhr.status === 400 &&
+          /EntityTooLarge/.test(xhr.responseText)
+        ) {
           // the bucket enforced the policy cap (client pre-check was bypassed)
-          reject(new ApiError(413, `Your CV exceeds the ${ticket.max_size_mb} MB limit.`));
-        } else reject(new ApiError(xhr.status, "CV upload failed - please try again"));
+          reject(
+            new ApiError(
+              413,
+              `Your CV exceeds the ${ticket.max_size_mb} MB limit.`,
+            ),
+          );
+        } else
+          reject(
+            new ApiError(xhr.status, "CV upload failed - please try again"),
+          );
       });
       xhr.addEventListener("error", () =>
         reject(new ApiError(0, "CV upload failed - please try again")),
@@ -635,7 +682,11 @@ export interface QuizIntegrity {
     at: string;
   };
   /** Extra-time accommodation a recruiter granted (1.5 or 2); carried over on re-issue. */
-  accommodation?: { time_multiplier: number; by_user_id: string | null; at: string };
+  accommodation?: {
+    time_multiplier: number;
+    by_user_id: string | null;
+    at: string;
+  };
   /** Human review of the flags ("Mark reviewed - no concern"), with the
    * reviewer's optional one-line note. */
   review?: { decision: string; by_user_id: string; at: string; note?: string };
@@ -713,8 +764,10 @@ export interface StageFields extends RejectionFields {
 
 function rejectionBody(fields: StageFields): Record<string, unknown> {
   const body: Record<string, unknown> = {};
-  if (fields.rejectionReason !== undefined) body.rejection_reason = fields.rejectionReason;
-  if (fields.rejectionNote !== undefined) body.rejection_note = fields.rejectionNote;
+  if (fields.rejectionReason !== undefined)
+    body.rejection_reason = fields.rejectionReason;
+  if (fields.rejectionNote !== undefined)
+    body.rejection_note = fields.rejectionNote;
   if (fields.templateId !== undefined) body.template_id = fields.templateId;
   if (fields.subject !== undefined) body.subject = fields.subject;
   if (fields.body !== undefined) body.body = fields.body;
@@ -765,7 +818,9 @@ export interface AccessLogFilters {
 
 export const accessLogApi = {
   /** Admins only (403 for members); newest first. */
-  list: (params: AccessLogFilters & { limit?: number; offset?: number } = {}) => {
+  list: (
+    params: AccessLogFilters & { limit?: number; offset?: number } = {},
+  ) => {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) {
       if (value !== undefined && value !== "") query.set(key, String(value));
@@ -803,7 +858,8 @@ export type ApplicationSortKey =
   | "stage_age_asc";
 
 /** Latest-attempt state; "expired" also covers a pending link past its expiry. */
-export type ApplicationQuizState = "none" | "pending" | "in_progress" | "completed" | "expired";
+export type ApplicationQuizState =
+  "none" | "pending" | "in_progress" | "completed" | "expired";
 
 /** Filters the applicants list and its export share (one query grammar on
  * both routes, so the file is always the rows on screen). */
@@ -828,26 +884,33 @@ export interface ApplicationFilters {
   ids?: string[];
 }
 
-function applicationParams(filters: ApplicationFilters | undefined): URLSearchParams {
+function applicationParams(
+  filters: ApplicationFilters | undefined,
+): URLSearchParams {
   const params = new URLSearchParams();
   if (!filters) return params;
   if (filters.job_id) params.set("job_id", filters.job_id);
   if (filters.stage) params.set("stage", filters.stage);
   if (filters.q) params.set("q", filters.q);
-  if (filters.score_min !== undefined) params.set("score_min", String(filters.score_min));
+  if (filters.score_min !== undefined)
+    params.set("score_min", String(filters.score_min));
   if (filters.quiz) params.set("quiz", filters.quiz);
   if (filters.source) params.set("source", filters.source);
-  if (filters.flagged !== undefined) params.set("flagged", String(filters.flagged));
-  if (filters.since_days !== undefined) params.set("since_days", String(filters.since_days));
+  if (filters.flagged !== undefined)
+    params.set("flagged", String(filters.flagged));
+  if (filters.since_days !== undefined)
+    params.set("since_days", String(filters.since_days));
   if (filters.screening) params.set("screening", filters.screening);
   if (filters.waiting) params.set("waiting", filters.waiting);
   if (filters.sort) params.set("sort", filters.sort);
-  if (filters.ids && filters.ids.length > 0) params.set("ids", filters.ids.join(","));
+  if (filters.ids && filters.ids.length > 0)
+    params.set("ids", filters.ids.join(","));
   return params;
 }
 
 /** The stage mails a recruiter sends from the stage dialog. */
-export type EmailKind = "quiz_invite" | "quiz_reminder" | "stage_advance" | "rejection";
+export type EmailKind =
+  "quiz_invite" | "quiz_reminder" | "stage_advance" | "rejection";
 /** Every kind a workspace can template in Settings > Emails: the stage
  * mails plus the application confirmation (sent on apply, never from the
  * stage dialog). */
@@ -896,15 +959,22 @@ export const applications = {
    * with the session cookie is enough, so no fetch and no blob juggling. */
   exportUrl: (format: "csv" | "json", filters?: ApplicationFilters) => {
     const params = new URLSearchParams({ format });
-    for (const [key, value] of applicationParams(filters)) params.set(key, value);
+    for (const [key, value] of applicationParams(filters))
+      params.set(key, value);
     return `/api/v1/applications/export?${params.toString()}`;
   },
-  list: (filters?: ApplicationFilters & { limit?: number; offset?: number }) => {
+  list: (
+    filters?: ApplicationFilters & { limit?: number; offset?: number },
+  ) => {
     const params = applicationParams(filters);
-    if (filters?.limit !== undefined) params.set("limit", String(filters.limit));
-    if (filters?.offset !== undefined) params.set("offset", String(filters.offset));
+    if (filters?.limit !== undefined)
+      params.set("limit", String(filters.limit));
+    if (filters?.offset !== undefined)
+      params.set("offset", String(filters.offset));
     const qs = params.toString();
-    return request<ApplicationPage>(`/api/v1/applications${qs ? `?${qs}` : ""}`);
+    return request<ApplicationPage>(
+      `/api/v1/applications${qs ? `?${qs}` : ""}`,
+    );
   },
   setStage: (
     id: string,
@@ -944,7 +1014,10 @@ export const applications = {
     request<{ download_url: string }>(`/api/v1/applications/${id}/cv-url`),
   /** Manual assessment reminder (17b): the template picked in the email
    * dialog and an optional one-off edit; no fields sends the default. */
-  remind: (id: string, fields: Pick<StageFields, "templateId" | "subject" | "body"> = {}) =>
+  remind: (
+    id: string,
+    fields: Pick<StageFields, "templateId" | "subject" | "body"> = {},
+  ) =>
     request<{ sent: boolean }>(`/api/v1/applications/${id}/remind`, {
       method: "POST",
       body: JSON.stringify(rejectionBody(fields)),
@@ -952,19 +1025,27 @@ export const applications = {
   quizAnswers: (id: string) =>
     request<QuizAnswerReview[]>(`/api/v1/applications/${id}/quiz-answers`),
   /** What happened to this application, newest first (card "Candidate timeline"). */
-  timeline: (id: string) => request<TimelineEvent[]>(`/api/v1/applications/${id}/timeline`),
+  timeline: (id: string) =>
+    request<TimelineEvent[]>(`/api/v1/applications/${id}/timeline`),
   /** The delivery trail: every mail queued for this application, newest first. */
-  emails: (id: string) => request<EmailDelivery[]>(`/api/v1/applications/${id}/emails`),
+  emails: (id: string) =>
+    request<EmailDelivery[]>(`/api/v1/applications/${id}/emails`),
   /** Cancels a rejection mail still waiting for its send time (409 once sent). */
   cancelEmail: (id: string, emailId: string) =>
-    request<EmailDelivery>(`/api/v1/applications/${id}/emails/${emailId}/cancel`, {
-      method: "POST",
-    }),
+    request<EmailDelivery>(
+      `/api/v1/applications/${id}/emails/${emailId}/cancel`,
+      {
+        method: "POST",
+      },
+    ),
   /** Who looked at this candidate; admins only (403 for members). */
-  accessLog: (id: string) => request<AccessEntry[]>(`/api/v1/applications/${id}/access-log`),
+  accessLog: (id: string) =>
+    request<AccessEntry[]>(`/api/v1/applications/${id}/access-log`),
   get: (id: string) => request<ApplicationOut>(`/api/v1/applications/${id}`),
   reissueQuiz: (id: string) =>
-    request<QuizResult>(`/api/v1/applications/${id}/quiz/reissue`, { method: "POST" }),
+    request<QuizResult>(`/api/v1/applications/${id}/quiz/reissue`, {
+      method: "POST",
+    }),
   /** Extra-time accommodation: 1 removes it, 1.5 and 2 grant it. A pending
    * attempt keeps its link; anything started is re-issued with the multiplier. */
   grantExtraTime: (id: string, timeMultiplier: number) =>
@@ -980,16 +1061,25 @@ export const applications = {
     }),
   /** "Reopen review": the flags need a human again. */
   reopenReview: (id: string) =>
-    request<QuizResult>(`/api/v1/applications/${id}/quiz/reopen-review`, { method: "POST" }),
-  bulkReject: (applicationIds: string[], notifyCandidates: boolean, fields: StageFields = {}) =>
-    request<{ rejected: number; skipped: number }>("/api/v1/applications/bulk-reject", {
+    request<QuizResult>(`/api/v1/applications/${id}/quiz/reopen-review`, {
       method: "POST",
-      body: JSON.stringify({
-        application_ids: applicationIds,
-        notify_candidates: notifyCandidates,
-        ...rejectionBody(fields),
-      }),
     }),
+  bulkReject: (
+    applicationIds: string[],
+    notifyCandidates: boolean,
+    fields: StageFields = {},
+  ) =>
+    request<{ rejected: number; skipped: number }>(
+      "/api/v1/applications/bulk-reject",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          application_ids: applicationIds,
+          notify_candidates: notifyCandidates,
+          ...rejectionBody(fields),
+        }),
+      },
+    ),
   /** Bulk bar "Move to": rows already there, withdrawn, foreign or unknown
    * are skipped and counted; each moved row gets its own activity entry. */
   bulkStage: (
@@ -998,15 +1088,18 @@ export const applications = {
     notifyCandidates: boolean,
     fields: StageFields = {},
   ) =>
-    request<{ updated: number; skipped: number }>("/api/v1/applications/bulk-stage", {
-      method: "POST",
-      body: JSON.stringify({
-        application_ids: applicationIds,
-        stage,
-        notify_candidates: notifyCandidates,
-        ...rejectionBody(fields),
-      }),
-    }),
+    request<{ updated: number; skipped: number }>(
+      "/api/v1/applications/bulk-stage",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          application_ids: applicationIds,
+          stage,
+          notify_candidates: notifyCandidates,
+          ...rejectionBody(fields),
+        }),
+      },
+    ),
   /** Art. 17: erases the whole candidate (every application), admin-only. */
   eraseCandidate: (id: string) =>
     request<{ applications: number; google_event_failures: number }>(
@@ -1092,7 +1185,11 @@ export const RECOMMENDATION_LABELS: Record<Recommendation, string> = {
 };
 
 /** "Waiting on Jane Doe for 4 days" / "for 1 day" / ", requested today". */
-export function waitingCopy(label: string, days: number, dueFrom?: string): string {
+export function waitingCopy(
+  label: string,
+  days: number,
+  dueFrom?: string,
+): string {
   if (dueFrom && new Date(dueFrom).getTime() > Date.now()) {
     return `Waiting on ${label} after the interview`;
   }
@@ -1103,7 +1200,8 @@ export function waitingCopy(label: string, days: number, dueFrom?: string): stri
 /** What a reviewer may read about a candidate (GET /review/*, spec 4.5).
  * Mirrors backend/app/schemas/review.py: no email, notes, correct key or
  * integrity telemetry exists on this surface. */
-export type ReviewQuizOutcome = "correct" | "wrong" | "timed_out" | "unanswered";
+export type ReviewQuizOutcome =
+  "correct" | "wrong" | "timed_out" | "unanswered";
 
 export interface ReviewQuizSummary {
   /** 0-1 fraction */
@@ -1164,12 +1262,17 @@ export interface ReviewApplicationOut {
 }
 
 export const review = {
-  list: () => request<ReviewApplicationListItem[]>("/api/v1/review/applications"),
+  list: () =>
+    request<ReviewApplicationListItem[]>("/api/v1/review/applications"),
   get: (applicationId: string) =>
-    request<ReviewApplicationOut>(`/api/v1/review/applications/${applicationId}`),
+    request<ReviewApplicationOut>(
+      `/api/v1/review/applications/${applicationId}`,
+    ),
   /** A fresh presigned CV link; each call is one CV_DOWNLOAD in the access log. */
   cv: (applicationId: string) =>
-    request<{ download_url: string }>(`/api/v1/review/applications/${applicationId}/cv`),
+    request<{ download_url: string }>(
+      `/api/v1/review/applications/${applicationId}/cv`,
+    ),
 };
 
 export const scorecards = {
@@ -1183,30 +1286,45 @@ export const scorecards = {
       body: JSON.stringify({ reviewer_user_id: reviewerUserId }),
     }),
   dismiss: (scorecardId: string) =>
-    request<void>(`/api/v1/scorecards/${scorecardId}/dismiss`, { method: "POST" }),
-  submit: (
-    applicationId: string,
-    body: { ratings: Record<string, number>; recommendation: Recommendation; comment: string | null },
-  ) =>
-    request<Scorecard>(`/api/v1/scorecards/applications/${applicationId}/mine`, {
-      method: "PUT",
-      body: JSON.stringify(body),
-    }),
-  decline: (applicationId: string) =>
-    request<void>(`/api/v1/scorecards/applications/${applicationId}/mine/decline`, {
+    request<void>(`/api/v1/scorecards/${scorecardId}/dismiss`, {
       method: "POST",
     }),
+  submit: (
+    applicationId: string,
+    body: {
+      ratings: Record<string, number>;
+      recommendation: Recommendation;
+      comment: string | null;
+    },
+  ) =>
+    request<Scorecard>(
+      `/api/v1/scorecards/applications/${applicationId}/mine`,
+      {
+        method: "PUT",
+        body: JSON.stringify(body),
+      },
+    ),
+  decline: (applicationId: string) =>
+    request<void>(
+      `/api/v1/scorecards/applications/${applicationId}/mine/decline`,
+      {
+        method: "POST",
+      },
+    ),
 };
 
 export const notes = {
-  list: (applicationId: string) => request<Note[]>(`/api/v1/applications/${applicationId}/notes`),
+  list: (applicationId: string) =>
+    request<Note[]>(`/api/v1/applications/${applicationId}/notes`),
   add: (applicationId: string, body: string) =>
     request<Note>(`/api/v1/applications/${applicationId}/notes`, {
       method: "POST",
       body: JSON.stringify({ body }),
     }),
   remove: (applicationId: string, noteId: string) =>
-    request<void>(`/api/v1/applications/${applicationId}/notes/${noteId}`, { method: "DELETE" }),
+    request<void>(`/api/v1/applications/${applicationId}/notes/${noteId}`, {
+      method: "DELETE",
+    }),
 };
 
 export interface ReviewIntegrityEvent {
@@ -1380,17 +1498,24 @@ export interface InterviewPublic {
 }
 
 export const publicInterviews = {
-  get: (token: string) => request<InterviewPublic>(`/api/v1/public/interviews/${token}`),
-  /** `timezone`: the browser's IANA zone, so the candidate's mails read in it. */
-  book: (token: string, start: string, timezone?: string) =>
+  get: (token: string) =>
+    request<InterviewPublic>(`/api/v1/public/interviews/${token}`),
+  /** `timezone`: the browser's IANA zone and `hour12` its hour cycle, so the
+   * candidate's mails read in their own zone and clock. */
+  book: (token: string, start: string, timezone?: string, hour12?: boolean) =>
     request<InterviewPublic>(`/api/v1/public/interviews/${token}/book`, {
       method: "POST",
-      body: JSON.stringify({ start, timezone }),
+      body: JSON.stringify({ start, timezone, hour12 }),
     }),
-  reschedule: (token: string, start: string, timezone?: string) =>
+  reschedule: (
+    token: string,
+    start: string,
+    timezone?: string,
+    hour12?: boolean,
+  ) =>
     request<InterviewPublic>(`/api/v1/public/interviews/${token}/reschedule`, {
       method: "POST",
-      body: JSON.stringify({ start, timezone }),
+      body: JSON.stringify({ start, timezone, hour12 }),
     }),
   cancel: (token: string) =>
     request<InterviewPublic>(`/api/v1/public/interviews/${token}/cancel`, {
@@ -1426,7 +1551,11 @@ export interface SlotPreview {
 export const interviews = {
   preview: (
     applicationId: string,
-    body: { interviewer_user_id: string; duration_minutes: number; timezone: string },
+    body: {
+      interviewer_user_id: string;
+      duration_minutes: number;
+      timezone: string;
+    },
   ) =>
     request<SlotPreview>(
       `/api/v1/applications/${applicationId}/interview/slot-preview`,
@@ -1451,30 +1580,46 @@ export const interviews = {
     }),
   /** The active round's interview; null once it is over or cancelled. */
   get: (applicationId: string) =>
-    request<InterviewAdmin | null>(`/api/v1/applications/${applicationId}/interview`),
+    request<InterviewAdmin | null>(
+      `/api/v1/applications/${applicationId}/interview`,
+    ),
   /** Every round, cancelled requests included, oldest round first. */
   list: (applicationId: string) =>
-    request<InterviewAdmin[]>(`/api/v1/applications/${applicationId}/interviews`),
+    request<InterviewAdmin[]>(
+      `/api/v1/applications/${applicationId}/interviews`,
+    ),
   cancel: (applicationId: string) =>
-    request<InterviewAdmin>(`/api/v1/applications/${applicationId}/interview/cancel`, {
-      method: "POST",
-    }),
+    request<InterviewAdmin>(
+      `/api/v1/applications/${applicationId}/interview/cancel`,
+      {
+        method: "POST",
+      },
+    ),
 };
 
 export const publicApplications = {
   status: (token: string) =>
     request<ApplicationStatus>(`/api/v1/public/applications/${token}`),
   withdraw: (token: string) =>
-    request<{ withdrawn: boolean }>(`/api/v1/public/applications/${token}/withdraw`, {
-      method: "POST",
-    }),
+    request<{ withdrawn: boolean }>(
+      `/api/v1/public/applications/${token}/withdraw`,
+      {
+        method: "POST",
+      },
+    ),
   /** Upload ticket for a replacement CV; 409 unless the page asks for one. */
   cvUploadTicket: (token: string) =>
-    request<CvUploadTicket>(`/api/v1/public/applications/${token}/cv/upload-url`, {
-      method: "POST",
-    }),
+    request<CvUploadTicket>(
+      `/api/v1/public/applications/${token}/cv/upload-url`,
+      {
+        method: "POST",
+      },
+    ),
   /** Swap the flagged CV for the uploaded replacement; it is scanned again. */
-  replaceCv: (token: string, body: { cv_object_key: string; cv_filename: string }) =>
+  replaceCv: (
+    token: string,
+    body: { cv_object_key: string; cv_filename: string },
+  ) =>
     request<{ replaced: boolean }>(`/api/v1/public/applications/${token}/cv`, {
       method: "POST",
       body: JSON.stringify(body),
@@ -1497,23 +1642,33 @@ export const publicApplications = {
     }),
   /** Art. 15: asks the company for a copy - notify-only, never a download. */
   requestData: (token: string) =>
-    request<{ status: string }>(`/api/v1/public/applications/${token}/request-data`, {
-      method: "POST",
-    }),
+    request<{ status: string }>(
+      `/api/v1/public/applications/${token}/request-data`,
+      {
+        method: "POST",
+      },
+    ),
   /** Art. 17: asks the company to delete - notify-only, the controller decides. */
   requestDeletion: (token: string) =>
-    request<{ status: string }>(`/api/v1/public/applications/${token}/request-deletion`, {
-      method: "POST",
-    }),
+    request<{ status: string }>(
+      `/api/v1/public/applications/${token}/request-deletion`,
+      {
+        method: "POST",
+      },
+    ),
 };
 
 export const publicQuiz = {
   state: (token: string) => request<QuizState>(`/api/v1/public/quiz/${token}`),
-  next: (token: string) => request<QuizNext>(`/api/v1/public/quiz/${token}/next`, { method: "POST" }),
+  next: (token: string) =>
+    request<QuizNext>(`/api/v1/public/quiz/${token}/next`, { method: "POST" }),
   practice: (token: string) =>
-    request<{ question: PracticeQuestion | null }>(`/api/v1/public/quiz/${token}/practice`, {
-      method: "POST",
-    }),
+    request<{ question: PracticeQuestion | null }>(
+      `/api/v1/public/quiz/${token}/practice`,
+      {
+        method: "POST",
+      },
+    ),
   answer: (token: string, questionId: string, answerKey: string) =>
     request<{ recorded: boolean }>(`/api/v1/public/quiz/${token}/answer`, {
       method: "POST",
@@ -1521,7 +1676,11 @@ export const publicQuiz = {
     }),
   events: (
     token: string,
-    events: { type: "blur" | "paste" | "resize"; duration_ms?: number; question_id?: string }[],
+    events: {
+      type: "blur" | "paste" | "resize";
+      duration_ms?: number;
+      question_id?: string;
+    }[],
   ) =>
     request<{ recorded: boolean }>(`/api/v1/public/quiz/${token}/events`, {
       method: "POST",
@@ -1530,14 +1689,20 @@ export const publicQuiz = {
   /** Expired-link screen (27c): ask for a fresh link. reissued=true means a
    * new link was auto-emailed; false means the team was notified. */
   requestExtraTime: (token: string) =>
-    request<{ requested: boolean }>(`/api/v1/public/quiz/${token}/request-extra-time`, {
-      method: "POST",
-    }),
+    request<{ requested: boolean }>(
+      `/api/v1/public/quiz/${token}/request-extra-time`,
+      {
+        method: "POST",
+      },
+    ),
   requestReissue: (token: string, altcha?: string | null) =>
-    request<{ reissued: boolean }>(`/api/v1/public/quiz/${token}/request-reissue`, {
-      method: "POST",
-      body: JSON.stringify({ altcha: altcha ?? null }),
-    }),
+    request<{ reissued: boolean }>(
+      `/api/v1/public/quiz/${token}/request-reissue`,
+      {
+        method: "POST",
+        body: JSON.stringify({ altcha: altcha ?? null }),
+      },
+    ),
 };
 
 /** Difficulty is a 1-5 scale (5-dot UI); legacy "easy/medium/hard" bands were migrated. */
@@ -1637,7 +1802,10 @@ export interface QuizMatch {
 export const questions = {
   list: () => request<QuestionOut[]>("/api/v1/questions"),
   create: (payload: QuestionInput) =>
-    request<QuestionOut>("/api/v1/questions", { method: "POST", body: JSON.stringify(payload) }),
+    request<QuestionOut>("/api/v1/questions", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   /** Edit in place; the server answers 409 once a candidate has answered the
    * question (owner decision 2026-12-08), then `duplicate` is the way. */
   update: (id: string, payload: QuestionInput) =>
@@ -1652,10 +1820,13 @@ export const questions = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  retire: (id: string) => request<QuestionOut>(`/api/v1/questions/${id}`, { method: "DELETE" }),
+  retire: (id: string) =>
+    request<QuestionOut>(`/api/v1/questions/${id}`, { method: "DELETE" }),
   /** The undo for Retire: the question is served again, nothing else changes. */
   unretire: (id: string) =>
-    request<QuestionOut>(`/api/v1/questions/${id}/unretire`, { method: "POST" }),
+    request<QuestionOut>(`/api/v1/questions/${id}/unretire`, {
+      method: "POST",
+    }),
   bank: (filters?: {
     tag?: string;
     difficulty?: Difficulty;
@@ -1667,11 +1838,15 @@ export const questions = {
   }) => {
     const params = new URLSearchParams();
     if (filters?.tag) params.set("tag", filters.tag);
-    if (filters?.difficulty !== undefined) params.set("difficulty", String(filters.difficulty));
+    if (filters?.difficulty !== undefined)
+      params.set("difficulty", String(filters.difficulty));
     if (filters?.q) params.set("q", filters.q);
-    if (filters?.blocked !== undefined) params.set("blocked", String(filters.blocked));
-    if (filters?.limit !== undefined) params.set("limit", String(filters.limit));
-    if (filters?.offset !== undefined) params.set("offset", String(filters.offset));
+    if (filters?.blocked !== undefined)
+      params.set("blocked", String(filters.blocked));
+    if (filters?.limit !== undefined)
+      params.set("limit", String(filters.limit));
+    if (filters?.offset !== undefined)
+      params.set("offset", String(filters.offset));
     const qs = params.toString();
     return request<BankPage>(`/api/v1/questions/bank${qs ? `?${qs}` : ""}`);
   },
@@ -1699,9 +1874,12 @@ export const questions = {
   /** Difficulty calibration from this workspace's completed quizzes; ids
    * never served here are absent. A report only, nothing in scoring reads it. */
   stats: (ids: string[]) => {
-    if (ids.length === 0) return Promise.resolve({} as Record<string, QuestionStats>);
+    if (ids.length === 0)
+      return Promise.resolve({} as Record<string, QuestionStats>);
     const qs = new URLSearchParams({ ids: ids.join(",") }).toString();
-    return request<Record<string, QuestionStats>>(`/api/v1/questions/stats?${qs}`);
+    return request<Record<string, QuestionStats>>(
+      `/api/v1/questions/stats?${qs}`,
+    );
   },
 };
 
@@ -1752,7 +1930,8 @@ export interface QuestionnaireInput {
 
 export const questionnaires = {
   list: () => request<QuestionnaireListOut[]>("/api/v1/questionnaires"),
-  get: (id: string) => request<QuestionnaireDetailOut>(`/api/v1/questionnaires/${id}`),
+  get: (id: string) =>
+    request<QuestionnaireDetailOut>(`/api/v1/questionnaires/${id}`),
   create: (payload: QuestionnaireInput) =>
     request<QuestionnaireOut>("/api/v1/questionnaires", {
       method: "POST",
@@ -1760,7 +1939,11 @@ export const questionnaires = {
     }),
   /** `keepalive` lets a save sent while the page unloads still reach the
    * server (the builder flushes pending edits on leave). */
-  update: (id: string, patch: Partial<QuestionnaireInput>, init?: Pick<RequestInit, "keepalive">) =>
+  update: (
+    id: string,
+    patch: Partial<QuestionnaireInput>,
+    init?: Pick<RequestInit, "keepalive">,
+  ) =>
     request<QuestionnaireOut>(`/api/v1/questionnaires/${id}`, {
       method: "PATCH",
       body: JSON.stringify(patch),
@@ -1905,7 +2088,8 @@ export interface QueueItem {
 }
 
 export const dashboard = {
-  activity: (limit = 15) => request<ActivityItem[]>(`/api/v1/activity?limit=${limit}`),
+  activity: (limit = 15) =>
+    request<ActivityItem[]>(`/api/v1/activity?limit=${limit}`),
   today: (tz: string) =>
     request<TodayPanelData>(`/api/v1/stats/today?tz=${encodeURIComponent(tz)}`),
   queue: {
@@ -1934,7 +2118,8 @@ export const dashboard = {
         method: "PATCH",
         body: JSON.stringify({ done }),
       }),
-    remove: (id: string) => request<void>(`/api/v1/tasks/${id}`, { method: "DELETE" }),
+    remove: (id: string) =>
+      request<void>(`/api/v1/tasks/${id}`, { method: "DELETE" }),
   },
 };
 
@@ -2045,7 +2230,9 @@ export const stats = {
     if (params.period) qs.set("period", params.period);
     if (params.job_id) qs.set("job_id", params.job_id);
     const query = qs.toString();
-    return request<ReportsOut>(`/api/v1/stats/reports${query ? `?${query}` : ""}`);
+    return request<ReportsOut>(
+      `/api/v1/stats/reports${query ? `?${query}` : ""}`,
+    );
   },
 };
 
@@ -2206,7 +2393,8 @@ export interface EmailTemplateInput {
 }
 
 export const emailTemplates = {
-  list: () => request<{ kinds: EmailKindInfo[] }>("/api/v1/company/email-templates"),
+  list: () =>
+    request<{ kinds: EmailKindInfo[] }>("/api/v1/company/email-templates"),
   create: (payload: EmailTemplateInput & { kind: TemplateKind }) =>
     request<EmailTemplate>("/api/v1/company/email-templates", {
       method: "POST",
@@ -2218,9 +2406,13 @@ export const emailTemplates = {
       body: JSON.stringify(payload),
     }),
   remove: (id: string) =>
-    request<void>(`/api/v1/company/email-templates/${id}`, { method: "DELETE" }),
+    request<void>(`/api/v1/company/email-templates/${id}`, {
+      method: "DELETE",
+    }),
   setDefault: (id: string) =>
-    request<EmailTemplate>(`/api/v1/company/email-templates/${id}/default`, { method: "POST" }),
+    request<EmailTemplate>(`/api/v1/company/email-templates/${id}/default`, {
+      method: "POST",
+    }),
   /** Back to the Ganek default for a kind: no custom template keeps the flag. */
   setBuiltinDefault: (kind: TemplateKind) =>
     request<void>("/api/v1/company/email-templates/builtin/default", {
@@ -2242,7 +2434,8 @@ export const apiKeys = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  revoke: (id: string) => request<void>(`/api/v1/api-keys/${id}`, { method: "DELETE" }),
+  revoke: (id: string) =>
+    request<void>(`/api/v1/api-keys/${id}`, { method: "DELETE" }),
   /** A successor key (secret shown once); the old key's `revoked_at` moves
    * 24 hours ahead and it keeps working until then. */
   rotate: (id: string) =>
@@ -2251,7 +2444,8 @@ export const apiKeys = {
 
 /** Outbound webhooks (card D4 part B): endpoints with their last delivery;
  * the signing secret exists only in the create response. */
-export type WebhookEvent = "application.created" | "stage.changed" | "quiz.completed";
+export type WebhookEvent =
+  "application.created" | "stage.changed" | "quiz.completed";
 export type DeliveryStatus = "queued" | "delivered" | "failed";
 
 export interface WebhookDelivery {
@@ -2286,24 +2480,35 @@ export const webhooks = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  update: (id: string, payload: { name: string; url: string; events: WebhookEvent[] }) =>
+  update: (
+    id: string,
+    payload: { name: string; url: string; events: WebhookEvent[] },
+  ) =>
     request<WebhookEndpoint>(`/api/v1/webhooks/${id}`, {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
   /** A new signing secret, shown once; it signs every attempt from now on. */
   rotateSecret: (id: string) =>
-    request<WebhookEndpointCreated>(`/api/v1/webhooks/${id}/rotate-secret`, { method: "POST" }),
-  remove: (id: string) => request<void>(`/api/v1/webhooks/${id}`, { method: "DELETE" }),
-  test: (id: string) => request<WebhookDelivery>(`/api/v1/webhooks/${id}/test`, { method: "POST" }),
+    request<WebhookEndpointCreated>(`/api/v1/webhooks/${id}/rotate-secret`, {
+      method: "POST",
+    }),
+  remove: (id: string) =>
+    request<void>(`/api/v1/webhooks/${id}`, { method: "DELETE" }),
+  test: (id: string) =>
+    request<WebhookDelivery>(`/api/v1/webhooks/${id}/test`, { method: "POST" }),
   /** The last 20 deliveries of one endpoint, newest first. */
-  deliveries: (id: string) => request<WebhookDelivery[]>(`/api/v1/webhooks/${id}/deliveries`),
+  deliveries: (id: string) =>
+    request<WebhookDelivery[]>(`/api/v1/webhooks/${id}/deliveries`),
   /** Queue one past delivery again as a new delivery with the same data
    * (rate-limited per admin; 429 when over). */
   redeliver: (id: string, deliveryId: string) =>
-    request<WebhookDelivery>(`/api/v1/webhooks/${id}/deliveries/${deliveryId}/redeliver`, {
-      method: "POST",
-    }),
+    request<WebhookDelivery>(
+      `/api/v1/webhooks/${id}/deliveries/${deliveryId}/redeliver`,
+      {
+        method: "POST",
+      },
+    ),
 };
 
 /** Slug, name and instance mode for any role (GET /company/summary): what
@@ -2332,7 +2537,9 @@ export interface CompanySummary {
 export const publicPages = {
   company: (mode: "single" | "multi", slug: string) =>
     request<PublicCompanyPage>(
-      mode === "multi" ? `/api/v1/public/companies/${slug}` : "/api/v1/public/company",
+      mode === "multi"
+        ? `/api/v1/public/companies/${slug}`
+        : "/api/v1/public/company",
     ).then((page) => page.company),
   job: (mode: "single" | "multi", slug: string, jobSlug: string) =>
     request<PublicJobDetail>(
@@ -2373,12 +2580,18 @@ export const companyApi = {
   uploadLogo: (file: File) => {
     const form = new FormData();
     form.append("file", file);
-    return request<CompanyAdmin>("/api/v1/company/logo", { method: "POST", body: form });
+    return request<CompanyAdmin>("/api/v1/company/logo", {
+      method: "POST",
+      body: form,
+    });
   },
-  removeLogo: () => request<CompanyAdmin>("/api/v1/company/logo", { method: "DELETE" }),
+  removeLogo: () =>
+    request<CompanyAdmin>("/api/v1/company/logo", { method: "DELETE" }),
   /** Sends a real email to the calling admin, surfacing transport errors. */
   testEmail: () =>
-    request<{ sent: boolean }>("/api/v1/company/test-email", { method: "POST" }),
+    request<{ sent: boolean }>("/api/v1/company/test-email", {
+      method: "POST",
+    }),
   domain: () => request<CustomDomainOut>("/api/v1/company/domain"),
   /** 402 plan_feature when the plan has no custom domains, 422 on a bad name. */
   setDomain: (domain: string) =>
@@ -2388,8 +2601,11 @@ export const companyApi = {
     }),
   /** 409 with an actionable message while the TXT record is not visible yet. */
   verifyDomain: () =>
-    request<CustomDomainOut>("/api/v1/company/domain/verify", { method: "POST" }),
-  removeDomain: () => request<CustomDomainOut>("/api/v1/company/domain", { method: "DELETE" }),
+    request<CustomDomainOut>("/api/v1/company/domain/verify", {
+      method: "POST",
+    }),
+  removeDomain: () =>
+    request<CustomDomainOut>("/api/v1/company/domain", { method: "DELETE" }),
 };
 
 /** Hosted billing (card B1c). The routes exist only when the instance has
@@ -2402,9 +2618,11 @@ export const billingApi = {
       method: "POST",
       body: JSON.stringify({ plan, interval }),
     }),
-  portal: () => request<{ url: string }>("/api/v1/billing/portal", { method: "POST" }),
+  portal: () =>
+    request<{ url: string }>("/api/v1/billing/portal", { method: "POST" }),
   /** Card B1d: start the 14-day Team trial, no card. 409 when already used. */
-  startTrial: () => request<BillingOut>("/api/v1/billing/trial", { method: "POST" }),
+  startTrial: () =>
+    request<BillingOut>("/api/v1/billing/trial", { method: "POST" }),
 };
 
 /** /api/health/deep: per-dependency status plus the arq worker's heartbeat
@@ -2439,7 +2657,10 @@ export const team = {
       body: JSON.stringify({ email, password, role }),
     }),
   update: (id: string, patch: { role?: UserRole; is_active?: boolean }) =>
-    request<TeamUser>(`/api/v1/users/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
+    request<TeamUser>(`/api/v1/users/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    }),
   /** GDPR removal: tombstone in place (their interviews FK-block a hard delete). */
   anonymize: (id: string) =>
     request<void>(`/api/v1/users/${id}/anonymize`, { method: "POST" }),
@@ -2453,7 +2674,9 @@ export const team = {
       body: JSON.stringify({ email, role }),
     }),
   resendInvite: (id: string) =>
-    request<TeamInvite>(`/api/v1/users/invites/${id}/resend`, { method: "POST" }),
+    request<TeamInvite>(`/api/v1/users/invites/${id}/resend`, {
+      method: "POST",
+    }),
   revokeInvite: (id: string) =>
     request<void>(`/api/v1/users/invites/${id}`, { method: "DELETE" }),
 };
@@ -2475,7 +2698,8 @@ export interface PublicInvite {
 
 /** Invite accept page (magic link from the team-invite email). */
 export const publicInvites = {
-  get: (token: string) => request<PublicInvite>(`/api/v1/public/invites/${token}`),
+  get: (token: string) =>
+    request<PublicInvite>(`/api/v1/public/invites/${token}`),
   accept: (token: string, password: string) =>
     request<UserOut>(`/api/v1/public/invites/${token}/accept`, {
       method: "POST",

@@ -162,6 +162,7 @@ async def send_interview_reminder(
             start=start,
             timezone=interview.timezone,
             candidate_timezone=interview.candidate_timezone,
+            candidate_hour12=interview.candidate_hour12,
             interviewer_name=interviewer.display_label,
             location=interview.location,
             booking_url=urls.interview_url(company, create_interview_token(interview.id)),

@@ -3,7 +3,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Index, SmallInteger, String, Text, text
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, SmallInteger, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -59,6 +59,9 @@ class Interview(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # before 0061 or when the client sent none: candidate mails then fall
     # back to the interviewer's zone
     candidate_timezone: Mapped[str | None] = mapped_column(String(60))
+    # the candidate's hour cycle at book/reschedule (0062): True reads
+    # "9:00 AM" in their mails, False/NULL "09:00"
+    candidate_hour12: Mapped[bool | None] = mapped_column(Boolean)
     status: Mapped[InterviewStatus] = mapped_column(
         Enum(
             InterviewStatus,

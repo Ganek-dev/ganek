@@ -131,6 +131,15 @@ def cancel_notice_fields(interview: Interview) -> dict[str, object]:
     }
 
 
+def candidate_clock_fields(interview: Interview) -> dict[str, object]:
+    """The candidate's own zone and hour cycle, for the mails that go to
+    the candidate (confirmation, reminder, cancellation)."""
+    return {
+        "candidate_timezone": interview.candidate_timezone,
+        "candidate_hour12": interview.candidate_hour12,
+    }
+
+
 async def applicant_url_for_interviewer(
     db: AsyncSession, company: Company, interviewer: User, application_id: object
 ) -> str:
@@ -527,6 +536,7 @@ async def book(
     *,
     start: datetime,
     candidate_timezone: str | None = None,
+    candidate_hour12: bool | None = None,
 ) -> Interview:
     """Candidate picks a slot: re-check the live slot set, lock, write the
     booking. The route queues the confirmation and the interviewer invite
@@ -552,6 +562,7 @@ async def book(
     interview.ics_sequence = 0
     if candidate_timezone:
         interview.candidate_timezone = candidate_timezone
+        interview.candidate_hour12 = candidate_hour12
     activity.record(
         db,
         company_id=interview.company_id,
@@ -599,6 +610,7 @@ async def reschedule(
     *,
     start: datetime,
     candidate_timezone: str | None = None,
+    candidate_hour12: bool | None = None,
 ) -> Interview:
     """Move a booked interview. Bumps the iTIP sequence so the new invite
     replaces the old event in both calendars; the route mails it."""
@@ -621,6 +633,7 @@ async def reschedule(
     interview.ics_sequence = interview.ics_sequence + 1
     if candidate_timezone:
         interview.candidate_timezone = candidate_timezone
+        interview.candidate_hour12 = candidate_hour12
     interview.reminder_job_id = await _queue_reminder(interview, start)
     await scorecards_service.reschedule_for_interview(db, interview, start=start)
     await db.commit()

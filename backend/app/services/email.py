@@ -9,7 +9,7 @@ from a request path - queue it.
 
 import logging
 from contextvars import ContextVar
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from email.utils import parseaddr
 from html import escape
 from typing import Any
@@ -659,6 +659,9 @@ def send_interview_cancelled(
     interviewer_email: str | None = None,
     # the candidate cancelled it themselves: a confirmation, not news
     cancelled_by_candidate: bool = False,
+    # the candidate's own zone and clock (0061, 0062), as in the other mails
+    candidate_timezone: str | None = None,
+    candidate_hour12: bool | None = None,
 ) -> None:
     """Interview request withdrawn/cancelled notice (neutral, no brand accent)."""
     safe_candidate = escape(candidate_name)
@@ -666,7 +669,14 @@ def send_interview_cancelled(
     safe_company = escape(company_name)
     when_text = ""
     if start is not None and timezone is not None:
-        when_text = f" ({_local_when(start, timezone)}, {timezone})"
+        when, zone, _note = _candidate_when(
+            start,
+            timezone=timezone,
+            candidate_timezone=candidate_timezone,
+            interviewer_name=interviewer_name,
+            hour12=candidate_hour12,
+        )
+        when_text = f" ({when}, {zone})"
 
     if cancelled_by_candidate:
         told = interviewer_name or company_name
@@ -774,6 +784,7 @@ def send_interview_cancelled_interviewer(
     safe_job = escape(job_title)
     safe_company = escape(company_name)
     when = _local_when(start, timezone)
+    zone = _zone_label(timezone, start)
     if candidate_name:
         subject = f"Interview cancelled: {candidate_name} - {job_title}"
         line = (
@@ -789,7 +800,7 @@ def send_interview_cancelled_interviewer(
     body = (
         f"Hi {interviewer_name},\n"
         f"\n"
-        f"{line}: {when} ({timezone}).\n"
+        f"{line}: {when} ({zone}).\n"
         f"The attached update removes it from your calendar.\n"
         f"\n"
         f"- {company_name} (via Ganek)\n" + _privacy_text(privacy_url)
@@ -799,7 +810,7 @@ def send_interview_cancelled_interviewer(
         "Interview cancelled</h1>"
         + _paragraph(
             f'{escape(line)}: <b style="font-weight: 600;">{when}</b> '
-            f'<span style="font-family: monospace; font-size: 12px;">({escape(timezone)})</span>.'
+            f'<span style="font-family: monospace; font-size: 12px;">({escape(zone)})</span>.'
         )
         + _paragraph("The attached update removes it from your calendar.")
     )
@@ -857,6 +868,7 @@ def send_interview_reminder(
     controller_name: str | None = None,
     privacy_url: str | None = None,
     candidate_timezone: str | None = None,
+    candidate_hour12: bool | None = None,
     interviewer_name: str | None = None,
 ) -> None:
     """T-24h reminder for a booked interview (D7 arq job), in the
@@ -873,6 +885,7 @@ def send_interview_reminder(
         timezone=timezone,
         candidate_timezone=candidate_timezone,
         interviewer_name=interviewer_name,
+        hour12=candidate_hour12,
     )
     subject = f"Reminder: your interview at {company_name} is coming up"
     join = _join_url(location)
@@ -938,12 +951,44 @@ def _organizer_email() -> str:
     return parseaddr(settings.email_from)[1] or settings.email_from
 
 
-def _local_when(start: datetime, timezone: str) -> str:
+def _now() -> datetime:
+    """The clock the year rule reads (a seam for tests)."""
+    return datetime.now(UTC)
+
+
+def _local_when(start: datetime, timezone: str, *, hour12: bool | None = None) -> str:
+    """The interview time as "Mon, Dec 14 · 09:00" ("9:00 AM" on a 12-hour clock) in
+    ``timezone``; the year joins the date when it is not the current one,
+    so a booking across New Year never reads as eleven months back."""
     try:
         local = start.astimezone(ZoneInfo(timezone))
     except Exception:  # noqa: BLE001 - a bad stored zone must not kill the mail
         local = start
-    return f"{local:%a}, {local:%b} {local.day} · {local:%H:%M}"
+    day = f"{local:%a}, {local:%b} {local.day}"
+    if local.year != _now().astimezone(local.tzinfo).year:
+        day = f"{day}, {local.year}"
+    if hour12:
+        clock = f"{local.hour % 12 or 12}:{local:%M} {'AM' if local.hour < 12 else 'PM'}"
+    else:
+        clock = f"{local:%H:%M}"
+    return f"{day} · {clock}"
+
+
+def _zone_label(timezone: str, at: datetime) -> str:
+    """A zone as "New York, EST", "Berlin, CET", "Dubai, GMT+4": the city from the IANA
+    name plus the zone's short name at ``at``, the way the candidate pages
+    name a zone (frontend ``zoneLabel``). A zone with no letter abbreviation
+    reads as a GMT offset; an unknown zone reads as its city alone."""
+    city = timezone.rsplit("/", 1)[-1].replace("_", " ")
+    try:
+        short = at.astimezone(ZoneInfo(timezone)).tzname() or ""
+    except Exception:  # noqa: BLE001 - a bad stored zone must not kill the mail
+        return city
+    if short[:1] in ("+", "-"):  # "+04", "+0530"
+        digits = short[1:]
+        hours, minutes = int(digits[:2]), digits[2:4]
+        short = f"GMT{short[0]}{hours}" + (f":{minutes}" if minutes and minutes != "00" else "")
+    return f"{city}, {short}" if short and short != city else city
 
 
 def _candidate_when(
@@ -952,16 +997,27 @@ def _candidate_when(
     timezone: str,
     candidate_timezone: str | None,
     interviewer_name: str | None,
+    hour12: bool | None = None,
 ) -> tuple[str, str, str]:
-    """The time a candidate mail shows: in the candidate's own zone when the
-    booking page sent one, with the interviewer's clock as a second note.
-    Without a candidate zone (older bookings) it stays in the interviewer's
-    zone with no note, as before. Returns (when, zone, note); note may be ""."""
+    """The time a candidate mail shows: in the candidate's own zone and
+    clock when the booking page sent them, with the interviewer's time as a
+    second note. Without a candidate zone (older bookings) it stays in the
+    interviewer's zone with no note, as before. Returns (when, zone label,
+    note); note may be ""."""
     if not candidate_timezone or candidate_timezone == timezone:
-        return _local_when(start, timezone), timezone, ""
+        return (
+            _local_when(start, timezone, hour12=hour12),
+            _zone_label(timezone, start),
+            "",
+        )
     who = interviewer_name or "your interviewer"
-    note = f"That is {_local_when(start, timezone)} ({timezone}) for {who}."
-    return _local_when(start, candidate_timezone), candidate_timezone, note
+    theirs = _local_when(start, timezone, hour12=hour12)
+    note = f"That is {theirs} ({_zone_label(timezone, start)}) for {who}."
+    return (
+        _local_when(start, candidate_timezone, hour12=hour12),
+        _zone_label(candidate_timezone, start),
+        note,
+    )
 
 
 def _calendar_part(
@@ -1020,6 +1076,7 @@ def send_interview_confirmed(
     controller_name: str | None = None,
     privacy_url: str | None = None,
     candidate_timezone: str | None = None,
+    candidate_hour12: bool | None = None,
 ) -> None:
     """Candidate copy of the booking (or reschedule) with the invite.ics.
     The time reads in ``candidate_timezone`` when set (0061), with the
@@ -1034,6 +1091,7 @@ def send_interview_confirmed(
         timezone=timezone,
         candidate_timezone=candidate_timezone,
         interviewer_name=interviewer_name,
+        hour12=candidate_hour12,
     )
     verb = "Rescheduled" if rescheduled else "Confirmed"
     subject = f"{verb}: your interview for {job_title} at {company_name}"
@@ -1125,6 +1183,7 @@ def send_interview_scheduled(
     safe_job = escape(job_title)
     safe_company = escape(company_name)
     when = _local_when(start, timezone)
+    zone = _zone_label(timezone, start)
     verb = "moved" if rescheduled else "booked"
     subject = f"Interview {verb}: {candidate_name} - {job_title}"
     where_text = f"Where: {location}\n" if location else ""
@@ -1133,7 +1192,7 @@ def send_interview_scheduled(
         f"Hi {interviewer_name},\n"
         f"\n"
         f"{candidate_name} {verb} the {title} for the {job_title} position:\n"
-        f"{when} ({timezone}), {duration_minutes} minutes.\n" + where_text + f"\n"
+        f"{when} ({zone}), {duration_minutes} minutes.\n" + where_text + f"\n"
         f"The attached calendar invite adds it to your calendar.\n"
         f"Open the applicant: {applicant_url}\n"
         f"\n"
@@ -1145,7 +1204,7 @@ def send_interview_scheduled(
         + _paragraph(
             f'<b style="font-weight: 600;">{safe_candidate}</b> {verb} the {escape(title)} '
             f'for the {safe_job} position: <b style="font-weight: 600;">{when}</b> '
-            f'<span style="font-family: monospace; font-size: 12px;">({escape(timezone)})</span>, '
+            f'<span style="font-family: monospace; font-size: 12px;">({escape(zone)})</span>, '
             f"{duration_minutes} minutes."
         )
         + (_paragraph(f"Where: {escape(location)}") if location else "")
@@ -1205,13 +1264,14 @@ def send_interview_reminder_interviewer(
     safe_job = escape(job_title)
     safe_company = escape(company_name)
     when = _local_when(start, timezone)
+    zone = _zone_label(timezone, start)
     subject = f"Reminder: interview with {candidate_name} tomorrow"
 
     body = (
         f"Hi {interviewer_name},\n"
         f"\n"
         f"Your interview with {candidate_name} for the {job_title} position is\n"
-        f"coming up: {when} ({timezone}).\n" + (f"Where: {location}\n" if location else "") + f"\n"
+        f"coming up: {when} ({zone}).\n" + (f"Where: {location}\n" if location else "") + f"\n"
         f"Open the applicant: {applicant_url}\n"
         f"\n"
         f"- {company_name} (via Ganek)\n" + _privacy_text(privacy_url)
@@ -1222,7 +1282,7 @@ def send_interview_reminder_interviewer(
         + _paragraph(
             f'Your interview with <b style="font-weight: 600;">{safe_candidate}</b> for the '
             f'{safe_job} position: <b style="font-weight: 600;">{when}</b> '
-            f'<span style="font-family: monospace; font-size: 12px;">({escape(timezone)})</span>.'
+            f'<span style="font-family: monospace; font-size: 12px;">({escape(zone)})</span>.'
         )
         + (_paragraph(f"Where: {escape(location)}") if location else "")
         + f'<a href="{applicant_url}" style="margin-top: 22px; display: block; text-align: center; '

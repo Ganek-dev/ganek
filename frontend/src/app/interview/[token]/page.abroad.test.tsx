@@ -19,7 +19,12 @@ vi.mock("@/lib/api", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...original,
-    publicInterviews: { get: vi.fn(), book: vi.fn(), reschedule: vi.fn(), cancel: vi.fn() },
+    publicInterviews: {
+      get: vi.fn(),
+      book: vi.fn(),
+      reschedule: vi.fn(),
+      cancel: vi.fn(),
+    },
   };
 });
 
@@ -64,8 +69,12 @@ describe("interview page for a candidate abroad", () => {
     const morning = await screen.findByRole("group", { name: "Morning" });
     expect(morning).toHaveTextContent("9:00 AM");
     expect(morning).not.toHaveTextContent("3:00 AM");
-    expect(screen.getByRole("group", { name: "Evening" })).toHaveTextContent("5:00 PM");
-    expect(screen.queryByRole("group", { name: "Afternoon" })).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Evening" })).toHaveTextContent(
+      "5:00 PM",
+    );
+    expect(
+      screen.queryByRole("group", { name: "Afternoon" }),
+    ).not.toBeInTheDocument();
   });
 
   it("sets a 03:00 slot apart under a muted Early group", async () => {
@@ -75,7 +84,9 @@ describe("interview page for a candidate abroad", () => {
     expect(early).toHaveAttribute("data-night", "true");
     // grouping only: the night slot is still offered and bookable
     expect(screen.getByRole("button", { name: /, 3:00 AM to / })).toBeEnabled();
-    expect(screen.queryByRole("group", { name: "Late" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "Late" }),
+    ).not.toBeInTheDocument();
   });
 
   it("names New York and Berlin's offset in one plain line", async () => {
@@ -87,18 +98,49 @@ describe("interview page for a candidate abroad", () => {
   });
 
   it("sends the browser zone with the booking", async () => {
-    mocked.book.mockResolvedValue(interview({ status: "booked", scheduled_start: LATER }));
+    mocked.book.mockResolvedValue(
+      interview({ status: "booked", scheduled_start: LATER }),
+    );
     render(<InterviewBookingPage />);
-    await userEvent.click(await screen.findByRole("button", { name: /, 9:00 AM to / }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: /, 9:00 AM to / }),
+    );
     expect(screen.getByText(/9:00 AM - 9:45 AM/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Confirm interview" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Confirm interview" }),
+    );
     await waitFor(() =>
-      expect(mocked.book).toHaveBeenCalledWith("iv-tok", LATER, "America/New_York"),
+      expect(mocked.book).toHaveBeenCalledWith(
+        "iv-tok",
+        LATER,
+        "America/New_York",
+        true,
+      ),
     );
     await screen.findByRole("heading", { name: "You're booked in" });
     // the booked card reads 9:00 AM New York, with the same zone name as the note
     const card = screen.getByTestId("interview-time");
     expect(card).toHaveTextContent("9:00 AM - 9:45 AM");
     expect(card).toHaveTextContent("New York, EST");
+  });
+
+  it("repeats the interviewer's zone gap on the booked card", async () => {
+    mocked.get.mockResolvedValue(
+      interview({ status: "booked", scheduled_start: LATER }),
+    );
+    render(<InterviewBookingPage />);
+    const gap = await screen.findByTestId("booked-zone-gap");
+    expect(gap).toHaveTextContent("Erika is in Berlin (6h ahead)");
+  });
+
+  it("shows the year for a booking in another year", async () => {
+    const nextYear = new Date().getFullYear() + 1;
+    const start = `${nextYear}-01-05T14:00:00+00:00`;
+    mocked.get.mockResolvedValue(
+      interview({ status: "booked", scheduled_start: start }),
+    );
+    render(<InterviewBookingPage />);
+    const card = await screen.findByTestId("interview-time");
+    expect(card).toHaveTextContent(`Jan 5, ${nextYear}`);
   });
 });

@@ -783,6 +783,35 @@ async def test_book_stores_candidate_zone_for_the_confirmation(
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_candidate_clock_rides_into_confirmation_and_cancel_mails(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token, slots = await _booking_token(client, db_session, monkeypatch)
+    interview_id = read_interview_token(token)
+    resp = await client.post(
+        f"/api/v1/public/interviews/{token}/book",
+        json={"start": slots[0], "timezone": "America/New_York", "hour12": True},
+    )
+    assert resp.status_code == 200, resp.text
+    stored = (
+        await db_session.execute(
+            select(Interview.candidate_hour12).where(Interview.id == interview_id)
+        )
+    ).scalar_one()
+    assert stored is True
+    cancelled = await client.post(f"/api/v1/public/interviews/{token}/cancel")
+    assert cancelled.status_code == 200, cancelled.text
+    rows = {row.kind: row for row in await _outbox_rows(db_session, interview_id)}
+    assert rows["interview_confirmed"].payload["candidate_hour12"] is True
+    # the candidate's cancel reads their own zone and clock, as the
+    # confirmation did; the interviewer's copy keeps the interviewer's zone
+    cancel = rows["interview_cancelled"].payload
+    assert cancel["candidate_timezone"] == "America/New_York"
+    assert cancel["candidate_hour12"] is True
+    assert "candidate_timezone" not in rows["interview_cancelled_interviewer"].payload
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
 async def test_book_without_or_with_unknown_zone_falls_back(
     client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
