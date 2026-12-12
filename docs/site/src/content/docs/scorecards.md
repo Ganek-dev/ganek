@@ -27,6 +27,12 @@ Booking an interview also requests a scorecard from the interviewer automaticall
 
 An open request reads "Waiting on Jane Doe for 4 days" on the candidate and as a "Waiting on Jane Doe: Candidate Name" item in your dashboard queue, which appears after three days and only while the candidate is in an open stage; the reviewer sees the matching task on theirs.
 
+<figure class="doc-shot">
+  <a class="dark:sl-hidden" href="/screenshots/scorecards-waiting-light.webp"><img src="/screenshots/scorecards-waiting-light.webp" width="1440" height="250" loading="lazy" decoding="async" alt="The Scorecards card on a candidate with one open request: Max Berger, marked Waiting, reading Waiting on Max Berger for 4 days, with Dismiss on the row and Request at the top of the card." /></a>
+  <a class="light:sl-hidden" href="/screenshots/scorecards-waiting-dark.webp"><img src="/screenshots/scorecards-waiting-dark.webp" width="1440" height="250" loading="lazy" decoding="async" alt="The Scorecards card on a candidate with one open request: Max Berger, marked Waiting, reading Waiting on Max Berger for 4 days, with Dismiss on the row and Request at the top of the card." /></a>
+  <figcaption>An open request on the candidate: who it waits on and for how long.</figcaption>
+</figure>
+
 - **Reminder.** One mail, three days after the request, or three days after the interview ended. Nothing follows it, and none goes out when the candidate is in a closed stage or the reviewer's account is inactive. Requesting again starts the clock and the single reminder over.
 - **Decline.** The reviewer can choose "I did not assess this candidate". The row reads "Declined by Jane Doe" and you can **Request again**.
 - **Dismiss.** You can dismiss an open request. It disappears from the reviewer's list and they lose any access the request gave them (see [Roles](/roles/)).

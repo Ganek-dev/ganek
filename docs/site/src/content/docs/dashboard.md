@@ -12,6 +12,12 @@ The Open roles board has one row per role: published jobs, plus closed jobs that
 
 Each row shows a status chip, live candidates per stage, how many are waiting on you (and the longest wait), how many are overdue, new applications and movement this week, and days open.
 
+<figure class="doc-shot">
+  <a class="dark:sl-hidden" href="/screenshots/dashboard-open-roles-light.webp"><img src="/screenshots/dashboard-open-roles-light.webp" width="1440" height="765" loading="lazy" decoding="async" alt="The Open roles board with seven roles: Senior Frontend Engineer is Stalled with 2 waiting on you for up to 14 days, Backend Engineer (Python) needs attention with 7 overdue, four roles are On track and Product Designer is Empty. Each row counts live candidates per stage, who waits on you, overdue, new and moved this week, and days open." /></a>
+  <a class="light:sl-hidden" href="/screenshots/dashboard-open-roles-dark.webp"><img src="/screenshots/dashboard-open-roles-dark.webp" width="1440" height="765" loading="lazy" decoding="async" alt="The Open roles board with seven roles: Senior Frontend Engineer is Stalled with 2 waiting on you for up to 14 days, Backend Engineer (Python) needs attention with 7 overdue, four roles are On track and Product Designer is Empty. Each row counts live candidates per stage, who waits on you, overdue, new and moved this week, and days open." /></a>
+  <figcaption>The Open roles board. The line under each role name says which rule set its chip.</figcaption>
+</figure>
+
 ### Status chips
 
 The chip is decided by the first rule that matches, top to bottom:

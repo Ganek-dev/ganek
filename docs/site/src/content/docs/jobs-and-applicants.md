@@ -10,6 +10,12 @@ Three things a recruiter sets on a job or an applicant that change what the cand
 
 A job can ask a few plain questions on the apply form, below the CV: yes/no, single choice, short text, or an acknowledgment the candidate has to tick. Yes/no and single choice questions may carry a preferred answer. The recruiter sees every answer on the applicant with a mark where it differs from the preferred one, the list shows an "N mismatches" chip and offers a Screening filter.
 
+<figure class="doc-shot">
+  <a class="dark:sl-hidden" href="/screenshots/jobs-screening-answers-light.webp"><img src="/screenshots/jobs-screening-answers-light.webp" width="1440" height="477" loading="lazy" decoding="async" alt="Screening answers on an applicant. The work permit question was answered No and is marked Mismatch, Preferred: Yes; the header shows a 1 mismatch chip. The other two answers carry no mark." /></a>
+  <a class="light:sl-hidden" href="/screenshots/jobs-screening-answers-dark.webp"><img src="/screenshots/jobs-screening-answers-dark.webp" width="1440" height="477" loading="lazy" decoding="async" alt="Screening answers on an applicant. The work permit question was answered No and is marked Mismatch, Preferred: Yes; the header shows a 1 mismatch chip. The other two answers carry no mark." /></a>
+  <figcaption>Screening answers on an applicant. Only the answer that differs from the preferred one is marked.</figcaption>
+</figure>
+
 Nothing else happens: no answer ever moves a stage, sends an email or touches the quiz score. Admins keep a default set under Settings, Hiring; every new job starts with a copy of it and edits it freely.
 
 The stored answers keep a snapshot of the question as it was asked, so editing a question later applies to future applicants only. The fields, the apply payload and the filters are in [Screening questions on the API](/api-embed/#screening-questions).

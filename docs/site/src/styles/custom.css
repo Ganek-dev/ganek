@@ -174,3 +174,27 @@
   min-height: 2.75rem;
   font-weight: 600;
 }
+
+/* Recruiter page screenshots: a light and a dark image per figure, each linked
+   to its full-size file. Starlight's light:/dark:sl-hidden on the link shows the
+   one for the reader's theme (the hidden image is lazy, so it is not fetched).
+   width/height on the tag reserve the box. */
+.sl-markdown-content .doc-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.5rem;
+}
+.sl-markdown-content .doc-shot a {
+  display: block;
+}
+:root[data-theme="light"] .sl-markdown-content .doc-shot a.light\:sl-hidden,
+:root[data-theme="dark"] .sl-markdown-content .doc-shot a.dark\:sl-hidden {
+  display: none;
+}
+.sl-markdown-content .doc-shot figcaption {
+  margin-top: 0.5rem;
+  font-size: var(--sl-text-sm);
+  color: var(--sl-color-gray-3);
+}
