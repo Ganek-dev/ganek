@@ -56,9 +56,8 @@ class TodayOut(BaseModel):
 
 
 class QueueItem(BaseModel):
-    """A derived "Your queue" entry computed live from company data (card
-    D13). ``key`` is stable while the condition holds and is what a
-    dismissal stores."""
+    """A "Your queue" entry, computed live from company data. ``key`` stays
+    the same while the condition holds and is what a dismissal stores."""
 
     key: str
     # "job-quiz" | "integrity" | "extra-time" | "unbooked" | "scorecard-waiting"

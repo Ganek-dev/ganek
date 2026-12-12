@@ -159,7 +159,7 @@ class CompanySettingsUpdate(BaseModel):
     null resets.
 
     ``quiz_expired_reissue`` decides what a candidate's expired-link
-    request does (27c): 'manual' (default) records it for the team,
+    request does: 'manual' (default) records it for the team,
     'auto' re-issues a fresh link once without waiting for a recruiter.
 
     ``decision_window_days`` is the decision date the candidate status page

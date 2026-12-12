@@ -158,9 +158,9 @@ async def question_stats(
         description="Comma-separated question ids to report answer stats for",
     ),
 ) -> dict[str, QuestionStatsOut]:
-    """Difficulty calibration from real answers: per question, over this
-    workspace's completed quizzes only. A report for a questions: PR; ids
-    never served here are omitted."""
+    """Answer stats per question, from this workspace's completed quizzes
+    only, for checking whether a question's difficulty matches how people
+    answer it. Ids never served in this workspace are left out."""
     id_list = [qid.strip() for qid in ids.split(",") if qid.strip()]
     stats = await questions_service.answer_stats(db, company, id_list)
     return {

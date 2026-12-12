@@ -338,9 +338,10 @@ async def my_companies(user: CurrentUser, db: DbSession) -> list[CompanySeatOut]
 
 @router.post("/switch-company", response_model=UserOut)
 async def switch_company(payload: SwitchCompanyRequest, user: CurrentUser, db: DbSession) -> User:
-    """Make another company the user holds a seat in the active one; the
-    seat's role comes with it. Read-only while impersonating (the tenancy
-    dependency refuses the POST)."""
+    """Makes another company the signed-in person belongs to their active
+    one, with the role they hold there. Not allowed while an operator is
+    impersonating the account."""
+    # read-only while impersonating: the tenancy dependency refuses the POST
     try:
         return await memberships_service.switch_company(db, user, payload.company_id)
     except memberships_service.NotAMemberError:
@@ -355,10 +356,11 @@ async def switch_company(payload: SwitchCompanyRequest, user: CurrentUser, db: D
 
 @router.delete("/sign-in-methods/{method}", response_model=UserOut, dependencies=[demo_mode.locked])
 async def unlink_sign_in_method(method: SignInMethod, user: CurrentUser, db: DbSession) -> User:
-    """Slice 12 of card "SSO + multi-company user membership": the signed-in
-    person unlinks their Google or SSO identity from the Account page.
-    Refused while it is the only way to sign in; idempotent when nothing is
-    linked. Read-only while impersonating (the tenancy dependency refuses it)."""
+    """Unlinks a Google or SSO sign-in from the signed-in person's account.
+    Refused with 409 while it is their only way to sign in; succeeds without
+    a change when nothing is linked. Not allowed while an operator is
+    impersonating the account."""
+    # read-only while impersonating: the tenancy dependency refuses it
     try:
         return await users_service.unlink_sign_in(db, user, method.value)
     except users_service.LastSignInMethodError:
@@ -373,11 +375,11 @@ async def unlink_sign_in_method(method: SignInMethod, user: CurrentUser, db: DbS
 
 @router.delete("/companies/{company_id}", response_model=UserOut, dependencies=[demo_mode.locked])
 async def leave_company(company_id: uuid.UUID, user: CurrentUser, db: DbSession) -> User:
-    """Slice 8 of card "SSO + multi-company user membership": the signed-in
-    person leaves a company they hold a seat in. Their account and their
-    other seats stay; when they leave the active company, another seat
-    becomes active (the returned user says which, and with what role).
-    Read-only while impersonating (the tenancy dependency refuses it)."""
+    """The signed-in person leaves a company they belong to. Their account
+    and their other companies stay. When they leave the active company,
+    another of theirs becomes active: the returned user says which, and with
+    what role. Not allowed while an operator is impersonating the account."""
+    # read-only while impersonating: the tenancy dependency refuses it
     try:
         return await users_service.leave_company(db, user, company_id)
     except memberships_service.NotAMemberError:
@@ -407,9 +409,9 @@ async def leave_company(company_id: uuid.UUID, user: CurrentUser, db: DbSession)
     dependencies=[rate_limit("auth", lambda: settings.rate_limit_auth_per_minute)],
 )
 async def join_invite(payload: InviteJoinRequest, user: CurrentUser, db: DbSession) -> User:
-    """Slice 7 of card "SSO + multi-company user membership": a signed-in
-    person accepts a team invite sent to their own email and gets a seat in
-    that company, which becomes their active one. Their other seats stay."""
+    """The signed-in person accepts a team invite sent to their own email
+    and joins that company, which becomes their active one. The companies
+    they already belong to stay."""
     invite = await invites_service.invite_by_token(db, payload.token)
     if invite is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invite not found")
@@ -480,11 +482,9 @@ async def resend_verification(payload: ForgotPasswordRequest, db: DbSession) -> 
     ],
 )
 async def forgot_password(payload: ForgotPasswordRequest, db: DbSession) -> None:
-    """Always 204 - the response must not reveal whether an account exists.
-
-    The one true dropped ball of D5 (13c): until now a locked-out
-    single-mode admin had no recovery but SQL.
-    """
+    """Emails a password reset link when an account with this address
+    exists. Always answers 204, so the response never reveals whether an
+    account exists."""
     resolved = await auth_service.password_reset_target(db, email=payload.email)
     if resolved is None:
         return

@@ -102,8 +102,8 @@ async def preview_email_template(
 async def reset_default_email_template(
     payload: EmailKindIn, db: DbSession, company: StaffCompany, _admin: AdminUser
 ) -> None:
-    """Make the Ganek default the kind's default again (no row keeps the
-    flag). Literal path, declared before /{template_id} routes."""
+    """Makes the built-in Ganek template the default for this kind of email
+    again; none of the company's own templates stays marked as default."""
     try:
         await templates_service.clear_default(db, company, payload.kind)
     except templates_service.InvalidTemplate as exc:

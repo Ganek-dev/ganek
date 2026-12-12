@@ -12,6 +12,7 @@ import pytest
 
 from app.core.config import Settings
 from app.services.openapi_export import (
+    DISPLAY_NAME,
     PARAMETER_EXAMPLES,
     PARAMETERS,
     PARAMETERS_AT,
@@ -244,6 +245,65 @@ def test_no_internal_references() -> None:
     assert found == []
 
 
+# Maintainer notes that a docstring can carry into the reference: board
+# cards and their slices, card ids (D5, BM10), screen refs like (13c), and
+# notes on route order, tenancy or pull requests. Code comments keep them.
+MAINTAINER_NOTE = re.compile(
+    r"\b[Cc]ard\b|\b[Ss]lice \d|\b(?:D|BM)\d+\b|\(\d+[a-z]\)|[Dd]eclared before"
+    r"|\b[Tt]enancy\b|\bPR\b"
+)
+
+
+def _descriptions(node: Any, at: str = "") -> list[tuple[str, str]]:
+    found: list[tuple[str, str]] = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "description" and isinstance(value, str):
+                found.append((at, value))
+            else:
+                found.extend(_descriptions(value, f"{at}/{key}"))
+    elif isinstance(node, list):
+        for index, value in enumerate(node):
+            found.extend(_descriptions(value, f"{at}/{index}"))
+    return found
+
+
+def _maintainer_notes(schema: dict[str, Any]) -> list[tuple[str, str]]:
+    return [
+        (at, match.group(0))
+        for at, text in _descriptions(schema)
+        for match in MAINTAINER_NOTE.finditer(text)
+    ]
+
+
+def test_descriptions_speak_to_integrators() -> None:
+    assert _maintainer_notes(json.loads(_committed())) == []
+
+
+def test_maintainer_note_guard_sees_a_planted_one() -> None:
+    schema = json.loads(_committed())
+    operation = schema["paths"]["/api/v1/auth/forgot-password"]["post"]
+    operation["description"] = "The one true dropped ball of card D5."
+    found = _maintainer_notes(schema)
+    assert [note for _, note in found] == ["card", "D5"]
+    assert found[0][0] == "/paths//api/v1/auth/forgot-password/post"
+    for planted in (
+        "Slice 12 of the membership work",
+        "required on hosted Free (BM10)",
+        "the expired-link screen (13c)",
+        "Declared before the /{application_id} routes",
+        "the tenancy dependency refuses it",
+        "a report for a questions: PR",
+    ):
+        assert MAINTAINER_NOTE.search(planted), planted
+    for plain in (
+        "A scorecard for the interview",
+        "Discard the request if the candidate withdrew",
+        "Prefer the API key over the session cookie",
+    ):
+        assert not MAINTAINER_NOTE.search(plain), plain
+
+
 def test_internal_reference_guard_sees_a_planted_one() -> None:
     assert INTERNAL.search('"description": "Serve the logo (card X1)."')
     assert INTERNAL.search("as decided in M5.7 H4")
@@ -416,11 +476,13 @@ def test_sample_examples_match_a_route_and_its_type() -> None:
             assert param_schema.get("minimum", value) <= value <= param_schema.get("maximum", value)
 
 
-def test_security_schemes_lead_with_a_plain_name() -> None:
+def test_security_schemes_carry_a_plain_name() -> None:
     schemes = json.loads(_committed())["components"]["securitySchemes"]
     assert set(SCHEME_NAMES) == set(schemes)
     for key, scheme in schemes.items():
-        assert scheme["description"].startswith(f"**{SCHEME_NAMES[key]}.** "), key
+        assert scheme[DISPLAY_NAME] == SCHEME_NAMES[key], key
+        # the docs page heads the section with the name; the text does not repeat it
+        assert not scheme["description"].startswith("**"), key
 
 
 def test_model_titles_read_as_words() -> None:
