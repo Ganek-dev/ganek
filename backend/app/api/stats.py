@@ -85,7 +85,7 @@ async def today(db: DbSession, company: StaffCompany, user: StaffUser, tz: str =
 
 @router.get("/queue", response_model=QueueOut)
 async def queue(db: DbSession, company: CurrentCompany, user: CurrentUser) -> QueueOut:
-    """Dashboard "Your queue" derived items (card D13): published jobs
+    """Dashboard "Your queue" derived items: published jobs
     without a quiz, completed quizzes with unreviewed integrity flags,
     interview invites the candidate has not booked, scorecards left waiting
     3+ days and stalled roles (staff) and the user's own open scorecards. Minus what this user

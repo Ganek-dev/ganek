@@ -193,7 +193,7 @@ async def revoke_invite(
 
 @router.patch("/me", response_model=UserOut)
 async def update_profile(payload: ProfileUpdate, db: DbSession, user: CurrentUser) -> User:
-    """Own display name (card D14); an empty value returns to the email fallback."""
+    """Own display name; an empty value returns to the email fallback."""
     cleaned = (payload.display_name or "").strip()
     user.display_name = cleaned or None
     await db.commit()

@@ -54,9 +54,9 @@ async def get_usage(db: DbSession, company: StaffCompany, _admin: AdminUser) -> 
 
 @router.get("/plan", response_model=PlanOut)
 async def get_plan(db: DbSession, company: StaffCompany) -> PlanOut:
-    """The company's plan, its limits and the live job count (card B1b).
-    Admins and recruiters both publish, so both may read it; the frontend
-    shows the upgrade link to admins only (Q14)."""
+    """The company's plan, its limits and the live job count.
+    Admins and members both publish, so both may read it; the dashboard
+    shows the upgrade link to admins only."""
     policy = plans.get_plan_policy()
     limits = policy.limits(company)
     live = await quotas.active_jobs(db, company)
@@ -89,9 +89,9 @@ async def update_settings(
 async def upload_logo(
     file: UploadFile, db: DbSession, company: StaffCompany, _admin: AdminUser
 ) -> Company:
-    """Branding logo (screen 10). Validated by content, stored in the app
-    bucket, served via the public logo endpoint (option B: zero extra
-    infra for self-hosters; hosted puts a CDN in front)."""
+    """Upload the branding logo. Validated by content, stored in the app
+    bucket and served by the public logo endpoint, so a self-hosted
+    instance needs no extra infrastructure."""
     data = await file.read(storage.LOGO_MAX_BYTES + 1)
     try:
         return await company_service.set_logo(db, company, data, file.content_type or "")
@@ -184,9 +184,9 @@ async def remove_custom_domain(
 
 @router.post("/test-email", response_model=dict[str, bool])
 async def send_test_email(company: StaffCompany, admin: AdminUser) -> dict[str, bool]:
-    """Prove the email pipe end to end (M5.7 H4). Synchronous ON PURPOSE -
-    the admin clicked a button and wants the transport error, not a row
-    parked in the outbox."""
+    """Prove the email pipe end to end. Synchronous on purpose: the admin
+    clicked a button and wants the transport error, not a row parked in the
+    outbox."""
     if not email_service.configured():
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

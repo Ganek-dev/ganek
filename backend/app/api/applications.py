@@ -223,7 +223,7 @@ async def export_applications(
     ids: str | None = None,
     waiting: pipeline_signals.Who | None = None,
 ) -> Response:
-    """The current filter as a file (card D9): flat rows, no internal ids,
+    """The current filter as a file: flat rows, no internal ids,
     quiz columns at summary level. Staff or an API key; one activity entry per
     export names who pulled how many rows. Takes every list filter plus
     `ids` (the bulk bar's selection) so the file is always the rows on
@@ -701,9 +701,9 @@ async def reissue_quiz(
     company: StaffCompany,
     user: StaffUser,
 ) -> QuizAttempt:
-    """Invalidate & re-invite to a fresh quiz (screen 24; also the expired-link
-    path). The superseded attempt stays as history; the candidate gets a new
-    link with a fresh 24h window."""
+    """Invalidate & re-invite to a fresh quiz (also the expired-link path).
+    The superseded attempt stays as history; the candidate gets a new link
+    with a fresh 24h window."""
     application = await _get_or_404(db, company, application_id)
     latest = application.quiz_attempt
     if latest is None:
@@ -1204,9 +1204,9 @@ async def email_preview(
     company: StaffCompany,
     template_id: str | None = None,
 ) -> EmailPreviewOut:
-    """The stage mail as this candidate would receive it (card "Candidate
-    emails"): the same context the queue helpers build, rendered through the
-    same function the sender uses, so the recruiter reads what goes out.
+    """The stage mail as this candidate would receive it: the same context
+    the queue helpers build, rendered through the same function the sender
+    uses, so the recruiter reads what goes out.
     Nothing is queued; works on a demo instance too."""
     application = await _get_or_404(db, company, application_id)
     attempt = application.quiz_attempt
@@ -1295,9 +1295,9 @@ async def send_message(
     company: StaffCompany,
     user: StaffUser,
 ) -> MessageOut:
-    """A one-off message to the candidate from the panel (card "Candidate
-    emails", PR 4): queued like every candidate mail, Reply-To set to the
-    recruiter who wrote it. A session user only: an API key has no inbox."""
+    """A one-off message to the candidate from the panel: queued like every
+    candidate mail, Reply-To set to the recruiter who wrote it. A session
+    user only: an API key has no inbox."""
     application = await _get_or_404(db, company, application_id)
     row = await outbox_service.queue_email(
         db,
@@ -1348,7 +1348,7 @@ async def message_preview(
 async def email_deliveries(
     application_id: uuid.UUID, db: DbSession, company: StaffCompany
 ) -> list[EmailOutbox]:
-    """Delivery trail for the applicant panel (M5.7 H4): whether the mails
+    """Delivery trail for the applicant panel: whether the mails
     this application depends on actually went out, newest first."""
     await _get_or_404(db, company, application_id)
     return list(

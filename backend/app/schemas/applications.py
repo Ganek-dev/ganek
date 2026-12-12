@@ -45,8 +45,7 @@ class AccessEntryOut(BaseModel):
 
 
 class TimelineEventOut(BaseModel):
-    """One row of the applicant panel's timeline (board card "Candidate
-    timeline"): a merged read model, see services/timeline.py. ``kind`` is
+    """One row of the applicant panel's timeline: a merged read model. ``kind`` is
     an activity type or one of applied / quiz.invited / quiz.started /
     quiz.completed / quiz.expired / email; ``payload`` carries the facts
     the copy needs (from/to, score, template + status, reason)."""
@@ -135,7 +134,7 @@ class DecisionDateIn(BaseModel):
 
 
 class ApplicationPage(BaseModel):
-    """One page of the pipeline (M5.7 H4). `stage_counts` covers the whole
+    """One page of the pipeline. `stage_counts` covers the whole
     set the other filters match - the stage pills are how you switch
     stages, so the stage filter never narrows them."""
 
@@ -204,7 +203,7 @@ class SendAfterField(BaseModel):
 
 
 class EmailEditFields(BaseModel):
-    """One-off edit of this send (PR 4): literal text, no placeholder
+    """One-off edit of this send: literal text, no placeholder
     processing, never saved to a template; both or neither."""
 
     subject: str | None = Field(default=None, max_length=200)
@@ -310,7 +309,7 @@ class EmailPreviewOut(BaseModel):
 
 
 class MessageIn(BaseModel):
-    """A recruiter's one-off message to a candidate (PR 4): literal text,
+    """A recruiter's one-off message to a candidate: literal text,
     no placeholders, stripped; a blank field is a 422 naming it."""
 
     subject: str = Field(max_length=200)
@@ -341,11 +340,11 @@ class MessageOut(BaseModel):
 
 
 class EmailDeliveryOut(BaseModel):
-    """One outbox row for the applicant panel's delivery trail (M5.7 H4).
+    """One outbox row for the applicant panel's delivery trail.
 
     Deliberately WITHOUT the payload - the panel needs kind + state, not
     the stored kwargs (which carry capability URLs). ``subject`` and
-    ``text`` are the mail as rendered at delivery (PR 4), None before, with
+    ``text`` are the mail as rendered at delivery, None before, with
     the candidate's signed links masked like the preview."""
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)

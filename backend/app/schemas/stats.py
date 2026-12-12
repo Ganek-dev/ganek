@@ -45,7 +45,7 @@ class PerJobStats(BaseModel):
 
 
 class ViewCounts(BaseModel):
-    """Job page loads that passed the SSR filters (spec 5.5). Not unique."""
+    """Job page loads that passed the server-side filters. Not unique."""
 
     total: int = 0
     last_30_days: int = 0
