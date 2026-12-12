@@ -6,7 +6,7 @@
     "sync": "node scripts/sync-release.mjs && node scripts/sync-compliance.mjs && node scripts/sync-config.mjs",
     "dev": "pnpm sync && astro dev",
     "test": "node --test scripts/*.test.mjs",
-    "build": "pnpm test && pnpm sync && node scripts/check-openapi-version.mjs && astro build && node scripts/check-dashes.mjs && node --test scripts/search-rank.check.mjs",
+    "build": "pnpm test && pnpm sync && node scripts/check-openapi-version.mjs && astro build && node scripts/check-dashes.mjs && node scripts/check-api-samples.mjs && node --test scripts/search-rank.check.mjs",
     "preview": "astro preview"
   },
   "dependencies": {
@@ -26,6 +26,9 @@
       "postcss-selector-parser@<7.1.6": "^7.1.7",
       "css-what@<8.1.0": "^8.1.0",
       "form-data@>=4.0.0 <4.0.6": "^4.0.6"
+    },
+    "patchedDependencies": {
+      "starlight-openapi@0.27.2": "patches/starlight-openapi@0.27.2.patch"
     }
   }
 }

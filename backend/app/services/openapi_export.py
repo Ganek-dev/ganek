@@ -299,6 +299,15 @@ PARAMETERS_AT: dict[tuple[str, str], str] = {
     ("/api/v1/stats/reports", "job_id"): "Report on this job only.",
 }
 
+# The few optional parameters the reference's code samples fill in, by exact
+# path. The docs site (patched starlight-openapi) leaves every other optional
+# parameter out of a sample, so a pasted call is not narrowed by filters that
+# only took an enum's first value.
+PARAMETER_EXAMPLES: dict[tuple[str, str], Any] = {
+    ("/api/v1/applications", "limit"): 20,
+    ("/api/v1/applications/export", "format"): "csv",
+}
+
 # The reference names each security scheme by its key; the description leads
 # with the plain name.
 SCHEME_NAMES = {"apiKey": "API key", "session": "Session cookie", "webhookSecret": "Webhook secret"}
@@ -355,6 +364,7 @@ def build_schema() -> dict[str, Any]:
     annotate_errors(schema, traits)
     name_operations(schema, traits)
     describe_parameters(schema)
+    sample_parameters(schema)
     name_schemes(schema)
     readable_titles(schema)
     collapse_nullable(schema)
@@ -563,6 +573,15 @@ def describe_parameters(schema: dict[str, Any]) -> None:
                 description = parameter_description(path, parameter["name"])
                 if description:
                     parameter["description"] = description
+
+
+def sample_parameters(schema: dict[str, Any]) -> None:
+    """Sets the example a code sample uses, from PARAMETER_EXAMPLES."""
+    for path, operation in _operations(schema):
+        for parameter in operation.get("parameters", []):
+            example = PARAMETER_EXAMPLES.get((path, parameter["name"]))
+            if example is not None:
+                parameter["example"] = example
 
 
 def name_schemes(schema: dict[str, Any]) -> None:

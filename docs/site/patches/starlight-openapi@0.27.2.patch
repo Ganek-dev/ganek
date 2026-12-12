@@ -1,0 +1,40 @@
+diff --git a/libs/har.ts b/libs/har.ts
+index 68ba01d729941f4faaba7f4b7fb1e20e7d0ddb48..96a70876096f87ad0b5331375f55f55a4d728385 100644
+--- a/libs/har.ts
++++ b/libs/har.ts
+@@ -114,10 +114,33 @@ function getOperationParameterValues({ operation, pathItem }: PathItemOperation)
+ }
+ 
+ function getOperationParameterExampleValue(parameter: Parameter): unknown {
++  // Ganek patch: an optional parameter appears in a sample only with an explicit `example` or `examples`. Its enum
++  // or default alone would fill every filter (`?stage=hired&quiz=completed&...`), and the pasted call would match
++  // almost nothing.
++  if (!parameter.required) return getExplicitParameterExampleValue(parameter)
+   const value = getParameterExampleValueByPrecedence(parameter)
+   if (value !== undefined) return value
+-  // Skip optional parameters without explicit example-like values.
+-  return parameter.required ? createParameterExampleValue(parameter) : undefined
++  return createParameterExampleValue(parameter)
++}
++
++function getExplicitParameterExampleValue(parameter: Parameter): unknown {
++  const sources: unknown[] = [parameter]
++  if (hasDefinedValue(parameter, 'content') && isObjectLike(parameter.content)) {
++    sources.push(Object.values(parameter.content)[0])
++  }
++  if (hasDefinedValue(parameter, 'schema')) sources.push(parameter.schema)
++
++  for (const source of sources) {
++    if (hasDefinedValue(source, 'example')) return source.example
++    if (hasDefinedValue(source, 'examples')) {
++      const examples = source.examples
++      const first = Array.isArray(examples) ? examples[0] : isObjectLike(examples) ? Object.values(examples)[0] : undefined
++      const value = hasDefinedValue(first, 'value') ? first.value : first
++      if (value !== undefined) return value
++    }
++  }
++
++  return undefined
+ }
+ 
+ function getOperationNonQueryParameters(parameterValues: OperationParameterValue[]): OperationNonQueryParameters {

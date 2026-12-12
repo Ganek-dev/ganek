@@ -12,6 +12,7 @@ import pytest
 
 from app.core.config import Settings
 from app.services.openapi_export import (
+    PARAMETER_EXAMPLES,
     PARAMETERS,
     PARAMETERS_AT,
     SCHEME_NAMES,
@@ -392,6 +393,27 @@ def test_parameter_texts_all_match_a_route() -> None:
         "The token from the candidate's quiz link."
     )
     assert parameter_description("/api/v1/applications", "q") == PARAMETERS["q"]
+
+
+def test_sample_examples_match_a_route_and_its_type() -> None:
+    # the docs samples fill an optional parameter only from an explicit
+    # example; each one set must land on a real parameter and fit its schema
+    schema = json.loads(_committed())
+    found: dict[tuple[str, str], Any] = {}
+    for _, path, operation in _operations(schema):
+        for parameter in operation.get("parameters", []):
+            if "example" in parameter:
+                found[(path, parameter["name"])] = parameter
+    assert sorted(found) == sorted(PARAMETER_EXAMPLES)
+    for key, parameter in found.items():
+        value = parameter["example"]
+        assert value == PARAMETER_EXAMPLES[key]
+        param_schema = parameter["schema"]
+        if "enum" in param_schema:
+            assert value in param_schema["enum"], key
+        if param_schema.get("type") == "integer":
+            assert isinstance(value, int), key
+            assert param_schema.get("minimum", value) <= value <= param_schema.get("maximum", value)
 
 
 def test_security_schemes_lead_with_a_plain_name() -> None:

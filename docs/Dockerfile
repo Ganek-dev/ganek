@@ -4,6 +4,8 @@ FROM node:22-alpine AS build
 RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
 WORKDIR /docs/site
 COPY site/package.json site/pnpm-lock.yaml ./
+# patchedDependencies (package.json) must be on disk before the install.
+COPY site/patches ./patches
 RUN pnpm install --frozen-lockfile
 COPY compliance /docs/compliance
 COPY site /docs/site
