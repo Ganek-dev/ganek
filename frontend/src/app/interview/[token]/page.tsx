@@ -40,6 +40,28 @@ function isUrl(value: string): boolean {
   return /^https?:\/\//i.test(value.trim());
 }
 
+const VIDEO_PROVIDERS: ReadonlyArray<[RegExp, string]> = [
+  [/(^|\.)meet\.google\.com$/, "Google Meet"],
+  [/(^|\.)zoom\.(us|com)$/, "Zoom"],
+  [/(^|\.)teams\.(microsoft|live)\.com$/, "Microsoft Teams"],
+  [/(^|\.)whereby\.com$/, "Whereby"],
+  [/(^|\.)meet\.jit\.si$/, "Jitsi Meet"],
+  [/(^|\.)webex\.com$/, "Webex"],
+];
+
+/** Before booking the raw meeting URL is an empty room: name the provider
+ * (or "Video call") instead; the link itself appears as Join once booked. */
+function videoCallLabel(url: string): string {
+  let host = "";
+  try {
+    host = new URL(url.trim()).hostname.toLowerCase();
+  } catch {
+    host = "";
+  }
+  const provider = VIDEO_PROVIDERS.find(([pattern]) => pattern.test(host))?.[1];
+  return `${provider ?? "Video call"} (link after you book)`;
+}
+
 /** Candidate interview scheduling, handoff screen 23: interviewer panel +
  * Calendly-style day strip (role="tablist") + wrapped time-pill list for the
  * active day (selected = brand fill) + confirm bar. The booked state leads
@@ -211,10 +233,7 @@ function DayPicker({
     // No notify-me queue exists, so the copy never promises an email when
     // times open: it names who to reply to instead.
     return (
-      <div
-        data-testid="interview-no-slots"
-        className="rounded-md border border-edge bg-muted-fill/40 px-3 py-2.5 text-[13px] text-g500"
-      >
+      <div data-testid="interview-no-slots" className="text-[13.5px] text-g500">
         <p>
           {interview.interviewer_display} has no open times right now. Reply to the email
           from {interview.company_name} and they&apos;ll suggest a time.
@@ -222,7 +241,7 @@ function DayPicker({
         {interview.status_token ? (
           <a
             href={`/application/${interview.status_token}`}
-            className="mt-2 inline-flex font-medium text-brand-text hover:underline"
+            className={`mt-4 ${SECONDARY_ACTION} text-foreground`}
           >
             See your application status
           </a>
@@ -897,6 +916,11 @@ export default function InterviewBookingPage() {
   }
 
   const showGrid = interview.status === "pending" || (interview.status === "booked" && rescheduling);
+  // Not booked yet and nothing to pick: no "Pick a time", no invite promise,
+  // no meeting link; the grid card holds only the way out.
+  const noSlots =
+    interview.status === "pending" && !rescheduling && interview.available_slots.length === 0;
+  const beforeBooking = interview.status === "pending" && !rescheduling;
   // "Erika is in Berlin (6h ahead)" only when the two clocks differ
   // zones are read at the interview's own date, so DST shows as it will be
   const zoneAt = interview.scheduled_start ?? interview.available_slots[0] ?? new Date();
@@ -1023,7 +1047,9 @@ export default function InterviewBookingPage() {
             <h1 className="mt-6 text-center font-heading text-[26px] font-semibold tracking-[-0.01em]">
               {rescheduling
                 ? "Choose a new time"
-                : `Pick a time, ${interview.candidate_first_name}`}
+                : noSlots
+                  ? "No times open yet"
+                  : `Pick a time, ${interview.candidate_first_name}`}
             </h1>
             <p className="mt-1 text-center text-[13.5px] text-g500">
               {interview.title} · {interview.job_title}
@@ -1047,8 +1073,13 @@ export default function InterviewBookingPage() {
                     <Clock aria-hidden className="h-3.5 w-3.5" />
                     {interview.duration_minutes} minutes
                   </span>
-                  {interview.location ? (
-                    isUrl(interview.location) ? (
+                  {interview.location && !noSlots ? (
+                    isUrl(interview.location) && beforeBooking ? (
+                      <span data-testid="interview-video-call" className="inline-flex items-center gap-1">
+                        <Video aria-hidden className="h-3.5 w-3.5" />
+                        {videoCallLabel(interview.location)}
+                      </span>
+                    ) : isUrl(interview.location) ? (
                       <a
                         href={interview.location}
                         className="inline-flex items-center gap-1 font-medium text-brand-text hover:underline"
@@ -1082,7 +1113,7 @@ export default function InterviewBookingPage() {
               ) : null}
               {/* Art. 13 recipients disclosure at the touchpoint (M5.6 G1), only
                   while a confirm is still ahead; once booked the card says it was sent. */}
-              {showGrid ? (
+              {showGrid && !noSlots ? (
                 <p className="w-full border-t border-edge pt-3 text-[12px] leading-[17px] text-g500">
                   Confirming sends a calendar invite with your name and email to you and your
                   interviewer by email.

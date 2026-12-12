@@ -533,6 +533,20 @@ async def test_completed_interview_context_says_so(
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_pending_interview_links_the_status_page(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The no-slots dead end needs a way to the status page before booking."""
+    token, _ = await _booking_token(client, db_session, monkeypatch)
+    body = (await client.get(f"/api/v1/public/interviews/{token}")).json()
+    assert body["status"] == "pending"
+    status_token = body["status_token"]
+    assert status_token
+    resp = await client.get(f"/api/v1/public/applications/{status_token}")
+    assert resp.status_code == 200, resp.text
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
 async def test_booked_future_interview_is_not_completed(
     client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -122,14 +122,22 @@ describe("InterviewBookingPage", () => {
     expect(screen.queryByText(/Google/)).not.toBeInTheDocument();
   });
 
-  it("shows the location when set, as a link for a URL and as text otherwise", async () => {
+  it("before booking names the call instead of linking the empty room, text for a place", async () => {
     mocked.get.mockResolvedValue(interview({ location: "https://teams.example/room-2" }));
     const { unmount } = render(<InterviewBookingPage />);
-    expect(await screen.findByRole("link", { name: /teams\.example\/room-2/ })).toHaveAttribute(
-      "href",
-      "https://teams.example/room-2",
+    expect(await screen.findByTestId("interview-video-call")).toHaveTextContent(
+      "Video call (link after you book)",
     );
+    expect(screen.queryByRole("link", { name: /teams\.example/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/teams\.example/)).not.toBeInTheDocument();
     unmount();
+    mocked.get.mockResolvedValue(interview({ location: "https://meet.google.com/abc-defg-hij" }));
+    const second = render(<InterviewBookingPage />);
+    expect(await screen.findByTestId("interview-video-call")).toHaveTextContent(
+      "Google Meet (link after you book)",
+    );
+    expect(screen.queryByText(/meet\.google\.com/)).not.toBeInTheDocument();
+    second.unmount();
     mocked.get.mockResolvedValue(interview({ location: "Room 2, 3rd floor" }));
     render(<InterviewBookingPage />);
     expect(await screen.findByText("Room 2, 3rd floor")).toBeInTheDocument();
@@ -540,6 +548,29 @@ describe("InterviewBookingPage", () => {
     );
   });
 
+  it("no open times: its own heading, one card, no invite line and no meeting link", async () => {
+    mocked.get.mockResolvedValue(
+      interview({
+        available_slots: [],
+        status_token: "st-tok",
+        location: "https://meet.example/x",
+      }),
+    );
+    render(<InterviewBookingPage />);
+    expect(await screen.findByRole("heading", { name: "No times open yet" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /Pick a time/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Confirming sends a calendar invite/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/meet\.example/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("interview-video-call")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "See your application status" })).toHaveAttribute(
+      "href",
+      "/application/st-tok",
+    );
+    // the message is not a grey box nested inside the card
+    const box = screen.getByTestId("interview-no-slots");
+    expect(box.className).not.toMatch(/border|bg-/);
+  });
+
   it("no open times without a known application shows no status link", async () => {
     mocked.get.mockResolvedValue(interview({ available_slots: [] }));
     render(<InterviewBookingPage />);
@@ -647,11 +678,10 @@ describe("InterviewBookingPage", () => {
     expect(body.parentElement?.className).not.toContain("items-center");
   });
 
-  it("colours the meeting link with the readable brand text and the initials with the foreground", async () => {
+  it("colours the initials with the foreground", async () => {
     mocked.get.mockResolvedValue(interview({ location: "https://meet.example/x" }));
     render(<InterviewBookingPage />);
-    const link = await screen.findByRole("link", { name: /meet\.example\/x/ });
-    expect(link).toHaveClass("text-brand-text");
+    await screen.findByTestId("interview-video-call");
     // brand text on the brand tint was 4.23:1 in dark; see the contrast suite
     expect(screen.getByText("DK")).toHaveClass("text-foreground");
     expect(screen.getByText("DK")).not.toHaveClass("text-brand-text");
