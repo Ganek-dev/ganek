@@ -422,6 +422,8 @@ class InterviewSlotBody(BaseModel):
     # the candidate's browser zone (IANA); an unknown name is dropped, not
     # rejected, so a quirky browser can still book
     timezone: str | None = None
+    # the browser's hour cycle (true: 12-hour); mails read the time on it
+    hour12: bool | None = None
 
     @field_validator("timezone", mode="before")
     @classmethod

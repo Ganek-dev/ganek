@@ -990,6 +990,7 @@ async def cancel_interview(
         **(
             {
                 **notice,
+                **interviews_service.candidate_clock_fields(interview),
                 "interviewer_name": interviewer.display_label,
                 "interviewer_email": interviewer.email,
             }

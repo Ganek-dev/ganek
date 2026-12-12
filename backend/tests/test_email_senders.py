@@ -11,6 +11,13 @@ from app.services import email_providers as providers
 START = datetime(2026, 11, 16, 9, 0, tzinfo=UTC)
 
 
+@pytest.fixture(autouse=True)
+def _frozen_year(monkeypatch: pytest.MonkeyPatch) -> None:
+    # mails add the year to dates outside the current one: pin "now" to
+    # START's year so these assertions do not age
+    monkeypatch.setattr(email_service, "_now", lambda: datetime(2026, 11, 1, tzinfo=UTC))
+
+
 @pytest.fixture
 def sent(monkeypatch: pytest.MonkeyPatch) -> list[providers.OutboundMessage]:
     captured: list[providers.OutboundMessage] = []
@@ -121,11 +128,11 @@ def test_interview_confirmed_in_candidate_zone_with_interviewer_note(
     _confirmed(candidate_timezone="America/New_York")
     message = sent[0]
     # 09:00 UTC: 04:00 in New York, 10:00 in Berlin
-    assert "Mon, Nov 16 · 04:00 (America/New_York), 45 minutes, with Erika." in message.text
-    assert "That is Mon, Nov 16 · 10:00 (Europe/Berlin) for Erika." in message.text
+    assert "Mon, Nov 16 · 04:00 (New York, EST), 45 minutes, with Erika." in message.text
+    assert "That is Mon, Nov 16 · 10:00 (Berlin, CET) for Erika." in message.text
     html = message.html or ""
-    assert "04:00" in html and "(America/New_York)" in html
-    assert "That is Mon, Nov 16 · 10:00 (Europe/Berlin) for Erika." in html
+    assert "04:00" in html and "(New York, EST)" in html
+    assert "That is Mon, Nov 16 · 10:00 (Berlin, CET) for Erika." in html
     assert "\u2013" not in message.text and "\u2014" not in message.text
     assert message.calendar is not None
     assert "DTSTART:20261116T090000Z" in _ics_lines(message)
@@ -136,7 +143,7 @@ def test_interview_confirmed_without_candidate_zone_keeps_interviewer_zone(
 ) -> None:
     _confirmed(candidate_timezone=None)
     text = sent[0].text
-    assert "Mon, Nov 16 · 10:00 (Europe/Berlin)" in text
+    assert "Mon, Nov 16 · 10:00 (Berlin, CET)" in text
     assert "That is" not in text
 
 
@@ -162,8 +169,8 @@ def test_interview_reminder_in_candidate_zone(sent: list[providers.OutboundMessa
         brand_primary=None,
     )
     text = sent[0].text
-    assert "Acme: Mon, Nov 16 · 04:00 (America/New_York)." in text
-    assert "That is Mon, Nov 16 · 10:00 (Europe/Berlin) for Erika." in text
+    assert "Acme: Mon, Nov 16 · 04:00 (New York, EST)." in text
+    assert "That is Mon, Nov 16 · 10:00 (Berlin, CET) for Erika." in text
 
 
 def test_interview_scheduled_summary_names_candidate(sent: list[providers.OutboundMessage]) -> None:
@@ -470,3 +477,91 @@ def test_private_links_mail_without_an_open_assessment_has_the_status_link_only(
     assert "https://jobs.acme.example/application/tok" in message.text
     assert "assessment" not in message.text.lower()
     assert message.html is not None and "/quiz/" not in message.html
+
+
+# ---- one time format in every candidate mail (card "Interview emails: one
+# time format and the candidate's zone in every mail")
+
+_BOOKED_CANCEL: dict[str, object] = {
+    "title": "Hiring manager interview",
+    "start": START,
+    "duration_minutes": 45,
+    "timezone": "Europe/Berlin",
+    "location": "Room 2",
+    "uid": "interview-abc@ganek",
+    "sequence": 3,
+    "interviewer_name": "Erika",
+    "interviewer_email": "erika@acme.example",
+}
+
+
+def _candidate_reminder(**overrides: object) -> None:
+    kwargs: dict[str, object] = {
+        "to": "jane@example.com",
+        "candidate_name": "Jane Applicant",
+        "job_title": "Backend Engineer",
+        "company_name": "Acme",
+        "start": START,
+        "timezone": "Europe/Berlin",
+        "interviewer_name": "Erika",
+        "location": "",
+        "booking_url": "https://jobs.acme.example/interview/tok",
+        "brand_primary": None,
+    }
+    kwargs.update(overrides)
+    email_service.send_interview_reminder(**kwargs)  # type: ignore[arg-type]
+
+
+def test_new_york_candidate_reads_one_label_and_own_clock_in_every_mail(
+    sent: list[providers.OutboundMessage],
+) -> None:
+    clock = {"candidate_timezone": "America/New_York", "candidate_hour12": True}
+    _confirmed(**clock)
+    _candidate_reminder(**clock)
+    _cancelled(cancelled_by_candidate=True, **_BOOKED_CANCEL, **clock)
+    confirmed, reminder, cancelled = (m.text for m in sent)
+    # 09:00 UTC is 4:00 AM in New York: the candidate's zone, label and clock
+    for text in (confirmed, reminder, cancelled):
+        assert "Mon, Nov 16 · 4:00 AM" in text
+        assert "New York, EST" in text
+        assert "America/New_York" not in text
+        assert "\u2013" not in text and "\u2014" not in text
+    assert "(Mon, Nov 16 · 4:00 AM, New York, EST)" in cancelled
+    assert "Berlin" not in cancelled  # no interviewer clock in the candidate's cancel
+    assert "That is Mon, Nov 16 · 10:00 AM (Berlin, CET) for Erika." in confirmed
+
+
+def test_cancellation_without_candidate_zone_keeps_interviewer_zone(
+    sent: list[providers.OutboundMessage],
+) -> None:
+    _cancelled(**_BOOKED_CANCEL)
+    assert "(Mon, Nov 16 · 10:00, Berlin, CET)" in sent[0].text
+
+
+def test_twenty_four_hour_candidate_keeps_the_24h_clock(
+    sent: list[providers.OutboundMessage],
+) -> None:
+    _confirmed(candidate_timezone="America/New_York", candidate_hour12=False)
+    assert "Mon, Nov 16 · 04:00 (New York, EST)" in sent[0].text
+
+
+def test_date_outside_the_current_year_carries_the_year(
+    sent: list[providers.OutboundMessage],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(email_service, "_now", lambda: datetime(2026, 12, 28, tzinfo=UTC))
+    _confirmed(start=datetime(2027, 1, 4, 9, 0, tzinfo=UTC))
+    assert "Mon, Jan 4, 2027 · 10:00 (Berlin, CET)" in sent[0].text
+
+
+def test_zone_label_names_city_and_short_zone() -> None:
+    winter = datetime(2026, 1, 15, 12, 0, tzinfo=UTC)
+    summer = datetime(2026, 7, 15, 12, 0, tzinfo=UTC)
+    assert email_service._zone_label("America/New_York", winter) == "New York, EST"
+    assert email_service._zone_label("America/New_York", summer) == "New York, EDT"
+    assert email_service._zone_label("Europe/Berlin", summer) == "Berlin, CEST"
+    assert email_service._zone_label("Asia/Dubai", winter) == "Dubai, GMT+4"
+    assert email_service._zone_label("Asia/Kolkata", winter) == "Kolkata, IST"
+    assert email_service._zone_label("America/Sao_Paulo", winter) == "Sao Paulo, GMT-3"
+    assert email_service._zone_label("UTC", winter) == "UTC"
+    assert email_service._zone_label("Not/A_Zone", winter) == "A Zone"
