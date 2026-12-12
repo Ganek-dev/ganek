@@ -226,7 +226,7 @@ async def resolve_custom_domain(host: str, db: DbSession) -> HostResolution:
 @router.get("/domains/by-slug/{slug}", response_model=HostResolution)
 async def custom_domain_for_slug(slug: str, db: DbSession) -> HostResolution:
     """Company slug -> its careers host, for the frontend middleware's
-    canonical 301 from ``/c/{slug}`` to that host (slice 7). Same rule as
+    canonical 301 from ``/c/{slug}`` to that host. Same rule as
     the careers links (``urls.careers_host``): the verified custom domain
     (multi mode, plan still includes it), else the tenant subdomain when
     ``tenant_domain`` is set; 404 otherwise, so a pending claim or a
@@ -329,7 +329,7 @@ async def single_privacy_notice(company: SingleCompany) -> PublicPrivacyNotice:
 
 
 async def _jobs_feed(db: DbSession, company: Company, response: Response) -> JobsFeed:
-    """Published roles as third-party-friendly JSON (screen 25).
+    """Published roles as third-party-friendly JSON.
 
     Meant for company marketing sites: open CORS and a short shared-cache
     TTL (the security middleware's no-store applies to everything else on
@@ -375,7 +375,7 @@ async def company_jobs_feed(company: PublicCompany, db: DbSession, response: Res
     response_model=None,
 )
 async def captcha_challenge() -> dict[str, object] | Response:
-    """Fresh proof-of-work challenge for the ALTCHA widget (card A5).
+    """Fresh proof-of-work challenge for the ALTCHA widget.
     204 No Content while the feature is off, which is how the forms learn
     whether to render the widget at all. Not a 404: the probe runs on every
     public job page and a 404 shows up as an error in the browser console."""
@@ -389,9 +389,9 @@ async def captcha_challenge() -> dict[str, object] | Response:
     dependencies=[rate_limit("public", lambda: settings.rate_limit_public_per_minute)],
 )
 async def company_logo(company: PublicCompany) -> Response:
-    """Serve the branding logo at its mutable path (option B: same-origin,
-    no public bucket). Short shared cache: logo_url values stored before
-    card A8 point here with a ``?v=`` param. New uploads get the digest
+    """Serve the branding logo at its mutable path (same origin, no public
+    bucket). Short shared cache: older logo_url values point here with a
+    ``?v=`` param. New uploads get the digest
     route below. The CSP neuters scriptable SVGs even when the file is
     opened directly."""
     data, content_type = await _logo_bytes(company)
@@ -403,7 +403,7 @@ async def company_logo(company: PublicCompany) -> Response:
     dependencies=[rate_limit("public", lambda: settings.rate_limit_public_per_minute)],
 )
 async def company_logo_immutable(company: PublicCompany, digest: str) -> Response:
-    """Content-addressed logo (card A8): the digest in the path changes
+    """Content-addressed logo: the digest in the path changes
     with every upload, so the answer is immutable for a year and any CDN
     or reverse proxy may cache it. A digest that no longer matches is a
     404 rather than a stale image cached forever."""
@@ -682,7 +682,7 @@ async def quiz_state(token: str, db: DbSession) -> QuizStateOut:
     dependencies=[rate_limit("quiz", lambda: settings.rate_limit_quiz_per_minute)],
 )
 async def quiz_practice(token: str, db: DbSession) -> PracticeOut:
-    """Serve one sample question for an unrecorded practice run (screen 19).
+    """Serve one sample question for an unrecorded practice run.
 
     Only available before the real assessment starts; nothing is written.
     """
@@ -945,7 +945,7 @@ def _status_interview(
     dependencies=[rate_limit("public", lambda: settings.rate_limit_public_per_minute)],
 )
 async def application_status(token: str, db: DbSession) -> ApplicationStatusOut:
-    """Candidate status page (screen 21) behind its signed magic-link token.
+    """Candidate status page behind its signed magic-link token.
 
     While a rejection mail is still scheduled the page keeps showing the stage
     before the rejection: the candidate must not learn the decision before the
@@ -1214,10 +1214,9 @@ async def _record_privacy_request(db: DbSession, application: Application, *, ki
 async def request_status_links(
     token: str, payload: StatusLinksRequest, db: DbSession
 ) -> StatusLinksReceipt:
-    """The expired or incomplete status link's way back (card "Status links:
-    a fresh link in every candidate email and a way to get one back"): fresh
-    links go to the address on file for every open application there, and
-    the answer never says whether there was one."""
+    """The expired or incomplete status link's way back: fresh links go to
+    the address on file for every open application there, and the answer
+    never says whether there was one."""
     await private_links.recover(db, token, str(payload.email))
     return StatusLinksReceipt(status="received")
 
@@ -1366,7 +1365,7 @@ async def _interview_company(db: DbSession, interview: Interview) -> Company:
     dependencies=[rate_limit("public", lambda: settings.rate_limit_public_per_minute)],
 )
 async def interview_context(token: str, db: DbSession) -> InterviewPublicOut:
-    """Candidate booking page (screen 23) behind its signed magic-link token."""
+    """Candidate booking page behind its signed magic-link token."""
     interview = await _interview_by_token_or_404(db, token)
     return await _interview_public(db, interview, await _interview_company(db, interview))
 

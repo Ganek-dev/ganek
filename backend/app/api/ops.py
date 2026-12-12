@@ -90,7 +90,7 @@ async def unsuspend_tenant(company_id: uuid.UUID, db: DbSession) -> OpsTenantOut
 async def set_plan_override(
     company_id: uuid.UUID, payload: PlanOverrideRequest, db: DbSession
 ) -> OpsTenantOut:
-    """Set or clear the plan override (Q21) and optionally end a running
+    """Set or clear the plan override and optionally end a running
     trial. Comp accounts, partners and a broken webhook; Stripe is not
     touched. Publish limits follow on the tenant's next request."""
     company = await _tenant(db, company_id)

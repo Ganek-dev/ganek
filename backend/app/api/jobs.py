@@ -124,7 +124,7 @@ async def job_stats(job_id: uuid.UUID, db: DbSession, company: StaffCompany) -> 
 @router.post("/{job_id}/preview-link", response_model=PreviewLinkOut)
 async def preview_link(job_id: uuid.UUID, db: DbSession, company: StaffCompany) -> PreviewLinkOut:
     """A 7-day link that shows this job as candidates will see it, published
-    or not; shareable with a colleague who has no login (spec 5.3)."""
+    or not; shareable with a colleague who has no login."""
     job = await _get_or_404(db, company, job_id)
     token = create_preview_token(job.id)
     return PreviewLinkOut(

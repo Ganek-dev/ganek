@@ -101,7 +101,7 @@ class ReissueRequest(BaseModel):
 
 
 class PublicPrivacyNotice(BaseModel):
-    """Per-company variables for the candidate privacy notice page (M5.6 G1).
+    """Per-company variables for the candidate privacy notice page.
 
     The notice text itself is platform truth rendered by the frontend; this
     payload carries only the company-specific values, with fallbacks already
@@ -123,7 +123,7 @@ class PublicPrivacyNotice(BaseModel):
 
 
 class JobsFeedItem(BaseModel):
-    """One role in the public jobs feed (screen 25) - third-party friendly."""
+    """One role in the public jobs feed, third-party friendly."""
 
     title: str
     slug: str
@@ -344,7 +344,7 @@ class QuizQuestionOut(BaseModel):
 
 
 class QuizStateOut(BaseModel):
-    """Attempt progress + the intro context the start gate (screen 18) shows."""
+    """Attempt progress + the intro context the start gate shows."""
 
     status: str
     answered: int
@@ -381,7 +381,7 @@ class QuizNextOut(BaseModel):
 
 
 class PracticeQuestionOut(BaseModel):
-    """Practice question (screen 19). correct_key/explanation MUST never appear
+    """Practice question. correct_key/explanation MUST never appear
     here either - practice never reveals answers."""
 
     id: str
@@ -438,7 +438,7 @@ class InterviewSlotBody(BaseModel):
 
 
 class InterviewPublicOut(BaseModel):
-    """Candidate booking page (screen 23). Slots render in `timezone`."""
+    """Candidate booking page. Slots render in `timezone`."""
 
     company_name: str
     brand_primary: str | None

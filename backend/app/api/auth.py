@@ -170,7 +170,7 @@ def _mfa_challenge(user: User) -> UserOut:
     dependencies=[rate_limit("auth", lambda: settings.rate_limit_auth_per_minute)],
 )
 async def mfa_verify(payload: MfaVerifyRequest, response: Response, db: DbSession) -> User:
-    """Login step two (card A6): the authenticator code or a recovery code."""
+    """Login step two: the authenticator code or a recovery code."""
     parsed = read_mfa_token(payload.mfa_token)
     user = await db.get(User, parsed[0]) if parsed is not None else None
     if user is None or not user.is_active or parsed is None or user.token_version != parsed[1]:
@@ -267,8 +267,8 @@ async def providers(
 ) -> dict[str, bool | int | str | dict[str, int] | dict[str, str]]:
     """Which optional sign-in methods this instance has configured, its
     deployment mode (single = careers at the instance root) and the
-    per-tenant limits the signup page lists under "what you get" (card B3;
-    0 = that guard is off). Public on purpose: the same numbers already
+    per-tenant limits the signup page lists under "what you get" (0 = that
+    guard is off). Public on purpose: the same numbers already
     leak through the 429/409 responses on apply and publish. The CV size
     limit rides along so the apply form can state it before a file is picked
     (the upload ticket repeats it and the bucket enforces it).

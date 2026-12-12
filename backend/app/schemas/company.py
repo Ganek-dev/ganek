@@ -38,9 +38,9 @@ class PlanLimitsOut(BaseModel):
 
 
 class PlanOut(BaseModel):
-    """GET /company/plan (card B1b). ``over_limit`` = more jobs are live than
+    """The company's plan and limits. ``over_limit`` = more jobs are live than
     the plan allows (after a downgrade): nothing is closed, publishing and
-    reopening are blocked until the company is under the limit again (Q8).
+    reopening are blocked until the company is under the limit again.
     ``billing_enabled`` is false on every self-hosted instance."""
 
     plan: str
@@ -55,7 +55,7 @@ class PlanOut(BaseModel):
 
 
 class CustomDomainOut(BaseModel):
-    """GET /company/domain (custom domains, slice 2). ``available`` = the
+    """The custom careers domain. ``available`` = the
     plan allows a custom domain; ``status`` none / pending / verified. While
     pending, the admin publishes TXT ``txt_name`` = ``txt_value``."""
 
@@ -117,7 +117,7 @@ class CompanySummary(_CareersDomainMixin):
 
 
 class CompanyOut(_CareersDomainMixin):
-    """Admin view of the company (branding settings, screen 10)."""
+    """Admin view of the company (branding settings)."""
 
     model_config = ConfigDict(from_attributes=True)
 

@@ -12,11 +12,14 @@ import pytest
 
 from app.services.openapi_export import (
     SERVERS,
+    SUMMARIES,
     TARGET,
     RouteTraits,
     annotate_errors,
     build_schema,
+    collapse_nullable,
     render,
+    summary_for,
 )
 
 pytestmark = pytest.mark.skipif(not TARGET.exists(), reason="runs from a repo checkout only")
@@ -209,3 +212,89 @@ def test_annotate_errors_marks_public_routes_and_keeps_existing_answers() -> Non
     things = schema["paths"]["/api/v1/things"]["post"]
     assert list(things["responses"]) == ["401", "403"]
     assert "HTTPError" in schema["components"]["schemas"]
+
+
+# Planning shorthand that means nothing to a reader of the public reference:
+# board cards, milestones, design screens, decision options and the like.
+INTERNAL = re.compile(
+    r"card [A-Z]\d|card \"|M\d\.\d|screen \d+|option [A-Z]\b|\(Q\d+\)|\bspec \d|\bslice \d|\bPR \d"
+)
+# words that keep their capitals inside a sentence-case summary
+PROPER = {"API", "CV", "DSAR", "Google", "ICS", "MFA", "Mailjet", "OIDC", "TLS", "URL"}
+
+
+def test_no_internal_references() -> None:
+    found = [match.group(0) for match in INTERNAL.finditer(_committed())]
+    assert found == []
+
+
+def test_internal_reference_guard_sees_a_planted_one() -> None:
+    assert INTERNAL.search('"description": "Serve the logo (card X1)."')
+    assert INTERNAL.search("as decided in M5.7 H4")
+    assert not INTERNAL.search("Discard the card if the candidate withdrew; screen readers too")
+
+
+def test_titles_are_sentence_case_english() -> None:
+    for method, path, operation in _operations(json.loads(_committed())):
+        first, *rest = operation["summary"].split()
+        assert first[0].isupper(), (method, path)
+        loud = [word for word in rest if word[0].isupper() and word.strip("(),") not in PROPER]
+        assert loud == [], (method, path, operation["summary"])
+
+
+def test_summaries_recase_auto_names_and_overrides_still_match_a_route() -> None:
+    assert summary_for("list_api_keys") == "List API keys"
+    assert summary_for("dsar_export") == "Export a data subject's data"
+    operation_ids = [op["operationId"] for _, _, op in _operations(json.loads(_committed()))]
+    stale = [
+        name for name in SUMMARIES if not any(i.startswith(name + "_api_") for i in operation_ids)
+    ]
+    assert stale == []
+
+
+def test_tags_are_named_described_and_sorted() -> None:
+    schema = json.loads(_committed())
+    names = [tag["name"] for tag in schema["tags"]]
+    assert names == sorted(names, key=str.lower)
+    assert all(tag["description"] for tag in schema["tags"])
+    assert "API keys" in names
+    for method, path, operation in _operations(schema):
+        assert operation["tags"] and set(operation["tags"]) <= set(names), (method, path)
+
+
+def test_overview_describes_the_api_and_links_the_guide() -> None:
+    info = json.loads(_committed())["info"]
+    assert info["title"] == "API reference"
+    assert "(/api-embed/)" in info["description"]
+    assert "Bearer gk_" in info["description"]
+
+
+def _has_null_option(node: Any) -> bool:
+    if isinstance(node, dict):
+        if any(option == {"type": "null"} for option in node.get("anyOf", [])):
+            return True
+        return any(_has_null_option(value) for value in node.values())
+    if isinstance(node, list):
+        return any(_has_null_option(value) for value in node)
+    return False
+
+
+def test_optional_fields_are_one_type_with_a_nullable_note() -> None:
+    assert not _has_null_option(json.loads(_committed()))
+
+
+def test_collapse_nullable_keeps_the_outer_keys() -> None:
+    node: dict[str, Any] = {
+        "properties": {
+            "a": {"anyOf": [{"type": "string"}, {"type": "null"}], "title": "A"},
+            "b": {"anyOf": [{"$ref": REF + "X"}, {"type": "null"}]},
+            "c": {"anyOf": [{"type": "string"}, {"type": "boolean"}, {"type": "null"}]},
+            "d": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
+        }
+    }
+    collapse_nullable(node)
+    props = node["properties"]
+    assert props["a"] == {"type": "string", "title": "A", "nullable": True}
+    assert props["b"] == {"$ref": REF + "X", "nullable": True}
+    assert props["c"] == {"anyOf": [{"type": "string"}, {"type": "boolean"}], "nullable": True}
+    assert props["d"] == {"anyOf": [{"type": "string"}, {"type": "integer"}]}

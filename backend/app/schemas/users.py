@@ -20,7 +20,7 @@ class UserUpdate(BaseModel):
 
 
 class ProfileUpdate(BaseModel):
-    """The signed-in user's own editable profile (card D14)."""
+    """The signed-in user's own editable profile."""
 
     display_name: str | None = Field(default=None, max_length=100)
 
