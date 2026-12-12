@@ -14,13 +14,13 @@ Ganek reads its settings from environment variables, in the compose stack via th
 | Variable | Default | What it does |
 |---|---|---|
 | `GANEK_MODE` | `single` | `single` for a self-hosted instance with one company; `multi` for the hosted product (public signup, quotas, captcha). |
-| `GANEK_EDITION` | `community` | `community`, or `hosted` to load the ee/ plan policy when that package is installed. |
-| `GANEK_SECRET_KEY` | none, required | Required. Signs session tokens and the capability links in candidate emails: openssl rand -hex 32. Ganek will not start on this placeholder. Rotating it signs everyone out. |
-| `GANEK_ENCRYPTION_KEY` | derived from `GANEK_SECRET_KEY` | Encrypts stored 2FA secrets and webhook signing secrets. Set it (openssl rand -hex 32) so the two keys rotate independently; rotating this one means users re-enrol their authenticator and webhook endpoints need a new secret. |
+| `GANEK_EDITION` | `community` | `community`, or `hosted` to load the `ee/` plan policy when that package is installed. |
+| `GANEK_SECRET_KEY` | none, required | Signs session tokens and the capability links in candidate emails; generate one with `openssl rand -hex 32`. Ganek will not start on the placeholder `change-me-openssl-rand-hex-32`. Rotating it signs everyone out. |
+| `GANEK_ENCRYPTION_KEY` | derived from `GANEK_SECRET_KEY` | Encrypts stored 2FA secrets and webhook signing secrets. Set it (`openssl rand -hex 32`) so the two keys rotate independently; rotating this one means users re-enrol their authenticator and webhook endpoints need a new secret. |
 | `POSTGRES_PASSWORD` | `ganek` | Password of the bundled Postgres; change it before exposing anything. |
 | `GANEK_DATABASE_URL` | the bundled Postgres | External database, for example `postgresql+asyncpg://user:pass@host:5432/ganek`. Compose passes it to the backend, the worker and the migrate job. Use a database dedicated to Ganek. |
 | `GANEK_REDIS_URL` | `redis://localhost:6379/0` | Redis for rate limits, quotas and the worker queue; compose sets `redis://redis:6379/0`. |
-| `GANEK_QUESTIONS_DIR` | auto-detected | Explicit question-bank path; unset finds the repo's questions/ directory or /srv/questions in the image. |
+| `GANEK_QUESTIONS_DIR` | auto-detected | Explicit question-bank path; unset finds the repo's `questions/` directory or `/srv/questions` in the image. |
 
 For an external Postgres server see [Your own database](/quickstart/#your-own-database).
 
@@ -37,7 +37,7 @@ For an external Postgres server see [Your own database](/quickstart/#your-own-da
 | `GANEK_S3_PUBLIC_ENDPOINT_URL` | `http://localhost:9000` | Public origin candidates upload CVs to (presigned POST), for example `https://uploads.example.com`. It must be reachable from the candidate's browser, so the default only works on the machine running the stack. Baked into the frontend CSP at build time: rebuild the frontend image after changing it. |
 | `GANEK_CV_MAX_SIZE_MB` | `10` | Upload size limit; only PDF files are accepted. |
 
-CV virus scanning (optional): run compose with --profile clamav and set the host to "clamav". The first start downloads the signature database (a few minutes) and clamd needs about 1.5 GB of RAM.
+CV virus scanning (optional): run compose with `--profile clamav` and set the host to `clamav`. The first start downloads the signature database (a few minutes) and clamd needs about 1.5 GB of RAM.
 
 | Variable | Default | What it does |
 |---|---|---|
@@ -50,7 +50,7 @@ CV virus scanning (optional): run compose with --profile clamav and set the host
 | Variable | Default | What it does |
 |---|---|---|
 | `GANEK_PUBLIC_BASE_URL` | `http://localhost:3000` | The candidate-facing origin, for example `https://jobs.example.com`. Quiz, status and interview links in emails use it, and the frontend builds sitemap and Open Graph URLs from it. Set it as soon as the instance has a hostname. |
-| `GANEK_TENANT_DOMAIN` | unset | Multi mode only: serve each company's careers pages on &lt;slug&gt;.&lt;this domain&gt;, for example ganek.io (the edge must send *.&lt;domain&gt; to the frontend with a wildcard certificate). Unset = /c/&lt;slug&gt;. |
+| `GANEK_TENANT_DOMAIN` | unset | Multi mode only: serve each company's careers pages on &lt;slug&gt;.&lt;this domain&gt;, for example ganek.io (the edge must send *.&lt;domain&gt; to the frontend with a wildcard certificate). Unset = `/c/<slug>`. |
 
 Google sign-in: create an OAuth web client in Google Cloud Console; only the "openid email" scope is requested.
 
@@ -60,7 +60,7 @@ Google sign-in: create an OAuth web client in Google Cloud Console; only the "op
 | `GANEK_GOOGLE_CLIENT_SECRET` | unset | OAuth client secret. |
 | `GANEK_GOOGLE_REDIRECT_URL` | `${GANEK_PUBLIC_BASE_URL}/api/v1/auth/google/callback` | Override the redirect URI registered with Google. |
 
-Generic OpenID Connect sign-in (Keycloak, Authentik, Okta, Entra ID and others). Register a confidential web client; the issuer must serve /.well-known/openid-configuration and only the "openid email" scope is requested. Signs in existing accounts and accepts team invites (the IdP must confirm the invited email as verified); no signup.
+Generic OpenID Connect sign-in (Keycloak, Authentik, Okta, Entra ID and others). Register a confidential web client; the issuer must serve `/.well-known/openid-configuration` and only the "openid email" scope is requested. Signs in existing accounts and accepts team invites (the IdP must confirm the invited email as verified); no signup.
 
 | Variable | Default | What it does |
 |---|---|---|
@@ -120,7 +120,7 @@ Every backend log line carries the request id, which is also returned as the X-R
 | `GANEK_LOG_FORMAT` | `text` | `json` = one object per line for log shippers. |
 | `GANEK_LOG_LEVEL` | `INFO` | Standard Python log level. |
 
-Optional error reporting to Sentry (or a self-hosted Sentry/GlitchTip). Unset = off, nothing leaves the box. Events are scrubbed before sending (emails, capability tokens, CV file names, cookies) and carry the request id. Setting this makes your Sentry host a processor: list it in your records (docs/compliance/self-hosting-gdpr-guide.md).
+Optional error reporting to Sentry (or a self-hosted Sentry/GlitchTip). Unset = off, nothing leaves the box. Events are scrubbed before sending (emails, capability tokens, CV file names, cookies) and carry the request id. Setting this makes your Sentry host a processor: list it in your records (`docs/compliance/self-hosting-gdpr-guide.md`).
 
 | Variable | Default | What it does |
 |---|---|---|
@@ -133,8 +133,8 @@ Optional error reporting to Sentry (or a self-hosted Sentry/GlitchTip). Unset = 
 
 | Variable | Default | What it does |
 |---|---|---|
-| `GANEK_COOKIE_SECURE` | false | Session cookies over HTTPS only; set true in production behind TLS, the default only suits plain-HTTP local development. |
-| `GANEK_TRUST_PROXY_HEADERS` | `true` | Read the client IP from X-Forwarded-For. Keep the backend behind a trusted proxy, or clients can spoof their IP and dodge the rate limits. |
+| `GANEK_COOKIE_SECURE` | `false` | Session cookies over HTTPS only; set true in production behind TLS, the default only suits plain-HTTP local development. |
+| `GANEK_TRUST_PROXY_HEADERS` | `true` | Read the client IP from X-Forwarded-For. Keep the backend behind a trusted proxy, or clients can spoof their IP and dodge the rate limits. The frontend forwards the visitor's address on its server-side careers fetches, read from the X-Forwarded-For (first hop) or X-Real-IP your reverse proxy sets: make the proxy set one, or every careers page view shares one rate-limit bucket. |
 
 ## Rate limits and quotas
 
@@ -160,7 +160,7 @@ Login lockout and quiz timing.
 | `GANEK_QUIZ_NETWORK_GRACE_SECONDS` | `2` | Answers that arrive this long after a question's deadline still count (network jitter). |
 | `GANEK_QUIZ_START_TTL_HOURS` | `24` | A quiz link must be started within this many hours of being issued. |
 
-Per-tenant abuse guards (0 = off). Counters are Redis-backed with an in-process fallback; admins see them on GET /api/v1/company/usage and as a banner from 80% of a limit.
+Per-tenant abuse guards (0 = off). Counters are Redis-backed with an in-process fallback; admins see them on `GET /api/v1/company/usage` and as a banner from 80% of a limit.
 
 | Variable | Default | What it does |
 |---|---|---|
@@ -170,7 +170,7 @@ Per-tenant abuse guards (0 = off). Counters are Redis-backed with an in-process 
 
 ## Demo workspace
 
-scripts/dev_seed.sh builds the ACME Ganek demo company.
+`scripts/dev_seed.sh` builds the ACME Ganek demo company.
 
 | Variable | Default | What it does |
 |---|---|---|
@@ -184,7 +184,7 @@ How the public demo is built: [Demo data](/self-hosting/#demo-data).
 
 | Variable | Default | What it does |
 |---|---|---|
-| `GANEK_SUPERADMIN_USER_IDS` | unset | Comma-separated user ids allowed on /api/v1/ops (tenant list, suspend, unsuspend, export, plan override, delete). Every call is logged. Empty = the ops routes answer 404 for everyone. A suspended tenant's careers pages answer 503 and its users, sessions and API keys are refused with the suspension reason. |
+| `GANEK_SUPERADMIN_USER_IDS` | unset | Comma-separated user ids allowed on `/api/v1/ops` (tenant list, suspend, unsuspend, export, plan override, delete). Every call is logged. Empty = the ops routes answer 404 for everyone. A suspended tenant's careers pages answer 503 and its users, sessions and API keys are refused with the suspension reason. |
 
 - **Export** returns one tenant as JSON: users, jobs and one DSAR-shaped bundle per candidate, CV links presigned.
 - **Delete** takes `DELETE /api/v1/ops/tenants/{id}` with `{"confirm_slug": "<slug>"}`. The tenant must be suspended first and cannot be the operator's own workspace.
@@ -193,12 +193,4 @@ How the public demo is built: [Demo data](/self-hosting/#demo-data).
 
 ## Production hardening checklist
 
-Candidate PII lives here (GDPR).
-
-- HTTPS everywhere: terminate TLS at your proxy and set `GANEK_COOKIE_SECURE`=true. Quiz/status/interview links are bearer tokens - plain HTTP exposes them.
-- SMTP: use a TLS relay (`GANEK_SMTP_STARTTLS`=true, the default) for anything beyond a local dev catcher; candidate names and links transit email.
-- MinIO: change `GANEK_S3_ACCESS_KEY`/`SECRET_KEY` *and* `MINIO_ROOT_USER`/PASSWORD from the minioadmin defaults. The default compose binds 9000/9001 to 127.0.0.1 - keep it that way; candidates only ever need the presigned-upload host you configured above.
-- Backend port 8000: keep it behind your reverse proxy, never internet-facing. The default compose binds it to 127.0.0.1 - republish deliberately only behind a proxy. `GANEK_TRUST_PROXY_HEADERS` reads X-Forwarded-For; a directly reachable backend lets clients spoof their IP and dodge rate limits.
-- Redis: the compose network keeps it internal. Any other topology needs `requirepass` (`redis://:password@host:6379/0`) - job payloads reference candidate data.
-- Storage encryption: the app sets no S3 SSE headers - enable encryption at rest on your storage layer (MinIO KMS/SSE, disk encryption, or a provider that encrypts by default). Same for Postgres volumes.
-- Backups and erasure: if you back up the database or the CV bucket, keep the rotation window at or below your configured retention period, and never restore erased candidates - completing the rotation completes the erasure.
+The production checklist lives on one page: [Self-hosting, Production checklist](/self-hosting/#production-checklist). The end of `.env.example` keeps a short copy for anyone reading the file.
