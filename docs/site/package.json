@@ -6,7 +6,7 @@
     "sync": "node scripts/sync-release.mjs && node scripts/sync-compliance.mjs && node scripts/sync-config.mjs",
     "dev": "pnpm sync && astro dev",
     "test": "node --test scripts/*.test.mjs",
-    "build": "pnpm test && pnpm sync && astro build && node scripts/check-dashes.mjs",
+    "build": "pnpm test && pnpm sync && astro build && node scripts/check-dashes.mjs && node --test scripts/search-rank.check.mjs",
     "preview": "astro preview"
   },
   "dependencies": {

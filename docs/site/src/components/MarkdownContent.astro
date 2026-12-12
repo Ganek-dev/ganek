@@ -1,10 +1,14 @@
 ---
-// Starlight's page body with a Pagefind weight: guides count more than the
-// generated API operation pages (src/lib/search-weight.mjs).
+// Starlight's page body with Pagefind weights: guide headings count more than
+// body text, and the generated API operation pages count for little
+// (src/lib/search-weight.mjs).
 import Default from "@astrojs/starlight/components/MarkdownContent.astro";
-import { bodyWeight } from "../lib/search-weight.mjs";
+import { bodyWeight, weightHeadings } from "../lib/search-weight.mjs";
+const { pathname } = Astro.url;
+const weight = bodyWeight(pathname);
+const html = weightHeadings(await Astro.slots.render("default"), pathname);
 ---
 
-<div data-pagefind-weight={bodyWeight(Astro.url.pathname)}>
-  <Default><slot /></Default>
+<div data-pagefind-weight={weight}>
+  <Default><Fragment set:html={html} /></Default>
 </div>
