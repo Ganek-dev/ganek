@@ -1323,6 +1323,7 @@ async def _interview_public(
     display = interview.interviewer.display_label  # display name, else email local part
     completed = interview.is_completed()
     cancelled = interview.status is InterviewStatus.CANCELLED
+    pending = interview.status is InterviewStatus.PENDING
     return InterviewPublicOut(
         company_name=company.name,
         brand_primary=(company.theme or {}).get("primary_color"),
@@ -1341,9 +1342,12 @@ async def _interview_public(
         location=interview.location,
         completed=completed,
         started=interview.has_started() and not completed,
-        # the past and cancelled states link to the candidate's own status page
+        # the past, cancelled and not-yet-booked states (the no-slots dead end)
+        # link to the candidate's own status page
         status_token=(
-            create_status_token(interview.application_id) if completed or cancelled else None
+            create_status_token(interview.application_id)
+            if completed or cancelled or pending
+            else None
         ),
         cancelled_by=await interviews_service.cancelled_by(db, interview),
         privacy_url=urls.privacy_notice_url(company),
