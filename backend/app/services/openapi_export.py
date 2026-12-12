@@ -308,9 +308,13 @@ PARAMETER_EXAMPLES: dict[tuple[str, str], Any] = {
     ("/api/v1/applications/export", "format"): "csv",
 }
 
-# The reference names each security scheme by its key; the description leads
-# with the plain name.
+# The plain name the reference shows for each security scheme, as
+# x-displayName: the keys stay code-like because OpenAPI only allows letters,
+# digits, "." "-" and "_" in them, and the docs site (patched
+# starlight-openapi) prints the name in their place, in the Authentication
+# section and in every operation's Authorizations list.
 SCHEME_NAMES = {"apiKey": "API key", "session": "Session cookie", "webhookSecret": "Webhook secret"}
+DISPLAY_NAME = "x-displayName"
 
 # Model names as captions: "WebhookEndpointOut" reads "Webhook endpoint".
 # TITLES replaces the ones a plain split leaves unclear.
@@ -585,11 +589,11 @@ def sample_parameters(schema: dict[str, Any]) -> None:
 
 
 def name_schemes(schema: dict[str, Any]) -> None:
-    """Leads each security scheme's description with its plain name."""
+    """Gives each security scheme its plain name, from SCHEME_NAMES."""
     for key, scheme in schema.get("components", {}).get("securitySchemes", {}).items():
         name = SCHEME_NAMES.get(key)
-        if name and not scheme.get("description", "").startswith(f"**{name}.**"):
-            scheme["description"] = f"**{name}.** {scheme.get('description', '')}".rstrip()
+        if name:
+            scheme[DISPLAY_NAME] = name
 
 
 def model_title(name: str) -> str:

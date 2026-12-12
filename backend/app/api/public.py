@@ -817,14 +817,13 @@ async def quiz_request_extra_time(token: str, db: DbSession) -> dict[str, bool]:
 async def quiz_request_reissue(
     token: str, db: DbSession, payload: ReissueRequest | None = None
 ) -> dict[str, bool]:
-    """Expired-link screen (27c): ask for a fresh assessment link.
+    """Asks for a fresh assessment link from an expired one.
 
-    Company setting ``quiz_expired_reissue`` decides: 'auto' re-issues a
-    fresh attempt once (email delivery only - the new token is never
-    returned to the caller of an old link); 'manual' (default) records
-    the request for the team to act on. The lateness stays visible either
-    way - the fresh attempt carries reason='expired', the manual request
-    lands in the expired attempt's integrity.
+    The company setting ``quiz_expired_reissue`` decides: 'auto' issues a
+    fresh attempt once, sent by email only (the new link is never returned
+    to the caller of the old one); 'manual' (default) records the request
+    for the team to act on. Either way the team still sees that the link
+    had expired.
     """
     attempt = await _attempt_or_404(db, token)
     await challenge.require(payload.altcha if payload is not None else None)

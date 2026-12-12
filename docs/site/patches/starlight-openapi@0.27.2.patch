@@ -1,3 +1,61 @@
+diff --git a/components/security/Security.astro b/components/security/Security.astro
+index b8811a703df8e787e7a1c093dc0e64d56d0ef267..e66cad04d9a2cb25f56d54f2d6a9027da744806c 100644
+--- a/components/security/Security.astro
++++ b/components/security/Security.astro
+@@ -5,7 +5,7 @@ import context from 'virtual:starlight-openapi/context'
+ import type { Operation } from '../../libs/operation'
+ import { getSchemaBaseLink, slug } from '../../libs/path'
+ import type { Schema } from '../../libs/schemas/schema'
+-import { getSecurityRequirements } from '../../libs/security'
++import { getSecurityDefinitions, getSecurityRequirements, getSecuritySchemeName } from '../../libs/security'
+ import Section from '../Section.astro'
+ import Tags from '../Tags.astro'
+ 
+@@ -17,6 +17,9 @@ interface Props {
+ const { operation, schema } = Astro.props
+ 
+ const requirements = getSecurityRequirements(operation, schema)
++// Ganek patch: each scheme is listed and linked by its x-displayName, as the Authentication section titles it.
++const definitions = schema ? getSecurityDefinitions(schema.document) : undefined
++const schemeName = (scheme: string) => getSecuritySchemeName(scheme, definitions?.[scheme])
+ ---
+ 
+ {requirements && requirements.length > 0 ? (
+@@ -36,7 +39,7 @@ const requirements = getSecurityRequirements(operation, schema)
+           return <li class="sl-openapi-security-scheme not-content">
+             <Icon name="seti:lock" />
+             <strong>
+-              {schema ? <a href={`${getSchemaBaseLink(schema.config, context)}#${slug(scheme)}`}>{scheme}</a> : scheme}
++              {schema ? <a href={`${getSchemaBaseLink(schema.config, context)}#${slug(schemeName(scheme))}`}>{schemeName(scheme)}</a> : schemeName(scheme)}
+             </strong>
+             {scopes.length > 0 ? <Tags tags={[...scopes]} /> : null}
+           </li>
+diff --git a/components/security/SecurityDefinitions.astro b/components/security/SecurityDefinitions.astro
+index ee68c89b69ba599f8c53e796264fa73724c9ea95..7bd56d2618726c57b42db36b5718adfb126c9d6b 100644
+--- a/components/security/SecurityDefinitions.astro
++++ b/components/security/SecurityDefinitions.astro
+@@ -1,5 +1,6 @@
+ ---
+ import {
++  getSecuritySchemeName,
+   isOpenAPIV2OAuth2SecurityScheme,
+   isOpenAPIV3OAuth2SecurityScheme,
+   type SecurityDefinitions,
+@@ -22,11 +23,10 @@ const { definitions } = Astro.props
+ {definitions && (
+   <>
+     <Heading level={2} id="authentication">Authentication</Heading>
+-    {Object.entries(definitions).map(([name, scheme]) => <Section title={name}>
++    {/* Ganek patch: the section is titled with the scheme's x-displayName ("API key") instead of its key, and the
++        "Security scheme type" line is gone: OpenAPI's type names (apiKey for a cookie, http for a key) read backwards. */}
++    {Object.entries(definitions).map(([name, scheme]) => <Section title={getSecuritySchemeName(name, scheme)}>
+       <Md text={scheme.description} />
+-      <Text label="Security scheme type" tag>
+-        {scheme.type}
+-      </Text>
+       {'bearerFormat' in scheme && <Text label="Bearer format" tag>
+         {scheme.bearerFormat}
+       </Text>}
 diff --git a/libs/har.ts b/libs/har.ts
 index 68ba01d729941f4faaba7f4b7fb1e20e7d0ddb48..96a70876096f87ad0b5331375f55f55a4d728385 100644
 --- a/libs/har.ts
@@ -38,3 +96,43 @@ index 68ba01d729941f4faaba7f4b7fb1e20e7d0ddb48..96a70876096f87ad0b5331375f55f55a
  }
  
  function getOperationNonQueryParameters(parameterValues: OperationParameterValue[]): OperationNonQueryParameters {
+diff --git a/libs/security.ts b/libs/security.ts
+index e4087176991a2ae140878f1e25c4ae66efd12246..57f24d291d10b89d6445e25d911301404bd431aa 100644
+--- a/libs/security.ts
++++ b/libs/security.ts
+@@ -28,6 +28,12 @@ export function getSecurityDefinitions(document: Document): SecurityDefinitions
+   return
+ }
+ 
++// Ganek patch: a scheme's reader name is its x-displayName when it has one, else its key.
++export function getSecuritySchemeName(key: string, scheme: SecurityScheme | undefined): string {
++  const name = scheme && (scheme as Record<string, unknown>)['x-displayName']
++  return typeof name === 'string' && name.length > 0 ? name : key
++}
++
+ export function isOpenAPIV2OAuth2SecurityScheme(
+   securityScheme: SecurityScheme,
+ ): securityScheme is OpenAPIV2.SecuritySchemeOauth2 {
+diff --git a/libs/starlight.ts b/libs/starlight.ts
+index 530267aedbcaea3f628e5b4c6348138f0cfcad88..83f73d7c6bb7f630efb37010538b9726458d404e 100644
+--- a/libs/starlight.ts
++++ b/libs/starlight.ts
+@@ -16,7 +16,7 @@ import { isObjectLike } from './predicate'
+ import { hasRequestBody } from './requestBody'
+ import { includesDefaultResponse } from './response'
+ import { getSchemaSidebarGroups, type Schema } from './schemas/schema'
+-import { getSecurityDefinitions, getSecurityRequirements } from './security'
++import { getSecurityDefinitions, getSecurityRequirements, getSecuritySchemeName } from './security'
+ import { capitalize } from './utils'
+ import type { StarlightOpenAPIContext } from './vite'
+ 
+@@ -195,7 +195,8 @@ function getSchemaOverviewHeadings(schema: Schema): MarkdownHeading[] {
+   if (securityDefinitions) {
+     items.push(
+       makeHeading(2, 'Authentication'),
+-      ...Object.keys(securityDefinitions).map((name) => makeHeading(3, name)),
++      // Ganek patch: the table of contents names each scheme by its x-displayName, as its section heading does.
++      ...Object.entries(securityDefinitions).map(([name, scheme]) => makeHeading(3, getSecuritySchemeName(name, scheme))),
+     )
+   }
+ 

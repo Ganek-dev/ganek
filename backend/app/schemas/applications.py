@@ -239,9 +239,9 @@ class StageUpdate(RejectionFields, SendAfterField, EmailEditFields):
 
 
 class RemindIn(EmailEditFields):
-    """The manual assessment reminder (17b) as the recruiter confirmed it in
-    the email dialog: the template picked and an optional one-off edit. An
-    empty or missing body sends the kind's default, as before."""
+    """The assessment reminder as the recruiter confirmed it: the template
+    picked and an optional one-off edit. An empty or missing body sends the
+    default template for reminders."""
 
     template_id: uuid.UUID | Literal["builtin"] | None = None
 

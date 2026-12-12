@@ -223,12 +223,12 @@ async def export_applications(
     ids: str | None = None,
     waiting: pipeline_signals.Who | None = None,
 ) -> Response:
-    """The current filter as a file: flat rows, no internal ids,
-    quiz columns at summary level. Staff or an API key; one activity entry per
-    export names who pulled how many rows. Takes every list filter plus
-    `ids` (the bulk bar's selection) so the file is always the rows on
-    screen. Declared before the /{application_id} routes so "export" is
-    never parsed as an id."""
+    """The applications that match the filters, as a file: flat rows, no
+    internal ids, quiz results at summary level. Takes every filter of the
+    list call plus `ids` to export only the chosen applications. Each export
+    is recorded in the activity log with who pulled how many rows."""
+    # declared before the /{application_id} routes so "export" is never
+    # parsed as an id
     filters = _list_filters(
         job_id=job_id,
         stage=stage,
@@ -558,9 +558,10 @@ async def remind_candidate(
     company: StaffCompany,
     payload: RemindIn | None = None,
 ) -> dict[str, bool]:
-    """Manually resend the assessment link (17b) while the attempt is untouched.
-    The body (optional) carries the template picked in the email dialog and a
-    one-off edit; a rejected or withdrawn applicant is never reminded."""
+    """Sends the candidate their assessment link again, while the quiz is
+    not yet started. The optional body picks the email template and can
+    carry a one-off edit of it. A rejected or withdrawn applicant is never
+    reminded."""
     payload = payload or RemindIn()
     application = await _get_or_404(db, company, application_id)
     if application.stage in (ApplicationStage.REJECTED, ApplicationStage.WITHDRAWN):

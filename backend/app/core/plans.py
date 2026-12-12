@@ -34,9 +34,9 @@ UNLIMITED = PlanLimits(max_live_jobs=None)
 
 
 class PoweredBy(enum.StrEnum):
-    """The Ganek attribution on public careers and job pages (card BM10).
+    """The Ganek attribution on public careers and job pages.
     badge = the linked "Powered by Ganek" badge, required on hosted Free;
-    credit = the plain unlinked footer line (self-host, optional by BM10);
+    credit = a plain unlinked footer line (self-hosted, optional);
     none = nothing (paid hosted plans)."""
 
     BADGE = "badge"

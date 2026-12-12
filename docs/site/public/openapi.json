@@ -809,7 +809,7 @@
           "Applications"
         ],
         "summary": "Export applications",
-        "description": "The current filter as a file: flat rows, no internal ids,\nquiz columns at summary level. Staff or an API key; one activity entry per\nexport names who pulled how many rows. Takes every list filter plus\n`ids` (the bulk bar's selection) so the file is always the rows on\nscreen. Declared before the /{application_id} routes so \"export\" is\nnever parsed as an id.",
+        "description": "The applications that match the filters, as a file: flat rows, no\ninternal ids, quiz results at summary level. Takes every filter of the\nlist call plus `ids` to export only the chosen applications. Each export\nis recorded in the activity log with who pulled how many rows.",
         "operationId": "export_applications_api_v1_applications_export_get",
         "security": [
           {
@@ -1829,7 +1829,7 @@
           "Applications"
         ],
         "summary": "Remind candidate",
-        "description": "Manually resend the assessment link (17b) while the attempt is untouched.\nThe body (optional) carries the template picked in the email dialog and a\none-off edit; a rejected or withdrawn applicant is never reminded.",
+        "description": "Sends the candidate their assessment link again, while the quiz is\nnot yet started. The optional body picks the email template and can\ncarry a one-off edit of it. A rejected or withdrawn applicant is never\nreminded.",
         "operationId": "remind_candidate_api_v1_applications__application_id__remind_post",
         "security": [
           {
@@ -4188,7 +4188,7 @@
           "Authentication"
         ],
         "summary": "Switch company",
-        "description": "Make another company the user holds a seat in the active one; the\nseat's role comes with it. Read-only while impersonating (the tenancy\ndependency refuses the POST).",
+        "description": "Makes another company the signed-in person belongs to their active\none, with the role they hold there. Not allowed while an operator is\nimpersonating the account.",
         "operationId": "switch_company_api_v1_auth_switch_company_post",
         "requestBody": {
           "content": {
@@ -4255,7 +4255,7 @@
           "Authentication"
         ],
         "summary": "Unlink a sign-in method",
-        "description": "Slice 12 of card \"SSO + multi-company user membership\": the signed-in\nperson unlinks their Google or SSO identity from the Account page.\nRefused while it is the only way to sign in; idempotent when nothing is\nlinked. Read-only while impersonating (the tenancy dependency refuses it).",
+        "description": "Unlinks a Google or SSO sign-in from the signed-in person's account.\nRefused with 409 while it is their only way to sign in; succeeds without\na change when nothing is linked. Not allowed while an operator is\nimpersonating the account.",
         "operationId": "unlink_sign_in_method_api_v1_auth_sign_in_methods__method__delete",
         "security": [
           {
@@ -4333,7 +4333,7 @@
           "Authentication"
         ],
         "summary": "Leave company",
-        "description": "Slice 8 of card \"SSO + multi-company user membership\": the signed-in\nperson leaves a company they hold a seat in. Their account and their\nother seats stay; when they leave the active company, another seat\nbecomes active (the returned user says which, and with what role).\nRead-only while impersonating (the tenancy dependency refuses it).",
+        "description": "The signed-in person leaves a company they belong to. Their account\nand their other companies stay. When they leave the active company,\nanother of theirs becomes active: the returned user says which, and with\nwhat role. Not allowed while an operator is impersonating the account.",
         "operationId": "leave_company_api_v1_auth_companies__company_id__delete",
         "security": [
           {
@@ -4412,7 +4412,7 @@
           "Authentication"
         ],
         "summary": "Join a company with an invite",
-        "description": "Slice 7 of card \"SSO + multi-company user membership\": a signed-in\nperson accepts a team invite sent to their own email and gets a seat in\nthat company, which becomes their active one. Their other seats stay.",
+        "description": "The signed-in person accepts a team invite sent to their own email\nand joins that company, which becomes their active one. The companies\nthey already belong to stay.",
         "operationId": "join_invite_api_v1_auth_join_invite_post",
         "requestBody": {
           "content": {
@@ -4616,7 +4616,7 @@
           "Authentication"
         ],
         "summary": "Forgot password",
-        "description": "Always 204 - the response must not reveal whether an account exists.\n\nThe one true dropped ball of D5 (13c): until now a locked-out\nsingle-mode admin had no recovery but SQL.",
+        "description": "Emails a password reset link when an account with this address\nexists. Always answers 204, so the response never reveals whether an\naccount exists.",
         "operationId": "forgot_password_api_v1_auth_forgot_password_post",
         "requestBody": {
           "content": {
@@ -5654,7 +5654,7 @@
           "Email templates"
         ],
         "summary": "Reset default email template",
-        "description": "Make the Ganek default the kind's default again (no row keeps the\nflag). Literal path, declared before /{template_id} routes.",
+        "description": "Makes the built-in Ganek template the default for this kind of email\nagain; none of the company's own templates stays marked as default.",
         "operationId": "reset_default_email_template_api_v1_company_email_templates_builtin_default_post",
         "requestBody": {
           "content": {
@@ -9939,7 +9939,7 @@
           "Public: careers and candidates"
         ],
         "summary": "Ask for a new quiz link",
-        "description": "Expired-link screen (27c): ask for a fresh assessment link.\n\nCompany setting ``quiz_expired_reissue`` decides: 'auto' re-issues a\nfresh attempt once (email delivery only - the new token is never\nreturned to the caller of an old link); 'manual' (default) records\nthe request for the team to act on. The lateness stays visible either\nway - the fresh attempt carries reason='expired', the manual request\nlands in the expired attempt's integrity.",
+        "description": "Asks for a fresh assessment link from an expired one.\n\nThe company setting ``quiz_expired_reissue`` decides: 'auto' issues a\nfresh attempt once, sent by email only (the new link is never returned\nto the caller of the old one); 'manual' (default) records the request\nfor the team to act on. Either way the team still sees that the link\nhad expired.",
         "operationId": "quiz_request_reissue_api_v1_public_quiz__token__request_reissue_post",
         "parameters": [
           {
@@ -12546,7 +12546,7 @@
           "Questions"
         ],
         "summary": "Question stats",
-        "description": "Difficulty calibration from real answers: per question, over this\nworkspace's completed quizzes only. A report for a questions: PR; ids\nnever served here are omitted.",
+        "description": "Answer stats per question, from this workspace's completed quizzes\nonly, for checking whether a question's difficulty matches how people\nanswer it. Ids never served in this workspace are left out.",
         "operationId": "question_stats_api_v1_questions_stats_get",
         "security": [
           {
@@ -16474,7 +16474,7 @@
         },
         "type": "object",
         "title": "Company settings update",
-        "description": "Hiring-behavior + privacy settings; omitted fields stay untouched,\nnull resets.\n\n``quiz_expired_reissue`` decides what a candidate's expired-link\nrequest does (27c): 'manual' (default) records it for the team,\n'auto' re-issues a fresh link once without waiting for a recruiter.\n\n``decision_window_days`` is the decision date the candidate status page\npromises, in days after applying (unset -> 14); a date set on one\napplication wins over it.\n\nThe privacy keys feed the candidate-facing privacy notice and the\nretention engine: ``legal_name`` is the controller identity shown to\ncandidates (unset -> display name), ``privacy_contact_email`` receives\nrights requests, ``retention_months`` is the post-decision retention\nwindow (unset -> platform default), ``privacy_policy_url`` lets a company\nlink its own policy instead of the generated notice."
+        "description": "Hiring-behavior + privacy settings; omitted fields stay untouched,\nnull resets.\n\n``quiz_expired_reissue`` decides what a candidate's expired-link\nrequest does: 'manual' (default) records it for the team,\n'auto' re-issues a fresh link once without waiting for a recruiter.\n\n``decision_window_days`` is the decision date the candidate status page\npromises, in days after applying (unset -> 14); a date set on one\napplication wins over it.\n\nThe privacy keys feed the candidate-facing privacy notice and the\nretention engine: ``legal_name`` is the controller identity shown to\ncandidates (unset -> display name), ``privacy_contact_email`` receives\nrights requests, ``retention_months`` is the post-decision retention\nwindow (unset -> platform default), ``privacy_policy_url`` lets a company\nlink its own policy instead of the generated notice."
       },
       "CompanySummary": {
         "properties": {
@@ -19156,7 +19156,7 @@
           "none"
         ],
         "title": "Powered by",
-        "description": "The Ganek attribution on public careers and job pages (card BM10).\nbadge = the linked \"Powered by Ganek\" badge, required on hosted Free;\ncredit = the plain unlinked footer line (self-host, optional by BM10);\nnone = nothing (paid hosted plans)."
+        "description": "The Ganek attribution on public careers and job pages.\nbadge = the linked \"Powered by Ganek\" badge, required on hosted Free;\ncredit = a plain unlinked footer line (self-hosted, optional);\nnone = nothing (paid hosted plans)."
       },
       "PracticeOut": {
         "properties": {
@@ -20121,7 +20121,7 @@
           "since"
         ],
         "title": "Queue item",
-        "description": "A derived \"Your queue\" entry computed live from company data (card\nD13). ``key`` is stable while the condition holds and is what a\ndismissal stores."
+        "description": "A \"Your queue\" entry, computed live from company data. ``key`` stays\nthe same while the condition holds and is what a dismissal stores."
       },
       "QueueOut": {
         "properties": {
@@ -20877,7 +20877,7 @@
         },
         "type": "object",
         "title": "Remind in",
-        "description": "The manual assessment reminder (17b) as the recruiter confirmed it in\nthe email dialog: the template picked and an optional one-off edit. An\nempty or missing body sends the kind's default, as before."
+        "description": "The assessment reminder as the recruiter confirmed it: the template\npicked and an optional one-off edit. An empty or missing body sends the\ndefault template for reminders."
       },
       "RemotePolicy": {
         "type": "string",
@@ -22625,19 +22625,22 @@
     "securitySchemes": {
       "session": {
         "type": "apiKey",
-        "description": "**Session cookie.** The dashboard session cookie, set by signing in. Browser use only: integrations send an API key instead.",
+        "description": "The dashboard session cookie, set by signing in. Browser use only: integrations send an API key instead.",
         "in": "cookie",
-        "name": "ganek_session"
+        "name": "ganek_session",
+        "x-displayName": "Session cookie"
       },
       "apiKey": {
         "type": "http",
-        "description": "**API key.** A gk_ API key, created by an admin under Settings > Developers, sent as `Authorization: Bearer gk_...`. A read key reaches the routes marked read; a write key reaches those and the routes marked write.",
-        "scheme": "bearer"
+        "description": "A gk_ API key, created by an admin under Settings > Developers, sent as `Authorization: Bearer gk_...`. A read key reaches the routes marked read; a write key reaches those and the routes marked write.",
+        "scheme": "bearer",
+        "x-displayName": "API key"
       },
       "webhookSecret": {
         "type": "http",
-        "description": "**Webhook secret.** HTTP Basic with GANEK_EMAIL_WEBHOOK_SECRET as the password; the user part is free.",
-        "scheme": "basic"
+        "description": "HTTP Basic with GANEK_EMAIL_WEBHOOK_SECRET as the password; the user part is free.",
+        "scheme": "basic",
+        "x-displayName": "Webhook secret"
       }
     }
   },
