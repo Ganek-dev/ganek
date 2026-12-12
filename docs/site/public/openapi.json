@@ -13373,6 +13373,17 @@
               }
             ],
             "title": "Timezone"
+          },
+          "hour12": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hour12"
           }
         },
         "type": "object",
