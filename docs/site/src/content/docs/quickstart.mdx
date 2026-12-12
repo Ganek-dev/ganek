@@ -11,18 +11,6 @@ export const v = release.version;
 
 Ganek ships as a Docker Compose stack: a FastAPI backend, a Next.js frontend, a background worker, Postgres, Redis and MinIO for CV storage. Everything runs on your machine; nothing phones home.
 
-{release.channel === "main" && (
-  <Aside type="caution" title={`Changed since v${v}`}>
-    <p>These docs follow main, which has moved on since the v{v} release. With a v{v} checkout and images:</p>
-    <ul>
-      <li>the backend starts on the <code>change-me</code> placeholder <code>GANEK_SECRET_KEY</code> and only logs a warning, where main refuses to start;</li>
-      <li>compose ignores <code>GANEK_DATABASE_URL</code> from <code>.env</code> and always uses the bundled Postgres, where main lets <code>.env</code> point at your own;</li>
-      <li>the backend and worker do not wait for <code>migrate</code> to finish, where main starts them only after the migrations reach head.</li>
-    </ul>
-    <p>Set a real secret either way. On v{v}, set your own database URL in the compose file, not in <code>.env</code>.</p>
-  </Aside>
-)}
-
 ## Requirements
 
 - Docker with Compose v2 (`docker compose version` works).
@@ -51,7 +39,7 @@ In a second terminal, in the same directory:
 docker compose ps
 ```
 
-`backend`, `frontend`, `worker`, `postgres`, `redis` and `minio` should each show `(healthy)` in the status column. The frontend turns healthy only after the backend does, and the worker can take about a minute. The `migrate` service does not appear here: it runs once and exits. If the backend never starts, read `docker compose logs migrate` first.
+`backend`, `frontend`, `worker`, `postgres`, `redis` and `minio` should each show `(healthy)` in the status column. The frontend turns healthy only after the backend does, and the worker can take about a minute. The `migrate` service does not appear here: it runs once and exits. If the backend never starts, read `docker compose logs backend migrate`. A message that names `GANEK_SECRET_KEY` means the `sed` step above did not run: set the key in `.env` and start again. Otherwise the `migrate` output says which migration failed.
 
 Then ask the app itself:
 
@@ -78,6 +66,18 @@ Every release publishes `ghcr.io/ganek-dev/ganek-backend` and `ghcr.io/ganek-dev
 To run them instead of building, check out the release tag that matches the image, so the compose file and the images agree, and add a `docker-compose.override.yml` next to `docker-compose.yml` (compose reads it automatically):
 
 <Code lang="bash" code={`git checkout v${v}`} />
+
+{release.channel === "main" && (
+  <Aside type="caution" title={`Changed since v${v}`}>
+    <p>These docs follow main, which has moved on since the v{v} release. With a v{v} checkout and images:</p>
+    <ul>
+      <li>the backend starts on the <code>change-me</code> placeholder <code>GANEK_SECRET_KEY</code> and only logs a warning, where main refuses to start;</li>
+      <li>compose ignores <code>GANEK_DATABASE_URL</code> from <code>.env</code> and always uses the bundled Postgres, where main lets <code>.env</code> point at your own;</li>
+      <li>the backend and worker do not wait for <code>migrate</code> to finish, where main starts them only after the migrations reach head.</li>
+    </ul>
+    <p>Set a real secret either way. On v{v}, set your own database URL in the compose file, not in <code>.env</code>.</p>
+  </Aside>
+)}
 
 <Code
   lang="yaml"
