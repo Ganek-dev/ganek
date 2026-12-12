@@ -20,6 +20,7 @@ import type {
   PublicJobDetail,
   PublicScreeningQuestion,
 } from "@/lib/public-api";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 /** The line under the apply button. The plain credit stays inline as before;
  * the Free badge (BM10) sits on its own row; paid plans show neither. */
@@ -233,7 +234,7 @@ export function JobGone({
           </p>
           <Link
             href={jobsHref}
-            className="mt-[22px] inline-flex h-[42px] items-center rounded-md bg-brand px-5 text-sm font-semibold text-brand-foreground hover:brightness-[0.94]"
+            className={`mt-[22px] inline-flex h-[42px] items-center rounded-md bg-brand px-5 text-sm font-semibold text-brand-foreground hover:brightness-[0.94] ${TOUCH_TARGET}`}
           >
             {/* no open roles: the link leads to the careers page, not to a list */}
             {jobCount > 0 ? "See open positions" : "Visit the careers page"}

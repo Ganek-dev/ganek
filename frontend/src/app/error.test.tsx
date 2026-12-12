@@ -25,6 +25,11 @@ describe("root error boundary", () => {
       "/c/acme",
     );
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    // 44px on a touch screen (DESIGN.md candidate target).
+    expect(screen.getByRole("button", { name: "Try again" })).toHaveClass("pointer-coarse:min-h-11");
+    expect(screen.getByRole("link", { name: "Back to the careers page" })).toHaveClass(
+      "pointer-coarse:min-h-11",
+    );
   });
 
   it("scopes the focus ring by audience: candidate pages brand, everything else admin", () => {

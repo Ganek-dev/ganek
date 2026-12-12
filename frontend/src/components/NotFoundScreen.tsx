@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { Wordmark } from "@/components/Wordmark";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 /** The 404 screen (screen 27b): ganek-branded, for when there is no company
  * context to theme with. `home` is the one way out; null renders no link at
@@ -24,7 +25,7 @@ export function NotFoundScreen({
           <div className="mt-[22px] flex items-center justify-center">
             <Link
               href={home.href}
-              className="inline-flex h-10 items-center rounded-md border-[1.5px] border-edge px-[18px] text-[13.5px] font-semibold hover:border-accent hover:text-accent-text"
+              className={`inline-flex h-10 items-center rounded-md border-[1.5px] border-edge px-[18px] text-[13.5px] font-semibold hover:border-accent hover:text-accent-text ${TOUCH_TARGET}`}
             >
               {home.label}
             </Link>
