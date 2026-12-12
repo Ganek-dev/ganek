@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { ArrowLeft, ExternalLink } from "lucide-react";
 
+import { StatusLinksRecovery } from "@/components/status-links-recovery";
 import { brandStyle } from "@/lib/brand";
 import type { PublicPrivacyNotice } from "@/lib/public-api";
 
@@ -10,6 +11,20 @@ import type { PublicPrivacyNotice } from "@/lib/public-api";
  * stay in sync with what the code actually does - the integrity-signal list
  * (blur/paste/resize), the no-cookies line, and the no-auto-reject guarantee
  * are audited facts, not boilerplate. */
+
+/** When the platform notice text last changed: bump it with every change to
+ * the wording below (the company's own settings do not count). */
+export const NOTICE_UPDATED_ON = "2026-12-12";
+
+function updatedOn(iso: string): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
 
 function months(n: number): string {
   return n === 1 ? "1 month" : `${n} months`;
@@ -30,9 +45,12 @@ function Cite({ children }: { children: string }) {
 export function PrivacyNotice({
   notice,
   backHref,
+  linksPath,
 }: {
   notice: PublicPrivacyNotice;
   backHref: string;
+  /** API path of the company's "Lost your status link?" form */
+  linksPath: string;
 }) {
   const contact = notice.privacy_contact_email;
   return (
@@ -248,9 +266,20 @@ export function PrivacyNotice({
             <span className={termCls}>Ask for my data to be deleted</span>. The request goes
             straight to the {notice.company_name} hiring team.
           </p>
+          <h3
+            id="status-links"
+            className="mt-5 scroll-mt-6 text-[15px] font-semibold text-foreground"
+          >
+            Lost your status link or it expired?
+          </h3>
+          <p className={pCls}>
+            Enter the email you applied with. If {notice.company_name} has an application
+            from that address, we&apos;ll email you fresh links for each one.
+          </p>
+          <StatusLinksRecovery linksPath={linksPath} />
           {contact ? (
             <p className={pCls}>
-              For anything else, or if you no longer have the link, email{" "}
+              For anything else, email{" "}
               <a href={`mailto:${contact}`} className="font-medium underline">
                 {contact}
               </a>
@@ -282,7 +311,11 @@ export function PrivacyNotice({
           </ul>
         </section>
 
-        <footer className="mt-10 border-t border-divider pt-5">
+        <p className="mt-8 max-w-prose text-[13px] text-g500">
+          Last updated <time dateTime={NOTICE_UPDATED_ON}>{updatedOn(NOTICE_UPDATED_ON)}</time>
+        </p>
+
+        <footer className="mt-4 border-t border-divider pt-5">
           <Link
             href={backHref}
             className="inline-flex items-center gap-1.5 text-[13.5px] font-medium underline"

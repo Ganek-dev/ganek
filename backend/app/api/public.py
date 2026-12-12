@@ -278,6 +278,36 @@ async def single_company_job(
     return await _job_detail(db, company, job)
 
 
+@router.post(
+    "/companies/{slug}/privacy/links",
+    response_model=StatusLinksReceipt,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[rate_limit("public", lambda: settings.rate_limit_public_per_minute)],
+)
+async def company_privacy_links(
+    company: PublicCompany, payload: StatusLinksRequest, db: DbSession
+) -> StatusLinksReceipt:
+    """The privacy notice's "Lost your status link or it expired?" form:
+    fresh links for every application of the address at this company, to
+    the address on file only. Same answer whether or not there was one."""
+    await private_links.recover_for_company(db, company.id, str(payload.email))
+    return StatusLinksReceipt(status="received")
+
+
+@router.post(
+    "/company/privacy/links",
+    response_model=StatusLinksReceipt,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[rate_limit("public", lambda: settings.rate_limit_public_per_minute)],
+)
+async def single_privacy_links(
+    company: SingleCompany, payload: StatusLinksRequest, db: DbSession
+) -> StatusLinksReceipt:
+    """Single-mode twin of the company privacy links form."""
+    await private_links.recover_for_company(db, company.id, str(payload.email))
+    return StatusLinksReceipt(status="received")
+
+
 # Candidate privacy notice (M5.6 G1): per-company variables for the
 # frontend-rendered Art. 13 notice; fallbacks applied server-side.
 @router.get(

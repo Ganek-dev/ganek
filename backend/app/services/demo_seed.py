@@ -911,7 +911,7 @@ async def seed(
         theme={"primary_color": BRAND_PRIMARY},
         settings={
             "legal_name": "ACME Ganek GmbH",
-            "contact_email": f"privacy@{domain}",
+            "privacy_contact_email": f"privacy@{domain}",
             "quiz_expired_reissue": "auto",
         },
         screening_questions=[question.model_dump() for question in COMPANY_SCREENING],

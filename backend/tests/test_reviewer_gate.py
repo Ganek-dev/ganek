@@ -97,6 +97,8 @@ NOT_SESSION_GATED: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/v1/public/company/jobs/{job_slug}"),
         ("GET", "/api/v1/public/companies/{slug}/privacy"),
         ("GET", "/api/v1/public/company/privacy"),
+        ("POST", "/api/v1/public/companies/{slug}/privacy/links"),
+        ("POST", "/api/v1/public/company/privacy/links"),
         ("GET", "/api/v1/public/companies/{slug}/jobs-feed"),
         ("GET", "/api/v1/public/challenge"),
         ("GET", "/api/v1/public/companies/{slug}/logo"),

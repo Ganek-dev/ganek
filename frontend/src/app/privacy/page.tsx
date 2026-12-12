@@ -21,7 +21,11 @@ async function pageMetadata(): Promise<Metadata> {
 async function PrivacyPageBody() {
   const notice = await publicApi.singlePrivacy();
   if (!notice) notFound();
-  return <PrivacyNotice notice={notice} backHref="/" />;
+  return <PrivacyNotice
+      notice={notice}
+      backHref="/"
+      linksPath="/api/v1/public/company/privacy/links"
+    />;
 }
 
 /** A busy backend (429 or 5xx) renders the calm busy state, not the error

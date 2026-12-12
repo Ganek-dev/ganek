@@ -171,9 +171,23 @@ describe("JobGone", () => {
     render(<JobGone company={company} jobsHref="/c/acme" jobCount={1} />);
     expect(
       screen.getByText(
-        "Already applied? Your application is still with Acme - your status link is in your email.",
+        /^Already applied\? Your application is still with Acme - your status link is in your email\./,
       ),
     ).toBeInTheDocument();
+  });
+
+  it("links a candidate who lost the email to the notice's recovery form", () => {
+    const { unmount } = render(<JobGone company={company} jobsHref="/c/acme" jobCount={1} />);
+    expect(screen.getByRole("link", { name: "Lost it? Get a fresh link" })).toHaveAttribute(
+      "href",
+      "/c/acme/privacy#status-links",
+    );
+    unmount();
+    render(<JobGone company={company} jobsHref="/" jobCount={0} />);
+    expect(screen.getByRole("link", { name: "Lost it? Get a fresh link" })).toHaveAttribute(
+      "href",
+      "/privacy#status-links",
+    );
   });
 
   it("shows the company logo when there is one, like the heroes", () => {
