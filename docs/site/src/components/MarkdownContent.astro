@@ -1,0 +1,10 @@
+---
+// Starlight's page body with a Pagefind weight: guides count more than the
+// generated API operation pages (src/lib/search-weight.mjs).
+import Default from "@astrojs/starlight/components/MarkdownContent.astro";
+import { bodyWeight } from "../lib/search-weight.mjs";
+---
+
+<div data-pagefind-weight={bodyWeight(Astro.url.pathname)}>
+  <Default><slot /></Default>
+</div>

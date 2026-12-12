@@ -67,6 +67,30 @@ export default defineConfig({
         Head: "./src/components/Head.astro",
         SocialIcons: "./src/components/SocialIcons.astro",
         EditLink: "./src/components/EditLink.astro",
+        MarkdownContent: "./src/components/MarkdownContent.astro",
+        PageTitle: "./src/components/PageTitle.astro",
+      },
+      // Search: the generated operation pages are indexed by title, method,
+      // path and description only. Their request samples, schema panels and
+      // response sections are left out, so a search shows guides and real
+      // sentences instead of sample noise.
+      pagefind: {
+        // Pagefind also searches each page's title field. On a guide the title
+        // is the h1 inside the body and keeps its heading weight there, so the
+        // field adds little; on an operation page it was most of the score.
+        ranking: { metaWeights: { title: 0.2 } },
+        index: {
+          excludeSelectors: [
+            ".sl-openapi-snippet-picker",
+            ".sl-openapi-snippets",
+            ".sl-openapi-section",
+            ".sl-openapi-heading",
+            // Sample payloads and server config in the guides: hostnames and
+            // keys, not words anyone searches for.
+            'pre[data-language="json"]',
+            'pre[data-language="nginx"]',
+          ],
+        },
       },
       // Git dates. The docs image is built from docs/ without git history,
       // where Starlight leaves the date out instead of guessing.
