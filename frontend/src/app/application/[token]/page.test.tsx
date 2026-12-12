@@ -153,10 +153,56 @@ describe("StatusPage", () => {
     expect(title).toHaveClass("text-brand-text");
     expect(title.closest("[data-step]")).toHaveAttribute("aria-current", "step");
     expect(screen.getByText("The team will send you a time by email.")).toBeInTheDocument();
-    // the review waits behind the interview: one current step
-    expect(screen.getByText("Review")).toHaveClass("text-g500");
+    // being at interview means the review already happened: done, before the interview
+    const reviewed = screen.getByText("Reviewed");
+    expect(reviewed.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText("Review")).toBeNull();
+    expect(screen.queryByText(/Next, the hiring team looks/)).toBeNull();
     expect(screen.queryByText("Under review")).toBeNull();
     expect(document.querySelectorAll('[aria-current="step"]')).toHaveLength(1);
+  });
+
+  it("an interview round renders Reviewed first: received, assessment, reviewed, interview, decision", async () => {
+    mocked.status.mockResolvedValue(
+      makeStatus({
+        stage: "interview",
+        interviews: [
+          {
+            round_number: 1,
+            status: "booked",
+            completed: false,
+            title: "Hiring manager interview",
+            scheduled_start: "2027-01-05T13:00:00Z",
+            duration_minutes: 30,
+          },
+        ],
+      }),
+    );
+    const { container } = render(<StatusPage />);
+    await screen.findByText("Reviewed");
+    const titles = Array.from(container.querySelectorAll("[data-step]")).map(
+      (step) => step.getAttribute("data-step"),
+    );
+    expect(titles).toEqual(["received", "quiz", "review", "interview-1", "decision"]);
+    expect(
+      screen.getByText("Your application was reviewed together with your assessment."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Next, the hiring team looks/)).toBeNull();
+    expect(screen.queryAllByText("Reviewed")).toHaveLength(1);
+  });
+
+  it.each([
+    ["expired", { status: "expired", answered: 0, timed_out: 0, total: 8, completed_at: null }],
+    ["unstarted", { status: "pending", answered: 0, timed_out: 0, total: 8, completed_at: null }],
+  ] as const)("an %s assessment never reads as reviewed together", async (_, quiz) => {
+    for (const stage of ["screening", "interview", "offer"] as const) {
+      mocked.status.mockResolvedValue(makeStatus({ stage, quiz: { ...quiz }, interviews: [] }));
+      const { unmount } = render(<StatusPage />);
+      await screen.findByText("Application received");
+      expect(screen.queryByText(/assessment together/)).toBeNull();
+      expect(screen.queryByText(/together with your assessment/)).toBeNull();
+      unmount();
+    }
   });
 
   it("a current assessment and a current interview round use the brand text", async () => {
@@ -265,12 +311,12 @@ describe("StatusPage", () => {
       expect(pick).toHaveAttribute("href", "https://jobs.example/interview/int-tok");
       expect(screen.getByText("Hiring manager interview")).toBeInTheDocument();
       expect(currentSteps(container)).toEqual(["interview-1"]);
-      expect(screen.getByText("Review")).toBeInTheDocument();
+      expect(screen.getByText("Reviewed")).toBeInTheDocument();
       expect(screen.queryByText("Under review")).toBeNull();
       expect(screen.queryByText(/link in your email/)).toBeNull();
     });
 
-    it("a booked upcoming interview offers Reschedule and keeps review upcoming", async () => {
+    it("a booked upcoming interview offers Reschedule and keeps the decision upcoming", async () => {
       mocked.status.mockResolvedValue(
         makeStatus({
           interviews: [
@@ -353,7 +399,7 @@ describe("StatusPage", () => {
       expect(screen.getByRole("link", { name: "Add to calendar" })).toBeInTheDocument();
     });
 
-    it("once the interview is over only the review is current", async () => {
+    it("once the interview is over only the decision is current", async () => {
       mocked.status.mockResolvedValue(
         makeStatus({
           interviews: [
@@ -370,9 +416,14 @@ describe("StatusPage", () => {
         }),
       );
       const { container } = render(<StatusPage />);
-      await screen.findByText("Interview completed");
-      expect(currentSteps(container)).toEqual(["review"]);
-      expect(screen.getByText("Under review")).toBeInTheDocument();
+      const done = await screen.findByText("Interview completed");
+      expect(currentSteps(container)).toEqual(["decision"]);
+      // the review came before the interview, so it reads done and never as ahead
+      expect(
+        screen.getByText("Reviewed").compareDocumentPosition(done) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(screen.queryByText("Under review")).toBeNull();
+      expect(screen.queryByText(/Next, the hiring team looks/)).toBeNull();
       expect(screen.queryByRole("link", { name: "Reschedule" })).toBeNull();
     });
 
