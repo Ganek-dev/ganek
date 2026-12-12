@@ -15,9 +15,21 @@ vi.mock("@/lib/public-api", () => ({
 vi.mock("next/headers", () => ({ cookies: async () => ({ has: cookieHas }) }));
 
 import CareersNotFound, { generateMetadata } from "./c/[slug]/not-found";
-import NotFound from "./not-found";
+import NotFound, { generateMetadata as rootMetadata } from "./not-found";
 
-const info = (mode: "single" | "multi") => ({ mode, demo: false, cvMaxSizeMb: null });
+const info = (mode: "single" | "multi") => ({
+  mode,
+  demo: false,
+  cvMaxSizeMb: null,
+});
+const acmePage = {
+  company: {
+    name: "ACME",
+    logo_url: null,
+    theme: { primary_color: "#0a7d3c" },
+  },
+  jobs: [],
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -39,12 +51,13 @@ describe("careers not-found (/c/{slug})", () => {
 
   it("single mode: points back at the careers page and names the company", async () => {
     fetchInstanceInfo.mockResolvedValue(info("single"));
-    singleCompanyPage.mockResolvedValue({ company: { name: "ACME" }, jobs: [] });
+    singleCompanyPage.mockResolvedValue(acmePage);
     render(await CareersNotFound());
     expect(screen.getByText(/doesn't exist or has moved/)).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "See open positions at ACME" }),
-    ).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "See open positions at ACME" })).toHaveAttribute(
+      "href",
+      "/",
+    );
   });
 
   it("single mode without a company yet: a plain link", async () => {
@@ -88,10 +101,37 @@ describe("global not-found", () => {
     expect(screen.getByRole("link", { name: "Go to the homepage" })).toHaveAttribute("href", "/");
   });
 
-  it("single mode: the homepage is the careers page, so the link stays", async () => {
+  it("single mode: the page names the company and leads to its careers page", async () => {
     fetchInstanceInfo.mockResolvedValue(info("single"));
+    singleCompanyPage.mockResolvedValue(acmePage);
     render(await NotFound());
-    expect(screen.getByRole("link", { name: "Go to the homepage" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "See open positions at ACME" })).toHaveAttribute(
+      "href",
+      "/",
+    );
+    // the company header, not the Ganek wordmark, and the company's colour
+    expect(screen.getByText("ACME", { selector: "span" })).toBeInTheDocument();
+    expect(screen.queryByText("anek")).toBeNull();
+    expect(screen.getByRole("main").style.getPropertyValue("--brand-primary")).not.toBe("");
+  });
+
+  it("single mode without a company yet: a plain link to the careers page", async () => {
+    fetchInstanceInfo.mockResolvedValue(info("single"));
+    singleCompanyPage.mockResolvedValue(null);
+    render(await NotFound());
+    expect(screen.getByRole("link", { name: "See open positions" })).toHaveAttribute("href", "/");
+  });
+
+  it("single mode: the tab names the company, not Ganek", async () => {
+    fetchInstanceInfo.mockResolvedValue(info("single"));
+    singleCompanyPage.mockResolvedValue(acmePage);
+    expect((await rootMetadata()).title).toBe("Page not found - ACME");
+  });
+
+  it("multi mode: the tab title is left to the layout", async () => {
+    fetchInstanceInfo.mockResolvedValue(info("multi"));
+    expect((await rootMetadata()).title).toBeUndefined();
+    expect(singleCompanyPage).not.toHaveBeenCalled();
   });
 
   it("speaks plainly, not in developer terms", async () => {

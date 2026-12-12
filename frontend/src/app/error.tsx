@@ -33,14 +33,14 @@ export default function ErrorPage({ reset }: { error: Error; reset: () => void }
           <button
             type="button"
             onClick={reset}
-            className={`inline-flex h-10 items-center rounded-md border-[1.5px] border-edge px-[18px] text-13.5 font-semibold hover:border-accent hover:text-accent-text ${TOUCH_TARGET}`}
+            className={`inline-flex h-10 items-center rounded-md border-[1.5px] border-edge px-[18px] text-13.5 font-semibold hover:border-foreground ${TOUCH_TARGET}`}
           >
             Try again
           </button>
           {careersHref ? (
             <Link
               href={careersHref}
-              className={`inline-flex h-10 items-center rounded-md px-[18px] text-13.5 font-semibold underline underline-offset-4 hover:text-accent-text ${TOUCH_TARGET}`}
+              className={`inline-flex h-10 items-center rounded-md px-[18px] text-13.5 font-semibold underline underline-offset-4 hover:decoration-2 ${TOUCH_TARGET}`}
             >
               Back to the careers page
             </Link>

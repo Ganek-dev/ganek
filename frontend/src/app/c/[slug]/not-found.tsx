@@ -36,6 +36,7 @@ export default async function CareersNotFound() {
           href: "/",
           label: page ? `See open positions at ${page.company.name}` : "See open positions",
         }}
+        company={page?.company ?? null}
       />
     );
   }

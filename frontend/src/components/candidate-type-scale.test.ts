@@ -14,6 +14,8 @@ const CANDIDATE_FILES = [
   "app/interview/[token]/page.tsx",
   "components/privacy-notice.tsx",
   "components/JobPosting.tsx",
+  "components/DeadEnd.tsx",
+  "components/NotFoundScreen.tsx",
   "app/error.tsx",
 ];
 
@@ -47,8 +49,10 @@ describe("candidate page type scale", () => {
   });
 
   it("dead-end overlines use label-overline", () => {
-    expect(read("components/JobPosting.tsx")).toContain(
-      '<div className="label-overline text-brand-text">No longer open</div>',
+    // the job-gone page passes its overline to the shared DeadEnd frame
+    expect(read("components/JobPosting.tsx")).toContain('overline="No longer open"');
+    expect(read("components/DeadEnd.tsx")).toMatch(
+      /`label-overline \$\{company \? "text-brand-text"/,
     );
     expect(read("app/application/[token]/page.tsx")).toContain(
       '<div className="label-overline text-g500">Status link</div>',
