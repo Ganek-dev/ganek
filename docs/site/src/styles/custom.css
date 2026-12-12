@@ -165,3 +165,12 @@
     justify-self: start;
   }
 }
+
+/* Compliance pack download link (scripts/sync-compliance.mjs): its own
+   44px tall target, so it is easy to hit on a phone. */
+.sl-markdown-content .compliance-download {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-weight: 600;
+}
