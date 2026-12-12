@@ -267,6 +267,50 @@ describe("InterviewBookingPage", () => {
     expect(screen.queryByRole("group", { name: "Evening" })).not.toBeInTheDocument();
   });
 
+  it("says what to do when none of the offered times suit", async () => {
+    render(<InterviewBookingPage />);
+    expect(await screen.findByTestId("interview-none-suit")).toHaveTextContent(
+      "None of these work? Reply to the email from ACME Ganek and they will find another time.",
+    );
+  });
+
+  it("keeps Confirm inline on a fine pointer", async () => {
+    render(<InterviewBookingPage />);
+    await userEvent.click(await screen.findByRole("button", { name: slotName("2:00 PM") }));
+    expect(screen.getByRole("button", { name: "Confirm interview" })).toBeInTheDocument();
+    expect(screen.queryByTestId("interview-confirm-bar")).not.toBeInTheDocument();
+  });
+
+  it("pins the summary and Confirm to the bottom on a touch screen", async () => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({
+        matches: query === "(pointer: coarse)",
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    );
+    mocked.book.mockResolvedValue(interview({ status: "booked", scheduled_start: SLOT_B }));
+    try {
+      render(<InterviewBookingPage />);
+      await userEvent.click(await screen.findByRole("button", { name: slotName("2:00 PM") }));
+      const bar = screen.getByTestId("interview-confirm-bar");
+      expect(bar).toHaveClass("fixed", "bottom-0", "z-30");
+      expect(bar).toHaveTextContent(/2:00 PM - 2:45 PM/);
+      // one Confirm only, and it lives in the bar
+      expect(screen.getAllByRole("button", { name: "Confirm interview" })).toHaveLength(1);
+      await userEvent.click(within(bar).getByRole("button", { name: "Confirm interview" }));
+      await waitFor(() =>
+        expect(mocked.book).toHaveBeenCalledWith("iv-tok", SLOT_B, "Europe/Berlin"),
+      );
+      expect(await screen.findByRole("heading", { name: "You're booked in" })).toBeInTheDocument();
+      expect(screen.queryByTestId("interview-confirm-bar")).not.toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("books the selected slot", async () => {
     mocked.book.mockResolvedValue(
       interview({ status: "booked", scheduled_start: SLOT_B, location: "https://meet.example/x" }),
