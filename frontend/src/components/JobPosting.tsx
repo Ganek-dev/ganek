@@ -81,13 +81,13 @@ export function JobHero({
             ) : (
               <div
                 aria-hidden
-                className="flex h-[26px] w-[26px] items-center justify-center rounded-sm font-heading text-[14px] font-bold"
+                className="flex h-[26px] w-[26px] items-center justify-center rounded-sm font-heading text-15 font-bold"
                 style={chipStyle}
               >
                 {company.name.charAt(0).toUpperCase()}
               </div>
             )}
-            <span className="font-heading text-[16px] font-semibold">{company.name}</span>
+            <span className="font-heading text-base font-semibold">{company.name}</span>
           </div>
           <Link
             href={backHref}
@@ -97,21 +97,21 @@ export function JobHero({
             All positions
           </Link>
         </div>
-        <h1 className="mt-6 max-w-[560px] font-heading text-[26px] leading-[1.15] font-semibold tracking-[-0.01em] [text-wrap:pretty] sm:mt-7 sm:text-[34px] sm:leading-[1.12]">
+        <h1 className="mt-6 max-w-[560px] font-heading text-26 leading-[1.15] font-semibold tracking-[-0.01em] [text-wrap:pretty] sm:mt-7 sm:text-[34px] sm:leading-[1.12]">
           {job.title}
         </h1>
         <div className="mt-3.5 flex flex-wrap items-center gap-2">
           {chips.map((chip) => (
             <span
               key={chip}
-              className="inline-flex h-6 items-center rounded-full px-2.5 font-mono text-[11.5px]"
+              className="inline-flex h-6 items-center rounded-full px-2.5 font-mono text-12"
               style={chipStyle}
             >
               {chip}
             </span>
           ))}
           {postedAgo ? (
-            <span className="font-mono text-[11.5px] opacity-80">Posted {postedAgo}</span>
+            <span className="font-mono text-12 opacity-80">Posted {postedAgo}</span>
           ) : null}
         </div>
         {cta}
@@ -199,21 +199,21 @@ export function JobGone({
           ) : (
             <div
               aria-hidden
-              className="flex h-6 w-6 items-center justify-center rounded-sm bg-brand font-heading text-[13px] font-bold text-brand-foreground"
+              className="flex h-6 w-6 items-center justify-center rounded-sm bg-brand font-heading text-13 font-bold text-brand-foreground"
             >
               {company.name.charAt(0).toUpperCase()}
             </div>
           )}
-          <span className="font-heading text-[16px] font-semibold">{company.name}</span>
+          <span className="font-heading text-base font-semibold">{company.name}</span>
         </div>
       </div>
       <div className="flex flex-1 items-center justify-center px-6 py-16">
         <div className="max-w-[380px] text-center">
-          <div className="font-mono text-xs tracking-[0.08em] text-brand-text">No longer open</div>
-          <h1 className="mt-3 font-heading text-[25px] leading-[1.2] font-semibold">
+          <div className="label-overline text-brand-text">No longer open</div>
+          <h1 className="mt-3 font-heading text-26 leading-[1.2] font-semibold">
             This role is gone
           </h1>
-          <p className="mt-2.5 text-[14.5px] leading-[22px] text-g600 [text-wrap:pretty]">
+          <p className="mt-2.5 body-reading text-g600 [text-wrap:pretty]">
             This posting is no longer open, or the link is mistyped.
             {jobCount > 0
               ? ` ${company.name} has ${jobCount} other open position${
@@ -222,7 +222,7 @@ export function JobGone({
               : ""}
           </p>
           {/* a candidate following an old job link hears about their own application */}
-          <p className="mt-2.5 text-[14.5px] leading-[22px] text-g600 [text-wrap:pretty]">
+          <p className="mt-2.5 body-reading text-g600 [text-wrap:pretty]">
             Already applied? Your application is still with {company.name} - your status link
             is in your email.{" "}
             <Link

@@ -19,13 +19,13 @@ export default function ErrorPage({ reset }: { error: Error; reset: () => void }
       className={`${candidate ? "candidate-focus" : "admin-focus"} flex min-h-screen items-center justify-center bg-background px-6 text-foreground`}
     >
       <div className="max-w-[380px] text-center">
-        {candidate ? null : <Wordmark className="text-[20px]" />}
+        {candidate ? null : <Wordmark className="text-22" />}
         <h1
-          className={`font-heading text-[25px] leading-[1.2] font-semibold ${candidate ? "" : "mt-5"}`}
+          className={`font-heading text-26 leading-[1.2] font-semibold ${candidate ? "" : "mt-5"}`}
         >
           Something went wrong
         </h1>
-        <p className="mt-2.5 text-[14.5px] leading-[22px] text-g600 [text-wrap:pretty]">
+        <p className="mt-2.5 body-reading text-g600 [text-wrap:pretty]">
           Something went wrong on our side. It wasn&apos;t anything you did. Try again in a
           moment.
         </p>
@@ -33,14 +33,14 @@ export default function ErrorPage({ reset }: { error: Error; reset: () => void }
           <button
             type="button"
             onClick={reset}
-            className={`inline-flex h-10 items-center rounded-md border-[1.5px] border-edge px-[18px] text-[13.5px] font-semibold hover:border-accent hover:text-accent-text ${TOUCH_TARGET}`}
+            className={`inline-flex h-10 items-center rounded-md border-[1.5px] border-edge px-[18px] text-13.5 font-semibold hover:border-accent hover:text-accent-text ${TOUCH_TARGET}`}
           >
             Try again
           </button>
           {careersHref ? (
             <Link
               href={careersHref}
-              className={`inline-flex h-10 items-center rounded-md px-[18px] text-[13.5px] font-semibold underline underline-offset-4 hover:text-accent-text ${TOUCH_TARGET}`}
+              className={`inline-flex h-10 items-center rounded-md px-[18px] text-13.5 font-semibold underline underline-offset-4 hover:text-accent-text ${TOUCH_TARGET}`}
             >
               Back to the careers page
             </Link>

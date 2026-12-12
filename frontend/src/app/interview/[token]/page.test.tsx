@@ -839,7 +839,7 @@ describe("InterviewBookingPage", () => {
     await screen.findByRole("heading", { name: "Pick a time, Marta" });
     expect(screen.getByRole("main")).toHaveClass("candidate-focus");
     expect(
-      screen.queryByText(/Reschedule or cancel any time/),
+      screen.queryByText(/Reschedule or cancel from this page/),
     ).not.toBeInTheDocument();
     unmount();
     mocked.get.mockResolvedValue(
@@ -847,8 +847,10 @@ describe("InterviewBookingPage", () => {
     );
     render(<InterviewBookingPage />);
     await screen.findByRole("heading", { name: "You're booked in" });
-    const footer = screen.getByText(/Reschedule or cancel any time/);
-    expect(footer).toHaveClass("text-[12px]", "text-g500");
+    const footer = screen.getByText(/Reschedule or cancel from this page/);
+    expect(footer).toHaveClass("text-13", "text-g500");
+    expect(footer).not.toHaveClass("font-mono");
+    expect(footer).toHaveTextContent(/until the interview starts/);
   });
 
   it("booked leads with the time card and shows the meeting link once", async () => {
@@ -928,7 +930,7 @@ describe("InterviewBookingPage", () => {
       screen.queryByRole("link", { name: "Add to calendar" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByText(/Reschedule or cancel any time/),
+      screen.queryByText(/Reschedule or cancel from this page/),
     ).not.toBeInTheDocument();
   });
 

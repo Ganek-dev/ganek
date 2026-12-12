@@ -276,7 +276,7 @@ function DayPicker({
     // No notify-me queue exists, so the copy never promises an email when
     // times open: it names who to reply to instead.
     return (
-      <div data-testid="interview-no-slots" className="text-[13.5px] text-g500">
+      <div data-testid="interview-no-slots" className="text-13.5 text-g500">
         <p>
           {interview.interviewer_display} has no open times right now. Reply to
           the email from {interview.company_name} and they&apos;ll suggest a
@@ -331,7 +331,7 @@ function DayPicker({
         >
           <ChevronLeft aria-hidden className="h-4 w-4" />
         </button>
-        <p className="font-mono text-[12px] text-g500">
+        <p className="font-mono text-12 text-g500">
           {firstLabel === lastLabel
             ? firstLabel
             : `${firstLabel} to ${lastLabel}`}
@@ -378,7 +378,7 @@ function DayPicker({
               tabIndex={isActive ? 0 : -1}
               disabled={busy}
               onClick={() => setActiveDay(key)}
-              className={`flex min-w-0 flex-col items-center gap-0.5 rounded-md border px-1 py-2 text-[12.5px] transition-colors disabled:opacity-50 ${
+              className={`flex min-w-0 flex-col items-center gap-0.5 rounded-md border px-1 py-2 text-12.5 transition-colors disabled:opacity-50 ${
                 isActive
                   ? "border-brand bg-brand text-brand-foreground"
                   : "border-edge bg-surface hover:border-strong"
@@ -391,13 +391,13 @@ function DayPicker({
                 {label.weekday}
               </span>
               <span
-                className={`font-mono text-[11.5px] ${isActive ? "font-normal" : "opacity-80"}`}
+                className={`font-mono text-12 ${isActive ? "font-normal" : "opacity-80"}`}
               >
                 {label.date}
               </span>
               <span
                 data-testid="interview-day-count"
-                className={`font-mono text-[11px] ${isActive ? "font-normal" : "opacity-70"}`}
+                className={`font-mono text-11 ${isActive ? "font-normal" : "opacity-70"}`}
               >
                 {slots.length} open
               </span>
@@ -425,7 +425,7 @@ function DayPicker({
               data-night={night || undefined}
             >
               <p
-                className={`mb-1.5 inline-flex items-center gap-1 text-[12px] text-g500 ${
+                className={`mb-1.5 inline-flex items-center gap-1 text-12 text-g500 ${
                   night ? "font-normal" : "font-medium"
                 }`}
               >
@@ -449,7 +449,7 @@ function DayPicker({
                         localZone,
                       )}`}
                       disabled={busy}
-                      className={`h-11 min-w-11 rounded-md border px-3 font-mono text-[12.5px] transition-colors disabled:opacity-50 sm:h-9 pointer-coarse:h-11 ${
+                      className={`h-11 min-w-11 rounded-md border px-3 font-mono text-12.5 transition-colors disabled:opacity-50 sm:h-9 pointer-coarse:h-11 ${
                         selected === iso
                           ? "border-brand bg-brand text-brand-foreground"
                           : night
@@ -560,10 +560,10 @@ function BookedView({
 
   return (
     <>
-      <h1 className="mt-6 text-center font-heading text-[26px] font-semibold tracking-[-0.01em]">
+      <h1 className="mt-6 text-center font-heading text-26 font-semibold tracking-[-0.01em]">
         {started ? "Happening now" : "You're booked in"}
       </h1>
-      <p className="mt-1 text-center text-[13.5px] text-g500">
+      <p className="mt-1 text-center text-13.5 text-g500">
         {interview.title} · {interview.job_title}
       </p>
 
@@ -576,10 +576,10 @@ function BookedView({
             and announces what just happened. */}
         <div role="status">
           {notice ? (
-            <p className="mb-3 text-[13.5px] font-medium">{notice}</p>
+            <p className="mb-3 text-13.5 font-medium">{notice}</p>
           ) : null}
           {justDone === "rescheduled" ? (
-            <p className="mb-2 text-[13.5px] font-medium">
+            <p className="mb-2 text-13.5 font-medium">
               Rescheduled - a new invite is on its way to your email
             </p>
           ) : null}
@@ -588,17 +588,17 @@ function BookedView({
               <h2
                 ref={resultRef}
                 tabIndex={-1}
-                className="font-heading text-[20px] font-semibold outline-none"
+                className="font-heading text-22 font-semibold outline-none"
               >
                 {dayLabel(start, localZone, true).weekday},{" "}
                 {dayLabel(start, localZone, true).date}
               </h2>
-              <p className="mt-1 text-[15px]">
+              <p className="mt-1 text-15">
                 <span className="font-mono font-semibold">
                   {timeLabel(start, localZone)} -{" "}
                   {endTime(start, interview.duration_minutes, localZone)}
                 </span>{" "}
-                <span className="text-[12.5px] text-g500">
+                <span className="text-12.5 text-g500">
                   {zoneLabel(localZone, start)}
                 </span>
               </p>
@@ -607,33 +607,33 @@ function BookedView({
             <h2
               ref={resultRef}
               tabIndex={-1}
-              className="font-heading text-[20px] font-semibold outline-none"
+              className="font-heading text-22 font-semibold outline-none"
             >
               Booked
             </h2>
           )}
         </div>
         {place ? (
-          <p className="mt-2 inline-flex items-center gap-1 text-[13px]">
+          <p className="mt-2 inline-flex items-center gap-1 text-13">
             <MapPin aria-hidden className="h-3.5 w-3.5" />
             {place}
           </p>
         ) : null}
-        <p className="mt-2 text-[13px] text-g500">
+        <p className="mt-2 text-13 text-g500">
           With {interview.interviewer_display} · {interview.duration_minutes}{" "}
           minutes
         </p>
         {interviewerGap ? (
           <p
             data-testid="booked-zone-gap"
-            className="mt-1 text-[12.5px] text-g500"
+            className="mt-1 text-12.5 text-g500"
           >
             {interviewerFirst} is in {zoneCity(interview.timezone)} (
             {interviewerGap})
           </p>
         ) : null}
         {started ? null : (
-          <p className="mt-1 text-[12.5px] text-g500">
+          <p className="mt-1 text-12.5 text-g500">
             The invite was emailed to you and {interview.interviewer_display}.
           </p>
         )}
@@ -653,7 +653,7 @@ function BookedView({
                 <button
                   type="button"
                   onClick={onAskCancel}
-                  className={`inline-flex h-10 items-center rounded-md px-3 text-[13.5px] font-medium text-g500 hover:bg-muted-fill/50 hover:text-danger ${TOUCH_TARGET}`}
+                  className={`inline-flex h-10 items-center rounded-md px-3 text-13.5 font-medium text-g500 hover:bg-muted-fill/50 hover:text-danger ${TOUCH_TARGET}`}
                 >
                   Cancel interview
                 </button>
@@ -669,11 +669,11 @@ function BookedView({
           >
             <p
               id="cancel-confirm-title"
-              className="text-[13.5px] font-semibold"
+              className="text-13.5 font-semibold"
             >
               Cancel this interview?
             </p>
-            <p className="mt-1 text-[13px] text-g500">
+            <p className="mt-1 text-13 text-g500">
               {interview.interviewer_display} will be told and the time is
               freed. To meet later, {interview.company_name} has to send you a
               new link.
@@ -683,7 +683,7 @@ function BookedView({
                 ref={keepItRef}
                 type="button"
                 onClick={onKeep}
-                className={`inline-flex h-10 items-center rounded-md bg-brand px-4 text-[13.5px] font-semibold text-brand-foreground hover:brightness-[0.94] ${TOUCH_TARGET}`}
+                className={`inline-flex h-10 items-center rounded-md bg-brand px-4 text-13.5 font-semibold text-brand-foreground hover:brightness-[0.94] ${TOUCH_TARGET}`}
               >
                 Keep it
               </button>
@@ -691,7 +691,7 @@ function BookedView({
                 type="button"
                 disabled={busy}
                 onClick={onCancel}
-                className={`inline-flex h-10 items-center rounded-md border border-danger/30 px-4 text-[13.5px] font-semibold text-danger hover:bg-danger-soft disabled:opacity-50 ${TOUCH_TARGET}`}
+                className={`inline-flex h-10 items-center rounded-md border border-danger/30 px-4 text-13.5 font-semibold text-danger hover:bg-danger-soft disabled:opacity-50 ${TOUCH_TARGET}`}
               >
                 Yes, cancel
               </button>
@@ -704,15 +704,15 @@ function BookedView({
           </p>
         ) : null}
         {interview.description ? (
-          <p className="mt-4 border-t border-edge pt-3 text-[13px] text-g600 italic">
+          <p className="mt-4 border-t border-edge pt-3 body-reading text-g600 italic">
             {interview.description}
           </p>
         ) : null}
       </section>
 
       {started ? null : (
-        <p className="mt-6 text-center font-mono text-[12px] text-g500">
-          Reschedule or cancel any time from this page or the invite email.
+        <p className="mt-6 text-center text-13 text-g500">
+          Reschedule or cancel from this page or the invite email until the interview starts.
         </p>
       )}
     </>
@@ -762,7 +762,7 @@ function InvalidLink({ token }: { token: string }) {
         <h1 className="mt-3 font-heading text-lg font-semibold">
           This scheduling link isn&apos;t valid anymore
         </h1>
-        <p className="mt-2 text-[13px] text-g500">
+        <p className="mt-2 text-13 text-g500">
           It may have been replaced by a newer invitation. Your application is
           not affected. Enter the email you applied with and we&apos;ll send you
           fresh links, including your status page with any interview to book.
@@ -770,7 +770,7 @@ function InvalidLink({ token }: { token: string }) {
         {sent ? (
           <p
             role="status"
-            className="mt-5 rounded-md border border-edge px-4 py-3 text-[13.5px] text-foreground"
+            className="mt-5 rounded-md border border-edge px-4 py-3 text-13.5 text-foreground"
           >
             {SENT_NOTICE}
           </p>
@@ -780,7 +780,7 @@ function InvalidLink({ token }: { token: string }) {
             className="mt-5 flex flex-col gap-3 text-left"
           >
             <label className="flex flex-col gap-1.5">
-              <span className="text-[13px] font-medium">
+              <span className="text-13 font-medium">
                 Email you applied with
               </span>
               <input
@@ -788,13 +788,13 @@ function InvalidLink({ token }: { token: string }) {
                 type="email"
                 autoComplete="email"
                 required
-                className={`h-10 w-full rounded-md border-[1.5px] border-edge bg-transparent px-3 text-[14px] text-foreground ${TOUCH_TARGET}`}
+                className={`h-10 w-full rounded-md border-[1.5px] border-edge bg-transparent px-3 text-15 text-foreground ${TOUCH_TARGET}`}
               />
             </label>
             <button
               type="submit"
               disabled={busy}
-              className={`flex h-10 w-full items-center justify-center rounded-md bg-brand text-[14px] font-semibold text-brand-foreground hover:brightness-[0.94] disabled:bg-muted-fill disabled:text-g500 disabled:hover:brightness-100 ${TOUCH_TARGET}`}
+              className={`flex h-10 w-full items-center justify-center rounded-md bg-brand text-15 font-semibold text-brand-foreground hover:brightness-[0.94] disabled:bg-muted-fill disabled:text-g500 disabled:hover:brightness-100 ${TOUCH_TARGET}`}
             >
               {busy ? "Sending..." : "Email me fresh links"}
             </button>
@@ -1016,7 +1016,7 @@ export default function InterviewBookingPage() {
       <p className="font-heading text-lg font-semibold">
         We couldn&apos;t load your interview right now.
       </p>
-      <p className="mt-2 text-[13px] text-g500">
+      <p className="mt-2 text-13 text-g500">
         Nothing has changed with your interview. Try again in a moment.
       </p>
       <button
@@ -1069,7 +1069,7 @@ export default function InterviewBookingPage() {
       type="button"
       disabled={busy}
       onClick={() => submit(rescheduling ? "reschedule" : "book")}
-      className={`${shape} items-center rounded-md bg-brand px-5 text-[14px] font-semibold text-brand-foreground hover:brightness-[0.94] disabled:opacity-50`}
+      className={`${shape} items-center rounded-md bg-brand px-5 text-15 font-semibold text-brand-foreground hover:brightness-[0.94] disabled:opacity-50`}
     >
       {busy
         ? rescheduling
@@ -1085,7 +1085,7 @@ export default function InterviewBookingPage() {
     <InterviewFrame
       style={brandStyle(interview.brand_primary, interview.brand_radius)}
     >
-      <p className="flex items-center justify-center gap-2 text-center text-[13px] font-semibold">
+      <p className="flex items-center justify-center gap-2 text-center text-13 font-semibold">
         <CandidateCompanyMark
           name={interview.company_name}
           logoUrl={interview.logo_url}
@@ -1106,10 +1106,10 @@ export default function InterviewBookingPage() {
                 }, ${dayLabel(interview.scheduled_start, localZone, true).date}`
               : "Your interview took place"}
           </h1>
-          <p className="mt-1 text-[13.5px] text-g500">
+          <p className="mt-1 text-13.5 text-g500">
             {interview.title} · {interview.job_title}
           </p>
-          <p className="mt-3 text-[13px] text-g500">
+          <p className="mt-3 text-13 text-g500">
             Your application status page shows any update from{" "}
             {interview.company_name}.
           </p>
@@ -1134,7 +1134,7 @@ export default function InterviewBookingPage() {
               >
                 You cancelled this interview
               </h1>
-              <p className="mt-2 text-[13.5px] text-g500">
+              <p className="mt-2 text-13.5 text-g500">
                 {interview.interviewer_display} has been told. Remove it from
                 your calendar if it&apos;s still there.
               </p>
@@ -1148,7 +1148,7 @@ export default function InterviewBookingPage() {
               >
                 This interview was cancelled
               </h1>
-              <p className="mt-2 text-[13.5px] text-g500">
+              <p className="mt-2 text-13.5 text-g500">
                 If a new time is needed, {interview.company_name} will send you
                 a fresh link.
               </p>
@@ -1186,14 +1186,14 @@ export default function InterviewBookingPage() {
         />
       ) : (
         <>
-          <h1 className="mt-6 text-center font-heading text-[26px] font-semibold tracking-[-0.01em]">
+          <h1 className="mt-6 text-center font-heading text-26 font-semibold tracking-[-0.01em]">
             {rescheduling
               ? "Choose a new time"
               : noSlots
                 ? "No times open yet"
                 : `Pick a time, ${interview.candidate_first_name}`}
           </h1>
-          <p className="mt-1 text-center text-[13.5px] text-g500">
+          <p className="mt-1 text-center text-13.5 text-g500">
             {interview.title} · {interview.job_title}
           </p>
 
@@ -1213,7 +1213,7 @@ export default function InterviewBookingPage() {
               <p className="text-sm font-semibold">
                 {interview.interviewer_display}
               </p>
-              <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-g500">
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-12.5 text-g500">
                 <span className="inline-flex items-center gap-1">
                   <Clock aria-hidden className="h-3.5 w-3.5" />
                   {interview.duration_minutes} minutes
@@ -1246,7 +1246,7 @@ export default function InterviewBookingPage() {
             </div>
             <p
               data-testid="zone-note"
-              className="w-full text-[12.5px] text-g500"
+              className="w-full text-12.5 text-g500"
             >
               Times in your time zone ({zoneLabel(localZone, zoneAt)})
               {interviewerGap ? (
@@ -1259,14 +1259,14 @@ export default function InterviewBookingPage() {
               ) : null}
             </p>
             {interview.description ? (
-              <p className="w-full border-t border-edge pt-3 text-[13px] text-g600 italic">
+              <p className="w-full border-t border-edge pt-3 text-13 text-g600 italic">
                 {interview.description}
               </p>
             ) : null}
             {/* Art. 13 recipients disclosure at the touchpoint (M5.6 G1), only
                   while a confirm is still ahead; once booked the card says it was sent. */}
             {showGrid && !noSlots ? (
-              <p className="w-full border-t border-edge pt-3 text-[12px] leading-[17px] text-g500">
+              <p className="w-full border-t border-edge pt-3 text-12 leading-[17px] text-g500">
                 Confirming sends a calendar invite with your name and email to
                 you and your interviewer by email.
               </p>
@@ -1276,12 +1276,12 @@ export default function InterviewBookingPage() {
           {showGrid ? (
             <div className="card mt-4 p-5" aria-busy={busy}>
               {notice ? (
-                <p role="status" className="mb-4 text-[13.5px] font-medium">
+                <p role="status" className="mb-4 text-13.5 font-medium">
                   {notice}
                 </p>
               ) : null}
               {rescheduling && interview.scheduled_start ? (
-                <p className="mb-4 text-[13px] text-g500">
+                <p className="mb-4 text-13 text-g500">
                   <span className="font-semibold text-foreground">
                     Current:{" "}
                     {slotSummary(
@@ -1308,7 +1308,7 @@ export default function InterviewBookingPage() {
               {interview.available_slots.length > 0 ? (
                 <p
                   data-testid="interview-none-suit"
-                  className="mt-4 text-[12.5px] text-g500"
+                  className="mt-4 text-12.5 text-g500"
                 >
                   None of these work? Reply to the email from{" "}
                   {interview.company_name} and they will find another time.
@@ -1325,7 +1325,7 @@ export default function InterviewBookingPage() {
                       className="fixed inset-x-0 bottom-0 z-30 border-t border-edge bg-surface pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pl-[calc(1rem+env(safe-area-inset-left))] pr-[calc(1rem+env(safe-area-inset-right))]"
                     >
                       <div className="mx-auto flex w-full max-w-[760px] flex-col gap-2">
-                        <p className="text-[13.5px]">
+                        <p className="text-13.5">
                           <span className="font-semibold">
                             {slotSummary(
                               selected,
@@ -1333,7 +1333,7 @@ export default function InterviewBookingPage() {
                               localZone,
                             )}
                           </span>{" "}
-                          <span className="font-mono text-[11.5px] text-g500">
+                          <span className="font-mono text-12 text-g500">
                             {zoneLabel(localZone, selected)}
                           </span>
                         </p>
@@ -1343,7 +1343,7 @@ export default function InterviewBookingPage() {
                   </>
                 ) : selected ? (
                   <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-edge pt-4">
-                    <p className="text-[13.5px]">
+                    <p className="text-13.5">
                       <span className="font-semibold">
                         {slotSummary(
                           selected,
@@ -1351,7 +1351,7 @@ export default function InterviewBookingPage() {
                           localZone,
                         )}
                       </span>{" "}
-                      <span className="font-mono text-[11.5px] text-g500">
+                      <span className="font-mono text-12 text-g500">
                         {zoneLabel(localZone, selected)}
                       </span>
                     </p>
@@ -1366,7 +1366,7 @@ export default function InterviewBookingPage() {
                     setRescheduling(false);
                     setSelected(null);
                   }}
-                  className={`mt-3 inline-flex items-center text-[12.5px] text-g500 hover:underline ${TOUCH_TARGET}`}
+                  className={`mt-3 inline-flex items-center text-12.5 text-g500 hover:underline ${TOUCH_TARGET}`}
                 >
                   Never mind, keep the current time
                 </button>

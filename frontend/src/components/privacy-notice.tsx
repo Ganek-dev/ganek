@@ -31,10 +31,11 @@ function months(n: number): string {
   return n === 1 ? "1 month" : `${n} months`;
 }
 
-const h2Cls = "font-heading text-[17px] font-semibold tracking-[-0.01em]";
-// max-w-prose (65ch) keeps body lines near 75 characters on wide screens.
-const pCls = "mt-2 max-w-prose text-[14.5px] leading-[22px] text-g600";
-const liCls = "max-w-prose text-[14.5px] leading-[22px] text-g600";
+const h2Cls = "font-heading text-22 font-semibold tracking-[-0.01em]";
+// 56ch at 16px Geist keeps body lines at 60-75 characters on wide screens
+// (max-w-prose, 65ch, ran to 80).
+const pCls = "mt-2 max-w-[56ch] body-reading text-g600";
+const liCls = "max-w-[56ch] body-reading text-g600";
 const termCls = "font-medium text-foreground";
 const shortLinkCls = `font-medium text-foreground underline underline-offset-2 ${TOUCH_TEXT_LINK}`;
 
@@ -72,7 +73,7 @@ export function PrivacyNotice({
             ) : (
               <span
                 aria-hidden
-                className="flex h-7 w-7 items-center justify-center rounded-md text-[13px] font-bold"
+                className="flex h-7 w-7 items-center justify-center rounded-md text-13 font-bold"
                 style={{
                   background: "var(--brand-primary)",
                   color: "var(--brand-primary-foreground)",
@@ -84,7 +85,7 @@ export function PrivacyNotice({
             <span className="truncate text-sm font-semibold">{notice.company_name}</span>
           </Link>
           <nav aria-label="Breadcrumb" className="ml-auto shrink-0">
-            <ol className="flex items-center gap-1.5 font-mono text-[11px] text-g500">
+            <ol className="flex items-center gap-1.5 font-mono text-11 text-g500">
               <li>
                 <Link href={backHref} className={`underline underline-offset-2 ${TOUCH_TEXT_LINK}`}>
                   Careers
@@ -96,7 +97,7 @@ export function PrivacyNotice({
           </nav>
         </header>
 
-        <h1 className="mt-8 font-heading text-[26px] leading-[1.2] font-semibold tracking-[-0.01em]">
+        <h1 className="mt-8 font-heading text-26 leading-[1.2] font-semibold tracking-[-0.01em]">
           How {notice.company_name} handles your application data
         </h1>
         <p className={pCls}>
@@ -107,12 +108,12 @@ export function PrivacyNotice({
 
         <section
           aria-labelledby="in-short"
-          className="mt-5 max-w-prose rounded-lg border-[1.5px] border-edge px-4 py-3.5"
+          className="mt-5 max-w-[56ch] rounded-lg border-[1.5px] border-edge px-4 py-3.5"
         >
-          <h2 id="in-short" className="text-[13px] font-semibold tracking-[0.02em] text-g500">
+          <h2 id="in-short" className="text-13 font-semibold tracking-[0.02em] text-g500">
             In short
           </h2>
-          <dl className="mt-2 space-y-2 text-[14px] leading-[21px] text-g600">
+          <dl className="mt-2 space-y-2 body-reading text-g600">
             <div>
               <dt className="inline font-medium text-foreground">Who holds your data: </dt>
               <dd className="inline">
@@ -148,7 +149,7 @@ export function PrivacyNotice({
             href={notice.privacy_policy_url}
             target="_blank"
             rel="noreferrer"
-            className="mt-4 block rounded-lg border-[1.5px] border-edge px-4 py-3.5 text-[14px] font-medium hover:bg-muted-fill"
+            className="mt-4 block rounded-lg border-[1.5px] border-edge px-4 py-3.5 text-15 font-medium hover:bg-muted-fill"
           >
             <span className="flex items-start gap-1.5">
               <span>
@@ -157,7 +158,7 @@ export function PrivacyNotice({
               <ExternalLink aria-hidden className="mt-[3px] h-3.5 w-3.5 shrink-0 text-g500" />
               <span className="sr-only">(opens in a new tab)</span>
             </span>
-            <span className="mt-0.5 block text-[12.5px] font-normal text-g500">
+            <span className="mt-0.5 block text-12.5 font-normal text-g500">
               The points below cover what happens on this careers site specifically.
             </span>
           </a>
@@ -269,7 +270,7 @@ export function PrivacyNotice({
           </p>
           <h3
             id="status-links"
-            className="mt-5 scroll-mt-6 text-[15px] font-semibold text-foreground"
+            className="mt-5 scroll-mt-6 text-15 font-semibold text-foreground"
           >
             Lost your status link or it expired?
           </h3>
@@ -312,14 +313,14 @@ export function PrivacyNotice({
           </ul>
         </section>
 
-        <p className="mt-8 max-w-prose text-[13px] text-g500">
+        <p className="mt-8 max-w-[56ch] text-13 text-g500">
           Last updated <time dateTime={NOTICE_UPDATED_ON}>{updatedOn(NOTICE_UPDATED_ON)}</time>
         </p>
 
         <footer className="mt-4 border-t border-divider pt-5">
           <Link
             href={backHref}
-            className={`inline-flex items-center gap-1.5 text-[13.5px] font-medium underline ${TOUCH_TARGET}`}
+            className={`inline-flex items-center gap-1.5 text-13.5 font-medium underline ${TOUCH_TARGET}`}
           >
             <ArrowLeft aria-hidden className="h-3.5 w-3.5" />
             Back to careers
