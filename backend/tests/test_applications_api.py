@@ -368,6 +368,56 @@ async def _erase(application_id: UUID) -> None:
 
 
 @pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
+async def test_privacy_notice_recovery_is_company_scoped_and_answers_the_same(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Card "Privacy notice always gives a contact, and a way back to fresh
+    status links": the notice's form needs no token. It mails fresh links
+    for the address's applications at that company only, one mail per
+    application, and answers an unknown address exactly the same."""
+    resent: list[dict[str, object]] = []
+    monkeypatch.setattr(email_service, "send_private_links", lambda **kwargs: resent.append(kwargs))
+    company_slug, job_slug = await _publishing_company(client)
+    other_slug, other_job = await _publishing_company(client)
+    email = f"jane-{uuid4().hex[:8]}@ganek-ci.dev"
+    await _apply_once(client, company_slug, job_slug, email)
+    await _apply_once(client, other_slug, other_job, email)
+
+    known = await client.post(
+        f"/api/v1/public/companies/{company_slug}/privacy/links", json={"email": email.upper()}
+    )
+    assert known.status_code == 202, known.text
+    assert len(resent) == 1
+    mail = resent[0]
+    assert mail["to"] == email
+    assert mail["requested"] is True
+    fresh = str(mail["status_url"]).rsplit("/", 1)[1]
+    page = await client.get(f"/api/v1/public/applications/{fresh}")
+    assert page.status_code == 200, page.text
+
+    unknown = await client.post(
+        f"/api/v1/public/companies/{company_slug}/privacy/links",
+        json={"email": f"nobody-{uuid4().hex[:8]}@ganek-ci.dev"},
+    )
+    assert (unknown.status_code, unknown.json()) == (known.status_code, known.json())
+    assert len(resent) == 1
+
+    # throttled per application like every other resend
+    again = await client.post(
+        f"/api/v1/public/companies/{company_slug}/privacy/links", json={"email": email}
+    )
+    assert (again.status_code, again.json()) == (known.status_code, known.json())
+    assert len(resent) == 1
+
+    # a company that does not exist is a 404, like its notice
+    missing = await client.post(
+        f"/api/v1/public/companies/no-such-{uuid4().hex[:6]}/privacy/links",
+        json={"email": email},
+    )
+    assert missing.status_code == 404
+
+
+@pytest.mark.usefixtures("migrated_db", "bucket", "multi_mode")
 async def test_status_link_recovery_covers_closed_applications_until_erasure(
     client: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -223,7 +223,13 @@ export function JobGone({
           {/* a candidate following an old job link hears about their own application */}
           <p className="mt-2.5 text-[14.5px] leading-[22px] text-g600 [text-wrap:pretty]">
             Already applied? Your application is still with {company.name} - your status link
-            is in your email.
+            is in your email.{" "}
+            <Link
+              href={`${jobsHref === "/" ? "" : jobsHref}/privacy#status-links`}
+              className="font-medium text-foreground underline underline-offset-2"
+            >
+              Lost it? Get a fresh link
+            </Link>
           </p>
           <Link
             href={jobsHref}

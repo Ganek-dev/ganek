@@ -1,9 +1,14 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { PublicPrivacyNotice } from "@/lib/public-api";
 
-import { PrivacyNotice } from "./privacy-notice";
+import { ApiError, publicApplications } from "@/lib/api";
+
+import { NOTICE_UPDATED_ON, PrivacyNotice } from "./privacy-notice";
+
+const LINKS = "/api/v1/public/companies/acme/privacy/links";
 
 function makeNotice(overrides: Partial<PublicPrivacyNotice> = {}): PublicPrivacyNotice {
   return {
@@ -24,6 +29,7 @@ describe("PrivacyNotice", () => {
       <PrivacyNotice
         notice={makeNotice({ legal_name: "Acme Labs Sp. z o.o.", retention_months: 12 })}
         backHref="/c/acme"
+        linksPath={LINKS}
       />,
     );
     expect(screen.getByText("Acme Labs Sp. z o.o.")).toBeInTheDocument();
@@ -35,7 +41,8 @@ describe("PrivacyNotice", () => {
   });
 
   it("scopes the page with the candidate focus ring and a readable header tag", () => {
-    render(<PrivacyNotice notice={makeNotice()} backHref="/" />);
+    render(<PrivacyNotice notice={makeNotice()} backHref="/"
+        linksPath={LINKS} />);
     expect(screen.getByRole("main")).toHaveClass("candidate-focus");
     const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
     expect(crumbs.querySelector("ol")).toHaveClass("text-g500");
@@ -43,7 +50,8 @@ describe("PrivacyNotice", () => {
   });
 
   it("links the logo, company name and breadcrumb back to the careers page", () => {
-    render(<PrivacyNotice notice={makeNotice()} backHref="/c/acme" />);
+    render(<PrivacyNotice notice={makeNotice()} backHref="/c/acme"
+        linksPath={LINKS} />);
     expect(screen.getByRole("link", { name: "Acme Labs" })).toHaveAttribute("href", "/c/acme");
     const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
     expect(within(crumbs).getByRole("link", { name: "Careers" })).toHaveAttribute(
@@ -57,6 +65,7 @@ describe("PrivacyNotice", () => {
       <PrivacyNotice
         notice={makeNotice({ legal_name: "Acme Labs GmbH", retention_months: 9 })}
         backHref="/"
+        linksPath={LINKS}
       />,
     );
     const box = screen.getByRole("region", { name: "In short" });
@@ -79,7 +88,8 @@ describe("PrivacyNotice", () => {
   });
 
   it("keeps legal citations on one line and body text at a readable measure", () => {
-    const { container } = render(<PrivacyNotice notice={makeNotice()} backHref="/" />);
+    const { container } = render(<PrivacyNotice notice={makeNotice()} backHref="/"
+        linksPath={LINKS} />);
     const cites = [...container.querySelectorAll("span.whitespace-nowrap")].map(
       (el) => el.textContent,
     );
@@ -92,18 +102,21 @@ describe("PrivacyNotice", () => {
   });
 
   it("names no calendar processor", () => {
-    render(<PrivacyNotice notice={makeNotice()} backHref="/" />);
+    render(<PrivacyNotice notice={makeNotice()} backHref="/"
+        linksPath={LINKS} />);
     expect(screen.queryByText(/Google/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Calendar/)).not.toBeInTheDocument();
   });
 
   it("singularizes one month", () => {
-    render(<PrivacyNotice notice={makeNotice({ retention_months: 1 })} backHref="/" />);
+    render(<PrivacyNotice notice={makeNotice({ retention_months: 1 })} backHref="/"
+        linksPath={LINKS} />);
     expect(screen.getByText("1 month")).toBeInTheDocument();
   });
 
   it("discloses the link lifetimes, the 60-day interview link included", () => {
-    render(<PrivacyNotice notice={makeNotice({})} backHref="/" />);
+    render(<PrivacyNotice notice={makeNotice({})} backHref="/"
+        linksPath={LINKS} />);
     const lifetimes = screen.getByText(/private links you receive expire/);
     expect(lifetimes.textContent).toContain("status links after 30 days");
     expect(lifetimes.textContent).toContain("interview booking links after 60 days");
@@ -111,7 +124,8 @@ describe("PrivacyNotice", () => {
   });
 
   it("discloses the complete integrity-signal list, pastes included", () => {
-    render(<PrivacyNotice notice={makeNotice()} backHref="/" />);
+    render(<PrivacyNotice notice={makeNotice()} backHref="/"
+        linksPath={LINKS} />);
     const signals = screen.getByText(/tab switches \(with how long you were away\)/);
     expect(signals.textContent).toContain("pastes");
     expect(signals.textContent).toContain("window resizes");
@@ -123,15 +137,17 @@ describe("PrivacyNotice", () => {
       <PrivacyNotice
         notice={makeNotice({ privacy_contact_email: "privacy@acme.dev" })}
         backHref="/"
+        linksPath={LINKS}
       />,
     );
     expect(screen.getByRole("link", { name: "privacy@acme.dev" })).toHaveAttribute(
       "href",
       "mailto:privacy@acme.dev",
     );
-    expect(screen.getByText(/no longer have the link, email/)).toBeInTheDocument();
+    expect(screen.getByText(/For anything else, email/)).toBeInTheDocument();
     unmount();
-    render(<PrivacyNotice notice={makeNotice()} backHref="/" />);
+    render(<PrivacyNotice notice={makeNotice()} backHref="/"
+        linksPath={LINKS} />);
     expect(screen.queryByText(/contact Acme Labs directly/)).toBeNull();
     expect(screen.queryByRole("link", { name: /@/ })).toBeNull();
   });
@@ -139,7 +155,8 @@ describe("PrivacyNotice", () => {
   it("always leads the rights section with the self-service path", () => {
     for (const contact of [null, "privacy@acme.dev"]) {
       const { unmount } = render(
-        <PrivacyNotice notice={makeNotice({ privacy_contact_email: contact })} backHref="/" />,
+        <PrivacyNotice notice={makeNotice({ privacy_contact_email: contact })} backHref="/"
+        linksPath={LINKS} />,
       );
       const rights = screen.getByRole("heading", { name: "Your rights" }).parentElement!;
       const paragraphs = rights.querySelectorAll("p");
@@ -151,7 +168,8 @@ describe("PrivacyNotice", () => {
   });
 
   it("says plainly that withdrawing is not deleting", () => {
-    render(<PrivacyNotice notice={makeNotice()} backHref="/" />);
+    render(<PrivacyNotice notice={makeNotice()} backHref="/"
+        linksPath={LINKS} />);
     expect(screen.getByText("Withdrawing is not deleting")).toBeInTheDocument();
     expect(screen.queryByText(/silent deletion/)).toBeNull();
   });
@@ -161,13 +179,15 @@ describe("PrivacyNotice", () => {
       <PrivacyNotice
         notice={makeNotice({ privacy_policy_url: "https://acme.dev/privacy" })}
         backHref="/"
+        linksPath={LINKS}
       />,
     );
     expect(
       screen.getByRole("link", { name: /maintains its own privacy policy/ }),
     ).toHaveAttribute("href", "https://acme.dev/privacy");
     unmount();
-    render(<PrivacyNotice notice={makeNotice()} backHref="/" />);
+    render(<PrivacyNotice notice={makeNotice()} backHref="/"
+        linksPath={LINKS} />);
     expect(screen.queryByRole("link", { name: /maintains its own privacy policy/ })).toBeNull();
   });
 
@@ -176,6 +196,7 @@ describe("PrivacyNotice", () => {
       <PrivacyNotice
         notice={makeNotice({ privacy_policy_url: "https://acme.dev/privacy" })}
         backHref="/"
+        linksPath={LINKS}
       />,
     );
     const link = screen.getByRole("link", { name: /\(opens in a new tab\)/ });
@@ -184,7 +205,8 @@ describe("PrivacyNotice", () => {
   });
 
   it("names reviewers among the people who see the data", () => {
-    render(<PrivacyNotice notice={makeNotice()} backHref="/" />);
+    render(<PrivacyNotice notice={makeNotice()} backHref="/"
+        linksPath={LINKS} />);
     const whoSees = document.getElementById("who-sees")!;
     expect(
       within(whoSees).getByText(
@@ -194,24 +216,28 @@ describe("PrivacyNotice", () => {
   });
 
   it("applies the company corner radius from the branding settings", () => {
-    render(<PrivacyNotice notice={makeNotice({ brand_radius: "round" })} backHref="/" />);
+    render(<PrivacyNotice notice={makeNotice({ brand_radius: "round" })} backHref="/"
+        linksPath={LINKS} />);
     expect(screen.getByRole("main").style.getPropertyValue("--radius-lg")).toBe("18px");
   });
 
   it("keeps the default radius scale when none is set", () => {
-    render(<PrivacyNotice notice={makeNotice()} backHref="/" />);
+    render(<PrivacyNotice notice={makeNotice()} backHref="/"
+        linksPath={LINKS} />);
     expect(screen.getByRole("main").style.getPropertyValue("--radius-lg")).toBe("");
   });
 
   it("draws the back link arrow as an icon, not a text glyph", () => {
-    render(<PrivacyNotice notice={makeNotice()} backHref="/" />);
+    render(<PrivacyNotice notice={makeNotice()} backHref="/"
+        linksPath={LINKS} />);
     const back = screen.getByRole("link", { name: "Back to careers" });
     expect(back.textContent).not.toMatch(/\u2190/);
     expect(back.querySelector("svg")).not.toBeNull();
   });
 
   it("states the no-auto-reject and no-tracker guarantees", () => {
-    render(<PrivacyNotice notice={makeNotice()} backHref="/" />);
+    render(<PrivacyNotice notice={makeNotice()} backHref="/"
+        linksPath={LINKS} />);
     expect(screen.getByText(/no one is rejected by a machine/)).toBeInTheDocument();
     expect(screen.getByText(/sets no cookies and runs no analytics/)).toBeInTheDocument();
   });
@@ -219,7 +245,8 @@ describe("PrivacyNotice", () => {
 
 describe("PrivacyNotice screening questions", () => {
   it("lists the answers to the job's screening questions among the application data", () => {
-    render(<PrivacyNotice notice={makeNotice()} backHref="/" />);
+    render(<PrivacyNotice notice={makeNotice()} backHref="/"
+        linksPath={LINKS} />);
     expect(
       screen.getByText(/your answers to the job's screening questions/),
     ).toBeInTheDocument();
@@ -228,11 +255,68 @@ describe("PrivacyNotice screening questions", () => {
 
 describe("PrivacyNotice imports", () => {
   it("covers people the company imported, with the source and the legal basis", () => {
-    render(<PrivacyNotice notice={makeNotice()} backHref="/" />);
+    render(<PrivacyNotice notice={makeNotice()} backHref="/"
+        linksPath={LINKS} />);
     expect(screen.getByText("Imported details")).toBeInTheDocument();
     expect(
       screen.getByText(/The first email you get from this site names that source/),
     ).toBeInTheDocument();
     expect(screen.getByText("Imported candidates")).toBeInTheDocument();
+  });
+
+  describe("lost status link", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("offers the recovery form whether or not a contact is set", () => {
+      for (const contact of [null, "privacy@acme.dev"]) {
+        const { unmount } = render(
+          <PrivacyNotice
+            notice={makeNotice({ privacy_contact_email: contact })}
+            backHref="/"
+            linksPath={LINKS}
+          />,
+        );
+        expect(
+          screen.getByRole("heading", { name: "Lost your status link or it expired?" }),
+        ).toHaveAttribute("id", "status-links");
+        expect(screen.getByLabelText("Email you applied with")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Email me fresh links" })).toBeInTheDocument();
+        unmount();
+      }
+    });
+
+    it("sends the address to the company's links path and answers neutrally", async () => {
+      const send = vi
+        .spyOn(publicApplications, "privacyLinks")
+        .mockResolvedValue({ status: "received" });
+      render(<PrivacyNotice notice={makeNotice()} backHref="/" linksPath={LINKS} />);
+      await userEvent.type(screen.getByLabelText("Email you applied with"), "jane@acme.dev");
+      await userEvent.click(screen.getByRole("button", { name: "Email me fresh links" }));
+      expect(send).toHaveBeenCalledWith(LINKS, "jane@acme.dev");
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        "If we have an application from that address, we've emailed your links.",
+      );
+    });
+
+    it("says when the server refuses the address, on the field", async () => {
+      vi.spyOn(publicApplications, "privacyLinks").mockRejectedValue(
+        new ApiError(422, "value is not a valid email address"),
+      );
+      render(<PrivacyNotice notice={makeNotice()} backHref="/" linksPath={LINKS} />);
+      const field = screen.getByLabelText("Email you applied with");
+      await userEvent.type(field, "jane@acme");
+      await userEvent.click(screen.getByRole("button", { name: "Email me fresh links" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Check the email address - it doesn't look complete.",
+      );
+      expect(field).toHaveAttribute("aria-invalid", "true");
+    });
+  });
+
+  it("dates the notice text", () => {
+    render(<PrivacyNotice notice={makeNotice()} backHref="/" linksPath={LINKS} />);
+    const stamp = screen.getByText(/Last updated/).querySelector("time");
+    expect(stamp).toHaveAttribute("dateTime", NOTICE_UPDATED_ON);
+    expect(stamp?.textContent).toMatch(/^\d{1,2} [A-Z][a-z]+ \d{4}$/);
   });
 });

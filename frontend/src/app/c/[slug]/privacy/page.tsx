@@ -23,7 +23,11 @@ async function CompanyPrivacyPageBody({ params }: Props) {
   const { slug } = await params;
   const notice = await publicApi.companyPrivacy(slug);
   if (!notice) notFound();
-  return <PrivacyNotice notice={notice} backHref={`/c/${slug}`} />;
+  return <PrivacyNotice
+      notice={notice}
+      backHref={`/c/${slug}`}
+      linksPath={`/api/v1/public/companies/${slug}/privacy/links`}
+    />;
 }
 
 /** A busy backend (429 or 5xx) renders the calm busy state, not the error

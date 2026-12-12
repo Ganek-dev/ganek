@@ -5553,6 +5553,101 @@
         }
       }
     },
+    "/api/v1/public/companies/{slug}/privacy/links": {
+      "post": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Company Privacy Links",
+        "description": "The privacy notice's \"Lost your status link or it expired?\" form:\nfresh links for every application of the address at this company, to\nthe address on file only. Same answer whether or not there was one.",
+        "operationId": "company_privacy_links_api_v1_public_companies__slug__privacy_links_post",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusLinksRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusLinksReceipt"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/public/company/privacy/links": {
+      "post": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Single Privacy Links",
+        "description": "Single-mode twin of the company privacy links form.",
+        "operationId": "single_privacy_links_api_v1_public_company_privacy_links_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusLinksRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusLinksReceipt"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/public/companies/{slug}/privacy": {
       "get": {
         "tags": [

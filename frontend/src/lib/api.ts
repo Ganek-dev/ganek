@@ -1486,6 +1486,15 @@ export const publicApplications = {
       method: "POST",
       body: JSON.stringify({ email }),
     }),
+  /** The privacy notice's recovery form: no token, the company is in the
+   * path (``/api/v1/public/companies/<slug>/privacy/links`` or the
+   * single-mode ``/api/v1/public/company/privacy/links``). Same answer
+   * whether or not there was an application. */
+  privacyLinks: (linksPath: string, email: string) =>
+    request<{ status: string }>(linksPath, {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    }),
   /** Art. 15: asks the company for a copy - notify-only, never a download. */
   requestData: (token: string) =>
     request<{ status: string }>(`/api/v1/public/applications/${token}/request-data`, {

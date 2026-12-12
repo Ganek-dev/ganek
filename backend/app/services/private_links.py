@@ -101,6 +101,27 @@ async def recover(db: AsyncSession, token: str, email: str) -> int:
     where the address has an application mails its own links. Either
     way the links go only to the address on file and never onto the page,
     and each application is throttled like the duplicate-apply resend."""
+    known_id = read_status_token_any_age(token)
+    company_id: uuid.UUID | None = None
+    if known_id is not None:
+        known = await db.get(Application, known_id)
+        if known is not None:
+            company_id = known.company_id
+    return await _recover_address(db, email, company_id)
+
+
+async def recover_for_company(db: AsyncSession, company_id: uuid.UUID, email: str) -> int:
+    """The privacy notice's way back (card "Privacy notice always gives a
+    contact, and a way back to fresh status links"): no token at all, only
+    the company whose notice the candidate is reading. Fresh links for every
+    application of ``email`` at that company, same throttle and same rules
+    as ``recover``. Callers answer the same whatever it returns."""
+    return await _recover_address(db, email, company_id)
+
+
+async def _recover_address(db: AsyncSession, email: str, company_id: uuid.UUID | None) -> int:
+    """Queue fresh links for the address, at ``company_id`` only when given,
+    else at every company where it applied. Returns how many were queued."""
     address = email.strip().lower()
     query = (
         select(Application)
@@ -116,11 +137,8 @@ async def recover(db: AsyncSession, token: str, email: str) -> int:
         )
         .order_by(Application.created_at)
     )
-    known_id = read_status_token_any_age(token)
-    if known_id is not None:
-        known = await db.get(Application, known_id)
-        if known is not None:
-            query = query.where(Application.company_id == known.company_id)
+    if company_id is not None:
+        query = query.where(Application.company_id == company_id)
     applications = list((await db.execute(query)).scalars())
     companies: dict[uuid.UUID, Company | None] = {}
     queued = 0
