@@ -72,6 +72,17 @@ test('"extra time" opens the jobs and applicants guide', async () => {
   assert.equal(first.section, "/jobs-and-applicants/#extra-time-on-the-quiz");
 });
 
+test('"interview" opens the interviews section of the hiring round guide', async () => {
+  const [first] = await search("interview");
+  assert.equal(first.url, "/hiring-round/");
+  assert.equal(first.section, "/hiring-round/#interviews");
+});
+
+test('"quiz" opens the hiring round guide', async () => {
+  const [first] = await search("quiz");
+  assert.equal(first.url, "/hiring-round/");
+});
+
 test('"list webhooks" still finds the List webhooks operation', async () => {
   const top = await search("list webhooks");
   assert.ok(
