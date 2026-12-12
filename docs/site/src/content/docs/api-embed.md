@@ -182,7 +182,7 @@ Admins register webhook endpoints (HTTPS URLs) under Settings, Developers and pi
 - `quiz.summary` is one sentence for an ATS note field. `quiz` is `null` until an assessment exists and only ever carries the summary: no answers, no keys, no raw integrity events.
 - `cv.url` is not the file. It is the key-protected `GET /api/v1/applications/{id}/cv` route [above](#api-keys), because a delivery can be retried for over an hour and a download link inside it would have expired by then.
 
-#### Retries
+#### Webhook retries
 
 Failed webhook deliveries retry with backoff (1 min, 5 min, 15 min, 1 h) and park as `failed` after five attempts. The Developers page shows the last delivery per endpoint.
 
@@ -196,7 +196,7 @@ Failed webhook deliveries retry with backoff (1 min, 5 min, 15 min, 1 h) and par
 
 "Send test" posts a realistic sample of the first event the endpoint subscribes to, with `"test": true` in `data`. Receivers should ignore deliveries with `test: true`. The sample application does not exist, so its admin link opens no applicant and its CV link answers 404 when fetched with a key.
 
-#### Verify the signature
+#### Verify the webhook signature
 
 Every request carries three headers:
 
