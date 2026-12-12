@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "sync": "node scripts/sync-compliance.mjs && node scripts/sync-config.mjs && node scripts/sync-release.mjs",
+    "sync": "node scripts/sync-release.mjs && node scripts/sync-compliance.mjs && node scripts/sync-config.mjs",
     "dev": "pnpm sync && astro dev",
     "test": "node --test scripts/*.test.mjs",
     "build": "pnpm test && pnpm sync && astro build && node scripts/check-dashes.mjs",
