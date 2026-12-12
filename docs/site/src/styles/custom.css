@@ -110,11 +110,27 @@
    plugin's selector already ties). */
 
 /* Method badges: one outline style in the accent instead of a blue, green,
-   red, teal and amber fill per method. The method is read from the text. */
-:root .sl-openapi-operation-method .sl-openapi-operation-method-badge {
+   red, teal and amber fill per method, on operation pages and in the
+   overview and tag page lists alike. The method is read from the text. */
+:root:root .sl-openapi-operation-method-badge {
   background-color: transparent;
   border-color: var(--sl-color-gray-4);
   color: var(--sl-color-text-accent);
+}
+
+/* Overview and tag page rows: the operation summary (src/lib/api-overview.mjs)
+   on its own line in the body font, the path under it in mono. */
+:root .sl-openapi-overview-navigation-link .ganek-api-summary {
+  display: block;
+  font-family: var(--__sl-font);
+  font-size: var(--sl-text-base);
+  font-weight: 600;
+  color: var(--sl-color-white);
+}
+
+/* The overview's Information box only held the OpenAPI version. */
+:root .sl-openapi-overview-meta {
+  display: none;
 }
 :root .sidebar-content a .sl-badge[class*="sl-openapi-method-"] {
   --sl-color-bg-badge: transparent;
