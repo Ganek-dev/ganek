@@ -132,7 +132,7 @@ function ActionLink({
     <a
       href={href}
       className={
-        "mt-2.5 inline-flex h-11 items-center rounded-md px-4 text-[13.5px] font-semibold " +
+        "mt-2.5 inline-flex h-11 items-center rounded-md px-4 text-13.5 font-semibold " +
         (secondary
           ? "border border-edge text-foreground hover:bg-muted-fill/50"
           : "bg-brand text-brand-foreground hover:brightness-[0.94]")
@@ -178,16 +178,16 @@ function StatusFrame({
 function LoadError({ onRetry }: { onRetry: () => void }) {
   return (
     <div role="alert" className="rounded-lg border border-edge px-5 py-4">
-      <p className="text-[15px] leading-6 font-semibold">
+      <p className="text-15 leading-6 font-semibold">
         We couldn&apos;t load your application right now.
       </p>
-      <p className="mt-1 text-[13.5px] leading-5 text-g600">
+      <p className="mt-1 text-13.5 leading-5 text-g600">
         Your application is safe. Try again in a moment.
       </p>
       <button
         type="button"
         onClick={onRetry}
-        className="mt-3 inline-flex h-11 items-center rounded-md border border-edge px-4 text-[13.5px] font-medium hover:bg-muted-fill/50"
+        className="mt-3 inline-flex h-11 items-center rounded-md border border-edge px-4 text-13.5 font-medium hover:bg-muted-fill/50"
       >
         Retry
       </button>
@@ -257,10 +257,10 @@ function ConfirmPanel({
       }}
       className="mt-4 rounded-lg border border-edge px-5 py-4"
     >
-      <h2 id={`${id}-title`} className="text-[15px] leading-6 font-semibold">
+      <h2 id={`${id}-title`} className="text-15 leading-6 font-semibold">
         {title}
       </h2>
-      <p id={`${id}-body`} className="mt-1 text-[13.5px] leading-5 text-g600">
+      <p id={`${id}-body`} className="mt-1 text-13.5 leading-5 text-g600">
         {body}
       </p>
       <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">
@@ -269,7 +269,7 @@ function ConfirmPanel({
           type="button"
           onClick={onKeep}
           disabled={busy}
-          className="inline-flex min-h-11 items-center justify-center rounded-md border border-edge px-4 text-[13.5px] font-medium hover:bg-muted-fill/50"
+          className="inline-flex min-h-11 items-center justify-center rounded-md border border-edge px-4 text-13.5 font-medium hover:bg-muted-fill/50"
         >
           {keepLabel}
         </button>
@@ -278,7 +278,7 @@ function ConfirmPanel({
           onClick={onConfirm}
           disabled={busy}
           className={
-            "inline-flex min-h-11 items-center justify-center rounded-md border px-4 text-[13.5px] font-semibold disabled:opacity-60" +
+            "inline-flex min-h-11 items-center justify-center rounded-md border px-4 text-13.5 font-semibold disabled:opacity-60" +
             (neutral ? " border-edge text-foreground hover:bg-muted-fill/50" : "")
           }
           style={neutral ? undefined : { color: RED, borderColor: RED }}
@@ -340,25 +340,25 @@ function ExpiredLink({ token, expired }: { token: string; expired: boolean }) {
   return (
     <main className="candidate-focus flex min-h-screen items-center justify-center bg-surface px-6 py-16 text-foreground">
       <div className="w-full max-w-[380px] text-center">
-        <div className="font-mono text-xs tracking-[0.08em] text-g500">Status link</div>
-        <h1 className="mt-3 font-heading text-[25px] leading-[1.2] font-semibold">
+        <div className="label-overline text-g500">Status link</div>
+        <h1 className="mt-3 font-heading text-26 leading-[1.2] font-semibold">
           This link has expired or is incomplete
         </h1>
-        <p className="mt-2.5 text-[14.5px] leading-[22px] text-g600 [text-wrap:pretty]">
+        <p className="mt-2.5 body-reading text-g600 [text-wrap:pretty]">
           {expired ? "Your application is not affected. " : null}Enter the email you applied
           with and we&apos;ll send you fresh links.
         </p>
         {sent ? (
           <p
             role="status"
-            className="mt-6 rounded-md border border-edge px-4 py-3 text-[14.5px] leading-[22px] text-foreground"
+            className="mt-6 rounded-md border border-edge px-4 py-3 body-reading text-foreground"
           >
             {SENT_NOTICE}
           </p>
         ) : (
           <form onSubmit={submit} className="mt-6 flex flex-col gap-3 text-left">
             <label className="flex flex-col gap-2">
-              <span className="text-[13.5px] font-medium">Email you applied with</span>
+              <span className="text-13.5 font-medium">Email you applied with</span>
               <input
                 name="email"
                 type="email"
@@ -369,13 +369,13 @@ function ExpiredLink({ token, expired }: { token: string; expired: boolean }) {
                 onChange={() => {
                   if (addressError) setAddressError(false);
                 }}
-                className="h-11 w-full rounded-md border-[1.5px] border-edge bg-transparent px-3.5 text-[15px] text-foreground aria-[invalid=true]:border-danger"
+                className="h-11 w-full rounded-md border-[1.5px] border-edge bg-transparent px-3.5 text-15 text-foreground aria-[invalid=true]:border-danger"
               />
             </label>
             <button
               type="submit"
               aria-disabled={busy || undefined}
-              className="flex h-11 w-full items-center justify-center rounded-md bg-brand text-[15px] font-semibold text-brand-foreground hover:brightness-[0.94] aria-disabled:bg-muted-fill aria-disabled:text-g500 aria-disabled:hover:brightness-100"
+              className="flex h-11 w-full items-center justify-center rounded-md bg-brand text-15 font-semibold text-brand-foreground hover:brightness-[0.94] aria-disabled:bg-muted-fill aria-disabled:text-g500 aria-disabled:hover:brightness-100"
             >
               {busy ? "Sending..." : "Email me fresh links"}
             </button>
@@ -555,7 +555,7 @@ export default function StatusPage() {
       state: "done",
       title: "Application received",
       detail: (
-        <span className="font-mono text-[11.5px] text-g500">
+        <span className="font-mono text-12 text-g500">
           {formatDateTime(status.applied_at)}
         </span>
       ),
@@ -569,7 +569,7 @@ export default function StatusPage() {
             state: "done",
             title: "Assessment completed",
             detail: (
-              <span className="font-mono text-[11.5px] text-g500">
+              <span className="font-mono text-12 text-g500">
                 {/* never an answered/total pair: next to "completed" it reads as a score */}
                 {status.quiz.completed_at
                   ? `Submitted ${formatDateTime(status.quiz.completed_at)}`
@@ -584,7 +584,7 @@ export default function StatusPage() {
               title: "Assessment link expired",
               detail: (
                 <>
-                  <span className="block text-[13.5px] leading-5 text-g600">
+                  <span className="block text-13.5 leading-5 text-g600">
                     The team can still review your application without it.
                   </span>
                   {status.quiz.reissue_url && !closed ? (
@@ -601,7 +601,7 @@ export default function StatusPage() {
               title: "Assessment",
               detail: closed ? null : status.quiz.url ? (
                 <>
-                  <span className="block text-[13.5px] leading-5 text-g600">
+                  <span className="block text-13.5 leading-5 text-g600">
                     A short skills assessment. Take it when you are ready.
                   </span>
                   <ActionLink href={status.quiz.url}>
@@ -611,7 +611,7 @@ export default function StatusPage() {
                   </ActionLink>
                 </>
               ) : (
-                <span className="text-[13.5px] leading-5 text-g600">
+                <span className="text-13.5 leading-5 text-g600">
                   Take the short skills assessment from the link in your email.
                 </span>
               ),
@@ -631,16 +631,16 @@ export default function StatusPage() {
       detail: (
         <>
           {round.title ? (
-            <span className="block text-[13.5px] leading-5 text-g600">{round.title}</span>
+            <span className="block text-13.5 leading-5 text-g600">{round.title}</span>
           ) : null}
           {booked && round.scheduled_start ? (
-            <span className="block font-mono text-[11.5px] text-g500">
+            <span className="block font-mono text-12 text-g500">
               {[formatInterviewTime(round.scheduled_start), `${round.duration_minutes} min`, where]
                 .filter(Boolean)
                 .join(" · ")}
             </span>
           ) : isClosed ? null : round.url ? null : (
-            <span className="block text-[13.5px] leading-5 text-g600">
+            <span className="block text-13.5 leading-5 text-g600">
               Pick a time from the link in your email.
             </span>
           )}
@@ -673,7 +673,7 @@ export default function StatusPage() {
     state: "done",
     title: "Reviewed",
     detail: (
-      <span className="max-w-[380px] text-[13.5px] leading-5 text-g600">
+      <span className="max-w-[380px] text-13.5 leading-5 text-g600">
         Your application was reviewed
         {quizDone ? " together with your assessment" : ""}.
       </span>
@@ -691,7 +691,7 @@ export default function StatusPage() {
             state: "done",
             title: `${label} completed`,
             detail: round.scheduled_start ? (
-              <span className="font-mono text-[11.5px] text-g500">
+              <span className="font-mono text-12 text-g500">
                 {formatInterviewTime(round.scheduled_start)}
               </span>
             ) : null,
@@ -707,7 +707,7 @@ export default function StatusPage() {
       state: "current",
       title: "Interview",
       detail: (
-        <span className="max-w-[380px] text-[13.5px] leading-5 text-g600">
+        <span className="max-w-[380px] text-13.5 leading-5 text-g600">
           The team will send you a time by email.
         </span>
       ),
@@ -723,7 +723,7 @@ export default function StatusPage() {
       title: "Withdrawn at your request",
       // right after withdrawing the focused notice below says it: once
       detail: justWithdrew ? null : (
-        <span className="text-[13.5px] leading-5 text-g600">
+        <span className="text-13.5 leading-5 text-g600">
           {`${status.company_name} has been told you withdrew.`}
         </span>
       ),
@@ -739,7 +739,7 @@ export default function StatusPage() {
               state: waiting ? "upcoming" : "current",
               title: "Waiting for your new CV",
               detail: (
-                <span className="max-w-[380px] text-[13.5px] leading-5 text-g600">
+                <span className="max-w-[380px] text-13.5 leading-5 text-g600">
                   {`${status.company_name} reviews your application once your new CV is in. You'll hear back by email, either way.`}
                 </span>
               ),
@@ -750,7 +750,7 @@ export default function StatusPage() {
               state: "upcoming",
               title: "Review",
               detail: (
-                <span className="max-w-[380px] text-[13.5px] leading-5 text-g600">
+                <span className="max-w-[380px] text-13.5 leading-5 text-g600">
                   Next, the hiring team looks at your application{together}. You&apos;ll
                   hear back by email, either way.
                 </span>
@@ -761,7 +761,7 @@ export default function StatusPage() {
               state: "current",
               title: "Under review",
               detail: (
-                <span className="max-w-[380px] text-[13.5px] leading-5 text-g600">
+                <span className="max-w-[380px] text-13.5 leading-5 text-g600">
                   The hiring team is looking at your application{together}. You&apos;ll hear
                   back by email, either way.
                 </span>
@@ -777,7 +777,7 @@ export default function StatusPage() {
             state: "current",
             title: "Offer stage",
             detail: (
-              <span className="max-w-[380px] text-[13.5px] leading-5 text-g600">
+              <span className="max-w-[380px] text-13.5 leading-5 text-g600">
                 The team will be in touch by email about next steps.
               </span>
             ),
@@ -795,7 +795,7 @@ export default function StatusPage() {
             state: reviewedFirst && !waiting ? "current" : "upcoming",
             title: "Decision",
             detail: (
-              <span className="max-w-[380px] text-[13.5px] leading-5 text-g600">
+              <span className="max-w-[380px] text-13.5 leading-5 text-g600">
                 {status.decision_overdue
                   ? `planned for ${formatDay(status.decision_expected_by)} - running late, you'll still hear back by email`
                   : `expected by ${formatDay(status.decision_expected_by)}`}
@@ -816,7 +816,7 @@ export default function StatusPage() {
           className="-mx-1 flex min-h-11 min-w-0 items-center gap-2.5 rounded-md px-1 hover:underline"
         >
           <CandidateCompanyMark name={status.company_name} logoUrl={status.logo_url} />
-          <span className="truncate font-heading text-[17px] font-semibold">
+          <span className="truncate font-heading text-base font-semibold">
             {status.company_name}
           </span>
         </a>
@@ -827,19 +827,21 @@ export default function StatusPage() {
             <LoadError onRetry={retry} />
           </div>
         ) : null}
-        <div className="label-overline text-[11.5px] text-g500">Your application</div>
-        <h1 className="mt-2.5 font-heading text-[27px] leading-[1.2] font-semibold tracking-[-0.01em]">
+        <div className="label-overline text-g500">Your application</div>
+        <h1 className="mt-2.5 font-heading text-26 leading-[1.2] font-semibold tracking-[-0.01em]">
           {status.job_title}
         </h1>
-        <div className="mt-2.5 flex flex-wrap items-center gap-3 font-mono text-xs text-g500">
+        <div className="mt-2.5 flex flex-wrap items-center gap-3 text-13 text-g500">
           <span>{status.candidate_name}</span>
           <span aria-hidden>·</span>
-          <span>applied {formatDate(status.applied_at)}</span>
+          <span>
+            applied <span className="font-mono text-12">{formatDate(status.applied_at)}</span>
+          </span>
           {status.cv_filename !== null ? (
             <>
               <span aria-hidden>·</span>
-              <span>
-                {status.cv_filename}
+              <span data-testid="status-cv-file">
+                <span className="font-mono text-12">{status.cv_filename}</span>
                 {status.cv_reupload_requested ? " - needs a new copy" : ""}
               </span>
             </>
@@ -856,7 +858,7 @@ export default function StatusPage() {
             }}
           />
         ) : cvReplaced ? (
-          <p role="status" className="mt-7 text-[13.5px] font-medium text-g700">
+          <p role="status" className="mt-7 text-13.5 font-medium text-g700">
             Thanks - we received your new CV and are checking it now.
           </p>
         ) : null}
@@ -873,7 +875,7 @@ export default function StatusPage() {
               <div className={index === steps.length - 1 ? "" : "pb-6"}>
                 <div
                   className={
-                    "text-[15px] leading-6 font-semibold " +
+                    "text-15 leading-6 font-semibold " +
                     (step.state === "upcoming" || step.state === "muted"
                       ? "text-g500"
                       : step.state === "current"
@@ -890,7 +892,7 @@ export default function StatusPage() {
         </div>
 
         <div className="mt-9 flex flex-col gap-2 border-t border-edge pt-5 sm:flex-row sm:items-center sm:justify-between">
-          <span className="font-mono text-[12px] text-g500">
+          <span className="text-13 text-g500">
             This link is private to you - no account needed.
           </span>
           {withdrawn || decided || confirming ? null : (
@@ -898,7 +900,7 @@ export default function StatusPage() {
               ref={withdrawTriggerRef}
               type="button"
               onClick={() => setConfirming(true)}
-              className="-mx-2 inline-flex min-h-11 items-center self-start px-2 text-[13px] text-g500 hover:text-foreground sm:self-auto"
+              className="-mx-2 inline-flex min-h-11 items-center self-start px-2 text-13 text-g500 hover:text-foreground sm:self-auto"
             >
               Withdraw application
             </button>
@@ -922,20 +924,20 @@ export default function StatusPage() {
             ref={withdrawnNoticeRef}
             role="status"
             tabIndex={-1}
-            className="mt-3 text-[13.5px] font-medium text-g700 outline-none"
+            className="mt-3 text-13.5 font-medium text-g700 outline-none"
           >
             {`Your application is withdrawn. ${status.company_name} has been told.`}
           </p>
         ) : null}
         {withdrawError ? (
-          <p role="alert" className="mt-2 text-[13px]" style={{ color: RED }}>
+          <p role="alert" className="mt-2 text-13" style={{ color: RED }}>
             {withdrawError}
           </p>
         ) : null}
         <div className="mt-5 border-t border-edge pt-5">
-          <p className="label-overline text-[11px] text-g500">Your data</p>
+          <p className="label-overline text-g500">Your data</p>
           {withdrawn ? (
-            <p className="mt-2 text-[13px] leading-[20px] text-g600">
+            <p className="mt-2 text-13 leading-[20px] text-g600">
               {`${status.company_name} keeps your data for up to ${status.retention_months} months, as described in the `}
               <a href={status.privacy_url} className="underline hover:text-foreground">
                 privacy notice
@@ -943,7 +945,7 @@ export default function StatusPage() {
               , then deletes it. You can ask for deletion sooner.
             </p>
           ) : (
-            <p className="mt-2 text-[13px] leading-[20px] text-g600">
+            <p className="mt-2 text-13 leading-[20px] text-g600">
               Your data is kept for the period described in the{" "}
               <a href={status.privacy_url} className="underline hover:text-foreground">
                 privacy notice
@@ -956,7 +958,7 @@ export default function StatusPage() {
               ref={requestNoticeRef}
               role="status"
               tabIndex={-1}
-              className="mt-2.5 text-[13px] font-medium text-g700 outline-none"
+              className="mt-2.5 text-13 font-medium text-g700 outline-none"
             >
               {requestNotice}
             </p>
@@ -996,7 +998,7 @@ export default function StatusPage() {
                 type="button"
                 disabled={requestBusy}
                 onClick={() => setConfirmingCopy(true)}
-                className="-mx-2 inline-flex min-h-11 items-center px-2 text-[13px] text-g500 underline hover:text-foreground disabled:opacity-50"
+                className="-mx-2 inline-flex min-h-11 items-center px-2 text-13 text-g500 underline hover:text-foreground disabled:opacity-50"
               >
                 Request a copy of my data
               </button>
@@ -1005,19 +1007,19 @@ export default function StatusPage() {
                 type="button"
                 disabled={requestBusy}
                 onClick={() => setConfirmingDeletion(true)}
-                className="-mx-2 inline-flex min-h-11 items-center px-2 text-[13px] text-g500 underline hover:text-foreground disabled:opacity-50"
+                className="-mx-2 inline-flex min-h-11 items-center px-2 text-13 text-g500 underline hover:text-foreground disabled:opacity-50"
               >
                 Ask for my data to be deleted
               </button>
             </div>
           )}
           {requestError ? (
-            <p role="alert" className="mt-2 text-[13px]" style={{ color: RED }}>
+            <p role="alert" className="mt-2 text-13" style={{ color: RED }}>
               {requestError}
             </p>
           ) : null}
         </div>
-        <p className="mt-5 text-[13px] leading-[20px] text-g600">
+        <p className="mt-5 text-13 leading-[20px] text-g600">
           {status.contact_email ? (
             <>
               Questions? Write to{" "}

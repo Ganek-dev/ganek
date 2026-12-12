@@ -85,9 +85,9 @@ describe("StatusPage", () => {
     expect(screen.getByRole("main")).toHaveClass("candidate-focus");
     expect(screen.getByText("Under review")).toHaveClass("text-brand-text");
     expect(screen.getByText("Decision")).toHaveClass("text-g500");
-    expect(screen.getByText("expected by Aug 7")).toHaveClass("text-[13.5px]", "text-g600");
+    expect(screen.getByText("expected by Aug 7")).toHaveClass("text-13.5", "text-g600");
     expect(screen.getByText("expected by Aug 7")).not.toHaveClass("font-mono");
-    expect(screen.getByText(/private to you/)).toHaveClass("text-[12px]", "text-g500");
+    expect(screen.getByText(/private to you/)).toHaveClass("text-13", "text-g500");
     // no score anywhere on a candidate surface
     expect(screen.queryByText(/%|score/i)).toBeNull();
   });
@@ -986,7 +986,7 @@ describe("StatusPage privacy actions", () => {
     it("labels the flagged file and waits for the new CV in the timeline", async () => {
       render(<StatusPage />);
       await screen.findByRole("heading", { name: "Please upload your CV again" });
-      expect(screen.getByText("marta-vidal-cv.pdf - needs a new copy")).toBeInTheDocument();
+      expect(screen.getByTestId("status-cv-file")).toHaveTextContent("marta-vidal-cv.pdf - needs a new copy");
       expect(screen.getByText("Waiting for your new CV")).toBeInTheDocument();
       expect(screen.queryByText("Under review")).toBeNull();
       expect(screen.queryByText(/is looking at your application/)).toBeNull();

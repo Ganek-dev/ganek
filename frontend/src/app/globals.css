@@ -485,6 +485,14 @@ h4 {
   }
 }
 
+/* candidate reading text (DESIGN body-reading): Geist 16/27 on status,
+   interview, privacy and dead-end pages. Mono stays for measures only. */
+.body-reading {
+  font-size: 16px;
+  line-height: 27px;
+  text-wrap: pretty;
+}
+
 /* mono overline label (not "overline": that name is a Tailwind text-decoration utility) - 11px uppercase tracked label used across the design */
 .label-overline {
   font-family: var(--font-mono);

@@ -112,7 +112,7 @@ describe("PrivacyNotice", () => {
     expect(cites.filter((c) => c === "art. 6(1)(f)")).toHaveLength(3);
     for (const el of container.querySelectorAll("main li, main p")) {
       if (el.closest("nav")) continue;
-      expect(el).toHaveClass("max-w-prose");
+      expect(el).toHaveClass("max-w-[56ch]");
     }
   });
 
