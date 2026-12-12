@@ -60,6 +60,21 @@ describe("PrivacyNotice", () => {
     );
   });
 
+  it("gives its small links 44px hit areas on a touch screen", () => {
+    render(<PrivacyNotice notice={makeNotice()} backHref="/c/acme" linksPath={LINKS} />);
+    const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(within(crumbs).getByRole("link", { name: "Careers" })).toHaveClass(
+      "pointer-coarse:py-[14px]",
+    );
+    expect(screen.getByRole("link", { name: "Back to careers" })).toHaveClass(
+      "pointer-coarse:min-h-11",
+    );
+    const box = screen.getByRole("region", { name: "In short" });
+    for (const link of within(box).getAllByRole("link")) {
+      expect(link).toHaveClass("pointer-coarse:py-[14px]");
+    }
+  });
+
   it("opens with an in-short box whose links land on real sections", () => {
     const { container } = render(
       <PrivacyNotice

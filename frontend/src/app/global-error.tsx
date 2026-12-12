@@ -1,11 +1,15 @@
 "use client";
 
 /** Dark mode without app CSS: the inline colors are the light defaults and
- * this media query overrides them (`!important` beats the inline styles). */
+ * this media query overrides them (`!important` beats the inline styles).
+ * On a touch screen the button grows to 44px (DESIGN.md candidate target). */
 const DARK_CSS = `@media (prefers-color-scheme: dark) {
   body[data-global-error] { background: #09090b !important; color: #fafafa !important; }
   body[data-global-error] [data-muted] { color: #a1a1aa !important; }
   body[data-global-error] button { border-color: #3f3f46 !important; color: #fafafa !important; }
+}
+@media (pointer: coarse) {
+  body[data-global-error] button { height: 44px !important; }
 }`;
 
 /** Last-resort boundary: catches errors thrown by the root layout itself,

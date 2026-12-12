@@ -662,14 +662,18 @@ describe("InterviewBookingPage", () => {
     expect(
       screen.queryByRole("button", { name: "Cancel interview" }),
     ).toBeNull();
-    for (const button of buttons) expect(button).toHaveClass("h-10");
+    for (const button of buttons)
+      expect(button).toHaveClass("h-10", "pointer-coarse:min-h-11");
     await userEvent.click(buttons[0]);
     expect(
       screen.queryByRole("group", { name: "Cancel this interview?" }),
     ).toBeNull();
     expect(
       screen.getByRole("button", { name: "Cancel interview" }),
-    ).toHaveClass("h-10");
+    ).toHaveClass("h-10", "pointer-coarse:min-h-11");
+    expect(screen.getByRole("button", { name: "Reschedule" })).toHaveClass(
+      "pointer-coarse:min-h-11",
+    );
     expect(mocked.cancel).not.toHaveBeenCalled();
   });
 

@@ -43,6 +43,11 @@ import {
   type DayPart,
 } from "@/lib/time";
 import { useHeldTitle } from "@/lib/use-held-title";
+import {
+  CANDIDATE_PRIMARY_ACTION,
+  CANDIDATE_SECONDARY_ACTION,
+  TOUCH_TARGET,
+} from "@/lib/touch-target";
 
 function isUrl(value: string): boolean {
   return /^https?:\/\//i.test(value.trim());
@@ -186,10 +191,8 @@ const JOIN_LEAD_MS = 15 * 60_000;
 /** setTimeout's ceiling; a flip further out waits for the next visit. */
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
-const PRIMARY_ACTION =
-  "inline-flex h-9 items-center gap-1.5 rounded-md bg-brand px-4 text-[13.5px] font-semibold text-brand-foreground hover:brightness-[0.94]";
-const SECONDARY_ACTION =
-  "inline-flex h-9 items-center gap-1.5 rounded-md border border-edge px-4 text-[13.5px] font-medium hover:bg-muted-fill/50";
+const PRIMARY_ACTION = CANDIDATE_PRIMARY_ACTION;
+const SECONDARY_ACTION = CANDIDATE_SECONDARY_ACTION;
 
 /** One frame for the skeleton, the load error and the loaded page: same
  * top alignment, padding and 760px column, so only the content fills in when
@@ -650,7 +653,7 @@ function BookedView({
                 <button
                   type="button"
                   onClick={onAskCancel}
-                  className="inline-flex h-10 items-center rounded-md px-3 text-[13.5px] font-medium text-g500 hover:bg-muted-fill/50 hover:text-danger"
+                  className={`inline-flex h-10 items-center rounded-md px-3 text-[13.5px] font-medium text-g500 hover:bg-muted-fill/50 hover:text-danger ${TOUCH_TARGET}`}
                 >
                   Cancel interview
                 </button>
@@ -680,7 +683,7 @@ function BookedView({
                 ref={keepItRef}
                 type="button"
                 onClick={onKeep}
-                className="inline-flex h-10 items-center rounded-md bg-brand px-4 text-[13.5px] font-semibold text-brand-foreground hover:brightness-[0.94]"
+                className={`inline-flex h-10 items-center rounded-md bg-brand px-4 text-[13.5px] font-semibold text-brand-foreground hover:brightness-[0.94] ${TOUCH_TARGET}`}
               >
                 Keep it
               </button>
@@ -688,7 +691,7 @@ function BookedView({
                 type="button"
                 disabled={busy}
                 onClick={onCancel}
-                className="inline-flex h-10 items-center rounded-md border border-danger/30 px-4 text-[13.5px] font-semibold text-danger hover:bg-danger-soft disabled:opacity-50"
+                className={`inline-flex h-10 items-center rounded-md border border-danger/30 px-4 text-[13.5px] font-semibold text-danger hover:bg-danger-soft disabled:opacity-50 ${TOUCH_TARGET}`}
               >
                 Yes, cancel
               </button>
@@ -785,13 +788,13 @@ function InvalidLink({ token }: { token: string }) {
                 type="email"
                 autoComplete="email"
                 required
-                className="h-10 w-full rounded-md border-[1.5px] border-edge bg-transparent px-3 text-[14px] text-foreground"
+                className={`h-10 w-full rounded-md border-[1.5px] border-edge bg-transparent px-3 text-[14px] text-foreground ${TOUCH_TARGET}`}
               />
             </label>
             <button
               type="submit"
               disabled={busy}
-              className="flex h-10 w-full items-center justify-center rounded-md bg-brand text-[14px] font-semibold text-brand-foreground hover:brightness-[0.94] disabled:bg-muted-fill disabled:text-g500 disabled:hover:brightness-100"
+              className={`flex h-10 w-full items-center justify-center rounded-md bg-brand text-[14px] font-semibold text-brand-foreground hover:brightness-[0.94] disabled:bg-muted-fill disabled:text-g500 disabled:hover:brightness-100 ${TOUCH_TARGET}`}
             >
               {busy ? "Sending..." : "Email me fresh links"}
             </button>
@@ -1019,7 +1022,7 @@ export default function InterviewBookingPage() {
       <button
         type="button"
         onClick={retry}
-        className="mt-4 inline-flex h-9 items-center rounded-md border border-edge px-4 text-[13.5px] font-medium hover:bg-muted-fill/50"
+        className={`mt-4 ${SECONDARY_ACTION}`}
       >
         Retry
       </button>
@@ -1113,7 +1116,7 @@ export default function InterviewBookingPage() {
           {interview.status_token ? (
             <a
               href={`/application/${interview.status_token}`}
-              className="mt-4 inline-flex h-9 items-center rounded-md border border-edge px-4 text-[13.5px] font-medium hover:bg-muted-fill/50"
+              className={`mt-4 ${SECONDARY_ACTION}`}
             >
               See your application status
             </a>
@@ -1352,7 +1355,7 @@ export default function InterviewBookingPage() {
                         {zoneLabel(localZone, selected)}
                       </span>
                     </p>
-                    {confirmButton("inline-flex h-10")}
+                    {confirmButton(`inline-flex h-10 ${TOUCH_TARGET}`)}
                   </div>
                 ) : null}
               </div>
@@ -1363,7 +1366,7 @@ export default function InterviewBookingPage() {
                     setRescheduling(false);
                     setSelected(null);
                   }}
-                  className="mt-3 text-[12.5px] text-g500 hover:underline"
+                  className={`mt-3 inline-flex items-center text-[12.5px] text-g500 hover:underline ${TOUCH_TARGET}`}
                 >
                   Never mind, keep the current time
                 </button>

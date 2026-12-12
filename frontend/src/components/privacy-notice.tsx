@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 
 import { StatusLinksRecovery } from "@/components/status-links-recovery";
+import { TOUCH_TARGET, TOUCH_TEXT_LINK } from "@/lib/touch-target";
 import { brandStyle } from "@/lib/brand";
 import type { PublicPrivacyNotice } from "@/lib/public-api";
 
@@ -35,7 +36,7 @@ const h2Cls = "font-heading text-[17px] font-semibold tracking-[-0.01em]";
 const pCls = "mt-2 max-w-prose text-[14.5px] leading-[22px] text-g600";
 const liCls = "max-w-prose text-[14.5px] leading-[22px] text-g600";
 const termCls = "font-medium text-foreground";
-const shortLinkCls = "font-medium text-foreground underline underline-offset-2";
+const shortLinkCls = `font-medium text-foreground underline underline-offset-2 ${TOUCH_TEXT_LINK}`;
 
 /** A legal citation that never wraps mid-token ("art. 6(1)(f)"). */
 function Cite({ children }: { children: string }) {
@@ -85,7 +86,7 @@ export function PrivacyNotice({
           <nav aria-label="Breadcrumb" className="ml-auto shrink-0">
             <ol className="flex items-center gap-1.5 font-mono text-[11px] text-g500">
               <li>
-                <Link href={backHref} className="underline underline-offset-2">
+                <Link href={backHref} className={`underline underline-offset-2 ${TOUCH_TEXT_LINK}`}>
                   Careers
                 </Link>
               </li>
@@ -318,7 +319,7 @@ export function PrivacyNotice({
         <footer className="mt-4 border-t border-divider pt-5">
           <Link
             href={backHref}
-            className="inline-flex items-center gap-1.5 text-[13.5px] font-medium underline"
+            className={`inline-flex items-center gap-1.5 text-[13.5px] font-medium underline ${TOUCH_TARGET}`}
           >
             <ArrowLeft aria-hidden className="h-3.5 w-3.5" />
             Back to careers

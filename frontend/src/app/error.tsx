@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 
 import { Wordmark } from "@/components/Wordmark";
 import { careersHrefFor, isCandidatePath } from "@/lib/candidate-paths";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 /** Styled catch-all for uncaught render errors (M5.7 H4) - replaces Next's
  * unbranded default. Client component by contract; receives reset() to
@@ -32,14 +33,14 @@ export default function ErrorPage({ reset }: { error: Error; reset: () => void }
           <button
             type="button"
             onClick={reset}
-            className="inline-flex h-10 items-center rounded-md border-[1.5px] border-edge px-[18px] text-[13.5px] font-semibold hover:border-accent hover:text-accent-text"
+            className={`inline-flex h-10 items-center rounded-md border-[1.5px] border-edge px-[18px] text-[13.5px] font-semibold hover:border-accent hover:text-accent-text ${TOUCH_TARGET}`}
           >
             Try again
           </button>
           {careersHref ? (
             <Link
               href={careersHref}
-              className="inline-flex h-10 items-center rounded-md px-[18px] text-[13.5px] font-semibold underline underline-offset-4 hover:text-accent-text"
+              className={`inline-flex h-10 items-center rounded-md px-[18px] text-[13.5px] font-semibold underline underline-offset-4 hover:text-accent-text ${TOUCH_TARGET}`}
             >
               Back to the careers page
             </Link>
