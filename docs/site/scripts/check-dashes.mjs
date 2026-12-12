@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 
 const page = new URL("../dist/configuration/index.html", import.meta.url);
 const html = readFileSync(page, "utf8");
-const hits = [...html.matchAll(/.{0,60}[–—].{0,20}/g)].map((m) => m[0]);
+const hits = [...html.matchAll(/.{0,60}[\u2013\u2014].{0,20}/g)].map((m) => m[0]);
 if (hits.length) {
   console.error(`check-dashes: em or en dash in dist/configuration/index.html:\n${hits.join("\n")}`);
   process.exit(1);
