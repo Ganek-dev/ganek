@@ -50,13 +50,18 @@ export default defineConfig({
         },
         {
           label: "Extend it",
-          items: [{ slug: "question-packs" }, { slug: "api-embed" }, apiReference, { slug: "ats-handoff" }],
+          items: [{ slug: "question-packs" }, { slug: "api-embed" }, { slug: "ats-handoff" }],
         },
         {
           label: "Compliance pack",
+          collapsed: true,
           items: [{ autogenerate: { directory: "compliance" } }],
         },
+        // Last and on its own: on a guide page src/route-middleware.ts turns
+        // it into one link, on an /api/ page it keeps every operation.
+        apiReference,
       ],
+      routeMiddleware: "./src/route-middleware.ts",
       customCss: [
         "@fontsource-variable/geist",
         "@fontsource-variable/space-grotesk",
