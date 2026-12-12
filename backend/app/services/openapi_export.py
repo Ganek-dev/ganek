@@ -27,6 +27,11 @@ from app.core.config import Settings, settings
 from app.core.ratelimit import RATE_LIMITED_MARK
 
 TARGET = Path(__file__).resolve().parents[3] / "docs" / "site" / "public" / "openapi.json"
+# The release the docs describe (written by docs/site/scripts/sync-release.mjs):
+# the reference carries the same version as the docs header and the download
+# stamps, and docs/site/scripts/check-openapi-version.mjs fails the docs build
+# when they disagree.
+RELEASE = TARGET.parents[1] / "src" / "release.json"
 
 # The reference is for any instance, so the samples call a placeholder host.
 SERVERS = [{"url": "https://ganek.example.com", "description": "Your Ganek instance"}]
@@ -186,19 +191,40 @@ SUMMARIES: dict[str, str] = {
 }
 
 
+def api_version(release: dict[str, Any] | None) -> str:
+    """The reference's info.version for a docs release record.
+
+    A release build reads the bare version; a build from main says it is main
+    after that release, so nobody reads main's reference as the last release.
+    Mirrors apiVersion in docs/site/src/lib/release-label.mjs.
+    """
+    if not release:
+        return str(Settings.model_fields["version"].default)
+    version = str(release["version"])
+    return f"main after v{version}" if release.get("channel") == "main" else version
+
+
+def _read_release() -> dict[str, Any] | None:
+    if not RELEASE.exists():
+        return None
+    data: dict[str, Any] = json.loads(RELEASE.read_text(encoding="utf-8"))
+    return data
+
+
 def build_schema() -> dict[str, Any]:
     """The community edition's schema, stable across machines.
 
-    The version comes from the code default rather than the environment, so a
-    deployment's GANEK_VERSION cannot make the committed file look stale; the
-    hosted edition adds ee/ billing routes that the public reference leaves out.
+    The version comes from the docs release record (the code default without
+    one) rather than the environment, so a deployment's GANEK_VERSION cannot
+    make the committed file look stale; the hosted edition adds ee/ billing
+    routes that the public reference leaves out.
     """
     if settings.edition != "community":
         raise RuntimeError("export the schema from the community edition (GANEK_EDITION unset)")
     from app.main import app
 
     schema = copy.deepcopy(app.openapi())
-    schema["info"]["version"] = Settings.model_fields["version"].default
+    schema["info"]["version"] = api_version(_read_release())
     schema["servers"] = copy.deepcopy(SERVERS)
     schema["info"]["title"] = TITLE
     schema["info"]["description"] = DESCRIPTION
