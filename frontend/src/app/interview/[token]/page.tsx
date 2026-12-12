@@ -1,7 +1,15 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import {
   CalendarPlus,
@@ -12,6 +20,7 @@ import {
   Clock,
   Link2,
   MapPin,
+  Moon,
   Video,
 } from "lucide-react";
 
@@ -43,7 +52,10 @@ function isUrl(value: string): boolean {
  * CANDIDATE's browser timezone - selecting a time triggers a silent
  * refetch so a just-taken slot is caught before confirm. Clock times use
  * the browser's locale and hour cycle, grouped Morning / Afternoon /
- * Evening; the zone chip names the candidate's zone and, when it differs,
+ * Evening, with night hours (before 07:00, from 22:00) in muted Early / Late
+ * groups; a quiet line under the grid says what to do when none suit. On a
+ * touch screen a picked time shows its summary and Confirm in a bar pinned
+ * to the bottom, so the main action never sits below the fold. The zone chip names the candidate's zone and, when it differs,
  * the interviewer's city and gap. Book and reschedule send the browser
  * zone so the candidate's mails read in it too. After booking
  * both sides get an email with an invite.ics; the booked card also offers
@@ -70,7 +82,33 @@ function timeLabel(iso: string, timezone: string): string {
   return localClock(iso, timezone);
 }
 
-const DAY_PARTS: DayPart[] = ["Morning", "Afternoon", "Evening"];
+const DAY_PARTS: DayPart[] = ["Early", "Morning", "Afternoon", "Evening", "Late"];
+/** Night hours in the candidate's zone: offered, but set apart and muted. */
+const NIGHT_PARTS: ReadonlySet<DayPart> = new Set(["Early", "Late"]);
+
+const COARSE_QUERY = "(pointer: coarse)";
+
+function coarseQuery(): MediaQueryList | null {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function"
+    ? window.matchMedia(COARSE_QUERY)
+    : null;
+}
+
+function subscribeCoarse(onChange: () => void): () => void {
+  const query = coarseQuery();
+  query?.addEventListener?.("change", onChange);
+  return () => query?.removeEventListener?.("change", onChange);
+}
+
+/** True on a touch-first device (phone, tablet), kept in step with the
+ * media query; false on the server and where matchMedia is missing. */
+function useCoarsePointer(): boolean {
+  return useSyncExternalStore(
+    subscribeCoarse,
+    () => coarseQuery()?.matches ?? false,
+    () => false,
+  );
+}
 
 /** Open days shown at once in the day strip; prev/next page through the rest. */
 const WEEK_SIZE = 7;
@@ -305,9 +343,17 @@ function DayPicker({
         {DAY_PARTS.map((part) => {
           const slots = activeSlots.filter((iso) => dayPart(iso, localZone) === part);
           if (slots.length === 0) return null;
+          const night = NIGHT_PARTS.has(part);
           return (
-            <div key={part} role="group" aria-label={part}>
-              <p className="mb-1.5 text-[12px] font-medium text-g500">{part}</p>
+            <div key={part} role="group" aria-label={part} data-night={night || undefined}>
+              <p
+                className={`mb-1.5 inline-flex items-center gap-1 text-[12px] text-g500 ${
+                  night ? "font-normal" : "font-medium"
+                }`}
+              >
+                {night ? <Moon aria-hidden className="h-3 w-3 text-g400" /> : null}
+                {part}
+              </p>
               <div className="flex flex-wrap gap-2">
                 {slots.map((iso) => {
                   const day = dayLabel(iso, localZone);
@@ -326,7 +372,9 @@ function DayPicker({
                       className={`h-11 min-w-11 rounded-md border px-3 font-mono text-[12.5px] transition-colors disabled:opacity-50 sm:h-9 pointer-coarse:h-11 ${
                         selected === iso
                           ? "border-brand bg-brand text-brand-foreground"
-                          : "border-edge bg-surface hover:border-strong"
+                          : night
+                            ? "border-dashed border-edge bg-muted-fill/40 text-g600 hover:border-strong"
+                            : "border-edge bg-surface hover:border-strong"
                       }`}
                     >
                       {timeLabel(iso, localZone)}
@@ -653,6 +701,7 @@ export default function InterviewBookingPage() {
   const [justCancelled, setJustCancelled] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const keepItRef = useRef<HTMLButtonElement | null>(null);
+  const coarse = useCoarsePointer();
   const cancelledHeadingRef = useRef<HTMLHeadingElement | null>(null);
 
   // Mirrors `selected` into a ref so `load()` (memoized on `token` only) can
@@ -853,6 +902,22 @@ export default function InterviewBookingPage() {
   const zoneAt = interview.scheduled_start ?? interview.available_slots[0] ?? new Date();
   const interviewerGap = zoneGap(interview.timezone, localZone, zoneAt);
   const interviewerFirst = interview.interviewer_display.split(/\s+/)[0] || "Your interviewer";
+  const confirmButton = (shape: string) => (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => submit(rescheduling ? "reschedule" : "book")}
+      className={`${shape} items-center rounded-md bg-brand px-5 text-[14px] font-semibold text-brand-foreground hover:brightness-[0.94] disabled:opacity-50`}
+    >
+      {busy
+        ? rescheduling
+          ? "Moving…"
+          : "Booking…"
+        : rescheduling
+          ? "Confirm new time"
+          : "Confirm interview"}
+    </button>
+  );
 
   return (
     <InterviewFrame style={brandStyle(interview.brand_primary, interview.brand_radius)}>
@@ -1053,9 +1118,36 @@ export default function InterviewBookingPage() {
                     {error}
                   </p>
                 ) : null}
+                {interview.available_slots.length > 0 ? (
+                  <p data-testid="interview-none-suit" className="mt-4 text-[12.5px] text-g500">
+                    None of these work? Reply to the email from {interview.company_name} and they
+                    will find another time.
+                  </p>
+                ) : null}
                 {/* Live region stays mounted so the summary is announced when it appears. */}
                 <div aria-live="polite">
-                  {selected ? (
+                  {selected && coarse ? (
+                    <>
+                      {/* Room under the grid so the pinned bar never covers its end. */}
+                      <div aria-hidden className="h-28" />
+                      <div
+                        data-testid="interview-confirm-bar"
+                        className="fixed inset-x-0 bottom-0 z-30 border-t border-edge bg-surface pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pl-[calc(1rem+env(safe-area-inset-left))] pr-[calc(1rem+env(safe-area-inset-right))]"
+                      >
+                        <div className="mx-auto flex w-full max-w-[760px] flex-col gap-2">
+                          <p className="text-[13.5px]">
+                            <span className="font-semibold">
+                              {slotSummary(selected, interview.duration_minutes, localZone)}
+                            </span>{" "}
+                            <span className="font-mono text-[11.5px] text-g500">
+                              {zoneLabel(localZone, selected)}
+                            </span>
+                          </p>
+                          {confirmButton("flex h-11 w-full justify-center")}
+                        </div>
+                      </div>
+                    </>
+                  ) : selected ? (
                     <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-edge pt-4">
                       <p className="text-[13.5px]">
                         <span className="font-semibold">
@@ -1065,20 +1157,7 @@ export default function InterviewBookingPage() {
                           {zoneLabel(localZone, selected)}
                         </span>
                       </p>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => submit(rescheduling ? "reschedule" : "book")}
-                        className="inline-flex h-10 items-center rounded-md bg-brand px-5 text-[14px] font-semibold text-brand-foreground hover:brightness-[0.94] disabled:opacity-50"
-                      >
-                        {busy
-                          ? rescheduling
-                            ? "Moving…"
-                            : "Booking…"
-                          : rescheduling
-                            ? "Confirm new time"
-                            : "Confirm interview"}
-                      </button>
+                      {confirmButton("inline-flex h-10")}
                     </div>
                   ) : null}
                 </div>

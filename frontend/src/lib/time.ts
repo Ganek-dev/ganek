@@ -156,10 +156,12 @@ export function zoneGap(
   return `${span} ${diff > 0 ? "ahead" : "behind"}`;
 }
 
-export type DayPart = "Morning" | "Afternoon" | "Evening";
+export type DayPart = "Early" | "Morning" | "Afternoon" | "Evening" | "Late";
 
-/** Before noon is Morning, noon to 17:00 Afternoon, later Evening, read on
- * the clock of `timeZone`. */
+/** Before 07:00 is Early, then before noon Morning, noon to 17:00
+ * Afternoon, 17:00 to 22:00 Evening and from 22:00 Late, read on the clock
+ * of `timeZone`. Early and Late mark night-time hours for a candidate far
+ * from the interviewer. */
 export function dayPart(iso: string, timeZone?: string): DayPart {
   let hour: number;
   try {
@@ -171,7 +173,9 @@ export function dayPart(iso: string, timeZone?: string): DayPart {
   } catch {
     hour = new Date(iso).getHours();
   }
+  if (hour < 7) return "Early";
   if (hour < 12) return "Morning";
   if (hour < 17) return "Afternoon";
-  return "Evening";
+  if (hour < 22) return "Evening";
+  return "Late";
 }

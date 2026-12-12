@@ -107,4 +107,13 @@ describe("candidate time zones", () => {
     expect(dayPart("2027-01-05T17:00:00Z", "UTC")).toBe("Evening");
     expect(dayPart("2027-01-05T17:00:00Z", "America/New_York")).toBe("Afternoon");
   });
+
+  it("marks night hours as Early (before 07:00) and Late (from 22:00)", () => {
+    expect(dayPart("2027-01-05T06:59:00Z", "UTC")).toBe("Early");
+    expect(dayPart("2027-01-05T07:00:00Z", "UTC")).toBe("Morning");
+    expect(dayPart("2027-01-05T21:59:00Z", "UTC")).toBe("Evening");
+    expect(dayPart("2027-01-05T22:00:00Z", "UTC")).toBe("Late");
+    // 08:00 UTC is 03:00 in New York in January
+    expect(dayPart("2027-01-05T08:00:00Z", "America/New_York")).toBe("Early");
+  });
 });

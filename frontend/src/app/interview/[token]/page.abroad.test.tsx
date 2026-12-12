@@ -62,10 +62,20 @@ describe("interview page for a candidate abroad", () => {
   it("shows AM/PM pills in the candidate's clock, grouped by part of day", async () => {
     render(<InterviewBookingPage />);
     const morning = await screen.findByRole("group", { name: "Morning" });
-    expect(morning).toHaveTextContent("3:00 AM");
     expect(morning).toHaveTextContent("9:00 AM");
+    expect(morning).not.toHaveTextContent("3:00 AM");
     expect(screen.getByRole("group", { name: "Evening" })).toHaveTextContent("5:00 PM");
     expect(screen.queryByRole("group", { name: "Afternoon" })).not.toBeInTheDocument();
+  });
+
+  it("sets a 03:00 slot apart under a muted Early group", async () => {
+    render(<InterviewBookingPage />);
+    const early = await screen.findByRole("group", { name: "Early" });
+    expect(early).toHaveTextContent("3:00 AM");
+    expect(early).toHaveAttribute("data-night", "true");
+    // grouping only: the night slot is still offered and bookable
+    expect(screen.getByRole("button", { name: /, 3:00 AM to / })).toBeEnabled();
+    expect(screen.queryByRole("group", { name: "Late" })).not.toBeInTheDocument();
   });
 
   it("names New York and Berlin's offset in one plain line", async () => {
