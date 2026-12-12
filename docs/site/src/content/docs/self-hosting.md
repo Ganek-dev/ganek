@@ -11,6 +11,7 @@ Candidate personal data lives in your Ganek instance, so the production checklis
 - **HTTPS everywhere.** Terminate TLS at your reverse proxy and set `GANEK_COOKIE_SECURE=true` (it defaults to `false` for plain-HTTP development). Quiz, status and interview links are bearer tokens; plain HTTP exposes them.
 - **Backend behind the proxy.** The default compose binds port 8000 to `127.0.0.1`. Keep it that way, or publish it only behind a proxy. `GANEK_TRUST_PROXY_HEADERS` reads `X-Forwarded-For`; a directly reachable backend lets clients spoof their IP and dodge the rate limits.
 - **Change every default credential.** `POSTGRES_PASSWORD`, `GANEK_S3_ACCESS_KEY`, `GANEK_S3_SECRET_KEY`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, and a fresh `GANEK_SECRET_KEY` plus `GANEK_ENCRYPTION_KEY`.
+- **Frontend port 3000 on localhost.** Your reverse proxy is the only way in: [bind port 3000 to localhost](#bind-port-3000-to-localhost).
 - **MinIO stays private.** The console and API bind to localhost. Candidates only need the presigned-upload origin in `GANEK_S3_PUBLIC_ENDPOINT_URL`.
 - **Redis.** The compose network keeps it internal. Any other topology needs `requirepass` (`redis://:password@host:6379/0`); job payloads reference candidate data.
 - **Email over TLS.** Keep `GANEK_SMTP_STARTTLS=true` for anything beyond a local catcher; candidate names and links transit email.
@@ -22,7 +23,7 @@ Candidate personal data lives in your Ganek instance, so the production checklis
 Route the public hostname to the frontend on port 3000. The frontend proxies `/api/*` to the backend, so one upstream is enough. Two rules:
 
 - **Overwrite `X-Forwarded-For`, never append to it.** The backend rate-limits on the first address in that header, so a proxy that appends lets a client pick its own address. Caddy overwrites it by default; in nginx set it to `$remote_addr`.
-- **Keep port 3000 away from the internet.** The default compose publishes the frontend on all interfaces, so a client could skip the proxy and send any header. Firewall the port, or bind it to `127.0.0.1` in a compose override.
+- **Keep port 3000 away from the internet.** The default compose publishes the frontend on all interfaces, so a client could skip the proxy and send any header. [Bind it to localhost](#bind-port-3000-to-localhost) with a compose override; a host firewall alone does not close it.
 
 Candidates upload CVs straight to object storage with presigned URLs. Give that its own hostname, route it to MinIO on port 9000, set `GANEK_S3_PUBLIC_ENDPOINT_URL` to it (for example `https://uploads.example.com`), then rebuild the frontend image (`docker compose up --build -d`) so its Content Security Policy allows the origin. The proxy must keep the `Host` header as the browser sent it: the upload URL is signed against it.
 
@@ -77,6 +78,20 @@ server {
     }
 }
 ```
+
+### Bind port 3000 to localhost
+
+Docker writes its own iptables rules for published ports, and they run before ufw and firewalld see the traffic. A firewall rule that blocks 3000 therefore leaves it open. Bind the port to `127.0.0.1` instead, in a `docker-compose.override.yml` next to `docker-compose.yml` (needs Compose 2.24 or newer for `!override`):
+
+```yaml title="docker-compose.override.yml"
+services:
+  frontend:
+    ports: !override ["127.0.0.1:3000:3000"]
+```
+
+`!override` replaces the published ports. Without it Compose appends the new mapping to the default `3000:3000`, and the port stays open on every interface. MinIO (9000, 9001) and the backend (8000) already bind to `127.0.0.1` in the default compose, so they need no override.
+
+Apply it with `docker compose up -d`, then check: `docker compose ps frontend` lists `127.0.0.1:3000->3000/tcp` and no `0.0.0.0:3000`. The proxy on the same host still reaches `localhost:3000`; a proxy container on the compose network uses `frontend:3000` and needs no published port at all.
 
 ## Demo data
 
