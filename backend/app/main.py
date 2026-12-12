@@ -59,7 +59,11 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(
     title="Ganek",
     version=settings.version,
-    docs_url="/api/docs",
+    # FastAPI's Swagger UI and ReDoc pages load their JS and CSS from a CDN:
+    # a third-party request from the instance, and blocked by the frontend
+    # CSP anyway. The reference lives on ganek.dev/api/; the schema stays here.
+    docs_url=None,
+    redoc_url=None,
     openapi_url="/api/openapi.json",
     lifespan=lifespan,
 )

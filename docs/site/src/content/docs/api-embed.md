@@ -78,7 +78,7 @@ Tokens in these paths are capability links sent by email. Treat them as secrets.
 
 ## Admin API
 
-The admin UI talks to the same backend under `/api/v1/` with a session cookie and the tenancy of the signed-in user. Every endpoint, public and admin, is in the [API reference](/api/), generated from the version these docs describe; the raw schema is [openapi.json](/openapi.json) for your own client generator. Your own instance serves the same reference interactively at `/api/docs` (schema at `/api/openapi.json`).
+The admin UI talks to the same backend under `/api/v1/` with a session cookie and the tenancy of the signed-in user. Every endpoint, public and admin, is in the [API reference](/api/), generated from the version these docs describe; the raw schema is [openapi.json](/openapi.json) for your own client generator. Your own instance serves its schema at `/api/openapi.json`; it has no built-in API console, so nothing on it loads scripts from a third-party CDN.
 
 Breaking changes to public endpoints carry a deprecation note in the release notes.
 
