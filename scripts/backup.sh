@@ -7,11 +7,18 @@
 #   scripts/backup.sh [output-dir]          # default ./backups
 #   COMPOSE_CMD="docker compose -p other" scripts/backup.sh
 #
+# Bundled Postgres only: when GANEK_DATABASE_URL points at your own database
+# it stops before dumping and prints the pg_dump command to run instead.
+#
 # Encrypt the output and keep the rotation window at or below your retention
 # period: completing the rotation is what completes an erasure for backups.
 set -euo pipefail
 
 COMPOSE="${COMPOSE_CMD:-docker compose}"
+# shellcheck source=lib/bundled_db.sh
+. "$(dirname "$0")/lib/bundled_db.sh"
+# bundled Postgres only: with GANEK_DATABASE_URL elsewhere, stop and say how
+require_bundled_db backup
 OUT="${1:-./backups}"
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$OUT"

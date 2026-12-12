@@ -133,6 +133,27 @@ The backend exposes `GET /api/health` for your uptime checks.
 
 `scripts/backup.sh [dir]` writes a Postgres custom-format dump and a tarball of the CV bucket volume into one directory. `scripts/restore.sh <db.dump> [cvs.tgz]` restores both.
 
+:::caution[Bundled Postgres only]
+Both scripts run inside the bundled `postgres` container. If `GANEK_DATABASE_URL` points at [your own database](/quickstart/#your-own-database), they stop before touching anything and print the commands below with your host, port, user and database filled in. Back up your database with `pg_dump`:
+
+```bash
+pg_dump -h db.example.com -p 5432 -U ganek -Fc -f ganek-db-$(date -u +%Y%m%dT%H%M%SZ).dump ganek
+```
+
+To restore it and keep erased candidates erased, save the live tombstones first, restore, let the stack migrate, merge the tombstones back and replay them:
+
+```bash
+pg_dump -h db.example.com -p 5432 -U ganek --data-only --inserts --on-conflict-do-nothing -t erasure_tombstones -f tombstones.sql ganek
+docker compose stop backend worker frontend
+pg_restore -h db.example.com -p 5432 -U ganek -d ganek --clean --if-exists --no-owner --exit-on-error ganek-db-<ts>.dump
+docker compose up -d
+psql -h db.example.com -p 5432 -U ganek -d ganek -v ON_ERROR_STOP=1 -f tombstones.sql
+docker compose exec -T backend uv run python -m app.services.tombstones
+```
+
+The CV bucket needs its own backup too: your S3 provider's tooling, or the bundled MinIO volume.
+:::
+
 The restore is erasure-aware: it keeps the live erasure tombstones, restores, migrates, merges the tombstones back and replays them, so candidates erased after the backup was taken stay erased. Two rules follow from the GDPR side:
 
 - Keep the backup rotation window at or below your configured retention period.
