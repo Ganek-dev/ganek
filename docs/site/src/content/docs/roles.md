@@ -12,6 +12,12 @@ Every teammate has one of three roles. Admins change it on the **Team** page, wh
 | Member | Day-to-day recruiting and applicant review. |
 | Reviewer | Sees only candidates handed to them for an interview or a scorecard. |
 
+<figure class="doc-shot">
+  <a class="dark:sl-hidden" href="/screenshots/roles-team-page-light.webp"><img src="/screenshots/roles-team-page-light.webp" width="1440" height="343" loading="lazy" decoding="async" alt="The Team page with three teammates: Jonas as Member, Max Berger as Reviewer and Erika as Admin, each with a role menu. A legend under the list sums up what each role can do." /></a>
+  <a class="light:sl-hidden" href="/screenshots/roles-team-page-dark.webp"><img src="/screenshots/roles-team-page-dark.webp" width="1440" height="343" loading="lazy" decoding="async" alt="The Team page with three teammates: Jonas as Member, Max Berger as Reviewer and Erika as Admin, each with a role menu. A legend under the list sums up what each role can do." /></a>
+  <figcaption>The Team page. Admins change a role from the menu on each row.</figcaption>
+</figure>
+
 Admins and members see every candidate in the company, and either can export applicants. Reviewers cannot.
 
 ## The reviewer seat
