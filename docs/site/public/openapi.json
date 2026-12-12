@@ -744,7 +744,8 @@
               "minimum": 1,
               "default": 100
             },
-            "description": "Rows per page, from 1 to 200."
+            "description": "Rows per page, from 1 to 200.",
+            "example": 20
           },
           {
             "name": "offset",
@@ -833,7 +834,8 @@
               "type": "string",
               "default": "csv"
             },
-            "description": "The file format: CSV or JSON."
+            "description": "The file format: CSV or JSON.",
+            "example": "csv"
           },
           {
             "name": "job_id",
