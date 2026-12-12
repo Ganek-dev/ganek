@@ -2,7 +2,14 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, publicApplications, publicApply, type ApplicationStatus } from "@/lib/api";
+import {
+  ApiError,
+  api,
+  publicApplications,
+  publicApply,
+  type ApplicationStatus,
+  type Providers,
+} from "@/lib/api";
 
 import StatusPage from "./page";
 
@@ -737,6 +744,28 @@ describe("StatusPage", () => {
     expect(screen.queryByLabelText("Email you applied with")).toBeNull();
   });
 
+  it("focuses the sent notice and offers a next step back to the form", async () => {
+    const { ApiError } = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+    mocked.status.mockRejectedValue(new ApiError(404, "Not found"));
+    mocked.requestLinks.mockResolvedValue({ status: "received" });
+    const user = userEvent.setup();
+    render(<StatusPage />);
+    await user.type(await screen.findByLabelText("Email you applied with"), "marta@example.com");
+    await user.click(screen.getByRole("button", { name: "Email me fresh links" }));
+    const notice = await screen.findByRole("status");
+    // the form unmounted: focus is on the result, not dropped on the body
+    await waitFor(() => expect(document.activeElement).toBe(notice));
+    expect(
+      screen.getByText(
+        "Not there in a few minutes? Check spam, or try another address you might have used.",
+      ),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Try another address" }));
+    const input = screen.getByLabelText("Email you applied with");
+    await waitFor(() => expect(input).toHaveFocus());
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("keeps the form and says so when the recovery is rate limited", async () => {
     const { ApiError } = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
     mocked.status.mockRejectedValue(new ApiError(404, "Not found"));
@@ -922,6 +951,11 @@ describe("StatusPage privacy actions", () => {
       mocked.status.mockResolvedValue(makeStatus({ cv_reupload_requested: true }));
       mocked.cvUploadTicket.mockResolvedValue(ticket);
       mocked.replaceCv.mockResolvedValue({ replaced: true });
+      vi.spyOn(api, "providers").mockResolvedValue({
+        google: false,
+        mode: "single",
+        cv_max_size_mb: 10,
+      } as Providers);
     });
 
     it("asks for a new CV, uploads it and confirms", async () => {
@@ -930,9 +964,11 @@ describe("StatusPage privacy actions", () => {
       expect(
         await screen.findByRole("heading", { name: "Please upload your CV again" }),
       ).toBeInTheDocument();
-      // action and reassurance first; the scanner only in the secondary clause
-      expect(screen.getByText(/We couldn't open your CV safely/)).toBeInTheDocument();
-      expect(screen.getByText(/virus scanner flagged the file/)).toBeInTheDocument();
+      // one explanation, no claim the scanner cannot back
+      expect(screen.getByText(/virus scanner flagged the file/)).toHaveTextContent(
+        "your application stays as it is",
+      );
+      expect(screen.queryByText(/editors or shared drives/)).toBeNull();
       // the signature is for the team; the page never names it
       expect(screen.queryByText(/eicar/i)).toBeNull();
 
@@ -948,12 +984,42 @@ describe("StatusPage privacy actions", () => {
       );
       expect(mocked.cvUploadTicket).toHaveBeenCalledWith("status-tok");
       expect(upload).toHaveBeenCalledWith(ticket, file, expect.any(Function));
-      expect(await screen.findByRole("status")).toHaveTextContent(
-        "we received your new CV and are checking it now",
-      );
+      const received = await screen.findByRole("status");
+      expect(received).toHaveTextContent("we received your new CV and are checking it now");
+      // the card unmounted: focus lands on the received line
+      await waitFor(() => expect(document.activeElement).toBe(received));
       expect(screen.queryByRole("heading", { name: "Please upload your CV again" })).toBeNull();
       expect(await screen.findByText("fresh.pdf")).toBeInTheDocument();
       upload.mockRestore();
+    });
+
+    it("asks in warn tones, not danger, and names the size limit up front", async () => {
+      render(<StatusPage />);
+      const heading = await screen.findByRole("heading", { name: "Please upload your CV again" });
+      const card = heading.closest("section");
+      expect(card).toHaveClass("bg-warn-soft");
+      expect(card?.getAttribute("style") ?? "").not.toMatch(/danger/);
+      expect(card?.querySelector("svg")).toHaveClass("text-warn");
+      expect(await screen.findByText("PDF, up to 10 MB")).toBeInTheDocument();
+    });
+
+    it("prints PDF only when the instance does not say its limit", async () => {
+      vi.spyOn(api, "providers").mockRejectedValue(new Error("offline"));
+      render(<StatusPage />);
+      await screen.findByRole("heading", { name: "Please upload your CV again" });
+      expect(screen.getByTestId("cv-reupload-hint")).toHaveTextContent("PDF only");
+    });
+
+    it("refuses a file over the known limit before asking for a ticket", async () => {
+      render(<StatusPage />);
+      await screen.findByText("PDF, up to 10 MB");
+      const big = new File(["%PDF-1.4"], "big.pdf", { type: "application/pdf" });
+      Object.defineProperty(big, "size", { value: 11 * 1024 * 1024 });
+      await userEvent.upload(screen.getByLabelText("Upload a new CV (PDF)"), big);
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Your CV is larger than 10 MB. Export a smaller PDF and try again.",
+      );
+      expect(mocked.cvUploadTicket).not.toHaveBeenCalled();
     });
 
     it("refuses a non-PDF before asking for a ticket", async () => {
