@@ -15,6 +15,12 @@
 //                                splits paragraphs; "#   " lines make a list)
 //   [default: ...] in a description names a default that differs from the value
 //   (markdown, so `code` stays code).
+// A section without variables that has a note in configuration-notes.md shows
+// the note in place of its .env.example prose (the production checklist keeps a
+// copy in the file for operators, the site keeps one on /self-hosting/).
+// Starlight's smartypants turns a bare "--" into an en dash, so every flag,
+// command, path and VAR=value lands in a code span, and a "--" left in prose
+// fails the sync (scripts/check-dashes.mjs re-checks the built page).
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -76,15 +82,28 @@ export function parseEnv(text) {
   return sections;
 }
 
-// Inline formatting outside code spans: variable names, URLs and paths become
-// code, angle brackets and pipes are escaped for the table.
-function inline(text) {
+// Inline formatting outside code spans: URLs, variable names (with a /NAME
+// sibling or an =value), paths and command-line flags become code; angle
+// brackets and pipes are escaped for the table.
+const CODE = new RegExp(
+  [
+    /[a-z][a-z+]*:\/\/[^\s,;)]+[^\s,;).]/.source, // URL
+    /\$\{[A-Z_]+\}\S*/.source, // ${VAR}/path
+    /\b[A-Z][A-Z0-9]*_[A-Z0-9_]+(?:\/[A-Z][A-Z0-9_]*)*(?:=[^\s,;)]*[^\s,;).])?/.source, // VAR, VAR/VAR, VAR=value
+    /(?<![\w.:\/])\/[a-z0-9_.][a-z0-9_.<>\/-]*[a-z0-9_\/>-]/.source, // /absolute/path
+    /\b[a-z][a-z0-9_-]*\/(?:[a-z0-9_.<>\/-]*[a-z0-9_\/>-])?/.source, // relative/path
+    /(?<![\w-])--[a-z][a-z0-9-]*/.source, // --flag
+  ].join("|"),
+  "g",
+);
+
+export function inline(text) {
   return text
     .split(/(`[^`]*`)/)
     .map((part, i) => {
       if (i % 2 === 1) return part.replace(/\|/g, "\\|");
       return part
-        .replace(/([a-z][a-z+]*:\/\/[^\s,;)]+[^\s,;).])|(\$\{[A-Z_]+\}\S*)|\b([A-Z][A-Z0-9]*_[A-Z0-9_]+)\b/g, (m) => `\u0000${m}\u0001`)
+        .replace(CODE, (m) => `\u0000${m}\u0001`)
         .split(/(\u0000[^\u0001]*\u0001)/)
         .map((bit) =>
           bit.startsWith("\u0000")
@@ -156,8 +175,10 @@ export function render(sections, { intro, notes }) {
   if (intro) out.push(intro, "");
   for (const section of sections) {
     out.push(`## ${section.title}`, "");
+    const note = notes.get(section.title);
+    const replaced = note && section.items.every((item) => item.type === "prose");
     let table = false;
-    for (const item of section.items) {
+    for (const item of replaced ? [] : section.items) {
       if (item.type === "prose") {
         table = false;
         if (out[out.length - 1] !== "") out.push("");
@@ -172,10 +193,20 @@ export function render(sections, { intro, notes }) {
       out.push(`| \`${item.name}\` | ${defaultCell(item)} | ${sentence(inline(item.description))} |`);
     }
     if (table) out.push("");
-    const note = notes.get(section.title);
     if (note) out.push(note, "");
   }
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n";
+}
+
+// Lines of the page where smartypants would print an en or em dash: a "--"
+// outside code, the frontmatter fences, table rules and the HTML comment.
+export function dashRisks(page) {
+  return page
+    .replace(/^---\n[\s\S]*?\n---\n/, "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .split("\n")
+    .filter((line) => !/^\|[-|: ]+\|$/.test(line))
+    .filter((line) => /--|[\u2013\u2014]/.test(line.replace(/`[^`]*`/g, "")));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -183,7 +214,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log("sync-config: .env.example not in reach (docs-only build), keeping the committed configuration page");
   } else {
     const page = render(parseEnv(readFileSync(source, "utf8")), parseNotes(readFileSync(notesFile, "utf8")));
-    if (/[\u2013\u2014]/.test(page)) throw new Error("configuration page: em or en dash, use a plain hyphen");
+    const risks = dashRisks(page);
+    if (risks.length) {
+      throw new Error(
+        `configuration page: an em or en dash, or a "--" outside code that smartypants turns into one; ` +
+          `put flags and commands in backticks in .env.example:\n${risks.join("\n")}`,
+      );
+    }
     writeFileSync(target, page);
     console.log("sync-config: configuration page generated from .env.example");
   }

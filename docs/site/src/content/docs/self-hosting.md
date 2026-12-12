@@ -16,6 +16,7 @@ Candidate personal data lives in your Ganek instance, so the production checklis
 - **Redis.** The compose network keeps it internal. Any other topology needs `requirepass` (`redis://:password@host:6379/0`); job payloads reference candidate data.
 - **Email over TLS.** Keep `GANEK_SMTP_STARTTLS=true` for anything beyond a local catcher; candidate names and links transit email.
 - **Encryption at rest.** The app sets no S3 server-side-encryption headers. Enable encryption on the storage layer (MinIO KMS or SSE, disk encryption, or a provider that encrypts by default), and on the Postgres volume.
+- **Backups follow erasure.** If you back up the database or the CV bucket, keep the rotation window at or below your configured retention period, and never restore erased candidates: completing the rotation completes the erasure. See [Backups and restore](#backups-and-restore).
 - **Set `GANEK_PUBLIC_BASE_URL`** so emails and the sitemap carry the right origin.
 
 ## Reverse proxy

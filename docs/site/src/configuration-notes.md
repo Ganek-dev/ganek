@@ -18,6 +18,10 @@ The [GDPR guide](/compliance/self-hosting-gdpr-guide/) explains how page views a
 
 How the public demo is built: [Demo data](/self-hosting/#demo-data).
 
+## Production hardening checklist
+
+The production checklist lives on one page: [Self-hosting, Production checklist](/self-hosting/#production-checklist). The end of `.env.example` keeps a short copy for anyone reading the file.
+
 ## Operator plane (hosted instances)
 
 - **Export** returns one tenant as JSON: users, jobs and one DSAR-shaped bundle per candidate, CV links presigned.
