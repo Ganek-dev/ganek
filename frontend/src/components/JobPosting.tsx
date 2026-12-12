@@ -12,6 +12,7 @@ import {
   formatPostedAgo,
   formatSalary,
 } from "@/components/careers";
+import { DeadEnd } from "@/components/DeadEnd";
 import { applyEffort } from "@/lib/apply-duration";
 import { jobPostingJsonLd } from "@/lib/job-posting";
 import type {
@@ -20,7 +21,6 @@ import type {
   PublicJobDetail,
   PublicScreeningQuestion,
 } from "@/lib/public-api";
-import { TOUCH_TARGET } from "@/lib/touch-target";
 
 /** The line under the apply button. The plain credit stays inline as before;
  * the Free badge (BM10) sits on its own row; paid plans show neither. */
@@ -185,66 +185,36 @@ export function JobGone({
   jobCount: number;
 }) {
   return (
-    <div className="flex min-h-screen flex-col bg-surface text-foreground">
-      <div className="border-b border-edge">
-        <div className="mx-auto flex h-[60px] max-w-[720px] items-center gap-2.5 px-5 sm:px-6">
-          {company.logo_url ? (
-            // same rule as the heroes: the real logo when there is one
-            // eslint-disable-next-line @next/next/no-img-element -- remote host unknown at build time
-            <img
-              src={company.logo_url}
-              alt=""
-              className="h-6 w-6 rounded-sm bg-white object-contain"
-            />
-          ) : (
-            <div
-              aria-hidden
-              className="flex h-6 w-6 items-center justify-center rounded-sm bg-brand font-heading text-13 font-bold text-brand-foreground"
-            >
-              {company.name.charAt(0).toUpperCase()}
-            </div>
-          )}
-          <span className="font-heading text-base font-semibold">{company.name}</span>
-        </div>
-      </div>
-      <div className="flex flex-1 items-center justify-center px-6 py-16">
-        <div className="max-w-[380px] text-center">
-          <div className="label-overline text-brand-text">No longer open</div>
-          <h1 className="mt-3 font-heading text-26 leading-[1.2] font-semibold">
-            This role is gone
-          </h1>
-          <p className="mt-2.5 body-reading text-g600 [text-wrap:pretty]">
-            This posting is no longer open, or the link is mistyped.
-            {jobCount > 0
-              ? ` ${company.name} has ${jobCount} other open position${
-                  jobCount === 1 ? "" : "s"
-                } right now.`
-              : ""}
-          </p>
-          {/* a candidate following an old job link hears about their own application */}
-          <p className="mt-2.5 body-reading text-g600 [text-wrap:pretty]">
-            Already applied? Your application is still with {company.name} - your status link
-            is in your email.{" "}
-            <Link
-              href={`${jobsHref === "/" ? "" : jobsHref}/privacy#status-links`}
-              className="font-medium text-foreground underline underline-offset-2"
-            >
-              Lost it? Get a fresh link
-            </Link>
-          </p>
-          <Link
-            href={jobsHref}
-            className={`mt-[22px] inline-flex h-[42px] items-center rounded-md bg-brand px-5 text-sm font-semibold text-brand-foreground hover:brightness-[0.94] ${TOUCH_TARGET}`}
-          >
-            {/* no open roles: the link leads to the careers page, not to a list */}
-            {jobCount > 0 ? "See open positions" : "Visit the careers page"}
-          </Link>
-        </div>
-      </div>
-      <div className="flex h-11 shrink-0 items-center justify-center">
-        <PoweredBy mode={company.powered_by} />
-      </div>
-    </div>
+    <DeadEnd
+      company={company}
+      overline="No longer open"
+      title="This role is gone"
+      // no open roles: the link leads to the careers page, not to a list
+      action={{
+        href: jobsHref,
+        label: jobCount > 0 ? "See open positions" : "Visit the careers page",
+      }}
+    >
+      <p className="mt-2.5 body-reading text-g600 [text-wrap:pretty]">
+        This posting is no longer open, or the link is mistyped.
+        {jobCount > 0
+          ? ` ${company.name} has ${jobCount} other open position${
+              jobCount === 1 ? "" : "s"
+            } right now.`
+          : ""}
+      </p>
+      {/* a candidate following an old job link hears about their own application */}
+      <p className="mt-2.5 body-reading text-g600 [text-wrap:pretty]">
+        Already applied? Your application is still with {company.name} - your status link is in your
+        email.{" "}
+        <Link
+          href={`${jobsHref === "/" ? "" : jobsHref}/privacy#status-links`}
+          className="font-medium text-foreground underline underline-offset-2"
+        >
+          Lost it? Get a fresh link
+        </Link>
+      </p>
+    </DeadEnd>
   );
 }
 
