@@ -161,11 +161,9 @@ _SESSION_DEPENDENCIES = {
 }
 
 
-# The only /api paths outside /api/v1: health checks and the API docs. None
-# reads tenant data; anything else under /api must sit below /api/v1.
-API_OUTSIDE_V1: frozenset[str] = frozenset(
-    {"/api/health", "/api/health/deep", "/api/docs", "/api/openapi.json"}
-)
+# The only /api paths outside /api/v1: health checks and the OpenAPI schema.
+# None reads tenant data; anything else under /api must sit below /api/v1.
+API_OUTSIDE_V1: frozenset[str] = frozenset({"/api/health", "/api/health/deep", "/api/openapi.json"})
 
 # Probes that test_sentry and test_request_id add to the app at import, so they
 # exist only when those modules are collected in the same run.
