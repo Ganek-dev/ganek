@@ -2,20 +2,47 @@
 // Starlight's page body with Pagefind weights: guide headings count more than
 // body text, and the generated API operation pages count for little
 // (src/lib/search-weight.mjs). On the API overview and tag pages each
-// operation row also gets its summary (src/lib/api-overview.mjs).
+// operation row also gets its summary, the H2 that repeated the page title
+// goes, and /api/ lists the tags instead of every operation
+// (src/lib/api-overview.mjs).
 import Default from "@astrojs/starlight/components/MarkdownContent.astro";
-import { addOperationSummaries, isApiListPage, summariesFromSidebar } from "../lib/api-overview.mjs";
+import openapi from "../../public/openapi.json";
+import release from "../release.json";
+import {
+  addOperationSummaries,
+  isApiListPage,
+  isApiOverview,
+  removeOverviewHeading,
+  removeOverviewMeta,
+  replaceOperationList,
+  summariesFromSidebar,
+  tagDescriptions,
+  tagGroupsFromSidebar,
+  tagIndexHtml,
+} from "../lib/api-overview.mjs";
+import { releaseHref, releaseLabel } from "../lib/release-label.mjs";
 import { bodyWeight, ignoreHeadingBadges, keywordsMeta, weightHeadings, weightSettingNames } from "../lib/search-weight.mjs";
 const { pathname } = Astro.url;
 const weight = bodyWeight(pathname);
 const keywords = keywordsMeta(pathname);
+const overview = isApiOverview(pathname);
 let html = weightSettingNames(ignoreHeadingBadges(weightHeadings(await Astro.slots.render("default"), pathname)), pathname);
 if (isApiListPage(pathname)) {
-  html = addOperationSummaries(html, summariesFromSidebar(Astro.locals.starlightRoute.sidebar));
+  const { sidebar } = Astro.locals.starlightRoute;
+  html = removeOverviewHeading(html);
+  if (overview) {
+    html = removeOverviewMeta(html);
+    html = replaceOperationList(html, tagIndexHtml(tagGroupsFromSidebar(sidebar), tagDescriptions(openapi)));
+  } else {
+    html = addOperationSummaries(html, summariesFromSidebar(sidebar));
+  }
 }
 ---
 
 <div data-pagefind-weight={weight}>
   {keywords && <span hidden data-pagefind-meta={keywords} />}
-  <Default><Fragment set:html={html} /></Default>
+  <Default>
+    {overview && <p class="ganek-api-release"><a href={releaseHref(release)}>{releaseLabel(release)}</a></p>}
+    <Fragment set:html={html} />
+  </Default>
 </div>
