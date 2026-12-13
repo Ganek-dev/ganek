@@ -94,6 +94,14 @@ services:
 
 Apply it with `docker compose up -d`, then check: `docker compose ps frontend` lists `127.0.0.1:3000->3000/tcp` and no `0.0.0.0:3000`. The proxy on the same host still reaches `localhost:3000`; a proxy container on the compose network uses `frontend:3000` and needs no published port at all.
 
+### Custom domain
+
+A self-hosted instance serves its careers page on whatever hostname the proxy routes to the frontend, so your own domain needs no extra feature. Point its DNS at the proxy, use it as the site address in the Caddyfile or the nginx `server_name`, and set `GANEK_PUBLIC_BASE_URL` to it (for example `https://careers.example.com`) so the links in candidate emails, the sitemap and the Open Graph URLs use it.
+
+In multi mode, `GANEK_TENANT_DOMAIN` serves each company on `<slug>.<domain>`: the proxy sends `*.<domain>` to the frontend with a wildcard certificate. Unset, each company's careers page lives at `/c/<slug>`.
+
+The Custom domain card under Settings, Branding (a company claims its own domain with a DNS TXT record) belongs to the hosted Team plan and does not show on a self-hosted instance.
+
 ## Demo data
 
 An empty workspace shows little. `scripts/dev_seed.sh` builds **ACME Ganek** inside the running backend container: three users, seven published jobs that read like real postings and carry screening questions, one curated questionnaire (the SRE job serves it instead of tag-auto picks), 26 fictional applicants with CVs and 17 completed quizzes driven through the real quiz engine, with realistic answer timings, three hires, a couple of integrity flags, notes, a spread of stages over the last three weeks, a source on every application (LinkedIn, Google, a newsletter link, a referring site) and 30 days of page views per job and source, so the job overview reads like a live careers page. Everything is fictional; candidate addresses end in `@example.com`, so no mail can reach a real inbox.

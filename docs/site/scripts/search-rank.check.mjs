@@ -83,6 +83,49 @@ test('"quiz" opens the hiring round guide', async () => {
   assert.equal(first.url, "/hiring-round/");
 });
 
+test('"secret key" opens the core settings, where GANEK_SECRET_KEY is defined', async () => {
+  const [first] = await search("secret key");
+  if (first.url === "/configuration/") assert.equal(first.section, "/configuration/#core");
+  else assert.equal(first.url, "/quickstart/");
+});
+
+test('"oidc" opens the sign-in settings', async () => {
+  const [first] = await search("oidc");
+  assert.equal(first.url, "/configuration/");
+  assert.equal(first.section, "/configuration/#public-url-and-sign-in");
+});
+
+test('"health" opens the quickstart check', async () => {
+  const [first] = await search("health");
+  assert.equal(first.url, "/quickstart/");
+  assert.equal(first.section, "/quickstart/#check-it");
+});
+
+test('"scope" opens the API keys section of the API guide', async () => {
+  const [first] = await search("scope");
+  assert.equal(first.url, "/api-embed/");
+  assert.equal(first.section, "/api-embed/#api-keys");
+});
+
+test('"custom domain" opens the custom domain section of the self-hosting guide', async () => {
+  const [first] = await search("custom domain");
+  assert.equal(first.url, "/self-hosting/");
+  assert.equal(first.section, "/self-hosting/#custom-domain");
+});
+
+test("no result is titled with the release label", async () => {
+  const { version } = JSON.parse(await readFile(fileURLToPath(new URL("../src/release.json", import.meta.url)), "utf8"));
+  for (const query of ["api", "api reference", "custom domain", "health", "oidc", "scope"]) {
+    const { results } = await pagefind.search(query);
+    const pages = await Promise.all(results.slice(0, 5).map((r) => r.data()));
+    for (const page of pages) {
+      for (const title of [page.meta.title, ...page.sub_results.map((sub) => sub.title)]) {
+        assert.ok(!title.includes(`v${version}`), `"${query}": ${local(page.url)} has a result titled "${title}"`);
+      }
+    }
+  }
+});
+
 test('"list webhooks" still finds the List webhooks operation', async () => {
   const top = await search("list webhooks");
   assert.ok(
