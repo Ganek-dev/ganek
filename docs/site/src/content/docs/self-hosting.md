@@ -133,7 +133,13 @@ What demo mode changes:
 1. Read the release notes on GitHub. A release that adds a migration says so.
 2. Back up first (below).
 3. Update the code or the images, depending on how you run Ganek:
-   - **Built from source** (the bundled compose file): `git pull && docker compose up --build -d`.
+   - **Built from source** (the bundled compose file): check out the new release tag and rebuild. `main` is for development and can carry migrations no release has yet, so a production install follows release tags, not `main`:
+
+     ```bash
+     git fetch --tags
+     git checkout v<new>
+     docker compose up --build -d
+     ```
    - **[Pre-built images](/quickstart/#pre-built-images)**: check out the new release tag (`git checkout v<new>`), bump the tag in `docker-compose.override.yml`, then `docker compose pull && docker compose up -d --no-build`. Keep `--no-build`: the bundled services still carry their `build:` sections, so `--build` would build from source and replace the pulled images under the same name.
 
    The `migrate` service applies pending migrations and seeds the question bank; the backend and the worker start only after it finished successfully, so new code never runs against the old schema. Nothing runs migrations by hand. If a migration fails, the backend and the worker stay down: read `docker compose logs migrate`, fix the cause (or restore the backup) and run `docker compose up -d` again.

@@ -18,6 +18,15 @@ Ganek ships as a Docker Compose stack: a FastAPI backend, a Next.js frontend, a 
 - x86-64 or arm64 (Apple Silicon, Graviton and Raspberry Pi 5 all work).
 - Time for the first build. The bundled compose file builds the backend and frontend images from source, which takes several minutes on a laptop and longer on a small server or a Raspberry Pi. Later starts reuse the built images. To skip the build, use the [pre-built images](#pre-built-images).
 
+## Pick a path
+
+Two ways to run Ganek. Pick one before the first start, because it decides which code migrates your database:
+
+- **[Start the stack](#start-the-stack)** builds the images from a fresh clone, which is on `main`, the development branch. Use it to try Ganek or to work on it.
+- **[Pre-built images](#pre-built-images)** run a published release (<code>v{v}</code>). Use them in production.
+
+Each path starts on a fresh database volume. Once `main` has migrated a database, an older release cannot open it, so a stack started from `main` cannot switch to the pre-built images of an earlier release. To change paths, start again on a new volume, or wait for a release newer than your `main` checkout.
+
 ## Start the stack
 
 ```bash
@@ -62,6 +71,8 @@ Postgres and Redis are not published on the host.
 ## Pre-built images
 
 Every release publishes `ghcr.io/ganek-dev/ganek-backend` and `ghcr.io/ganek-dev/ganek-frontend` tagged with the version (<code>{v}</code>) and `latest`. Pin a version tag in production and read the [upgrade notes](/self-hosting/#upgrades) before moving.
+
+This is the alternative to [Start the stack](#start-the-stack), on a fresh database volume. Do not point it at a database that a `main` checkout has already migrated: a database cannot move to an older release, and the release's `migrate` job stops on the newer schema it does not know.
 
 To run them instead of building, check out the release tag that matches the image, so the compose file and the images agree, and add a `docker-compose.override.yml` next to `docker-compose.yml` (compose reads it automatically):
 
