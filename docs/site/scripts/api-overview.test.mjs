@@ -6,8 +6,19 @@ import {
   addOperationSummaries,
   isApiListPage,
   isApiOverview,
+  isApiTagPage,
+  paginationInTag,
+  removeOverviewHeading,
+  removeOverviewMeta,
+  replaceOperationList,
   retitleRoute,
   summariesFromSidebar,
+  tagDescriptions,
+  tagForPage,
+  tagGroupsFromSidebar,
+  tagIndexHtml,
+  tagPageTitle,
+  tocWithoutOverview,
 } from "../src/lib/api-overview.mjs";
 
 const link = (label, href) => ({ type: "link", label, href, isCurrent: false, attrs: {} });
@@ -76,4 +87,99 @@ test("the overview is retitled in the entry, <title> and og:title", () => {
   assert.equal(route.head[0].content, "API reference | Ganek docs");
   assert.equal(route.head[1].attrs.content, "API reference");
   assert.equal(route.head[2].attrs.content, "Overview of things");
+});
+
+// Two tags, so Previous/Next can be checked at the border between them.
+const twoTags = [
+  group("Run it", [link("Quickstart", "/quickstart/")]),
+  group("API reference", [
+    link("Overview", "/api/"),
+    group("Jobs", [
+      link("Overview", "/api/operations/tags/jobs/"),
+      link("List jobs", "/api/operations/list_jobs/"),
+      link("Delete job", "/api/operations/delete_job/"),
+    ]),
+    group("Webhooks", [
+      link("Overview", "/api/operations/tags/webhooks/"),
+      link("List webhooks", "/api/operations/list_webhooks/"),
+    ]),
+  ]),
+];
+
+test("tag groups come from the sidebar groups that start with a tag page", () => {
+  const tags = tagGroupsFromSidebar(twoTags);
+  assert.deepEqual(
+    tags.map((tag) => [tag.name, tag.href, tag.links.length]),
+    [
+      ["Jobs", "/api/operations/tags/jobs/", 3],
+      ["Webhooks", "/api/operations/tags/webhooks/", 2],
+    ],
+  );
+  assert.equal(isApiTagPage("/api/operations/tags/jobs/"), true);
+  assert.equal(isApiTagPage("/api/operations/list_jobs/"), false);
+});
+
+test("a page finds its tag, with or without the trailing slash", () => {
+  assert.equal(tagForPage("/api/operations/tags/webhooks/", twoTags).name, "Webhooks");
+  assert.equal(tagForPage("/api/operations/delete_job", twoTags).name, "Jobs");
+  assert.equal(tagForPage("/api/", twoTags), undefined);
+  assert.equal(tagPageTitle("Webhooks"), "Webhooks API");
+});
+
+test("Previous and Next stay inside the tag", () => {
+  const lastJob = paginationInTag("/api/operations/delete_job/", twoTags);
+  assert.equal(lastJob.prev.href, "/api/operations/list_jobs/");
+  assert.equal(lastJob.next, undefined);
+  const tagPage = paginationInTag("/api/operations/tags/webhooks/", twoTags);
+  assert.equal(tagPage.prev, undefined);
+  assert.equal(tagPage.next.href, "/api/operations/list_webhooks/");
+  assert.equal(tagPage.next.isCurrent, false);
+  const firstJob = paginationInTag("/api/operations/list_jobs/", twoTags);
+  assert.equal(firstJob.prev.href, "/api/operations/tags/jobs/");
+  assert.equal(paginationInTag("/api/", twoTags), undefined);
+  assert.equal(paginationInTag("/quickstart/", twoTags), undefined);
+});
+
+test("the tag index lists each tag with its count and description, escaped", () => {
+  const html = tagIndexHtml(
+    tagGroupsFromSidebar(twoTags),
+    tagDescriptions({ tags: [{ name: "Jobs", description: "Roles <and> quizzes." }] }),
+  );
+  assert.match(html, /^<ul class="ganek-api-tags not-content">/);
+  assert.match(html, /<a href="\/api\/operations\/tags\/jobs\/"><span class="ganek-api-tag-name">Jobs<\/span>/);
+  assert.match(html, /2 operations<\/span><\/a><p>Roles &lt;and&gt; quizzes.<\/p>/);
+  assert.match(html, /1 operation<\/span><\/a><\/li>/);
+});
+
+const headingWrapper = (id, text) =>
+  `<div class="sl-heading-wrapper level-h2"><h2 data-pagefind-weight="10" id="${id}" class="sl-openapi-heading">${text}</h2>` +
+  `<a class="sl-anchor-link" href="#${id}"><span class="sr-only">Section titled ${text}</span></a></div>`;
+
+test("the operation list becomes its heading plus the tag index", () => {
+  const list =
+    `<div class="sl-openapi-overview-navigation" data-astro-cid-x>${headingWrapper("operations", "Operations")}` +
+    `<div class="sl-openapi-overview-navigation-links not-content">${row("/api/operations/list_jobs/", "/api/v1/jobs")}</div></div>`;
+  const out = replaceOperationList(`<p>intro</p>${list}<h2 id="authentication">Auth</h2>`, "<ul>TAGS</ul>");
+  assert.equal(out, `<p>intro</p>${headingWrapper("operations", "Operations")}<ul>TAGS</ul><h2 id="authentication">Auth</h2>`);
+  assert.equal(replaceOperationList("<p>none</p>", "<ul>TAGS</ul>"), "<p>none</p>");
+});
+
+test("the H2 that repeats the title and the Information box go", () => {
+  const html =
+    headingWrapper("overview", 'API reference <span class="sl-badge">main after v0.6.0</span>') +
+    `<div class="sl-openapi-markdown"><p>intro</p></div>` +
+    `<div class="sl-openapi-overview-meta" data-astro-cid-y><article><div class="body"><ul><li>3.1.0</li></ul></div></article></div>` +
+    headingWrapper("operations", "Operations");
+  const out = removeOverviewMeta(removeOverviewHeading(html));
+  assert.equal(out, `<div class="sl-openapi-markdown"><p>intro</p></div>${headingWrapper("operations", "Operations")}`);
+  assert.equal(removeOverviewHeading("<p>x</p>"), "<p>x</p>");
+});
+
+test("the table of contents drops the overview heading only", () => {
+  const toc = { minHeadingLevel: 2, maxHeadingLevel: 3, items: [{ slug: "_top" }, { slug: "overview" }, { slug: "operations" }] };
+  assert.deepEqual(
+    tocWithoutOverview(toc).items.map((item) => item.slug),
+    ["_top", "operations"],
+  );
+  assert.equal(tocWithoutOverview(undefined), undefined);
 });

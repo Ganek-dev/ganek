@@ -45,12 +45,12 @@ _METHODS = frozenset({"get", "put", "post", "delete", "patch", "head", "options"
 TITLE = "API reference"
 DESCRIPTION = """\
 The HTTP API behind the Ganek dashboard, careers pages and quiz. Every path \
-below is relative to your own instance, for example \
+is relative to your own instance, for example \
 `https://ganek.example.com/api/v1/jobs`. The dashboard signs in with a session \
 cookie; scripts and integrations send an API key as \
 `Authorization: Bearer gk_...`. A key is either read-only (`read` scope) or \
-may also change data (`write` scope), and each route below says which it \
-needs. The Public routes and the sign-in routes take no credentials.
+may also change data (`write` scope), and each operation page names the \
+scope it needs. The Public routes and the sign-in routes take no credentials.
 
 Public routes are rate limited per client address: past the limit they answer \
 429 with a `Retry-After` header in seconds. Errors answer with a JSON body \

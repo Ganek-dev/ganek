@@ -128,9 +128,58 @@
   color: var(--sl-color-white);
 }
 
-/* The overview's Information box only held the OpenAPI version. */
+/* The overview's Information box only held the OpenAPI version; the
+   overview drops it from the HTML (src/lib/api-overview.mjs). */
 :root .sl-openapi-overview-meta {
   display: none;
+}
+
+/* /api/: the version in the header's release label style, one line. */
+:root .ganek-api-release a {
+  color: var(--sl-color-gray-2);
+  font-size: var(--sl-text-sm);
+  text-decoration: none;
+}
+:root .ganek-api-release a:hover {
+  color: var(--sl-color-white);
+  text-decoration: underline;
+}
+
+/* /api/ tag index: one row per tag, name and operation count on the first
+   line, the tag's one-line description under it. */
+:root .ganek-api-tags {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  border-top: 1px solid var(--sl-color-hairline);
+}
+:root .ganek-api-tags li {
+  border-bottom: 1px solid var(--sl-color-hairline);
+  line-height: 1.4;
+  padding: 0.5rem 0;
+}
+:root .ganek-api-tags a {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  color: var(--sl-color-white);
+  font-weight: 600;
+  text-decoration: none;
+}
+:root .ganek-api-tags a:hover .ganek-api-tag-name {
+  text-decoration: underline;
+}
+:root .ganek-api-tags .ganek-api-tag-count {
+  color: var(--sl-color-gray-2);
+  font-size: var(--sl-text-sm);
+  font-weight: 400;
+}
+:root .ganek-api-tags p {
+  margin: 0.125rem 0 0;
+  color: var(--sl-color-gray-2);
+  font-size: var(--sl-text-sm);
 }
 :root .sidebar-content a .sl-badge[class*="sl-openapi-method-"] {
   --sl-color-bg-badge: transparent;
