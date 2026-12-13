@@ -5,7 +5,8 @@
 #
 #   1. stop the app containers (nothing writes during the restore)
 #   2. save the LIVE erasure_tombstones table (the dump may predate them)
-#   3. pg_restore the dump, migrate the schema to head
+#   3. pg_restore the dump, run the migrate service (schema to head)
+#      before the backend starts
 #   4. merge the saved tombstones back in (ON CONFLICT DO NOTHING)
 #   5. optionally replace the bucket volume from the tarball
 #   6. start the app, run `python -m app.services.tombstones` (replay):
@@ -27,7 +28,7 @@ CVS="${2:-}"
 # shellcheck source=lib/bundled_db.sh
 . "$(dirname "$0")/lib/bundled_db.sh"
 # bundled Postgres only: with GANEK_DATABASE_URL elsewhere, stop before step 1
-require_bundled_db restore "$DUMP"
+require_bundled_db restore "$DUMP" "$CVS"
 TOMBSTONES="$(mktemp)"
 trap 'rm -f "$TOMBSTONES"' EXIT
 
@@ -45,6 +46,11 @@ echo "--- 3. restoring $DUMP"
 # about objects the dump does not know are expected on an older dump
 $COMPOSE exec -T postgres pg_restore -U ganek -d ganek --clean --if-exists --no-owner \
   --exit-on-error < "$DUMP"
+# the migrate service brings the restored (possibly older) schema to head
+# BEFORE the backend starts: new code never runs against an old schema.
+# --no-recreate reuses the stack's own migrate container and image.
+echo "--- 3b. migrating the restored schema"
+$COMPOSE up --no-deps --no-recreate --exit-code-from migrate migrate
 $COMPOSE start backend >/dev/null
 for _ in $(seq 1 30); do
   $COMPOSE exec -T backend /srv/.venv/bin/python -c \
@@ -52,7 +58,6 @@ for _ in $(seq 1 30); do
     >/dev/null 2>&1 && break
   sleep 2
 done
-$COMPOSE exec -T backend uv run alembic upgrade head
 
 echo "--- 4. merging saved tombstones"
 if [ -s "$TOMBSTONES" ]; then
