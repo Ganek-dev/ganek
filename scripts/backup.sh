@@ -7,8 +7,9 @@
 #   scripts/backup.sh [output-dir]          # default ./backups
 #   COMPOSE_CMD="docker compose -p other" scripts/backup.sh
 #
-# Bundled Postgres only: when GANEK_DATABASE_URL points at your own database
-# it stops before dumping and prints the pg_dump command to run instead.
+# The database dump needs the bundled Postgres: when GANEK_DATABASE_URL points
+# at your own database it skips the dump, prints the pg_dump command to run
+# instead, still writes the CV bucket tarball and exits 3.
 #
 # Encrypt the output and keep the rotation window at or below your retention
 # period: completing the rotation is what completes an erasure for backups.
@@ -17,15 +18,28 @@ set -euo pipefail
 COMPOSE="${COMPOSE_CMD:-docker compose}"
 # shellcheck source=lib/bundled_db.sh
 . "$(dirname "$0")/lib/bundled_db.sh"
-# bundled Postgres only: with GANEK_DATABASE_URL elsewhere, stop and say how
-require_bundled_db backup
+# bundled Postgres only for the dump: with GANEK_DATABASE_URL elsewhere the
+# guard prints the pg_dump command and exits 3 (in a subshell, so the CV
+# bucket below is still backed up); any other failure stops here
+DB=bundled
+rc=0
+(require_bundled_db backup) || rc=$?
+case "$rc" in
+  0) ;;
+  3) DB=own ;;
+  *) exit "$rc" ;;
+esac
 OUT="${1:-./backups}"
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$OUT"
 OUT_ABS="$(cd "$OUT" && pwd)"
 
-echo "--- database -> $OUT/ganek-db-$TS.dump"
-$COMPOSE exec -T postgres pg_dump -U ganek -Fc ganek > "$OUT_ABS/ganek-db-$TS.dump"
+if [ "$DB" = bundled ]; then
+  echo "--- database -> $OUT/ganek-db-$TS.dump"
+  $COMPOSE exec -T postgres pg_dump -U ganek -Fc ganek > "$OUT_ABS/ganek-db-$TS.dump"
+else
+  echo "--- database: skipped, your own database (pg_dump command above)"
+fi
 
 # The bucket is a single-node MinIO data directory; a tar of the volume
 # restores cleanly into the same MinIO version. Read through a throwaway
@@ -35,4 +49,8 @@ echo "--- cv bucket ($VOLUME) -> $OUT/ganek-cvs-$TS.tgz"
 docker run --rm -v "$VOLUME:/data:ro" -v "$OUT_ABS:/backup" alpine \
   tar czf "/backup/ganek-cvs-$TS.tgz" -C /data .
 
+if [ "$DB" = own ]; then
+  echo "backup: $OUT/ganek-cvs-$TS.tgz only; dump the database yourself (exit 3)" >&2
+  exit 3
+fi
 echo "backup: $OUT/ganek-db-$TS.dump $OUT/ganek-cvs-$TS.tgz"
