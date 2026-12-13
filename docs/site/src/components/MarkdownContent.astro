@@ -5,15 +5,17 @@
 // operation row also gets its summary (src/lib/api-overview.mjs).
 import Default from "@astrojs/starlight/components/MarkdownContent.astro";
 import { addOperationSummaries, isApiListPage, summariesFromSidebar } from "../lib/api-overview.mjs";
-import { bodyWeight, weightHeadings } from "../lib/search-weight.mjs";
+import { bodyWeight, ignoreHeadingBadges, keywordsMeta, weightHeadings, weightSettingNames } from "../lib/search-weight.mjs";
 const { pathname } = Astro.url;
 const weight = bodyWeight(pathname);
-let html = weightHeadings(await Astro.slots.render("default"), pathname);
+const keywords = keywordsMeta(pathname);
+let html = weightSettingNames(ignoreHeadingBadges(weightHeadings(await Astro.slots.render("default"), pathname)), pathname);
 if (isApiListPage(pathname)) {
   html = addOperationSummaries(html, summariesFromSidebar(Astro.locals.starlightRoute.sidebar));
 }
 ---
 
 <div data-pagefind-weight={weight}>
+  {keywords && <span hidden data-pagefind-meta={keywords} />}
   <Default><Fragment set:html={html} /></Default>
 </div>

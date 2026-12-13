@@ -41,7 +41,7 @@ docker compose ps
 
 `backend`, `frontend`, `worker`, `postgres`, `redis` and `minio` should each show `(healthy)` in the status column. The frontend turns healthy only after the backend does, and the worker can take about a minute. The `migrate` service does not appear here: it runs once and exits. If the backend never starts, read `docker compose logs backend migrate`. A message that names `GANEK_SECRET_KEY` means the `sed` step above did not run: set the key in `.env` and start again. Otherwise the `migrate` output says which migration failed.
 
-Then ask the app itself:
+Then ask the app itself, through its health check:
 
 ```bash
 curl http://localhost:3000/api/health

@@ -2,7 +2,16 @@
 // ranking itself is checked against the built index by search-rank.check.mjs.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bodyWeight, isOperationPage, titleWeight, weightHeadings } from "../src/lib/search-weight.mjs";
+import {
+  bodyWeight,
+  ignoreHeadingBadges,
+  isOperationPage,
+  keywordsMeta,
+  SEARCH_RANKING,
+  titleWeight,
+  weightHeadings,
+  weightSettingNames,
+} from "../src/lib/search-weight.mjs";
 
 const operation = "/api/operations/list_webhooks_api_v1_webhooks_get/";
 
@@ -36,4 +45,38 @@ test("guide headings h2-h4 get a weight above Pagefind's own", () => {
 test("operation pages keep their headings unweighted", () => {
   const html = "<h2>Responses</h2>";
   assert.equal(weightHeadings(html, operation), html);
+});
+
+test("the API overview and tag pages count for less than a guide", () => {
+  assert.ok(Number(bodyWeight("/api/")) < 1);
+  assert.ok(Number(bodyWeight("/api/operations/tags/health/")) < 1);
+});
+
+test("guide table header cells count above body text", () => {
+  const out = weightHeadings("<table><thead><tr><th>Scope</th><th>Endpoints</th></tr></thead></table>", "/api-embed/");
+  assert.equal(out.match(/<th data-pagefind-weight="3">/g).length, 2);
+  assert.equal(weightHeadings("<th>Name</th>", operation), "<th>Name</th>");
+});
+
+test("a badge inside a heading is left out of the index", () => {
+  const html =
+    '<h2 data-pagefind-weight="10" id="overview" class="sl-openapi-heading">API reference <span class="sl-badge default large">main after v0.6.0</span></h2><p><span class="sl-badge">GET</span></p>';
+  const out = ignoreHeadingBadges(html);
+  assert.match(out, /API reference <span data-pagefind-ignore class="sl-badge default large">main after v0\.6\.0<\/span><\/h2>/);
+  assert.match(out, /<p><span class="sl-badge">GET/);
+});
+
+test("setting names weigh like headings on the configuration page only", () => {
+  const html = "<tr>\n<td><code dir=\"auto\">GANEK_SECRET_KEY</code></td>\n<td>none</td>\n</tr>";
+  assert.match(weightSettingNames(html, "/configuration/"), /<tr>\n<td data-pagefind-weight="6"><code dir="auto">GANEK_SECRET_KEY/);
+  assert.match(weightSettingNames(html, "/configuration/"), /<td>none<\/td>/);
+  assert.equal(weightSettingNames(html, "/self-hosting/"), html);
+});
+
+test("keywords go to the quickstart only, and the ranking weighs them", () => {
+  assert.equal(keywordsMeta("/quickstart/"), "keywords:health check");
+  assert.equal(keywordsMeta("/quickstart"), "keywords:health check");
+  assert.equal(keywordsMeta("/api-embed/"), undefined);
+  assert.ok(!keywordsMeta("/quickstart/").slice("keywords:".length).includes(","));
+  assert.ok(SEARCH_RANKING.metaWeights.keywords > 0);
 });
