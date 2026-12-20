@@ -4,7 +4,7 @@
 # working directory, so it is not usable on its own.
 [project]
 name = "ganek-ee"
-version = "0.6.0"
+version = "0.7.0"
 description = "Ganek hosted-plane extensions (plan policy, billing, SAML)"
 requires-python = ">=3.12"
 license = { text = "Ganek Commercial License (ee/LICENSE)" }

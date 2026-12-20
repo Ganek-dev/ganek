@@ -8,7 +8,7 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="GANEK_", env_file=".env", extra="ignore")
 
-    version: str = "0.6.0"  # the Sentry release tag; keep in step with the FastAPI title
+    version: str = "0.7.0"  # the Sentry release tag; keep in step with the FastAPI title
     mode: Literal["single", "multi"] = "single"
     # "hosted" lets the ee/ package's plan policy load (app/core/plans.py).
     # Without the package installed it changes nothing; self-hosters keep
