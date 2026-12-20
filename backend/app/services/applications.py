@@ -557,7 +557,9 @@ async def count_by_stage(
             company, filters or ListFilters(), Application.stage, func.count(), include_stage=False
         ).group_by(Application.stage)
     )
-    return {stage.value: count for stage, count in rows.all()}
+    # mypy 2.5 reads a Select[Any] row as a one-column tuple
+    pairs: list[Any] = list(rows.all())
+    return {stage.value: count for stage, count in pairs}
 
 
 async def get_application(
